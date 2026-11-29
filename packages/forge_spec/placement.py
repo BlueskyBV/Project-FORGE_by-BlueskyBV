@@ -45,6 +45,7 @@ from forge_units import Q
 
 from .draft import (
     PATTERN_ANGLES,
+    At,
     AxisPosition,
     Choice,
     Counterbore,
@@ -53,6 +54,7 @@ from .draft import (
     Faces,
     Item,
     On,
+    Orientation,
     PartSpec,
     Pattern,
     Place,
@@ -292,7 +294,14 @@ def _place_values(item: Item, axis: str | None = None) -> list[object]:
 
     An assumed "centred" is not counted: on a symmetric face it is the best
     place there is, so whatever doesn't fit centred fits nowhere else either.
+    A body at its own place (schema 1.13): its point's values (an axis not
+    given is 0, which no value says) and its turns' angles.
     """
+    place_at = item.get("at")
+    if isinstance(place_at, At):
+        orientation = item.get("orientation")
+        turns = [turn.angle for turn in orientation.turns] if isinstance(orientation, Orientation) and axis is None else []
+        return [*(v for a, v in place_at.axes() if v is not None and axis in (None, a)), *turns]
     place = _place_of(item)
     if place is None:
         return []
@@ -2603,6 +2612,37 @@ def edges_of(kind: str, which: str, up: str) -> list[tuple[str, str]]:
     return SOLVE[kind].edges(which, up)
 
 
+def _at_its_place(item: Item, first: Instance, up: str, place_at: At, layout: Layout, at: str) -> None:
+    """A body at its own place (schema 1.13; frame.md, "A body at its own place"): made as the first body is, its
+    origin at its point (an axis not given, 0, said), turned about that point by its own orientation; it must meet
+    something made before it, or the part comes apart."""
+    point = []
+    for axis, value in place_at.axes():
+        if value is None:
+            layout.assume(at + pointer("at", axis), f"{item.id} is at 0 along {axis}; the brief doesn't say")
+            point.append(0.0)
+        else:
+            point.append(mm(value))
+    origin = (point[0], point[1], point[2])
+    inst = _standing(item, replace(first, origin=origin), up, layout, at, None, None, ())
+    orientation = item.get("orientation")
+    if isinstance(orientation, Orientation):
+        motion = Rigid.identity()
+        for step in orientation.turns:
+            motion = Rigid.turn_about(origin, _axis_vec(step.about.value), *_turn(degrees(step.angle))).after(motion)
+        inst = _moved_instance(inst, motion)
+        _moved_faces((item.id, inst.index), motion, layout, item)
+    layout.instances[item.id] = [inst]
+    before = [c for other in layout.instances.values() for c in other if c.item != item.id and c.lo is not None]
+    if inst.lo is not None and inst.hi is not None and not any(
+        all(inst.lo[k] <= c.hi[k] + EPS and c.lo[k] <= inst.hi[k] + EPS for k in range(3))  # type: ignore[index]
+        for c in before
+    ):
+        layout.problem("cant", at + pointer("at"),
+                       f"{item.id} meets nothing made before it where it is: the part would come apart",
+                       _place_values(item))  # fmt: skip
+
+
 def _first_body(item: Item, layout: Layout, at: str) -> Instance:
     up = SOLVE[item.kind].first_up(item, layout, at)
     return Instance(item.id, 0, (0.0, 0.0, 0.0), _dir(up), None)
@@ -2649,14 +2689,24 @@ def solve(spec: PartSpec) -> Layout:
         _check_shape(item, at, layout)
         on = item.get("on")
         if entry.body and not isinstance(on, On):
-            if bodies_seen:
+            place_at = item.get("at")
+            if bodies_seen and not isinstance(place_at, At):
                 layout.issue("fault", at + pointer("on"),
-                             f"only the first body sits on the origin; say what {item.id} stands on")  # fmt: skip
+                             f"only the first body sits on the origin; say what {item.id} stands on, or where it is "
+                             "(at)")  # fmt: skip
+                layout.unplaced.add(item.id)
+                continue
+            if not bodies_seen and isinstance(place_at, At):
+                layout.issue("fault", at + pointer("at"),
+                             f"{item.id} is the first body, which sits on the origin: leave out its at")  # fmt: skip
                 layout.unplaced.add(item.id)
                 continue
             bodies_seen += 1
             first = _first_body(item, layout, at)
             up = _direction_of(first.normal) or "+z"
+            if isinstance(place_at, At):  # a body at its own place (schema 1.13): made there, turned about it
+                _at_its_place(item, first, up, place_at, layout, at)
+                continue
             layout.instances[item.id] = [
                 _standing(item, first, up, layout, at, None, None, ())
             ]
@@ -2713,6 +2763,7 @@ def solve(spec: PartSpec) -> Layout:
     # open face depends on the way it rises.
     layout.order = _make_order(spec, [layout.items[i.id] for i in sequence], layout)
     _check_closed(spec, layout)
+    _check_filled(spec, layout)
     return layout
 
 
@@ -2908,6 +2959,131 @@ def _check_closed(spec: PartSpec, layout: Layout) -> None:
                                    f"made after it, stands in its way: should {owner.id} be cut through too (made "
                                    f"first), or {item.id} stop short of it?", values)  # fmt: skip
                     break
+
+
+#: How far out of a cut's mouth, and past where a cut right through comes out, a body at its own place over it closes
+#: it (mm).
+_COVERS = 0.1
+
+
+def _check_filled(spec: PartSpec, layout: Layout) -> None:
+    """A body at its own place (schema 1.13) where a cut is would fill it or close it: asked about, with the values
+    that put them there.
+
+    - Made after the cut, where the cut is (a rod crossing a plate made after the plate's hole, through the hole):
+      the box round all it sweeps, from its point to its depth along its way (a cut through the material under a
+      flat face, the face's depth below), as far across its way as its mouth reaches (:func:`_across`).
+    - Made before it or after it, over its mouth, or over where a cut right through its body comes out (the rod
+      crossing the plate made before the hole: the hole is cut through the plate's material only, the rod's above
+      and below it left whole, a hollow sealed in it): :data:`_COVERS` out of either.
+
+    A cut made after the body, where it is, cuts it too, as it should; a cut into the body's own face isn't closed by
+    it.
+    """
+    position = {item.id: n for n, item in enumerate(spec.items)}
+    made: dict[str, int] = {}
+    for k, item_id in enumerate(layout.order):
+        made.setdefault(item_id, k)
+    owners = [owner for owner in spec.items if isinstance(owner.get("at"), At) and SOLVE[owner.kind].solid
+              and owner.id not in layout.unplaced]  # fmt: skip
+    if not owners:
+        return
+    for item in spec.items:
+        if not SOLVE[item.kind].cut or item.id in layout.unplaced:
+            continue
+        for cut in layout.instances.get(item.id, []):
+            others = [owner for owner in owners if cut.host is None or owner.id != cut.host[0]]
+            after = [owner for owner in others if made.get(owner.id, -1) > made.get(item.id, -1)]
+            found = _filling(item, cut, after, others, layout)
+            if found is None:
+                continue
+            owner, other, how = found
+            values = [*_item_values(item, *_outline_fields(item)), *_place_values(item),
+                      *_item_values(owner, *_outline_fields(owner)), *_place_values(owner)]  # fmt: skip
+            said = {
+                "fills": f"{owner.id} copy {other.index + 1}, at its own place and made after {item.id}, fills where "
+                         f"{item.id} copy {cut.index + 1} is cut: should {item.id} be made after it (and cut it too), "
+                         f"or {owner.id} stand clear of it?",
+                "mouth": f"{owner.id} copy {other.index + 1}, at its own place, covers the mouth of {item.id} copy "
+                         f"{cut.index + 1}, closing it: should {owner.id} stand clear of it, or {item.id} be cut into "
+                         f"{owner.id}'s own face?",
+                "exit": f"{owner.id} copy {other.index + 1}, at its own place, covers where {item.id} copy "
+                        f"{cut.index + 1} comes out, closing it: should {owner.id} stand clear of it, or {item.id} go "
+                        "through everything, made after it?",
+            }[how]  # fmt: skip
+            layout.problem("question", pointer("items", position[owner.id]), said, values)
+            break
+
+
+def _filling(item: Item, cut: Instance, after: Sequence[Item], owners: Sequence[Item],
+             layout: Layout) -> tuple[Item, Instance, str] | None:  # fmt: skip
+    """The first body at its own place that fills or closes a cut's copy (:func:`_check_filled`): made after it
+    (``after``), where it is ("fills"); any of ``owners``, over its mouth ("mouth"), or over where it comes out
+    through its body ("exit"). With that body's copy; None where none does, or where the cut is isn't known."""
+    depth = cut_depth(item, cut, layout)
+    face = layout.faces.get(cut.host[:2], {}).get(cut.host[2]) if cut.host is not None else None
+    way = cut.direction if cut.direction is not None else cut.normal
+    through = isinstance(end_of(item), ThroughAll) and not isinstance(end_of(item), (ThroughEverything, ThroughNext))
+    if depth is None and isinstance(face, FlatFace):
+        # Through the material under a flat face: its depth below, along the cut's way.
+        square = abs(sum(way[k] * face.frame.n[k] for k in range(3)))
+        depth = face.depth_below / square if square > EPS else None
+    across = _across(item, cut, face, way, layout)
+    stretches: list[tuple[Sequence[Item], float, float, str]] = [(owners, -_COVERS, 0.0, "mouth")]
+    if depth is not None:
+        stretches.insert(0, (after, 0.0, depth, "fills"))
+        if through:
+            stretches.append((owners, depth, depth + _COVERS, "exit"))
+    for which, start, stop, how in stretches:
+        lo, hi = _swept_box(cut.origin, way, start, stop, across)
+        for owner in which:
+            for other in layout.instances.get(owner.id, []):
+                if other.lo is None or other.hi is None:
+                    continue
+                if all(other.hi[k] > lo[k] + EPS and other.lo[k] < hi[k] - EPS for k in range(3)):
+                    return owner, other, how
+    return None
+
+
+def _across(item: Item, cut: Instance, face: Face | None, way: Vec, layout: Layout) -> list[float]:
+    """How far a cut's mouth reaches across its way from its point, along each of the part's axes: the disc round it
+    (as wide as its mouth's widest), or, where its face's two directions are known (a flat face's, turned with its
+    item or not; a round side's, round it and along its axis) and its outline isn't turned in the face, the box round
+    its outline there, whichever is less (generated part 634: a slot 16 mm long round a tube's side, its disc 8 mm
+    in radius every way)."""
+    hole = layout.diameters.get(item.id)
+    wide = hole / 2 if hole is not None else max(fs.hypot(abs(p.centre[0]) + p.half[0], abs(p.centre[1]) + p.half[1])
+                                                 for p in _outline(item, layout, ("x", "y")))  # fmt: skip
+    # For a unit way, how far its other two parts reach.
+    found = [wide * fs.hypot(*(way[j] for j in range(3) if j != k)) for k in range(3)]
+    directions: tuple[Vec, Vec] | None = None
+    axes: tuple[str, str] | None = None
+    if cut.direction is None and isinstance(face, FlatFace):
+        directions, axes = (face.frame.u, face.frame.v), face.axes
+    elif cut.direction is None and isinstance(face, SideFace) and face.local is None:
+        # Round it and along its axis, named as the solver places a cut round a side by (its reference's first axis).
+        along = _axis_vec(face.axis)
+        n = cut.normal
+        round_ = (along[1] * n[2] - along[2] * n[1], along[2] * n[0] - along[0] * n[2], along[0] * n[1] - along[1] * n[0])
+        size = fs.hypot(*round_)
+        if size > EPS:
+            directions = ((round_[0] / size, round_[1] / size, round_[2] / size), along)
+            axes = (face.reference[0], face.axis)
+    if directions is None or axes is None or turned_outline(item, layout, axes) is not None:
+        return found
+    h1, h2 = bbox(_outline(item, layout, axes))
+    d1, d2 = directions
+    return [min(found[k], abs(d1[k]) * h1 + abs(d2[k]) * h2) for k in range(3)]
+
+
+def _swept_box(origin: Vec, way: Vec, start: float, stop: float, across: Sequence[float]) -> tuple[Vec, Vec]:
+    """The box round a cut's mouth reaching ``across`` its way (along each of the part's axes), carried from ``start``
+    to ``stop`` into the part from ``origin`` along the unit ``way`` (which points out of the face)."""
+    a = tuple(origin[k] - start * way[k] for k in range(3))
+    b = tuple(origin[k] - stop * way[k] for k in range(3))
+    lo = tuple(min(a[k], b[k]) - across[k] for k in range(3))
+    hi = tuple(max(a[k], b[k]) + across[k] for k in range(3))
+    return (lo[0], lo[1], lo[2]), (hi[0], hi[1], hi[2])
 
 
 def _check_closed_swept(item: Item, cut: Instance, owners: Sequence[Item], layout: Layout, position: int,

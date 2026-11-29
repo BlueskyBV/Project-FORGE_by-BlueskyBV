@@ -70,8 +70,21 @@ flat side down: one the brief has sit "flat side to the right" is turned
 -90 deg about y (its top to -x, its flat side to +x). A part "turned 30
 degrees about the vertical axis" is turned 30 deg about z; a bar "tilted 45
 degrees over its long edge", 45 deg about its length's axis. Any other body
-stands on a face, and turns and leans there (place.turn, tilt), never by an
-orientation.
+stands on a face, and turns and leans there (place.turn, tilt), or stands at
+its own place.
+
+A body other than the first may stand at its own place instead of on a face
+(schema 1.13), where bodies cross and no face is there to stand on: its
+``at``, a point ``{"x": size, "y": size, "z": size}`` in the part as drafted
+(signed; an axis not given is 0), is where its own origin goes, the point the
+first body sits on at the origin (the centre of its bottom face; a ball's
+lowest point). It is made as the first body is, turned by its own
+``orientation`` about that point, moved there, and fused with what is made
+before it, which it must meet. A plus sign's second bar is at ``{}``, turned
+90 deg about z; a jack's rods each lie along their own axis; balls in a row
+are at their own heights. A cut made before it doesn't go into it: a cut
+that goes through it comes after it, and none is covered by it, at its mouth
+or where it comes out.
 
 Where a value may come from
 ---------------------------
@@ -160,6 +173,7 @@ class FieldType(str, Enum):
     COUNTERBORE = "counterbore"  # {"diameter": length, "depth": length}
     COUNTERSINK = "countersink"  # {"diameter": length, "angle": angle}
     ORIENTATION = "orientation"  # {"turns": [{"about": an axis's choice, "angle": angle}, ...]}: the part turned
+    AT = "at"  # {"x": length, "y": length, "z": length}: where a body at its own place has its origin (schema 1.13)
 
 
 #: Where a value of each field type may come from (see the module docstring).
@@ -388,9 +402,17 @@ _BODY_TILT = replace(_TILT, only_when=("on", PRESENT))
 #: The first body turns the whole part (schema 1.12; V2-stage4b-0c.md 3.3, revision 17; frame.md, "The part turned").
 _ORIENTATION = _f(
     "orientation", FieldType.ORIENTATION,
-    "the first body only: the whole part, drafted as it stands before it is turned, then turned: "
+    "a body standing on no face: the first body's turns the whole part, drafted as it stands before it is turned; "
+    "a body at its own place, itself, about its own origin before it is moved there: "
     '{"turns": [{"about": {"choose": "x", "from": ...}, "angle": angle}, ...]}, one to three turns, each about one '
-    "of the part's axes through the origin, anticlockwise seen from that axis's + end, in order",
+    "of the part's axes, anticlockwise seen from that axis's + end, in order",
+    required=False, only_when=("on", ABSENT),
+)  # fmt: skip
+#: A body at its own place, fused with what is there (schema 1.13; V2-stage4b-0c.md 3.3, revision 18).
+_AT = _f(
+    "at", FieldType.AT,
+    "a body other than the first that stands on no face: where its own origin goes (the point the first body sits "
+    'on), in the part as drafted: {"x": size, "y": size, "z": size}, signed; an axis not given is 0',
     required=False, only_when=("on", ABSENT),
 )  # fmt: skip
 
@@ -409,6 +431,7 @@ KINDS: Mapping[str, KindSpec] = {
                 _BODY_PLACE,
                 _BODY_TILT,
                 _TILT_TOWARDS,
+                _AT,
                 _ORIENTATION,
             ),
             faces=BLOCK_FACES,
@@ -427,6 +450,7 @@ KINDS: Mapping[str, KindSpec] = {
                 _BODY_PLACE,
                 _BODY_TILT,
                 _TILT_TOWARDS,
+                _AT,
                 _ORIENTATION,
             ),
             faces=(*ROUND_FACES, *INNER_ROUND_FACES),
@@ -448,6 +472,7 @@ KINDS: Mapping[str, KindSpec] = {
                 _AXIS,
                 _ON_BODY,
                 _BODY_PLACE,
+                _AT,
                 _ORIENTATION,
             ),
             faces=(*ROUND_FACES, "bore"),
@@ -479,6 +504,7 @@ KINDS: Mapping[str, KindSpec] = {
                 ),
                 _ON_BODY,
                 _BODY_PLACE,
+                _AT,
                 _ORIENTATION,
             ),
             faces=("surface", "-end"),
@@ -497,6 +523,7 @@ KINDS: Mapping[str, KindSpec] = {
                 _AXIS,
                 _ON_BODY,
                 _BODY_PLACE,
+                _AT,
                 _ORIENTATION,
             ),
             faces=ROUND_FACES,
@@ -517,6 +544,7 @@ KINDS: Mapping[str, KindSpec] = {
                 _AXIS,
                 _ON_BODY,
                 _BODY_PLACE,
+                _AT,
                 _ORIENTATION,
             ),
             faces=("+end", "-end", "side"),
@@ -535,6 +563,7 @@ KINDS: Mapping[str, KindSpec] = {
                 _AXIS,
                 _ON_BODY,
                 _BODY_PLACE,
+                _AT,
                 _ORIENTATION,
             ),
             faces=("+end", "-end", "side"),

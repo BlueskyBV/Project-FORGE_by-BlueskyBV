@@ -631,16 +631,24 @@ class _Compiler:
             self._moved(item)
             return
         COMPILE[item.kind].checks(self, item)
+        if item.get("at") is not None:  # a body at its own place (schema 1.13), not turned: its sizes checked as above
+            self.skip(item, "at", "a body at its own place: where it is is held by where its faces are, as the oracle "
+                      "builds them", "face accounting")  # fmt: skip
+        elif item.get("orientation") is not None:  # the whole part turned (schema 1.12)
+            self.skip(item, "orientation", "the whole part turned: every check asks the part moved back by it, and "
+                      "fails a part turned otherwise", "every check")  # fmt: skip
 
     def _moved(self, item: Item) -> None:
-        """An item on a turned item's face (place.md, "A turned item's faces"): made upright, then moved, its every
-        leaf is held by its faces, as the oracle builds them; its sizes are feature sizes where it is."""
+        """An item on a turned item's face (place.md, "A turned item's faces"), or a body turned at its own place
+        (schema 1.13): made upright, then moved, its every leaf is held by its faces, as the oracle builds them; its
+        sizes are feature sizes where it is."""
         for value in item.fields.values():
             if isinstance(value, Value) and value.quantity.unit.dimension == LENGTH and value.made_in("mm") > 0:
                 self.size(item, value.made_in("mm"))
+        where = "it is turned at its own place" if item.get("at") is not None else "it is on a turned item's face"
         for name in leaves(item):
-            self.skip(item, name, "it is on a turned item's face: its sizes, where it is and its turn are held by "
-                      "where its faces are, as the oracle builds them", "face accounting")  # fmt: skip
+            self.skip(item, name, f"{where}: its sizes, where it is and its turn are held by where its faces are, as "
+                      "the oracle builds them", "face accounting")  # fmt: skip
 
     def copies(self, item: Item) -> tuple[Copy, ...]:
         return self.placed.copies.get(item.id, ())

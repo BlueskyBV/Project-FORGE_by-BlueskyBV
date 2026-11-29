@@ -11,6 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from forge_spec.draft import (
+    At,
     AxisPosition,
     Choice,
     EdgeSet,
@@ -174,6 +175,8 @@ def _generic(value: FieldValue) -> str:
         return (", ".join(value.faces) or "none") + _tag(value.provenance)
     if isinstance(value, Profile):
         return _outline(value)
+    if isinstance(value, At):
+        return _own_place(value, None)
     return str(value)
 
 
@@ -196,11 +199,24 @@ class _Line:
         return "".join(f"; {n} {_generic(self.item.fields[n])}" for n in left)
 
 
+def _own_place(place_at: At, orientation: FieldValue | None) -> str:
+    """A body at its own place (schema 1.13), in words: "at x 0 (assumed), y 0 (assumed), z 15 mm, turned 90 deg about
+    z about that point, fused with what is there"."""
+    where = ", ".join(f"{axis} {_v(v) if v is not None else '0 (assumed)'}" for axis, v in place_at.axes())
+    turned = "" if not isinstance(orientation, Orientation) else (
+        ", turned " + ", then ".join(f"{_v(turn.angle)} about {_c(turn.about)}" for turn in orientation.turns)
+        + " about that point")  # fmt: skip
+    return f"at {where}{turned}, fused with what is there"
+
+
 def _where(line: _Line, *, cut: bool = False) -> str:
     on = line.get("on")
     place = line.get("place")
     if not isinstance(on, On):
         orientation = line.get("orientation")
+        place_at = line.get("at")
+        if isinstance(place_at, At):  # a body at its own place (schema 1.13)
+            return f"at its own place, its origin {_own_place(place_at, orientation)}"
         if not isinstance(orientation, Orientation):
             return "at the origin"
         from forge_spec.orientation import pointing, turn_of

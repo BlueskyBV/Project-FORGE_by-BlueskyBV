@@ -1181,7 +1181,7 @@ def part_turn(spec: PartSpec) -> Motion | None:
     from forge_spec.draft import Orientation
 
     for item in spec.items:
-        if not (_entry(item.kind).is_body and _on(item) is None):
+        if not (_entry(item.kind).is_body and _on(item) is None and item.get("at") is None):
             continue
         orientation = item.get("orientation")
         if not isinstance(orientation, Orientation):
@@ -1203,7 +1203,11 @@ def place(spec: PartSpec) -> Placed:
     first = True
     for item in sequence:
         on = _on(item)
-        if _entry(item.kind).is_body and on is None:
+        if _entry(item.kind).is_body and on is None and item.get("at") is not None:
+            if first:
+                raise PlaceError(item.id, "the first body sits on the origin: it has no at")
+            layout.copies[item.id] = (_at_its_place(item, layout),)
+        elif _entry(item.kind).is_body and on is None:
             if not first:
                 raise PlaceError(
                     item.id,
@@ -1260,6 +1264,28 @@ def _hole_diameter(item: Item) -> float:
             )
         return entry.size_mm
     raise PlaceError(item.id, "its diameter is neither a size nor a standard fit")
+
+
+def _at_its_place(item: Item, layout: _Layout) -> Copy:
+    """A body at its own place (schema 1.13; frame.md, "A body at its own place"), the judge's way: made as the first
+    body is with its origin at its point (an axis not given at 0), then turned about that point by its own turns."""
+    from forge_spec.draft import At, Orientation
+
+    place_at = item.get("at")
+    if not isinstance(place_at, At):
+        raise PlaceError(item.id, "a body at its own place says where (at)")
+    point = tuple(0.0 if v is None else _length(v) for _, v in place_at.axes())
+    up = "+z"
+    if _entry(item.kind).axial:
+        up = "+" + (_choice(item, "axis") or "z")
+    copy = _body(item, layout, 0, None, (point[0], point[1], point[2]), up, FLAT_AXES[up[1]], None)
+    orientation = item.get("orientation")
+    if not isinstance(orientation, Orientation):
+        return copy
+    motion = Motion(((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)), (0.0, 0.0, 0.0))
+    for step in orientation.turns:
+        motion = Motion.about(copy.point, unit("+" + step.about.value), turn(step.angle.made_in("deg"))).after(motion)
+    return _moved_copy(copy, motion, layout)
 
 
 def _first_body(item: Item, layout: _Layout) -> Copy:

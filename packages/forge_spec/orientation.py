@@ -27,9 +27,10 @@ __all__ = ["first_body", "pointing", "turn_of", "turned", "turns_said", "upright
 
 
 def first_body(spec: PartSpec) -> Item | None:
-    """The body whose orientation turns the part: the one item that may have one, the first body (the schema gives it
-    to a body with no ``on`` alone); None where the part isn't turned."""
-    return next((item for item in spec.items if isinstance(item.get("orientation"), Orientation)), None)
+    """The body whose orientation turns the whole part: the first body, the one with an orientation and neither an
+    ``on`` nor an ``at`` (a body at its own place turns itself alone, schema 1.13); None where the part isn't turned."""
+    return next((item for item in spec.items if isinstance(item.get("orientation"), Orientation)
+                 and item.get("at") is None), None)  # fmt: skip
 
 
 def turn_of(turns: Sequence[Turn]) -> Rigid:

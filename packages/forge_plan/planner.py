@@ -619,9 +619,9 @@ def _plan(
 def _turns(spec: PartSpec) -> tuple[tuple[tuple[tuple[float, float, float], float], ...], str]:
     """The first body's orientation, as the planner writes it: each turn's axis (a unit vector along the part's axis it
     names) and its angle in degrees, in order; and the first body's id. None where the part isn't turned."""
-    for item in spec.items:  # the schema gives an orientation to the first body alone
+    for item in spec.items:  # the first body's, which has no at (a body at its own place turns itself alone)
         orientation = item.get("orientation")
-        if isinstance(orientation, Orientation):
+        if isinstance(orientation, Orientation) and item.get("at") is None:
             return tuple((unit(turn.about.value), turn.angle.made_in("deg")) for turn in orientation.turns), item.id
     return (), ""
 

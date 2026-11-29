@@ -263,7 +263,8 @@ class TheGenerator(unittest.TestCase):
         case = generate(15)
         self.assertEqual(case.plan[0].turns, (("y", 90.0),))
         self.assertIn("the whole part then turned 90 degrees about y", case.brief)
-        self.assertEqual(draft_of(case.items)["schema_version"], "1.12")
+        # 1.13: the seed also crosses its body with a bar at its own place (test_v2_plan_at).
+        self.assertEqual(draft_of(case.items)["schema_version"], "1.13")
         assert case.truth is not None and case.truth.turned is not None
         self.assertEqual(case.truth.turned, ((0.0, 0.0, 1.0), (0.0, 1.0, 0.0), (-1.0, 0.0, 0.0)))
         report = check_draft(number_words(case.brief), read_answer(draft_of(case.items)))

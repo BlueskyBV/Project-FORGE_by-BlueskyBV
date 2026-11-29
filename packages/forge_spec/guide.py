@@ -81,7 +81,7 @@ __all__ = [
 
 #: Changes whenever what the writer is told changes, so a recorded answer is
 #: never replayed against instructions it wasn't written for.
-GUIDE_VERSION = 35
+GUIDE_VERSION = 36
 
 #: The worked example the writer is shown: a brief written for it (not from
 #: the corpus or a blind set), and a draft the checks pass with no problem,
@@ -359,6 +359,10 @@ def _defs() -> dict[str, Any]:
             "schema 1.12: the whole part, drafted as it stands before it is turned, turned: each turn about one of "
             "the part's axes through the origin, anticlockwise seen from that axis's + end, in order",
         ),
+        "at": _obj(
+            {axis: _ref("signed_length") for axis in AXES}, (),
+            "schema 1.13: where a body at its own place has its origin, in the part as drafted; an axis not given is 0",
+        ),
         "pattern": {"oneOf": [_pattern_schema(kind) for kind in PATTERN_FIELDS]},
         "concentric": _obj(
             {"item": _ref("id"), "from": _ref("stated")}, ("item", "from")
@@ -426,6 +430,7 @@ _FIELD_DEFS: Mapping[FieldType, str] = {
     FieldType.COUNTERBORE: "counterbore",
     FieldType.COUNTERSINK: "countersink",
     FieldType.ORIENTATION: "orientation",
+    FieldType.AT: "at",
 }
 
 
@@ -576,6 +581,7 @@ def _type_name(spec: FieldSpec) -> str:
         FieldType.COUNTERBORE: "counterbore",
         FieldType.COUNTERSINK: "countersink",
         FieldType.ORIENTATION: "orientation",
+        FieldType.AT: "a point",
     }[spec.type]
 
 

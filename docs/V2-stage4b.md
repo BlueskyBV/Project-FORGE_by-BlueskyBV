@@ -246,9 +246,9 @@ kind modules on the same foundation, never as a rebuild of it.
   its end (5.2); a slot goes round a side as a keyway, and a pocket may
   be a hexagon (a nut trap) or of its own outline (schema 1.9). Its
   fourth step is minors, with no major (V2-stage4b-0c.md, revision 17):
-  the whole part turned by its first body (schema 1.12) done; next, a
-  body's own place among others, then start conditions and two
-  directions.
+  the whole part turned by its first body (schema 1.12) and a body at its
+  own place among others (crossing bodies, schema 1.13) done; next, start
+  conditions and two directions.
 - **4b.0d, the rest, in four parts, old against new after each:** d1 the
   oracle and the reader (items 4, 5, 9, 24, the continuity check kind, and
   the oracle's certified face-face intersections with convex, concave and

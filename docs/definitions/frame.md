@@ -16,7 +16,8 @@ Status: **draft, for your approval.**
   - a whole ball rests on the origin: its centre is at (0, 0, diameter/2);
   - a dome has the centre of its flat face at the origin and rises along +Z.
 - Every other item stands on, or cuts into, a face of an item made before
-  it. Nothing is placed by coordinates.
+  it, but a body at its own place (below), the one thing placed by
+  coordinates.
 
 ## The part turned
 
@@ -46,6 +47,34 @@ about the part's fixed axes.
   a row about one axis (give them as one) are faults. A body standing on a
   face doesn't take an orientation: it turns in the face's plane and leans
   on it there (place.md, `turn`; `tilt`).
+
+## A body at its own place
+
+A body other than the first may take `at` in place of `on` (schema 1.13):
+`{"x": size, "y": size, "z": size}`, signed, an axis not given 0 (assumed,
+and said so). It is for bodies that cross where no face is there to stand
+on: a plus sign's two bars, a jack's three rods, balls in a row, a rod
+through a block.
+
+- **Its point is where its own origin goes**, in the part as drafted (before
+  the whole part is turned, where it is): the point the first body sits on
+  at the origin, as above (a block's or a cylinder's bottom face's centre, a
+  ball's lowest point, a dome's flat face's centre).
+- **It is made as the first body is**, at the origin; turned by its own
+  `orientation`, if it has one, about that point (the turns as above, of it
+  alone); moved to its point; and fused with what is made before it.
+- **It must meet what is made before it**, or the part would come apart:
+  the solver can't make one whose box meets nothing made before it.
+- **A cut made before it doesn't go into it.** One that goes through it is
+  made after it; one made before it, where the body would fill it, is asked
+  about. Made before the cut or after it, a body over a cut's mouth, or over
+  where a cut right through its body comes out, closes it: asked about too.
+  A cut made after the body, where the body is, cuts it as it cuts the rest
+  (a rod through a plate, cross-drilled by the plate's hole).
+- What stands on it or cuts into it is placed on its faces as they are made,
+  turned with it.
+- The first body itself can't take `at`: it is where the part starts. A body
+  that stands on a face takes `on`, not `at`.
 
 ## Faces
 

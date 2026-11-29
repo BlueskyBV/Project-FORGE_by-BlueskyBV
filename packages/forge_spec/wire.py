@@ -12,6 +12,7 @@ from typing import Any
 
 from .draft import (
     SPEC_FORMAT,
+    At,
     AxisPosition,
     Choice,
     Counterbore,
@@ -173,6 +174,8 @@ def _field(value: Any) -> Any:
                 "from": provenance_to_wire(value.provenance)}  # fmt: skip
     if isinstance(value, Place):
         return _place(value)
+    if isinstance(value, At):
+        return {axis: value_to_wire(v) for axis, v in value.axes() if v is not None}
     if isinstance(value, Orientation):
         return {"turns": [{"about": _field(turn.about), "angle": value_to_wire(turn.angle)} for turn in value.turns]}
     if isinstance(value, str):

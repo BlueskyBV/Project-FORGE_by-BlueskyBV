@@ -86,6 +86,7 @@ __all__ = [
     "PATTERN_FIELDS",
     "PATTERN_REQUIRED",
     "SPEC_FORMAT",
+    "At",
     "AxisPosition",
     "Choice",
     "Counterbore",
@@ -294,6 +295,19 @@ class Orientation:
 MOST_TURNS = 3
 
 
+@dataclass(frozen=True)
+class At:
+    """Where a body at its own place has its origin, in the part as drafted (schema 1.13): each axis's signed length,
+    None where it isn't given (0, as an assumption the solver says)."""
+
+    x: Value | None
+    y: Value | None
+    z: Value | None
+
+    def axes(self) -> tuple[tuple[str, Value | None], ...]:
+        return (("x", self.x), ("y", self.y), ("z", self.z))
+
+
 FieldValue = (
     Value
     | Count
@@ -310,6 +324,7 @@ FieldValue = (
     | Profile
     | Place
     | Orientation
+    | At
     | str
 )
 
@@ -1084,6 +1099,27 @@ def _place(raw: Any, at: str, problems: Problems) -> Place | None:
     return Place(axes, angle, pattern, concentric, concentric_provenance, turn, latitude)
 
 
+def _at(raw: Any, at: str, problems: Problems) -> At | None:
+    """Where a body at its own place has its origin (schema 1.13): signed lengths along x, y and z; an axis not given is
+    0, which the solver says ({}: at the origin)."""
+    obj = _object(raw, at, problems, '{"x": size, "y": size, "z": size}', {"x", "y", "z"})
+    if obj is None:
+        return None
+    found: dict[str, Value | None] = {"x": None, "y": None, "z": None}
+    before = len(problems.faults)
+    for axis in ("x", "y", "z"):
+        if axis not in obj:
+            continue
+        value = read_value(obj[axis], at + pointer(axis), problems)
+        if value is not None and value.quantity.unit.dimension != LENGTH:
+            problems.fault(at + pointer(axis, "unit"), f"a length, got {value.unit!r}")
+            continue
+        found[axis] = value
+    if len(problems.faults) > before:
+        return None
+    return At(found["x"], found["y"], found["z"])
+
+
 def _orientation(raw: Any, at: str, problems: Problems) -> Orientation | None:
     """The first body's orientation (schema 1.12): one to three turns, each about one of the part's axes by an angle
     that turns it (neither nothing nor past a whole turn either way), no two in a row about one axis."""
@@ -1197,6 +1233,8 @@ def _read_field(
         return _countersink(raw, at, problems)
     if t is FieldType.ORIENTATION:
         return _orientation(raw, at, problems)
+    if t is FieldType.AT:
+        return _at(raw, at, problems)
     raise AssertionError(f"no reader for {t}")  # pragma: no cover - every type has one
 
 
@@ -1363,6 +1401,10 @@ def read_draft(raw: Any) -> tuple[PartSpec | None, Problems]:
                         problems.fault(pointer("items", n, leans),
                                        f'a {item.kind}\'s {leans} is schema {since[0]}.{since[1]}\'s: give the '
                                        f'draft\'s "schema_version": "{since[0]}.{since[1]}"')  # fmt: skip
+                if item.get("at") is not None and version < (1, 13):
+                    problems.fault(pointer("items", n, "at"),
+                                   'a body at its own place is schema 1.13\'s: give the draft\'s "schema_version": '
+                                   '"1.13"')  # fmt: skip
                 if item.get("orientation") is not None and version < (1, 12):
                     problems.fault(pointer("items", n, "orientation"),
                                    'the part turned is schema 1.12\'s: give the draft\'s "schema_version": "1.12"')  # fmt: skip

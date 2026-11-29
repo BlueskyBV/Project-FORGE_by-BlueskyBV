@@ -5,7 +5,7 @@ from __future__ import annotations
 from forge_spec.draft import Choice, Item, Orientation, PartSpec
 from forge_spec.items.checks._common import Collect, size_of
 from forge_spec.items.checks.protocol import SpecCheckKind
-from forge_spec.orientation import pointing, turn_of
+from forge_spec.orientation import pointing, turn_of, turned
 from forge_spec.placement import Layout
 from forge_spec.schema import WAY_WORDS
 from forge_spec.words import NumberedBrief
@@ -55,13 +55,23 @@ class Sphere(SpecCheckKind):
                     return  # the draft says so itself
                 wanted = WAY_WORDS[_plain(brief.word(way).text)]
                 orientation = item.get("orientation")
-                faces = pointing(turn_of(orientation.turns), "-z") if isinstance(orientation, Orientation) else "-z"
+                motion = turn_of(orientation.turns) if isinstance(orientation, Orientation) else None
+                own_place = item.get("at") is not None
+                if own_place:  # a dome at its own place (schema 1.13): turned by its own turns, then the part's
+                    part = turned(spec)
+                    motion = part if motion is None else motion if part is None else part.after(motion)
+                faces = pointing(motion, "-z") if motion is not None else "-z"
                 if faces in wanted:
                     return
                 said = brief.quote(tuple(range(i, way + 1)))
-                if not isinstance(orientation, Orientation):
+                if motion is None:
+                    which = "it" if own_place else "the part"
                     c.add("fault", at, f"{item.id}'s flat side faces down as drafted, and the brief has it sit "
-                          f"{said!r}: turn the part so (its orientation), or say in unable that Forge can't")  # fmt: skip
+                          f"{said!r}: turn {which} so (its orientation), or say in unable that Forge can't")  # fmt: skip
+                elif not isinstance(orientation, Orientation):
+                    facing = faces or "none of the part's six ways"
+                    c.add("fault", at, f"as the part is turned, {item.id}'s flat side faces {facing}; the brief has it "
+                          f"sit {said!r} ({' or '.join(wanted)}): turn it so (its orientation)")  # fmt: skip
                 else:
                     facing = faces or "none of the part's six ways"
                     c.add("fault", at + "/orientation", f"turned so, {item.id}'s flat side faces {facing}; the brief "

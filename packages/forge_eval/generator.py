@@ -215,8 +215,11 @@ class Feature:
     #: face.
     end: End | None = None
     #: The first body's: the whole part turned (schema 1.12; frame.md, "The part turned"), each turn about one of the
-    #: part's axes by its angle in degrees, in order.
+    #: part's axes by its angle in degrees, in order. A body at its own place's: it alone turned so, about its point.
     turns: tuple[tuple[str, float], ...] = ()
+    #: A body at its own place (schema 1.13; frame.md, "A body at its own place"): where its own origin goes, in the
+    #: part as drafted (mm). It is made as the first body is, turned by its ``turns``, moved there and fused.
+    at: Vec | None = None
 
 
 Plan = tuple[Feature, ...]
@@ -1207,9 +1210,11 @@ def _leaning_round_side(f: Feature, index: int, p: Array, n: Array, u: Array, w:
 
 
 def _clear_of_the_lean(f: Feature, side: _Flat, new: Sequence[Step], part: _Part) -> None:
-    """What stands on a leaning box's side stays clear of the face the box leans on, by the gap (V2-stage4b-0c.md 3.3,
-    step 5's sides): every corner of the box round each of its solids, as the solver asks of the box round it as it
-    stands upright on the side, moved with the box."""
+    """What stands on a leaning box's side, or on its far face, stays clear of the face the box leans on, by the gap
+    (V2-stage4b-0c.md 3.3, step 5's sides): every corner of the box round each of its solids, as the solver asks of the
+    box round it as it stands upright on the face, moved with the box. On the far face of a box leaning steeply, a
+    post near its low edge reaches down past that face (generated part 247's mutant, a post 0.6 mm longer: drawn, the
+    solver asked about it)."""
     item, index, _ = side.key
     leaner = next((c for c in part.copies.get(item, []) if c.index == index), None)
     under = part.flats.get(leaner.host) if leaner is not None and leaner.host is not None else None
@@ -1975,7 +1980,7 @@ def _on_flat(
             )
     if strict and standing:
         _stands_in_air(f, made, part.steps[first:], (*part.steps[:first], *part.late))
-        if face.leans:
+        if face.leans or face.slant is not None:  # a leaning item's side, or its far face (generated part 247's mutant)
             _clear_of_the_lean(f, face, part.steps[first:], part)
     _in_room(face, before, part)
     if standing and face.hollow is not None:
@@ -3248,7 +3253,25 @@ def _item_said(f: Feature, w: Writer, names: Mapping[str, str], found: dict[str,
         # The generator's first body stands upright.
         w.say(", ")
         found["axis"] = _chosen(w, "z", "its axis along z")
-    if f.on is None and f.turns:  # the whole part turned (schema 1.12): drafted upright, then turned so
+    if f.on is None and f.at is not None:  # a body at its own place (schema 1.13): made so, turned, moved there
+        w.say(", crossing the body, its own origin (where it would sit as the first body) at ")
+        point: dict[str, Any] = {}
+        for k, axis in enumerate("xyz"):
+            w.say("" if not k else " and " if k == 2 else ", ")
+            point[axis] = _mm(w, f.at[k], before=f"{axis} ")
+        found["at"] = point
+        if f.turns:
+            w.say(", turned ")
+            its_turns: list[dict[str, Any]] = []
+            for k, (about, degrees) in enumerate(f.turns):
+                w.say("" if not k else ", then ")
+                angle = _mm(w, degrees, unit="deg")
+                w.say(" ")
+                its_turns.append({"about": _chosen(w, about, f"about {about}"), "angle": angle})
+            w.say(" about that point")
+            found["orientation"] = {"turns": its_turns}
+        w.say(", fused to it")
+    elif f.on is None and f.turns:  # the whole part turned (schema 1.12): drafted upright, then turned so
         w.say(", the whole part then turned ")
         turned: list[dict[str, Any]] = []
         for k, (about, degrees) in enumerate(f.turns):
@@ -3452,7 +3475,63 @@ def _chain(f: Feature, plan: Plan) -> set[str]:
 
 def _build_one(f: Feature, plan: Plan, part: _Part, strict: bool) -> None:
     """One item of a plan: its copies, its solids and the faces it makes or changes."""
+    if f.on is None and f.at is not None:
+        _at_its_place(f, plan, part, strict)
+        return
     _draw(f.kind).build_one(f, plan, part, strict)
+
+
+#: How far a body at its own place keeps clear of everything made before it but the first body (mm), and the least
+#: share of it that is in the part made so far, and out of it.
+_AT_CLEAR, _AT_SHARE = 1.0, 0.15
+
+
+def _at_its_place(f: Feature, plan: Plan, part: _Part, strict: bool) -> None:
+    """A body at its own place (schema 1.13): made as the first body is, at the origin, turned by its own turns about
+    it, then moved to its point, and fused with the part made so far. The generator puts it last, crossing the first
+    body alone: clear of everything else made before it by :data:`_AT_CLEAR` (whose faces and edges it would cover),
+    with a share of it in the part and a share out of it. Nothing stands on it or is cut into it."""
+    assert f.at is not None
+    alone = _Part()
+    _draw(f.kind).first(replace(f, at=None, turns=()), alone)
+    rows = np.asarray(_turned_rows(f.turns) if f.turns else ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
+    point = np.asarray(f.at, dtype=np.float64)
+
+    def moved(v: Vec) -> Vec:
+        found = fv.matmul(rows, np.asarray(v, dtype=np.float64))
+        return float(found[0]) + 0.0, float(found[1]) + 0.0, float(found[2]) + 0.0
+
+    steps: list[Step] = []
+    for step in alone.steps:
+        solid = step.solid
+        if not isinstance(solid, Prism):
+            raise DoesNotFitError(f"{f.id}: the generator puts a block or a cylinder at its own place")
+        centre = tuple(float(x) + 0.0 for x in point + np.asarray(moved(solid.centre)))
+        steps.append(Step(f.id, step.index, step.add, replace(solid, centre=centre, first=moved(solid.first),  # type: ignore[arg-type]
+                                                            second=moved(solid.second), normal=moved(solid.normal))))  # fmt: skip
+    if strict:
+        first = plan[0].id
+        for step in steps:
+            lo, hi = bounds(step.solid)
+            for other in (*part.steps, *part.late):
+                if other.item == first:
+                    continue
+                a, b = bounds(other.solid)
+                if np.all(lo < b + _AT_CLEAR) and np.all(a < hi + _AT_CLEAR):
+                    raise DoesNotFitError(f"{f.id}, at its own place, comes near {other.item}")
+            for zone_lo, zone_hi in part.zones:
+                if np.all(lo < np.asarray(zone_hi) + _AT_CLEAR) and np.all(np.asarray(zone_lo) < hi + _AT_CLEAR):
+                    raise DoesNotFitError(f"{f.id}, at its own place, comes near a rounding")
+            grid = np.linspace(0.05, 0.95, 7)
+            points = np.array([lo + (hi - lo) * np.array(t) for t in itertools.product(grid, grid, grid)])
+            points = points[step.solid.contains(points)]
+            made = Truth({}, tuple(part.steps)).inside(points)
+            share = float(made.mean()) if len(points) else 0.0
+            if not _AT_SHARE <= share <= 1.0 - _AT_SHARE:
+                raise DoesNotFitError(f"{f.id}, at its own place, is {share:.0%} in the part made so far")
+    part.copies[f.id] = [Copy(f.id, 0, None, (float(point[0]) + 0.0, float(point[1]) + 0.0, float(point[2]) + 0.0),
+                              moved((0.0, 0.0, 1.0)), ("x", "y"))]  # fmt: skip
+    part.steps += steps
 
 
 #: Each face a shell may leave open, and its opposite (shell.md).
@@ -4712,12 +4791,14 @@ def _option_since(item: Mapping[str, Any]) -> tuple[int, int]:
 
 def draft_of(items: Iterable[Mapping[str, Any]], name: str = "generated") -> dict[str, Any]:
     """A generated part's draft: its items, in the least schema version that reads them (forge_spec.versions):
-    1.12 where the whole part is turned, 1.9 where it chooses an option 1.9 added (a hexagonal pocket), 1.8 where a cut goes through the next face, 1.7 where one goes through everything or up to a face, 1.6 where an
+    1.13 where a body is at its own place, 1.12 where the whole part is turned, 1.9 where it chooses an option 1.9 added (a hexagonal pocket), 1.8 where a cut goes through the next face, 1.7 where one goes through everything or up to a face, 1.6 where an
     item is on a ball's surface (place.latitude), 1.5 where a body leans on its face, 1.4 where an item names its face's own axes (u and v), 1.3 where one leans
     on its face (tilt), 1.2 where one is
     turned in it (place.turn), else the first, so a part that does none of these is read, and its spec's digest
     made, as it always was."""
     found = list(items)
+    if any("at" in item for item in found):
+        return {"schema_version": "1.13", "name": name, "items": found}  # a body at its own place
     if any("orientation" in item for item in found):
         return {"schema_version": "1.12", "name": name, "items": found}  # the whole part turned
     if any(_option_since(item) >= (1, 9) for item in found):
@@ -5549,8 +5630,52 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
                                      part)  # fmt: skip
             _hollowed_now_and_then(seed, k, plan[before], plan, part)
     _decorate(seed, plan, tries)
+    _at_its_place_now_and_then(random.Random(f"forge-eval at its own place {seed}"), plan)
     _part_turned_now_and_then(random.Random(f"forge-eval part turned {seed}"), plan)
     return render(tuple(plan))
+
+
+#: How often a body at its own place crosses the first body (schema 1.13), from a stream of its own; how often it is
+#: a block (else a cylinder); how often it is turned; and how many tries it gets to fit.
+_AT_ITS_PLACE, _AT_BLOCK, _AT_TURNED, _AT_TRIES = 0.1, 0.6, 0.5, 8
+
+
+def _at_its_place_now_and_then(rng: random.Random, plan: list[Feature]) -> None:
+    """Now and then a body at its own place (schema 1.13), last, from a stream of its own (a seed that draws none stays
+    as it was drawn): a block or a cylinder crossing the first body, its point within the box round it, now and then
+    turned (a quarter turn or an angle between, about any axis). It is kept only if the part it makes is valid
+    (:func:`_at_its_place`)."""
+    if rng.random() >= _AT_ITS_PLACE:
+        return
+    part = _build(tuple(plan), True)
+    made = [step for step in part.steps if step.item == plan[0].id and step.add]
+    if not made:
+        return
+    lo = np.min([bounds(step.solid)[0] for step in made], axis=0)
+    hi = np.max([bounds(step.solid)[1] for step in made], axis=0)
+    n = sum(1 for f in plan if f.at is not None)
+    for _ in range(_AT_TRIES):
+        reach = float(np.max(hi - lo))
+        if rng.random() < _AT_BLOCK:
+            body = Feature(f"cross{n + 1}", "block", {"length": _q(rng.uniform(0.3, 1.0) * reach, 0.5),
+                                                      "width": _q(rng.uniform(4.0, 20.0), 0.5),
+                                                      "height": _q(rng.uniform(4.0, 20.0), 0.5)})  # fmt: skip
+        else:
+            body = Feature(f"cross{n + 1}", "cylinder", {"diameter": _q(rng.uniform(4.0, 20.0), 0.5),
+                                                         "length": _q(rng.uniform(0.3, 1.0) * reach, 0.5)})  # fmt: skip
+        point = tuple(_q(rng.uniform(lo[k] + 0.1 * (hi[k] - lo[k]), hi[k] - 0.1 * (hi[k] - lo[k])), 0.5) for k in range(3))
+        turns: tuple[tuple[str, float], ...] = ()
+        if rng.random() < _AT_TURNED:
+            about = rng.choice("xyz")
+            degrees = rng.choice((90.0, -90.0)) if rng.random() < 0.5 else _q(rng.uniform(5.0, 85.0), 0.5) * rng.choice((1, -1))
+            turns = ((about, degrees),)
+        candidate = replace(body, at=point, turns=turns)  # type: ignore[arg-type]
+        try:
+            render((*plan, candidate))
+        except DoesNotFitError:
+            continue
+        plan.append(candidate)
+        return
 
 
 #: How often a cut just drawn on a flat face ends by a condition instead (schema 1.7; V2-stage4b-0c.md 3.5, item 2b's
@@ -6277,6 +6402,10 @@ def _changes(f: Feature, plan: Plan) -> Iterator[tuple[str, list[Feature]]]:
         yield (f"orientation.turns.{k}.about",
                [replace(f, turns=(*f.turns[:k], (other, degrees), *f.turns[k + 1 :]))
                 for other in "xyz" if other != about and other not in neighbours])  # fmt: skip
+    if f.at is not None:  # a body at its own place (schema 1.13): its point moved along each axis
+        for k, axis in enumerate("xyz"):
+            yield (f"at.{axis}", [replace(f, at=tuple(_q(v + d) if j == k else v for j, v in enumerate(f.at)))  # type: ignore[arg-type]
+                                  for d in _by(abs(f.at[k]))])  # fmt: skip
     if f.end is not None and f.end.face is not None and f.depth is not None:
         # Up to a face: less far short of it, or further (its depth as drawn with it).
         end = f.end

@@ -52,6 +52,7 @@ from forge_numeric import scalar as fs
 
 from .checks import SpecReport
 from .draft import (
+    At,
     AxisPosition,
     Choice,
     Counterbore,
@@ -275,6 +276,8 @@ def _to_show(item: Item) -> dict[str, str]:
             towards = item.get("tilt_towards")
             way = f" towards {towards.value[0]}{towards.value[1].upper()}" if isinstance(towards, Choice) else ""
             out[name] = f"leaning {_value(value)}{way}{_tag(towards.provenance) if isinstance(towards, Choice) else ''}"
+        elif isinstance(value, At):  # a body at its own place (schema 1.13)
+            out[name] = "at " + ", ".join(f"{axis} {_value(v) if v is not None else '0'}" for axis, v in value.axes())
         elif isinstance(value, _SHOWN):
             out[name] = f"{name.replace('_', ' ')} {_generic(value)}"
     return out

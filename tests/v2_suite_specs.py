@@ -925,8 +925,21 @@ UNDRAFTED["C06"] = (
     "six rods round a pole, 60 degrees apart: Forge stands items round a rod's side a quarter "
     "turn apart only, for now (the spec checks say UNABLE)"
 )
-UNDRAFTED["C07"] = ("three rods crossing through one another's middles: every body after the first stands on an "
-                    "earlier one's face, so none can pass through another")  # fmt: skip
+@drafts("C07")
+def _c07(b: NumberedBrief) -> Draft:
+    # The first rod stands upright on the origin; the other two lie along x and y, each at its own place (schema 1.13),
+    # its own -end centre half a rod out from the first's middle.
+    def rod(id_: str, axis: str, at_: dict[str, Any] | None = None) -> dict[str, Any]:
+        return item(id_, "cylinder", cite(b, "three 6 mm rods") + cite(b, "one along each axis"), diameter=mm(b, 6, "6 mm rods"),
+                    length=mm(b, 40, "each 40 mm long"), axis=choose(axis, said(b, "one along each axis")),
+                    **({"at": at_} if at_ is not None else {}))  # fmt: skip
+
+    half = cite(b, "each 40 mm long") + cite(b, "crossing at their centres")
+    return draft("jack", [
+        rod("rod_z", "z"),
+        rod("rod_x", "x", {"x": formula(-20, "-40 mm / 2", half), "z": formula(20, "40 mm / 2", half)}),
+        rod("rod_y", "y", {"y": formula(-20, "-40 mm / 2", half), "z": formula(20, "40 mm / 2", half)}),
+    ], material=made_of(b, "PLA"), silent=[no_load(b)])  # fmt: skip
 
 
 # ----------------------------------------------------------------------
@@ -938,8 +951,21 @@ UNDRAFTED["A01"] = (
 UNDRAFTED["A02"] = (
     "a ball cut out of a cube: no kind cuts a ball's shape (a pocket is flat-bottomed)"
 )
-UNDRAFTED["A03"] = ("balls fused in a row: every body after the first stands on an earlier one's flat face, and "
-                    "a ball has none")  # fmt: skip
+@drafts("A03")
+def _a03(b: NumberedBrief) -> Draft:
+    # A row up z: the first ball rests on the origin, the others each at its own place (schema 1.13), its lowest point
+    # 15 mm further up.
+    def ball(id_: str, at_: dict[str, Any] | None = None) -> dict[str, Any]:
+        return item(id_, "sphere", cite(b, "Three 20 mm PLA balls"), diameter=mm(b, 20, "20 mm"),
+                    portion=choose("whole", said(b, "balls")), **({"at": at_} if at_ is not None else {}))  # fmt: skip
+
+    first = ball("ball_1")
+    first["words"] = sorted({*first["words"], *cite(b, "fused into one piece")})
+    return draft("three balls", [
+        first,
+        ball("ball_2", {"z": mm(b, 15, "their centres 15 mm apart")}),
+        ball("ball_3", {"z": formula(30, "2 * 15 mm", cite(b, "their centres 15 mm apart"))}),
+    ], material=made_of(b, "PLA"), silent=[no_load(b)])  # fmt: skip
 @drafts("A04")
 def _a04(b: NumberedBrief) -> Draft:
     # Drafted lying along x, its 10 mm square across y and z, then the whole part turned 45 degrees about its 10 mm
@@ -987,19 +1013,17 @@ def _a07(b: NumberedBrief) -> Draft:
 
 @drafts("A08")
 def _a08(b: NumberedBrief) -> Draft:
-    half = {"length": mm(b, 10, "10 mm wide"), "width": mm(b, 5, "5 mm thick"),
-            "height": formula(20, "(50 mm - 10 mm) / 2", cite(b, "50 mm long") + cite(b, "10 mm wide")),
-            "place": {"x": at(b, "crossing at their middles"),
-                      "z": middle("the bars are one flat plate, 5 mm thick")}}  # fmt: skip
+    # The second bar at its own place (schema 1.13), where the first sits ("crossing at their middles": at the origin,
+    # each axis 0), turned a quarter turn about z.
+    def bar(id_: str, **rest: Any) -> dict[str, Any]:
+        return item(id_, "block", cite(b, "two bars"), length=mm(b, 50, "50 mm long"), width=mm(b, 10, "10 mm wide"),
+                    height=mm(b, 5, "5 mm thick"), **rest)  # fmt: skip
+
     return draft("plus sign", [
-        item("bar", "block", cite(b, "bars"), length=mm(b, 50, "50 mm long"), width=mm(b, 10, "10 mm wide"),
-             height=mm(b, 5, "5 mm thick")),
-        item("half_plus", "post", cite(b, "at right angles"), on=on("bar", "+y"), **half),
-        item("half_minus", "post", cite(b, "at right angles"), on=on("bar", "-y"), **half),
-    ], material=made_of(b, "PLA"),
-       not_modelled=[left_out(b, "two", "how many bars: the first is one block, the second its two halves "
-                                       "standing on the first's sides")],
-       silent=[no_load(b)])  # fmt: skip
+        bar("bar_1"),
+        bar("bar_2", at={}, orientation={"turns": [{"about": choose("z", said(b, "flat")),
+                                                    "angle": assumed("at right angles: a quarter turn", 90, "deg")}]}),
+    ], material=made_of(b, "PLA"), silent=[no_load(b)])  # fmt: skip
 
 
 # ----------------------------------------------------------------------

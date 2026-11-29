@@ -62,12 +62,21 @@ Which way it leans: one of its face's two axes, + or -.
 - `+y`, `-y`: towards +Y or -Y.
 - `+z`, `-z`: towards +Z or -Z.
 
+### `at`
+
+A body other than the first, standing on no face: where its own origin
+goes, the point the first body sits on at the origin, in the part as
+drafted (frame.md, "A body at its own place"; schema 1.13). It is made as
+the first body is, turned by its own `orientation` about that point, moved
+there and fused with what is made before it, which it must meet.
+
 ### `orientation`
 
-The first body only: the whole part, drafted as it stands before it is
+The first body's: the whole part, drafted as it stands before it is
 turned, then turned about the part's axes through the origin (frame.md,
-"The part turned"; schema 1.12). Standing on a face, a body turns and
-leans there instead.
+"The part turned"; schema 1.12). A body at its own place's: that body
+alone, turned so about its own origin before it is moved there (schema
+1.13). Standing on a face, a body turns and leans there instead.
 
 ## Faces
 

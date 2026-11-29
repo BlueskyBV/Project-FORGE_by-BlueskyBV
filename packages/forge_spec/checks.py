@@ -54,6 +54,7 @@ from .citations import _plain as _plain_text
 from .citations import _slots as _slot_spans
 from .derived import check_formula
 from .draft import (
+    At,
     AxisPosition,
     Choice,
     Counterbore,
@@ -192,6 +193,10 @@ def _provenances(
         yield at, raw.provenance, None
         if raw.offset is not None:
             yield at + pointer("offset"), raw.offset, None
+    elif isinstance(raw, At):  # a body at its own place (schema 1.13): each axis's length
+        for axis, value in raw.axes():
+            if value is not None:
+                yield at + pointer(axis), value, None
     elif isinstance(raw, Orientation):  # the part turned (schema 1.12): each turn's axis and angle
         for k, turn in enumerate(raw.turns):
             yield at + pointer("turns", str(k), "about"), turn.about, AXIS_WORDS

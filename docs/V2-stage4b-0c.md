@@ -24,9 +24,9 @@ step, revision 16), and through everything there too, and a leaning
 item's sides, flat and round, take cuts (revision 16), a slot goes round a
 side as a keyway and a pocket may be a hexagon or of its own outline
 (schema 1.9). 2b's fourth step is minors, with no major (revision 17):
-the whole part turned by its first body (schema 1.12) done; next, a body's
-own place among others (crossing bodies), then start conditions and two
-directions.
+the whole part turned by its first body (schema 1.12) and a body at its
+own place among others (crossing bodies, schema 1.13) done; next, start
+conditions and two directions.
 Companion to [V2-stage4b.md](V2-stage4b.md),
 2.1 (4b.0c) and 2.2 items 1 to 3 and 14; the decision is
 [ADR-0037](adr/0037-the-same-numbers-on-every-machine.md).
@@ -1035,6 +1035,98 @@ side up; made upright, or turned 8 degrees more, it fails; a limit of the
 part as turned; the plan's last step; the preview's depth as drafted; the
 generator's part 15 turned, its mutants, graded moved back; two drafts
 turned otherwise).
+
+**A body at its own place, planned (revision 18, 29 November 2026; schema
+1.13).** The corpus's crossing bodies (A03's three balls fused in a row,
+A08's plus sign of two bars crossing at their middles, C07's jack of three
+rods through one another's centres) are bodies that stand on no face:
+each is at a point of the part, and fused with what is there. A body other
+than the first may take `at` in place of `on`: `{"x": size, "y": size,
+"z": size}` (signed, each an axis the brief gives or an assumption; an
+axis it doesn't give is 0, assumed), where its own origin goes, the point
+the first body sits on (frame.md: a block's bottom face's centre, a
+cylinder's -end's, a whole ball's lowest point, a dome's flat face's
+centre); and `orientation`, its own turns about that point, before it is
+moved there. It is made as the first body is, turned, moved to its point,
+and fused with the part made so far, which it must meet (else the part
+comes apart: CAN'T, as one standing in the air is). The part is still
+drafted as a whole: its points are in the part as drafted, and the first
+body's orientation turns it with the rest. Its faces are its own, as the
+first body's are, moved with it, and take what a turned or leaning item's
+faces take (1b's step 5). What the solver models is unchanged: the
+material under a face is its own item's, so a cut through a face goes
+through its own item (frame.md), and where a body at its own place crosses
+it, the cut is that deep: "through everything" or "through the next face"
+(2b) go on through both.
+
+- **The solver** places it as the first body, then moves its copy and its
+  faces (`_moved_instance`, `_moved_faces`; a translation alone keeps its
+  faces aligned), and asks where it meets nothing made before it.
+- **The judge** places and builds its oracle's solid so, its own way
+  (`place`'s first body, then its `Motion`); its `at` is held by face
+  accounting (each point of its faces is where the spec puts it), as a
+  buried face's fields are; what of it is buried in another body is
+  held so too.
+- **The planner** builds it as the first body, `transform`s it by its
+  turns and its point, and fuses it with the part.
+- **The generator** puts one now and then (a stream of its own): a body
+  crossing the first, through its middle or at a point within it, turned
+  or not, drawn after what stands and before the cuts and roundings, so
+  that what is cut later goes through both as its definitions say.
+
+Tests: `tests/test_v2_plan_at.py`.
+
+**A body at its own place, as built (revision 18, schema 1.13).** As
+planned, but where the generator puts it. **The reader** reads `at`
+(`draft.At`, each axis a signed length, `{}` the origin), a fault below
+1.13 or with an `on` (`schema.ABSENT`); the wire writes it back. **The
+solver** (`placement._at_its_place`) places it as the first body with its
+origin at its point, each axis not given 0 and said so, turns its copy and
+its faces about that point (`_moved_instance`, `_moved_faces`), so what
+stands on a turned one's face is placed by the face's own axes, u and v, as
+on any turned item's; a first body with an `at`, or a later body with
+neither `at` nor `on`, is a fault, and one whose box meets nothing made
+before it is CAN'T (as every question of where a thing is, a fault for the
+writer where it rests on a value the writer assumed: its point's, its
+turns'). A cut made before it where it is (the box round all the
+cut sweeps, from its mouth to its depth, a flat face's depth below for one
+through the material under it, as far across as its mouth reaches on its
+face, flat or round: `_across`) is asked about (`_check_filled`), and so is
+one over a cut's mouth, or over where a cut right through its body comes
+out, made before the cut or after it (it would close it: a rod through a
+plate, made before the plate's hole, the hole cut through the plate's
+material only and the rod left whole above and below it); a cut made after
+it, where it is, goes through it too. **The words** say where it is and
+how it is turned ("at its own place, its origin at x 0 (assumed), ...,
+turned 90 deg about Z about that point, fused with what is there"; a
+ball's lowest point), and so do **the views** and **two drafts compared**
+(a body that sits elsewhere). **The judge** places it its own way
+(`place._at_its_place`: `_body` at its point, then `Motion.about` its
+turns) and holds its `at` by face accounting, its sizes checked as the
+first body's; turned, every leaf of it is held by face accounting, as an
+item's on a turned item's face is. **The planner** builds it from the solver's
+copy, as it builds any copy moved by a frame, and fuses it. **The
+generator** (stream "forge-eval at its own place", 0.1 of seeds, of which
+about 0.06 fit) puts a block or a cylinder last, crossing the first body
+alone (`_at_its_place`): its point within the box round the first body,
+turned half the time (a quarter turn, or 5 to 85 degrees either way, about
+any axis), a share of it in the part and a share out of it, 1 mm clear of
+everything else made before it (whose faces and edges it would cover), so
+nothing is cut into it and nothing stands on it yet. It says so ("crossing
+the body, its own origin (where it would sit as the first body) at x -4
+mm, y -12 mm and z 4 mm, fused to it"), writes 1.13, and its mutants move
+its point along each axis. The suite's A03 (three balls in a row), A08 (a
+plus sign, before drafted as a bar and two halves standing on its sides)
+and C07 (a jack) are drafted with it. The guide says it (GUIDE_VERSION 36);
+V2-gaps.md keeps only copies of such a body (a pattern of bodies, 4b.4).
+Tests: `tests/test_v2_plan_at.py` (read and written; what is a fault; an
+axis not given assumed; the words and the views; meeting nothing is CAN'T;
+filling a cut made before it, or closing one's mouth or its way out, is
+asked; built and judged: a plus sign with a hole through its second bar,
+square and at 30 degrees, balls in a row, one a millimetre out failing, a
+rod through a plate cross-drilled by the plate's hole made after it;
+two drafts placing it otherwise; the generator's parts 66 and 15, graded
+and judged, and its mutants).
 
 ### 3.4 Item 3: any analytic face hosts
 
