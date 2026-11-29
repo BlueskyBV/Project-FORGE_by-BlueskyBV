@@ -10,9 +10,9 @@ and up to a face").
 - **Built and judged**: a hole down from a dome's top to 2 mm above the
   block it stands on, its tool not carried past its floor; made 1 mm
   deeper, it fails.
-- **The generator** squares a blind hole on a ball's pole or round a side
-  at a quarter turn now and then, and cuts it up to a face behind it, as
-  deep as drawn.
+- **The generator** squares a blind hole round a side to a quarter turn
+  now and then (on a ball, takes one at its pole), and cuts it up to a
+  face behind it, as deep as drawn.
 """
 
 from __future__ import annotations
@@ -172,17 +172,22 @@ class BuiltAndJudged(unittest.TestCase):
 
 
 class TheGenerator(unittest.TestCase):
-    def test_cuts_a_hole_up_to_a_face_from_a_ball_now_and_then(self) -> None:
+    SEED = 537  # a hole round the body's side, at a quarter turn, up to the plane of a block's face beside it
+
+    def test_cuts_a_hole_up_to_a_face_from_a_rod_s_side_now_and_then(self) -> None:
         from forge_eval.generator import _build, draft_of, generate
 
-        case = generate(142)
-        hole = next(f for f in case.plan if f.id == "i2")
+        case = generate(self.SEED)
+        hole = next(f for f in case.plan if f.id == "i5")
         assert hole.end is not None and hole.end.face is not None and hole.on is not None
+        self.assertEqual(hole.end.face, ("i0", "+y"))
         part = _build(case.plan, False)
-        self.assertIn((hole.on[0], 0, hole.on[1]), part.balls)
-        self.assertEqual(hole.latitude, 90.0)  # squared to its pole
+        self.assertIn((hole.on[0], 0, hole.on[1]), part.rounds)
+        self.assertEqual((hole.angle or 0.0) % 90.0, 0.0)  # squared to a quarter turn
         report = check_draft(number_words(case.brief), read_answer(draft_of(case.items)))
         self.assertEqual([p.message for p in report.problems if p.kind != "note"], [])
+        # On a ball, only a hole drawn at its pole (moved there, it crowds what is round the pole: 2624, 4338).
+        self.assertEqual([(f.latitude, f.end) for f in generate(2624).plan if f.id == "i3"], [(14.5, None)])
 
     @needs_occ
     def test_its_part_graded_and_judged(self) -> None:
@@ -191,7 +196,7 @@ class TheGenerator(unittest.TestCase):
         from forge_eval.grade import grade
         from forge_occ.view import BrepView
 
-        case = generate(142)
+        case = generate(self.SEED)
         judge, shape = _built(number_words(case.brief), draft_of(case.items))
         assert case.truth is not None
         self.assertEqual(grade(case.truth, ViewProxy(BrepView(shape))).problems(), [])

@@ -3113,9 +3113,10 @@ def _filling(item: Item, cut: Instance, after: Sequence[Item], owners: Sequence[
 def _across(item: Item, cut: Instance, face: Face | None, way: Vec, layout: Layout) -> list[float]:
     """How far a cut's mouth reaches across its way from its point, along each of the part's axes: the disc round it
     (as wide as its mouth's widest), or, where its face's two directions are known (a flat face's, turned with its
-    item or not; a round side's, round it and along its axis) and its outline isn't turned in the face, the box round
-    its outline there, whichever is less (generated part 634: a slot 16 mm long round a tube's side, its disc 8 mm
-    in radius every way)."""
+    item or not; a round side's, round it and along its axis) are known, the box round its outline there (turned in the
+    face, or its own shape's, a hexagon's), whichever is less (generated part 634: a slot 16 mm long round a tube's
+    side, its disc 8 mm in radius every way; 4263, 5912, 8372: a hexagonal pocket, one of an outline, letters turned,
+    each its disc as wide as its box's corner)."""
     hole = layout.diameters.get(item.id)
     wide = hole / 2 if hole is not None else max(fs.hypot(abs(p.centre[0]) + p.half[0], abs(p.centre[1]) + p.half[1])
                                                  for p in _outline(item, layout, ("x", "y")))  # fmt: skip
@@ -3134,9 +3135,14 @@ def _across(item: Item, cut: Instance, face: Face | None, way: Vec, layout: Layo
         if size > EPS:
             directions = ((round_[0] / size, round_[1] / size, round_[2] / size), along)
             axes = (face.reference[0], face.axis)
-    if directions is None or axes is None or turned_outline(item, layout, axes) is not None:
+    if directions is None or axes is None:
         return found
-    h1, h2 = bbox(_outline(item, layout, axes))
+    shape = turned_outline(item, layout, axes)
+    if shape is not None:  # turned in its face, or of its own outline (a hexagon): the box round that, about its point
+        (l1, l2), (u1, u2) = shape.box()
+        h1, h2 = max(-l1, u1), max(-l2, u2)
+    else:
+        h1, h2 = bbox(_outline(item, layout, axes))
     d1, d2 = directions
     return [min(found[k], abs(d1[k]) * h1 + abs(d2[k]) * h2) for k in range(3)]
 

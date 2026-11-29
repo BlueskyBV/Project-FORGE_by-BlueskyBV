@@ -2495,12 +2495,17 @@ span to it. **The planner** builds it from the solver's depth; its tool is
 no longer carried past a floor that is in the material (`tools._comes_out`:
 a hole down from a dome's top went 0.05 mm too deep, which the judge's face
 accounting caught). **The generator** (stream "forge-eval up to round", 0.3
-of blind holes on a ball or round a side) squares the hole first, to the
-ball's pole or the quarter turn round the side nearest it, then cuts it up
-to a flat face square to every copy and as far behind each, as deep as
-drawn (the offset on the grid, the depth what is left); it reads each copy's
-depth from its own faces again as it builds (`_curved_depths_hold`). A hole
-at a ball's pole has no angle round it to move: its mutants don't.
+of blind holes round a side or at a ball's pole) squares a hole round a
+side first, to the quarter turn nearest it, then cuts it up to a flat face
+square to every copy and as far behind each, as deep as drawn (the offset
+on the grid, the depth what is left); it reads each copy's depth from its
+own faces again as it builds (`_curved_depths_hold`). A hole on a ball it
+cuts so only where it is drawn at the pole: moved there, it crowded what
+was round the pole, where OpenCascade's ball has its own, which the planner
+turns the ball to keep clear of and couldn't (bc5e066's exit pairs: 2624
+and 4338, a hole moved to a dome's top among bosses and posts round it,
+cut, left the part in two pieces). A hole at a ball's pole has no angle
+round it to move: its mutants don't.
 Tests: `tests/test_v2_plan_upto_curved.py`.
 
 **The preview's refusals, as built (revision 21).** A cut through the next
@@ -2511,6 +2516,15 @@ Forge's gap, where both were UNABLE. What is made before it that doesn't
 place is said by its own problem, which the report holds already, so the
 UNABLE waits behind it (`with_unresolved`); what doesn't build is named.
 Tests: `tests/test_v2_plan_throughnext.py` (`WhatThePreviewFindsWrong`).
+
+**What bc5e066's exit pairs found.** Besides 2624 and 4338 (above), seven
+parts had a body at its own place that the solver asked about, filling a
+cut made before it, where the generator had kept it a millimetre clear:
+the solver took the mouth of a cut of a shape of its own (a hexagonal
+pocket, 4263; a pocket of an outline, 2464, 5912, 5933, 7443, 8301;
+letters turned in their face, 8372) as the disc round its box's corner. It takes
+the box round that shape there now (`placement._across`), as the generator
+does.
 
 **What e8e2b8b's exit pairs found.** Two of 10,000 generated parts, each
 turned whole (schema 1.12), failed:

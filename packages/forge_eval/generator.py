@@ -5821,11 +5821,11 @@ _CURVED_UP_TO = 0.3
 
 
 def _curved_up_to_now_and_then(rng: random.Random, at: int, plan: list[Feature]) -> None:
-    """Now and then a blind hole just drawn round a rod's or a tube's side from outside, on a ball's or a dome's
-    surface or on a cone's side, not on a turned or leaning item's, goes up to a face behind it instead (item 2b's
-    fourth step), from a stream of its own (a seed that sends none so stays as it was drawn): as deep as drawn, its
-    offset what is left, where a flat face is square to every copy's axis behind each by the same offset. Where that
-    doesn't fit, it is as drawn."""
+    """Now and then a blind hole just drawn round a rod's or a tube's side from outside, turned to the quarter turn
+    nearest it, or at a ball's or a dome's pole, not on a turned or leaning item's, goes up to a face behind it
+    instead (item 2b's fourth step), from a stream of its own (a seed that sends none so stays as it was drawn): as
+    deep as drawn, its offset what is left, where a flat face is square to every copy's axis behind each by the same
+    offset. Where that doesn't fit, it is as drawn."""
     f = plan[at]
     if rng.random() >= _CURVED_UP_TO or f.end is not None or f.depth is None or f.recess is not None:
         return
@@ -5834,14 +5834,20 @@ def _curved_up_to_now_and_then(rng: random.Random, at: int, plan: list[Feature])
     part = _build(tuple(plan), True)
     key = (f.on[0], 0, f.on[1])
     side = part.rounds.get(key)
-    if not (key in part.balls or (side is not None and side.half is None and not side.leans and f.on[1] == "side")):
-        return
-    # Square to a face only along one of the part's axes: round a side at the quarter turn nearest it, on a ball at
-    # its pole (a cone's side faces none of them).
     if key in part.balls:
-        squared = replace(f, latitude=90.0, angle=None, pattern=None)
-    else:
+        # On a ball only where it is drawn at its pole already: moved there, it crowds what is round the pole, where
+        # OpenCascade's ball has its own, which the planner turns the ball to keep clear (forge_plan.seams), and
+        # sometimes can't (generated parts 2624 and 4338: a hole moved to a dome's top among posts and bosses round
+        # it, cut, left the part in two pieces).
+        if f.latitude is None or abs(f.latitude - 90.0) > 1e-9:
+            return
+        squared = f
+    elif side is not None and side.half is None and not side.leans and f.on[1] == "side":
+        # Square to a face only along one of the part's axes: round a side at the quarter turn nearest it (a cone's
+        # side faces none of them).
         squared = replace(f, angle=90.0 * round((f.angle or 0.0) / 90.0) % 360.0)
+    else:
+        return
     trial = [*plan]
     trial[at] = squared
     try:
