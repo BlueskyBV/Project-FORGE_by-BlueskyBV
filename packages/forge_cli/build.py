@@ -183,12 +183,16 @@ def file_stem(name: str) -> str:
 AROUND = 1.0
 
 
-def export_tolerance(suite: Any) -> Any:
+def export_tolerance(suite: Any, as_turned: Any = None) -> Any:
     """The meshes' tolerance (9.4): a twentieth of the half-band of a size each check holds, and as fine as a cone's angle needs to be measured on them, from 0.0005 to 0.01 mm; 0.1 rad.
 
     A check measured on its own surface alone (a diameter, a cone's angle)
     asks it there: in the box round that surface, grown by :data:`AROUND`,
     where finer than the rest ask everywhere (docs/V2-stage4.md, 13.10).
+    The suite's boxes are of the part as drafted; the part as it is made is
+    turned where its first body says so (schema 1.12), and ``as_turned``
+    (the judge's :meth:`~forge_checks.judge.Judge.as_turned`) gives each box
+    so.
     """
     from forge_checks.kinds.angle import mesh_deflection
     from forge_checks.kinds.surfaces import Cone
@@ -209,7 +213,7 @@ def export_tolerance(suite: Any) -> Any:
         if box is None:
             everywhere.append(need)
         else:
-            there.append((box, need))
+            there.append((box if as_turned is None else as_turned(box), need))
     linear = max(min(everywhere), FINEST)
     return ExportTolerance(
         linear, ANGULAR, tuple((b, n) for b, n in there if n < linear)
@@ -481,7 +485,7 @@ def _files(run: _Run, shape: Any, stem: str) -> None:
     """Each file asked for: written, read back and held to the part by the exporter, then judged as a view."""
     from forge_occ.errors import OperationError
 
-    run.tolerance = export_tolerance(run.judge.suite)
+    run.tolerance = export_tolerance(run.judge.suite, run.judge.as_turned)
     meshed: Any = None
     for kind in run.formats:
         name = f"{stem}.{kind}"

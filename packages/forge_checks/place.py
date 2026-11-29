@@ -101,6 +101,7 @@ __all__ = [
     "least",
     "material_at",
     "most",
+    "part_turn",
     "place",
     "same_under",
     "section_of",
@@ -1170,6 +1171,27 @@ class _Layout:
     def close(self, key: tuple[str, int], face: str, why: str) -> None:
         self.faces.setdefault(key, {}).pop(face, None)
         self.closed.setdefault(key, {})[face] = why
+
+
+def part_turn(spec: PartSpec) -> Motion | None:
+    """How the whole part is turned (schema 1.12; frame.md, "The part turned"), the judge's own reckoning: its first
+    body's orientation's turns, in order, each about one of the part's axes through the origin, anticlockwise seen from
+    its + end; None where it has none. The judge places, makes its oracle and compiles its checks as the part is
+    drafted, and asks each view moved back by this motion's inverse."""
+    from forge_spec.draft import Orientation
+
+    for item in spec.items:
+        if not (_entry(item.kind).is_body and _on(item) is None):
+            continue
+        orientation = item.get("orientation")
+        if not isinstance(orientation, Orientation):
+            return None
+        found = Motion(((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)), (0.0, 0.0, 0.0))
+        for step in orientation.turns:
+            along = unit("+" + step.about.value)
+            found = Motion.about((0.0, 0.0, 0.0), along, turn(step.angle.made_in("deg"))).after(found)
+        return found
+    return None
 
 
 def place(spec: PartSpec) -> Placed:

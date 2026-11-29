@@ -13,7 +13,9 @@ A ball, or half of one (a dome) with its flat side down: a body.
   host thinner than its radius.
 - A dome: every point within `diameter`/2 of the centre of its flat face,
   on the side its flat face faces away from. As the first body its flat face
-  is centred on the origin and it rises along +Z. Standing on a face, its
+  is centred on the origin and it rises along +Z, as drafted; one the brief
+  has sit another way ("flat side to the right") is turned so with the whole
+  part (frame.md, "The part turned"). Standing on a face, its
   flat face lies on the face, centred where `place` puts it, and it rises out
   of the face.
 

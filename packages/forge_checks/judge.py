@@ -53,7 +53,7 @@ from .compiler import CheckSuite, compile_checks
 from .limits import judge_limits
 from .measure import Probe
 from .oracle import ExpectedTopology, Oracle, oracle
-from .place import Placed, place
+from .place import Motion, Placed, part_turn, place
 from .probes import Probes, draw
 from .topology import TopologyCheck, VolumeCheck, judge_topology, judge_volume
 from .view import ViewProxy
@@ -254,6 +254,9 @@ class Judge:
     suite: CheckSuite
     expected: ExpectedTopology
     volume: Interval
+    #: How the whole part is turned (schema 1.12), the judge's own reckoning (:func:`~.place.part_turn`): each view is
+    #: asked moved back to the part as drafted, which the placement, the oracle and the checks are of; None: not turned.
+    turned: Motion | None = None
     _draws: dict[float, Probes] = field(default_factory=dict, repr=False)
 
     @classmethod
@@ -269,7 +272,24 @@ class Judge:
             suite,
             part.expected_topology(),
             part.volume(budget=VOLUME_BUDGET),
+            part_turn(spec),
         )
+
+    def drafted(self, view: ViewProxy) -> ViewProxy:
+        """A view of the built part as the judge asks it: moved back to the part as drafted where the part is turned
+        (schema 1.12), else as it is."""
+        if self.turned is None:
+            return view
+        back = self.turned.inverse()
+        return view.moved(back.rows, back.shift)
+
+    def as_turned(self, box: Any) -> Any:
+        """A box of the part as drafted (a finer mesh tolerance's, 13.10), as the part is turned: the box round it
+        moved, or itself where the part isn't turned."""
+        if self.turned is None:
+            return box
+        lo, hi = self.turned.box(tuple(box.lo), tuple(box.hi))
+        return type(box)(lo, hi)
 
     @property
     def kinds(self) -> dict[str, str]:
@@ -320,6 +340,7 @@ class Judge:
         """
         if admit(view):
             return "admission"
+        turned, view = view, self.drafted(view)  # the brief's limits are of the part as turned
         kinds = self.kinds
         probe = Probe(view, self.part, self.suite.resolution)
         for check in self.suite.checks:
@@ -336,7 +357,7 @@ class Judge:
         if accounting.verdict is Verdict.FAIL:
             return "face accounting"
         tolerance = float(accounting.tolerance[1])
-        if any(e.verdict is Verdict.FAIL for e in judge_limits(self.spec, view, "", tolerance)):
+        if any(e.verdict is Verdict.FAIL for e in judge_limits(self.spec, turned, "", tolerance)):
             return "requirements"
         found = self.probes(seed, tolerance).run(view, tolerance)
         if any(e.verdict is Verdict.FAIL for e in found):
@@ -347,6 +368,7 @@ class Judge:
         """Judge one view of the built part (see the module's docstring): ``name`` is what the verdict calls it."""
         source = view.source
         admitted = admit(view)
+        turned, view = view, self.drafted(view)  # the brief's limits are of the part as turned
         kinds = self.kinds
         probe = Probe(view, self.part, self.suite.resolution)
         evidence: list[Evidence] = []
@@ -364,6 +386,6 @@ class Judge:
         drawn = self.probes(seed, tolerance)
         probes = drawn.run(view, tolerance)
         items = {check.id: check.item for check in self.suite.checks}
-        limits = judge_limits(self.spec, view, name, tolerance)
+        limits = judge_limits(self.spec, turned, name, tolerance)
         return ViewJudgement(name, source, admitted, tuple(evidence), tuple(not_applicable), accounting, topology,
                              volume, probes, seed, drawn.margin, drawn.empty, items, limits)  # fmt: skip

@@ -18,6 +18,35 @@ Status: **draft, for your approval.**
 - Every other item stands on, or cuts into, a face of an item made before
   it. Nothing is placed by coordinates.
 
+## The part turned
+
+The first body may take `orientation` (schema 1.12): `{"turns": [{"about":
+{"choose": "y"}, "angle": -90 deg}, ...]}`, one to three turns. Each turn is
+about one of the part's axes through the origin, by its angle, anticlockwise
+seen from that axis's + end (the right-hand rule), in the order given, each
+about the part's fixed axes.
+
+- **The part is drafted as it stands before it is turned.** Every face
+  name, axis, position and size is as if there were no orientation: the
+  first body sits on the origin as above, `+z` is its own top, and what
+  stands on or cuts into it is placed on its faces as drafted. The part as
+  made is that, turned.
+- **Only what the brief asks of the part as a whole is of the part
+  turned:** its limits (`requirements.limits`, along the part's axes as it
+  is turned) and its mass.
+- **Which way a face of it points:** seen from the front, X runs to the
+  right and Z up, so right is +x, left -x, front -y, back +y, up +z and
+  down -z. A quarter turn takes the part's own top (+z) to +x by 90
+  degrees about y, to -x by -90 about y, to +y by -90 about x, to -y by 90
+  about x; 180 degrees about x turns it upside down.
+- **A dome** is drafted flat side down. One the brief has sit another way
+  ("flat side to the right", "flat side up", "sideways") is turned so its
+  flat side faces that way, or the draft is at fault.
+- A turn of 0 degrees, of a whole turn or more either way, and two turns in
+  a row about one axis (give them as one) are faults. A body standing on a
+  face doesn't take an orientation: it turns in the face's plane and leans
+  on it there (place.md, `turn`; `tilt`).
+
 ## Faces
 
 - A face is named by the direction it faces: a block's top is `+z`. A round

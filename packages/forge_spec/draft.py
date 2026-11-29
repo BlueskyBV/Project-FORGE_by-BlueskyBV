@@ -51,6 +51,7 @@ from .problems import (
     unknown_keys,
 )
 from .schema import (
+    ABSENT,
     AXES,
     FACE_OWN_AXES,
     IN_FACE_AXES,
@@ -97,6 +98,7 @@ __all__ = [
     "Limit",
     "NotModelled",
     "On",
+    "Orientation",
     "PartSpec",
     "Pattern",
     "Place",
@@ -106,6 +108,7 @@ __all__ = [
     "Silent",
     "Text",
     "Through",
+    "Turn",
     "Unable",
     "UpTo",
     "axis_names",
@@ -270,6 +273,27 @@ class Place:
     latitude: Value | None = None
 
 
+@dataclass(frozen=True)
+class Turn:
+    """One turn of the part (schema 1.12): about one of the part's axes through the origin, by ``angle``,
+    anticlockwise seen from the axis's + end."""
+
+    about: Choice
+    angle: Value
+
+
+@dataclass(frozen=True)
+class Orientation:
+    """How the first body turns the whole part, drafted as it stands before it is turned: its turns, in order, each
+    about the part's fixed axes (schema 1.12; frame.md, "The part turned")."""
+
+    turns: tuple[Turn, ...]
+
+
+#: How many turns an orientation may give: three, about the part's axes, turn a part any way.
+MOST_TURNS = 3
+
+
 FieldValue = (
     Value
     | Count
@@ -285,6 +309,7 @@ FieldValue = (
     | Faces
     | Profile
     | Place
+    | Orientation
     | str
 )
 
@@ -1059,6 +1084,44 @@ def _place(raw: Any, at: str, problems: Problems) -> Place | None:
     return Place(axes, angle, pattern, concentric, concentric_provenance, turn, latitude)
 
 
+def _orientation(raw: Any, at: str, problems: Problems) -> Orientation | None:
+    """The first body's orientation (schema 1.12): one to three turns, each about one of the part's axes by an angle
+    that turns it (neither nothing nor past a whole turn either way), no two in a row about one axis."""
+    obj = _object(raw, at, problems, '{"turns": [{"about": ..., "angle": ...}, ...]}', {"turns"})
+    if obj is None:
+        return None
+    given = obj.get("turns")
+    if not isinstance(given, list) or not 1 <= len(given) <= MOST_TURNS:
+        problems.fault(at + pointer("turns"), f"one to {MOST_TURNS} turns, each about one of the part's axes")
+        return None
+    before = len(problems.faults)
+    turns: list[Turn] = []
+    for k, raw_turn in enumerate(given):
+        here = at + pointer("turns", str(k))
+        turn = _object(raw_turn, here, problems, '{"about": {"choose": "x", ...}, "angle": angle}', {"about", "angle"})
+        if turn is None:
+            continue
+        about = _choice(turn.get("about"), here + pointer("about"), problems, AXES)
+        angle = _angle(turn.get("angle"), here + pointer("angle"), problems)
+        if about is None or angle is None:
+            continue
+        degrees = [angle.nominal_in("deg"), angle.made_in("deg")]
+        if any(not math.isfinite(a) or abs(a) >= 360.0 for a in degrees):
+            problems.fault(here + pointer("angle"), "a turn is less than a whole turn either way: under 360 degrees")
+            continue
+        if any(a == 0.0 for a in degrees):
+            problems.fault(here + pointer("angle"), "a turn of 0 degrees turns nothing: leave it out")
+            continue
+        if turns and turns[-1].about.value == about.value:
+            problems.fault(here + pointer("about"),
+                           f"two turns in a row about {about.value}: give them as one, by the angle they come to")  # fmt: skip
+            continue
+        turns.append(Turn(about, angle))
+    if len(problems.faults) > before:
+        return None
+    return Orientation(tuple(turns))
+
+
 def _counterbore(raw: Any, at: str, problems: Problems) -> Counterbore | None:
     obj = _object(raw, at, problems, "a counterbore", {"diameter", "depth"})
     if obj is None:
@@ -1132,6 +1195,8 @@ def _read_field(
         return _counterbore(raw, at, problems)
     if t is FieldType.COUNTERSINK:
         return _countersink(raw, at, problems)
+    if t is FieldType.ORIENTATION:
+        return _orientation(raw, at, problems)
     raise AssertionError(f"no reader for {t}")  # pragma: no cover - every type has one
 
 
@@ -1173,7 +1238,10 @@ def _read_item(raw: Any, at: str, problems: Problems, seen: set[str]) -> Item | 
                 other, when = field_spec.only_when or ("", "")
                 problems.fault(here, f"a {kind}'s {field_spec.name} applies only "
                                + (f"when it has an {other}" if when == PRESENT
-                                  else f"when its {other} is {when}"))  # fmt: skip
+                                  else f"when it has no {other}" if when == ABSENT
+                                  else f"when its {other} is {when}")
+                               + (": standing on a face, an item turns and leans there (place.turn, tilt)"
+                                  if field_spec.type is FieldType.ORIENTATION else ""))  # fmt: skip
             continue
         if not given:
             if field_spec.required:
@@ -1203,6 +1271,8 @@ def _applies(field_spec: FieldSpec, raw: Mapping[str, Any], spec: KindSpec) -> b
     value = raw.get(other)
     if when == PRESENT:
         return value is not None
+    if when == ABSENT:
+        return value is None
     chosen = value.get("choose") if isinstance(value, Mapping) else None
     if chosen not in spec.field(other).choices:
         return True  # the other field is faulty; it says so itself
@@ -1293,6 +1363,9 @@ def read_draft(raw: Any) -> tuple[PartSpec | None, Problems]:
                         problems.fault(pointer("items", n, leans),
                                        f'a {item.kind}\'s {leans} is schema {since[0]}.{since[1]}\'s: give the '
                                        f'draft\'s "schema_version": "{since[0]}.{since[1]}"')  # fmt: skip
+                if item.get("orientation") is not None and version < (1, 12):
+                    problems.fault(pointer("items", n, "orientation"),
+                                   'the part turned is schema 1.12\'s: give the draft\'s "schema_version": "1.12"')  # fmt: skip
                 _check_axis_names(item, pointer("items", n), version, problems)
     for listed in ("not_modelled", "silent", "unable"):
         if not isinstance(raw.get(listed, []), list):

@@ -56,6 +56,23 @@ a round one stands a little clear of them. A cone with a flat top is hollowed to
 its side; its ends take what an end takes, but its side, its rim and its
 inside take nothing yet, and its edges aren't rounded or bevelled.
 
+The whole part may be turned (schema 1.12): the first body's ``orientation``,
+one to three turns, each about one of the part's axes through the origin, by
+its angle, anticlockwise seen from that axis's + end, in the order given.
+Draft the part as it stands before it is turned: every face name, axis,
+place and size as if it weren't; Forge makes that, then turns all of it.
+Only the brief's limits on the whole part are along the axes of the part as
+turned. Seen from the front, X runs to the right and Z up, so right is +x,
+left -x, front -y, back +y. A quarter turn takes the part's own top (+z)
+to: +x, 90 deg about y; -x, -90 deg about y; +y, -90 deg about x; -y, 90
+deg about x; and 180 deg about x turns it upside down. A dome is drafted
+flat side down: one the brief has sit "flat side to the right" is turned
+-90 deg about y (its top to -x, its flat side to +x). A part "turned 30
+degrees about the vertical axis" is turned 30 deg about z; a bar "tilted 45
+degrees over its long edge", 45 deg about its length's axis. Any other body
+stands on a face, and turns and leans there (place.turn, tilt), never by an
+orientation.
+
 Where a value may come from
 ---------------------------
 A size may come from the brief's words, a table of standard sizes, a formula
@@ -78,6 +95,7 @@ from dataclasses import dataclass, replace
 from enum import Enum
 
 __all__ = [
+    "ABSENT",
     "AXES",
     "AXIS_WORDS",
     "DIRECTIONS",
@@ -94,6 +112,7 @@ __all__ = [
     "PRESENT",
     "STATED_SOURCES",
     "VALUE_SOURCES",
+    "WAY_WORDS",
     "Category",
     "FieldSpec",
     "FieldType",
@@ -140,6 +159,7 @@ class FieldType(str, Enum):
     FACES = "faces"  # {"faces": [...], "from": ...}
     COUNTERBORE = "counterbore"  # {"diameter": length, "depth": length}
     COUNTERSINK = "countersink"  # {"diameter": length, "angle": angle}
+    ORIENTATION = "orientation"  # {"turns": [{"about": an axis's choice, "angle": angle}, ...]}: the part turned
 
 
 #: Where a value of each field type may come from (see the module docstring).
@@ -224,8 +244,21 @@ PART_SHAPE_WORDS = frozenset({
     "countersink", "countersinks", "bevel", "bevels", "spoke", "spokes",
 })  # fmt: skip
 
+#: The way a word says a face of the part faces, as the part's directions (frame.md, "The part turned": seen from the
+#: front, X runs to the right and Z up, so the front is -Y): "flat side to the right" is +x; "sideways" any of four.
+_SIDEWAYS = ("+x", "-x", "+y", "-y")
+WAY_WORDS: Mapping[str, tuple[str, ...]] = {
+    "up": ("+z",), "upward": ("+z",), "upwards": ("+z",), "top": ("+z",),
+    "down": ("-z",), "downward": ("-z",), "downwards": ("-z",), "bottom": ("-z",),
+    "right": ("+x",), "left": ("-x",), "front": ("-y",), "forward": ("-y",), "forwards": ("-y",),
+    "back": ("+y",), "backward": ("+y",), "backwards": ("+y",), "rear": ("+y",),
+    "sideways": _SIDEWAYS, "upright": _SIDEWAYS, "vertical": _SIDEWAYS, "vertically": _SIDEWAYS,
+}  # fmt: skip
+
 #: Something an ``only_when`` names: the other field is present at all.
 PRESENT = "*"
+#: Or that the other field is not given at all (the first body's orientation: it has no ``on``).
+ABSENT = "-"
 
 
 class Category(str, Enum):
@@ -240,8 +273,9 @@ class Category(str, Enum):
 class FieldSpec:
     """One field of an item kind.
 
-    ``only_when`` is ``(other field, its choice)``, or ``(other field,
-    PRESENT)``: the field applies only then; given otherwise, it is a fault.
+    ``only_when`` is ``(other field, its choice)``, ``(other field,
+    PRESENT)`` or ``(other field, ABSENT)``: the field applies only then;
+    given otherwise, it is a fault.
     ``required`` holds only where the field applies. ``synonyms`` gives, for a
     choice, the brief's words that name each option: a choice citing words
     that name another option and not its own is a misreading.
@@ -351,6 +385,14 @@ _TILT_TOWARDS = _f(
 
 #: A body leans only standing on a face (schema 1.5; V2-stage4b-0c.md 3.3, 1b's third move, step 3): the first has none.
 _BODY_TILT = replace(_TILT, only_when=("on", PRESENT))
+#: The first body turns the whole part (schema 1.12; V2-stage4b-0c.md 3.3, revision 17; frame.md, "The part turned").
+_ORIENTATION = _f(
+    "orientation", FieldType.ORIENTATION,
+    "the first body only: the whole part, drafted as it stands before it is turned, then turned: "
+    '{"turns": [{"about": {"choose": "x", "from": ...}, "angle": angle}, ...]}, one to three turns, each about one '
+    "of the part's axes through the origin, anticlockwise seen from that axis's + end, in order",
+    required=False, only_when=("on", ABSENT),
+)  # fmt: skip
 
 KINDS: Mapping[str, KindSpec] = {
     spec.kind: spec
@@ -367,6 +409,7 @@ KINDS: Mapping[str, KindSpec] = {
                 _BODY_PLACE,
                 _BODY_TILT,
                 _TILT_TOWARDS,
+                _ORIENTATION,
             ),
             faces=BLOCK_FACES,
             edges=BOX_EDGES,
@@ -384,6 +427,7 @@ KINDS: Mapping[str, KindSpec] = {
                 _BODY_PLACE,
                 _BODY_TILT,
                 _TILT_TOWARDS,
+                _ORIENTATION,
             ),
             faces=(*ROUND_FACES, *INNER_ROUND_FACES),
             edges=ROUND_EDGES,
@@ -404,6 +448,7 @@ KINDS: Mapping[str, KindSpec] = {
                 _AXIS,
                 _ON_BODY,
                 _BODY_PLACE,
+                _ORIENTATION,
             ),
             faces=(*ROUND_FACES, "bore"),
             edges=("top", "bottom", "both", "outer", "bore", "joint"),
@@ -434,6 +479,7 @@ KINDS: Mapping[str, KindSpec] = {
                 ),
                 _ON_BODY,
                 _BODY_PLACE,
+                _ORIENTATION,
             ),
             faces=("surface", "-end"),
             edges=("bottom", "joint"),
@@ -451,6 +497,7 @@ KINDS: Mapping[str, KindSpec] = {
                 _AXIS,
                 _ON_BODY,
                 _BODY_PLACE,
+                _ORIENTATION,
             ),
             faces=ROUND_FACES,
             edges=ROUND_EDGES,
@@ -470,6 +517,7 @@ KINDS: Mapping[str, KindSpec] = {
                 _AXIS,
                 _ON_BODY,
                 _BODY_PLACE,
+                _ORIENTATION,
             ),
             faces=("+end", "-end", "side"),
             edges=("vertical", "top", "bottom", "all"),
@@ -487,6 +535,7 @@ KINDS: Mapping[str, KindSpec] = {
                 _AXIS,
                 _ON_BODY,
                 _BODY_PLACE,
+                _ORIENTATION,
             ),
             faces=("+end", "-end", "side"),
             edges=("top", "bottom"),

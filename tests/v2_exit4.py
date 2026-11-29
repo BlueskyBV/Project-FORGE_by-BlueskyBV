@@ -319,7 +319,7 @@ def _views(
             PROBE_SEED,
         )
     )
-    tolerance = export_tolerance(judge.suite)
+    tolerance = export_tolerance(judge.suite, judge.as_turned)
     meshed = mesh_part(shape, tolerance)
     stl = stl_bytes(meshed.mesh, "part")
     mesh = Mesh.from_triangles(read_stl(stl).triangles)

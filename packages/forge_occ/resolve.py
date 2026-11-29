@@ -40,6 +40,7 @@ from forge_spec.draft import Item, PartSpec, read_draft
 from forge_spec.ends import ThroughNext, end_of
 from forge_spec.geometry import FlatFace
 from forge_spec.items.solve import SOLVE
+from forge_spec.orientation import upright
 from forge_spec.outline import Arc, Line, Shape
 from forge_spec.placement import Instance, Layout, solve, turned_outline
 from OCP.Bnd import Bnd_Box
@@ -138,7 +139,8 @@ def _made_before(spec: PartSpec, layout: Layout, item: Item) -> Any:
     build loop."""
     before = layout.order[: layout.order.index(item.id)]
     wanted = set(before)
-    prefix = replace(spec, items=tuple(i for i in spec.items if i.id in wanted))
+    # As drafted, not turned (schema 1.12): the mouth is where the layout has it.
+    prefix = replace(upright(spec), items=tuple(i for i in upright(spec).items if i.id in wanted))
     if not prefix.items:
         raise _UnresolvedError("nothing is made before it")
     solved = solve(prefix)

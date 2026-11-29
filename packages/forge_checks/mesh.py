@@ -850,6 +850,18 @@ class MeshView:
     def mesh(self) -> Mesh:
         return self.shape.mesh
 
+    def moved(self, rows: tuple[tuple[float, float, float], ...], shift: tuple[float, float, float]) -> MeshView:
+        """The mesh with every vertex moved by the rigid motion ``p -> R p + shift`` (the part turned, schema 1.12),
+        each triangle's deflection its own and the rounding of moving it: its vertices' coordinates' largest, times a
+        few units in the last place."""
+        v = self.mesh.vertices
+        moved = np.stack([v[:, 0] * rows[i][0] + v[:, 1] * rows[i][1] + v[:, 2] * rows[i][2] + shift[i]
+                          for i in range(3)], axis=1) + 0.0  # fmt: skip
+        largest = max(float(np.abs(v).max(initial=0.0)), float(np.abs(moved).max(initial=0.0)))
+        rounding = 8.0 * 2.0**-52 * (largest + 1.0)
+        each = self.deflections if self.deflections is not None else self.deflection
+        return MeshView(Mesh(moved, self.mesh.faces), source=self.source, deflection=np.asarray(each) + rounding)
+
     def with_deflection(self, deflection: float | Array) -> MeshView:
         """The same mesh, said to be within ``deflection`` of the true surface (or each triangle within its own)."""
         return MeshView(

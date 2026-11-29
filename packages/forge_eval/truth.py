@@ -742,6 +742,9 @@ class Truth:
     #: Boxes (low and high corners) where the definitions leave the shape to the making: where roundings meet
     #: at a corner or end against another face, the round itself is bounded, not given (fillet.md).
     zones: tuple[tuple[Vec, Vec], ...] = ()
+    #: The whole part turned (schema 1.12): the turn's matrix by rows, about the origin; the truth is of the part as
+    #: drafted, before it is turned, and a built part is graded moved back by it (:func:`forge_eval.grade.grade`).
+    turned: tuple[Vec, Vec, Vec] | None = None
 
     @cached_property
     def _boxes(self) -> tuple[tuple[Array, Array], ...]:

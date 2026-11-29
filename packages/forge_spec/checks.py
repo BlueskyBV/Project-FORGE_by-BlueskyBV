@@ -64,6 +64,7 @@ from .draft import (
     Fit,
     Item,
     On,
+    Orientation,
     PartSpec,
     Place,
     Profile,
@@ -191,6 +192,10 @@ def _provenances(
         yield at, raw.provenance, None
         if raw.offset is not None:
             yield at + pointer("offset"), raw.offset, None
+    elif isinstance(raw, Orientation):  # the part turned (schema 1.12): each turn's axis and angle
+        for k, turn in enumerate(raw.turns):
+            yield at + pointer("turns", str(k), "about"), turn.about, AXIS_WORDS
+            yield at + pointer("turns", str(k), "angle"), turn.angle, None
     elif isinstance(raw, Counterbore | Countersink):
         yield at + pointer("diameter"), raw.diameter, None
         second = raw.depth if isinstance(raw, Counterbore) else raw.angle
@@ -567,6 +572,27 @@ def _restated_held(spec: PartSpec, layout: Layout, c: _Collect) -> None:
             size = reading.value * reading.unit.scale * 1000.0
             if any(abs(size - one) <= OUTLINE_MATCH for one in made):
                 c.readings.append(reading)
+
+
+def _turned_about_held(spec: PartSpec, c: _Collect) -> None:
+    """Use a size the words of a turn's axis give of the body turned ("rotated 45 degrees about its 10 mm wide
+    horizontal axis", A04; schema 1.12): one of the first body's own sizes, as made, said in the words its
+    orientation's axis cites."""
+    brief = c.brief
+    for item in spec.items:
+        orientation = item.get("orientation")
+        if not isinstance(orientation, Orientation):
+            continue
+        made = [value.made_in("mm") for value in item.fields.values()
+                if isinstance(value, Value) and value.quantity.unit.dimension == LENGTH]  # fmt: skip
+        for turn in orientation.turns:
+            cited = [i for i in turn.about.provenance.words if 0 <= i < len(brief.words)]
+            for reading in readings(brief, cited):
+                if reading.unit is None or reading.unit.dimension != LENGTH:
+                    continue
+                size = reading.value * reading.unit.scale * 1000.0
+                if any(abs(size - one) <= OUTLINE_MATCH for one in made):
+                    c.readings.append(reading)
 
 
 #: Words before a shape that name one the spec has already ("around every hole"), not a new one.
@@ -2134,6 +2160,7 @@ def check_draft(brief: NumberedBrief, raw: Any, *, strict: bool = False) -> Spec
     problems.extend(SpecProblem(i.kind, i.at, i.message) for i in layout.issues)
     c.assumptions.extend(layout.assumptions)
     _restated_held(spec, layout, c)
+    _turned_about_held(spec, c)
     _physical(spec, layout, c)
     _shapes_left_out(spec, c)
     _strength_unchecked(spec, c)

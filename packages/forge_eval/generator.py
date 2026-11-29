@@ -214,6 +214,9 @@ class Feature:
     #: A cut's end by a condition, through everything or up to a face (schema 1.7, item 2b's first step), on a flat
     #: face.
     end: End | None = None
+    #: The first body's: the whole part turned (schema 1.12; frame.md, "The part turned"), each turn about one of the
+    #: part's axes by its angle in degrees, in order.
+    turns: tuple[tuple[str, float], ...] = ()
 
 
 Plan = tuple[Feature, ...]
@@ -3245,6 +3248,15 @@ def _item_said(f: Feature, w: Writer, names: Mapping[str, str], found: dict[str,
         # The generator's first body stands upright.
         w.say(", ")
         found["axis"] = _chosen(w, "z", "its axis along z")
+    if f.on is None and f.turns:  # the whole part turned (schema 1.12): drafted upright, then turned so
+        w.say(", the whole part then turned ")
+        turned: list[dict[str, Any]] = []
+        for k, (about, degrees) in enumerate(f.turns):
+            w.say("" if not k else ", then ")
+            angle = _mm(w, degrees, unit="deg")
+            w.say(" ")
+            turned.append({"about": _chosen(w, about, f"about {about}"), "angle": angle})
+        found["orientation"] = {"turns": turned}
     place = _place_said(f, w)
     if place:
         found["place"] = place
@@ -4626,6 +4638,7 @@ def render(plan: Plan, strict: bool = True) -> Case:
         {k: tuple(v) for k, v in part.copies.items()},
         (*part.steps, *part.late),
         tuple(part.zones),
+        _turned_rows(plan[0].turns) if plan and plan[0].turns else None,
     )
     if strict:
         _letters_stand(truth)
@@ -4635,6 +4648,39 @@ def render(plan: Plan, strict: bool = True) -> Case:
     drafts = [_draft(f, w, names) for f in plan]
     brief, items = w.finish(drafts)
     return Case(plan, brief, items, truth)
+
+
+def _turned_rows(turns: Sequence[tuple[str, float]]) -> tuple[Vec, Vec, Vec]:
+    """The generator's own reckoning of the part turned (schema 1.12): the turn matrix, by rows, of the turns in order,
+    each about one of the part's axes through the origin, anticlockwise seen from its + end; quarter turns exact."""
+    rows = np.eye(3)
+    for about, degrees in turns:
+        c, s = _cos_sin(degrees)
+        k = "xyz".index(about)
+        i, j = (k + 1) % 3, (k + 2) % 3
+        one = np.eye(3)
+        one[i, i], one[i, j], one[j, i], one[j, j] = c, -s, s, c
+        rows = fv.matmul(one, rows)
+    first, second, third = ((float(r[0]) + 0.0, float(r[1]) + 0.0, float(r[2]) + 0.0) for r in rows)
+    return first, second, third
+
+
+#: How often the whole part is turned (schema 1.12), from a stream of its own; and how often then by a second turn.
+_PART_TURNED, _TURNED_TWICE = 0.12, 0.3
+
+
+def _part_turned_now_and_then(rng: random.Random, plan: list[Feature]) -> None:
+    """Now and then the whole part turned (schema 1.12), from a stream of its own: one turn or two about the part's
+    axes, a quarter or half turn, or an angle between, either way."""
+    if rng.random() >= _PART_TURNED:
+        return
+    turns: list[tuple[str, float]] = []
+    for _ in range(2 if rng.random() < _TURNED_TWICE else 1):
+        about = rng.choice([a for a in "xyz" if not turns or turns[-1][0] != a])
+        roll = rng.random()
+        degrees = rng.choice((90.0, -90.0, 180.0)) if roll < 0.5 else _q(rng.uniform(5.0, 85.0), 0.5) * rng.choice((1, -1))
+        turns.append((about, degrees))
+    plan[0] = replace(plan[0], turns=tuple(turns))
 
 
 def _names_own_axes(item: Mapping[str, Any]) -> bool:
@@ -4666,12 +4712,14 @@ def _option_since(item: Mapping[str, Any]) -> tuple[int, int]:
 
 def draft_of(items: Iterable[Mapping[str, Any]], name: str = "generated") -> dict[str, Any]:
     """A generated part's draft: its items, in the least schema version that reads them (forge_spec.versions):
-    1.9 where it chooses an option 1.9 added (a hexagonal pocket), 1.8 where a cut goes through the next face, 1.7 where one goes through everything or up to a face, 1.6 where an
+    1.12 where the whole part is turned, 1.9 where it chooses an option 1.9 added (a hexagonal pocket), 1.8 where a cut goes through the next face, 1.7 where one goes through everything or up to a face, 1.6 where an
     item is on a ball's surface (place.latitude), 1.5 where a body leans on its face, 1.4 where an item names its face's own axes (u and v), 1.3 where one leans
     on its face (tilt), 1.2 where one is
     turned in it (place.turn), else the first, so a part that does none of these is read, and its spec's digest
     made, as it always was."""
     found = list(items)
+    if any("orientation" in item for item in found):
+        return {"schema_version": "1.12", "name": name, "items": found}  # the whole part turned
     if any(_option_since(item) >= (1, 9) for item in found):
         return {"schema_version": "1.9", "name": name, "items": found}  # a hexagonal pocket
     if any(isinstance(item.get("depth"), Mapping) and "through_next" in item["depth"] for item in found):
@@ -5501,6 +5549,7 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
                                      part)  # fmt: skip
             _hollowed_now_and_then(seed, k, plan[before], plan, part)
     _decorate(seed, plan, tries)
+    _part_turned_now_and_then(random.Random(f"forge-eval part turned {seed}"), plan)
     return render(tuple(plan))
 
 
@@ -6220,6 +6269,14 @@ def _changes(f: Feature, plan: Plan) -> Iterator[tuple[str, list[Feature]]]:
             name,
             [replace(f, sizes={**f.sizes, name: _q(value + d)}) for d in _by(value)],
         )
+    for k, (about, degrees) in enumerate(f.turns):  # the whole part turned (schema 1.12): an angle, or its axis
+        angles = [_q(degrees + m, 0.5) for m in (8.0, -8.0, 16.0, -16.0)]
+        yield (f"orientation.turns.{k}.angle",
+               [replace(f, turns=(*f.turns[:k], (about, a), *f.turns[k + 1 :])) for a in angles if 0.0 < abs(a) < 360.0])  # fmt: skip
+        neighbours = {f.turns[j][0] for j in (k - 1, k + 1) if 0 <= j < len(f.turns)}
+        yield (f"orientation.turns.{k}.about",
+               [replace(f, turns=(*f.turns[:k], (other, degrees), *f.turns[k + 1 :]))
+                for other in "xyz" if other != about and other not in neighbours])  # fmt: skip
     if f.end is not None and f.end.face is not None and f.depth is not None:
         # Up to a face: less far short of it, or further (its depth as drawn with it).
         end = f.end

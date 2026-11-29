@@ -44,6 +44,7 @@ from .draft import (
     FITS,
     GRADES,
     LIMITS,
+    MOST_TURNS,
     PATTERN_ANGLES,
     PATTERN_FIELDS,
     PATTERN_REQUIRED,
@@ -51,6 +52,8 @@ from .draft import (
 from .items.words.pattern import PATTERN_WORDS
 from .problems import MAX_NAME, MAX_REASON
 from .schema import (
+    ABSENT,
+    AXES,
     IN_FACE_AXES,
     KINDS,
     MATERIAL_WORDS,
@@ -78,7 +81,7 @@ __all__ = [
 
 #: Changes whenever what the writer is told changes, so a recorded answer is
 #: never replayed against instructions it wasn't written for.
-GUIDE_VERSION = 34
+GUIDE_VERSION = 35
 
 #: The worked example the writer is shown: a brief written for it (not from
 #: the corpus or a blind set), and a draft the checks pass with no problem,
@@ -349,6 +352,13 @@ def _defs() -> dict[str, Any]:
         "countersink": _obj(
             {"diameter": _ref("length"), "angle": _ref("angle")}, ("diameter", "angle")
         ),
+        "orientation": _obj(
+            {"turns": {"type": "array", "minItems": 1, "maxItems": MOST_TURNS,
+                       "items": _obj({"about": _choice_schema(AXES), "angle": _ref("angle")}, ("about", "angle"))}},
+            ("turns",),
+            "schema 1.12: the whole part, drafted as it stands before it is turned, turned: each turn about one of "
+            "the part's axes through the origin, anticlockwise seen from that axis's + end, in order",
+        ),
         "pattern": {"oneOf": [_pattern_schema(kind) for kind in PATTERN_FIELDS]},
         "concentric": _obj(
             {"item": _ref("id"), "from": _ref("stated")}, ("item", "from")
@@ -415,6 +425,7 @@ _FIELD_DEFS: Mapping[FieldType, str] = {
     FieldType.FACES: "faces",
     FieldType.COUNTERBORE: "counterbore",
     FieldType.COUNTERSINK: "countersink",
+    FieldType.ORIENTATION: "orientation",
 }
 
 
@@ -434,6 +445,8 @@ def _when(spec: FieldSpec) -> str:
     return (
         f" (only when it has an {other})"
         if when == PRESENT
+        else f" (only when it has no {other})"
+        if when == ABSENT
         else f" (only when its {other} is {when})"
     )
 
@@ -562,6 +575,7 @@ def _type_name(spec: FieldSpec) -> str:
         FieldType.FACES: "faces",
         FieldType.COUNTERBORE: "counterbore",
         FieldType.COUNTERSINK: "countersink",
+        FieldType.ORIENTATION: "orientation",
     }[spec.type]
 
 

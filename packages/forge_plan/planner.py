@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 
 from forge_ir.v2 import DocumentV2
 from forge_spec.checks import SpecReport
-from forge_spec.draft import Choice, EdgeSet, Item, On, PartSpec, UpTo
+from forge_spec.draft import Choice, EdgeSet, Item, On, Orientation, PartSpec, UpTo
 from forge_spec.ends import ThroughNext, end_of
 from forge_spec.geometry import FlatFace
 from forge_spec.lock import ConfirmedSpec
@@ -43,7 +43,7 @@ from .tools import (
     Context,
     early_applies,
 )
-from .write import Box, Chain, Done, Early, length
+from .write import Box, Chain, Done, Early, direction, length, num, point, unit
 
 __all__ = [
     "Construction",
@@ -107,6 +107,11 @@ class Plan:
     spec_digest: str | None
     items: tuple[PlannedItem, ...]
     gaps: tuple[Gap, ...]
+    #: The whole part turned (schema 1.12; frame.md, "The part turned"), the planner's own reading of the first body's
+    #: orientation: each turn's axis and angle in degrees, in order, written after everything else as a ``transform``
+    #: of the whole part about the origin; and the first body, whose the turns are.
+    turns: tuple[tuple[tuple[float, float, float], float], ...] = ()
+    turned_by: str = ""
 
     def planned(self, key: str) -> PlannedItem:
         for found in self.items:
@@ -163,6 +168,13 @@ class Plan:
             construction.write(chain)
         if until is not None:
             raise KeyError(until)
+        if self.turns and chain.head is not None:  # the whole part, made as drafted, then turned (schema 1.12)
+            chain.planning = self.items[0].key
+            for k, (way, degrees) in enumerate(self.turns):
+                chain.head = chain.step(f"{self.turned_by}.part_turned.{k}", "transform", {
+                    "rotate_axis": direction(way), "rotate_angle": {"magnitude": num(degrees), "unit": "deg"},
+                    "rotate_origin": point((0.0, 0.0, 0.0))}, item=self.turned_by, inputs=(chain.head,))  # fmt: skip
+                chain.parts.append(chain.head)
         return chain, made
 
     def written(self, choice: Mapping[str, int] | None = None) -> Written:
@@ -600,7 +612,18 @@ def _plan(
             raise PlanError(why.message, item=why.item or item_id, at=why.at) from None
         planned.append(candidate)
     found = tuple(Gap(item, reason) for item, reason in skipped.items())
-    return Plan(spec.name, (digest or "draft")[:16], digest, tuple(planned), found)
+    turns, turned_by = _turns(spec)
+    return Plan(spec.name, (digest or "draft")[:16], digest, tuple(planned), found, turns, turned_by)
+
+
+def _turns(spec: PartSpec) -> tuple[tuple[tuple[tuple[float, float, float], float], ...], str]:
+    """The first body's orientation, as the planner writes it: each turn's axis (a unit vector along the part's axis it
+    names) and its angle in degrees, in order; and the first body's id. None where the part isn't turned."""
+    for item in spec.items:  # the schema gives an orientation to the first body alone
+        orientation = item.get("orientation")
+        if isinstance(orientation, Orientation):
+            return tuple((unit(turn.about.value), turn.angle.made_in("deg")) for turn in orientation.turns), item.id
+    return (), ""
 
 
 def plan(confirmed: ConfirmedSpec) -> Plan:

@@ -59,6 +59,8 @@ from .draft import (
     Fit,
     Item,
     On,
+    Orientation,
+    PartSpec,
     Pattern,
     Place,
     Text,
@@ -1578,6 +1580,7 @@ def render_views(report: SpecReport) -> Views:
     words = tuple(Dimension(i.id, tuple(dict.fromkeys((*i.fields, *(_to_show(i) if i.id in moved else ())))),
                             item_line(i), "words")
                   for i in spec.items if not VIEWS[i.kind].drawable or i.id in moved)  # fmt: skip
+    words += _turned_words(spec)
     drawable = [i for i in spec.items if VIEWS[i.kind].drawable and i.id not in moved]
     extent = layout.extent() if layout is not None else None
     if layout is None or extent is None:
@@ -1602,6 +1605,20 @@ def render_views(report: SpecReport) -> Views:
     )
     drawn = {d.item for view in views for d in view.dimensions}
     return Views(views, words, tuple(i.id for i in drawable if i.id not in drawn), size)
+
+
+def _turned_words(spec: PartSpec) -> tuple[Dimension, ...]:
+    """The part turned (schema 1.12), said under the views: they draw it as drafted, before it is turned."""
+    from .orientation import first_body, pointing, turn_of, turns_said
+
+    body = first_body(spec)
+    orientation = body.get("orientation") if body is not None else None
+    if body is None or not isinstance(orientation, Orientation):
+        return ()
+    top = pointing(turn_of(orientation.turns), "+z")
+    text = (f"The views draw the part as drafted; it is then turned {turns_said(orientation)}"
+            + (f": its own +z points along {top}" if top is not None else ""))  # fmt: skip
+    return (Dimension(body.id, ("orientation",), text, "words"),)
 
 
 def _inside(item: Item, copy: Instance, layout: Layout) -> list[tuple[Vec, Vec]]:

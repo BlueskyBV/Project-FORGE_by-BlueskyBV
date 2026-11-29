@@ -493,6 +493,9 @@ _QUESTIONS: dict[str, Capability | None] = {
     "topology": Capability.TOPOLOGY,
     "faces": Capability.FACES,
     "edges": Capability.EDGES,
+    #: The same view, every point of it moved by a rigid motion (the part turned, schema 1.12: the judge asks each
+    #: view moved back to the part as drafted). A view that can't move itself doesn't answer it.
+    "moved": None,
 }
 
 
@@ -543,6 +546,8 @@ class ViewProxy:
         def answer(question: str, *args: object) -> object:
             if question not in _QUESTIONS:
                 raise AttributeError(f"{question!r} isn't a question views answer")
+            if question == "moved" and not hasattr(view, "moved"):
+                raise NotAnswerableError(f"a {source} view can't be moved")
             if question == "near" and not hasattr(view, "near"):
                 # The protocol's own answer, for a view with no faster one.
                 points, tolerances = args
@@ -572,6 +577,22 @@ class ViewProxy:
             raise ViewError(
                 f"the view failed to answer {question}: {error!r}"
             ) from error
+
+    def moved(self, rows: tuple[tuple[float, float, float], ...], shift: tuple[float, float, float]) -> ViewProxy:
+        """The view with every point of it moved by the rigid motion ``p -> R p + shift`` (``R`` by its rows, a turn:
+        orthonormal, not a mirror), as a view of its own: what it answers, it answers of the part so moved."""
+        r = np.asarray(rows, dtype=np.float64)
+        if (r.shape != (3, 3) or not np.isfinite(r).all() or len(shift) != 3
+                or not all(math.isfinite(x) for x in shift)):  # fmt: skip
+            raise ViewError("a view is moved by a turn's three rows and a shift")
+        a, b, c = (tuple(float(x) for x in row) for row in r)
+        gram = [sum(p[k] * q[k] for k in range(3)) for p in (a, b, c) for q in (a, b, c)]
+        handed = (a[1] * b[2] - a[2] * b[1]) * c[0] + (a[2] * b[0] - a[0] * b[2]) * c[1] + (a[0] * b[1] - a[1] * b[0]) * c[2]
+        if any(abs(g - (1.0 if k in (0, 4, 8) else 0.0)) > 1e-12 for k, g in enumerate(gram)) or handed <= 0.0:
+            raise ViewError("a view is moved by a turn: its rows orthonormal and right-handed")
+        found = self._ask("moved", tuple(tuple(float(x) for x in row) for row in rows),
+                          tuple(float(x) for x in shift))  # fmt: skip
+        return ViewProxy(found)  # type: ignore[arg-type]
 
     def classify(self, points: Array) -> NDArray[np.int8]:
         asked = _points(points, "points")

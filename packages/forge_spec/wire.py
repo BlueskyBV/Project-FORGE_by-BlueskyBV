@@ -20,6 +20,7 @@ from .draft import (
     Faces,
     Fit,
     On,
+    Orientation,
     PartSpec,
     Place,
     Profile,
@@ -172,6 +173,8 @@ def _field(value: Any) -> Any:
                 "from": provenance_to_wire(value.provenance)}  # fmt: skip
     if isinstance(value, Place):
         return _place(value)
+    if isinstance(value, Orientation):
+        return {"turns": [{"about": _field(turn.about), "angle": value_to_wire(turn.angle)} for turn in value.turns]}
     if isinstance(value, str):
         return value
     raise TypeError(f"no wire form for {type(value).__name__}")  # pragma: no cover

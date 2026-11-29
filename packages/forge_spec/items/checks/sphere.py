@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from forge_spec.draft import Choice, Item, PartSpec
+from forge_spec.draft import Choice, Item, Orientation, PartSpec
 from forge_spec.items.checks._common import Collect, size_of
 from forge_spec.items.checks.protocol import SpecCheckKind
+from forge_spec.orientation import pointing, turn_of
 from forge_spec.placement import Layout
+from forge_spec.schema import WAY_WORDS
 from forge_spec.words import NumberedBrief
 
 #: Words after "half" that say how much of a whole ball on a face is in it, or out of it: "half sunk", "half the ball
@@ -14,10 +16,8 @@ _SUNK = frozenset({"sunk", "sink", "sinks", "sinking", "embedded", "buried", "re
                    "proud", "showing", "exposed", "visible"})  # fmt: skip
 #: How far after "half" one of them may be.
 _SUNK_REACH = 4
-#: A flat side or face, and a direction other than down: which way a dome sits.
+#: A flat side or face: which way a dome sits, by the way word after it (schema.WAY_WORDS).
 _FLAT_FACE = frozenset({"side", "face", "base", "bottom"})
-_NOT_DOWN = frozenset({"up", "upward", "upwards", "top", "left", "right", "sideways", "front", "back", "rear",
-                       "upright", "vertical", "vertically"})  # fmt: skip
 
 
 def _plain(text: str) -> str:
@@ -33,8 +33,9 @@ class Sphere(SpecCheckKind):
     key = "sphere"
 
     def physical(self, spec: PartSpec, item: Item, at: str, layout: Layout, c: Collect) -> None:
-        # A dome standing on nothing sits flat side down: one the brief has sit another way can't be made yet (the
-        # corpus's domes "sitting flat side up", "flat side to the right side"; docs/V2-gaps.md, section 10).
+        # A dome standing on nothing sits flat side down as drafted; the part turned (schema 1.12) turns it. The way
+        # the brief has its flat side face is where the part's orientation turns it, or a fault (the corpus's domes
+        # "sitting flat side up", "flat side to the right side"; frame.md, "The part turned").
         if _portion(item) != "upper_half" or item.get("on") is not None:
             return
         brief = c.brief
@@ -47,14 +48,25 @@ class Sphere(SpecCheckKind):
                 face = next((k for k, j in enumerate(ahead[:2]) if _plain(brief.word(j).text) in _FLAT_FACE), None)
                 if face is None:
                     continue
-                way = next((j for j in ahead[face + 1 :] if _plain(brief.word(j).text) in _NOT_DOWN), None)
-                if way is not None and any(i in entry.words and way in entry.words for entry in spec.unable):
+                way = next((j for j in ahead[face + 1 :] if _plain(brief.word(j).text) in WAY_WORDS), None)
+                if way is None:
+                    continue
+                if any(i in entry.words and way in entry.words for entry in spec.unable):
                     return  # the draft says so itself
-                if way is not None:
-                    said = brief.quote(tuple(range(i, way + 1)))
-                    c.add("unable", at, f"Forge makes a dome flat side down only, for now: {item.id} is to sit "
-                          f"{said!r}")  # fmt: skip
+                wanted = WAY_WORDS[_plain(brief.word(way).text)]
+                orientation = item.get("orientation")
+                faces = pointing(turn_of(orientation.turns), "-z") if isinstance(orientation, Orientation) else "-z"
+                if faces in wanted:
                     return
+                said = brief.quote(tuple(range(i, way + 1)))
+                if not isinstance(orientation, Orientation):
+                    c.add("fault", at, f"{item.id}'s flat side faces down as drafted, and the brief has it sit "
+                          f"{said!r}: turn the part so (its orientation), or say in unable that Forge can't")  # fmt: skip
+                else:
+                    facing = faces or "none of the part's six ways"
+                    c.add("fault", at + "/orientation", f"turned so, {item.id}'s flat side faces {facing}; the brief "
+                          f"has it sit {said!r} ({' or '.join(wanted)})")  # fmt: skip
+                return
 
     def held_words(self, item: Item, brief: NumberedBrief) -> tuple[int, ...]:
         # A whole ball on a face is centred on it: half of it is sunk in, half stands out (corpus C14).

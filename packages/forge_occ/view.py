@@ -258,6 +258,21 @@ class BrepView:
         #: Each face's boundary read again with its bands narrowed, by its index, where a foot was left in one.
         self._fine_boundaries: dict[int, Boundary | None] = {}
 
+    def moved(self, rows: tuple[tuple[float, float, float], ...], shift: tuple[float, float, float]) -> BrepView:
+        """The view of the shape moved by the rigid motion ``p -> R p + shift`` (the part turned, schema 1.12): its
+        geometry copied and moved by OpenCascade, every surface its own kind still (a plane a plane)."""
+        from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
+        from OCP.gp import gp_Trsf
+
+        trsf = gp_Trsf()
+        r = rows
+        trsf.SetValues(r[0][0], r[0][1], r[0][2], shift[0], r[1][0], r[1][1], r[1][2], shift[1],
+                       r[2][0], r[2][1], r[2][2], shift[2])  # fmt: skip
+        made = BRepBuilderAPI_Transform(self.shape, trsf, True)
+        if not made.IsDone():
+            raise ValueError("OpenCascade couldn't move the shape")
+        return BrepView(made.Shape(), source=self.source)
+
     @cached_property
     def _corners(self) -> TopTools_IndexedDataMapOfShapeListOfShape:
         return _corner_reach(self.shape)

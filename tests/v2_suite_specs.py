@@ -940,9 +940,16 @@ UNDRAFTED["A02"] = (
 )
 UNDRAFTED["A03"] = ("balls fused in a row: every body after the first stands on an earlier one's flat face, and "
                     "a ball has none")  # fmt: skip
-UNDRAFTED["A04"] = (
-    "a bar turned 45 degrees: a body runs along a frame axis or out of a face, never at an angle"
-)
+@drafts("A04")
+def _a04(b: NumberedBrief) -> Draft:
+    # Drafted lying along x, its 10 mm square across y and z, then the whole part turned 45 degrees about its 10 mm
+    # wide horizontal axis, y (schema 1.12): it leans over in x and z.
+    side = mm(b, 10, "10 mm square")
+    return draft("tilted bar", [
+        item("bar", "block", cite(b, "bar"), length=mm(b, 40, "40 mm long"), width=side, height=side,
+             orientation={"turns": [{"about": choose("y", said(b, "10 mm wide horizontal axis")),
+                                     "angle": mm(b, 45, "45 degrees", unit="deg")}]}),
+    ], material=made_of(b, "PLA"), silent=[no_load(b)])  # fmt: skip
 
 
 @drafts("A05")

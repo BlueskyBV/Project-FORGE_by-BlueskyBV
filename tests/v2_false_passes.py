@@ -195,11 +195,6 @@ DOME_70 = (
     "A PLA dome: exactly half of a 70 mm sphere, sitting flat side to the right side, hollow on the inside. It "
     "carries no load, so there is no load case."
 )
-#: The dome as V2 makes it, flat side down: what the judge of DOME_70's right part is drawn from.
-DOME_70_DOWN = (
-    "A PLA dome: exactly half of a 70 mm sphere, sitting flat side down, hollow on the inside. It carries no load, so "
-    "there is no load case."
-)
 WRIST_STRIP = (
     "A flat PLA strip 110 mm long, 16 mm wide and 2 mm thick with both ends fully rounded. Two 4.3 mm holes go "
     "through it on its centreline, 8 mm and 28 mm from one end. A slot 4.4 mm wide and 24 mm long overall goes "
@@ -266,10 +261,14 @@ def _l_bracket_60(b: NumberedBrief) -> Draft:
 
 
 def _dome_70(b: NumberedBrief) -> Draft:
-    """DOME_70_DOWN's right part (DOME_70's, on its side, V2 can't make yet: :attr:`FalsePass.judged_on`)."""
+    """DOME_70's right part: drafted flat side down, the whole part turned a quarter turn about y, so its flat side
+    faces +x, to the right (schema 1.12; frame.md, "The part turned")."""
+    quarter = "flat side to the right: a quarter turn about y takes its top to -x and its flat side to +x"
     return draft("hollow dome", [
-        item("dome", "sphere", cite(b, "dome") + cite(b, "sitting flat side down"), diameter=mm(b, 70, "70 mm sphere"),
-             portion=choose("upper_half", said(b, "exactly half of a"))),
+        item("dome", "sphere", cite(b, "dome") + cite(b, "sitting flat side to the right side"),
+             diameter=mm(b, 70, "70 mm sphere"), portion=choose("upper_half", said(b, "exactly half of a")),
+             orientation={"turns": [{"about": choose("y", {"assumed": quarter}),
+                                     "angle": assumed(quarter, -90.0, "deg")}]}),
         item("hollow", "shell", cite(b, "hollow on the inside"), of="dome",
              thickness=assumed("the brief gives no wall: 2 mm, a printed wall", WALL),
              open={"faces": ["-end"], "from": {"assumed": "a dome hollow on the inside is open on its flat side"}}),
@@ -628,10 +627,23 @@ def _l_bracket_turned() -> Any:
 
 
 def _dome_sealed() -> Any:
-    # The half ball shelled 2 mm with every face kept: a skin sealed all round, its flat side shut.
+    # The half ball shelled 2 mm with every face kept: a skin sealed all round, its flat side shut; flat side to the
+    # right, as the brief has it (a quarter turn about y).
     outer = common(ball((0, 0, 0), 70), box((-40, -40, 0), (40, 40, 40)))
     inner = common(ball((0, 0, 0), 66), box((-40, -40, 2), (40, 40, 40)))
-    return minus(outer, inner)
+    return turned_about_y(minus(outer, inner), -90.0)
+
+
+def turned_about_y(shape: Any, degrees: float) -> Any:
+    """A shape turned about the part's y axis through the origin (the whole part turned, schema 1.12)."""
+    import math
+
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
+    from OCP.gp import gp_Ax1, gp_Dir, gp_Pnt, gp_Trsf
+
+    trsf = gp_Trsf()
+    trsf.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 1, 0)), math.radians(degrees))
+    return BRepBuilderAPI_Transform(shape, trsf, True).Shape()
 
 
 def _ring_on_its_outside() -> Any:
@@ -858,8 +870,7 @@ FALSE_PASSES: tuple[FalsePass, ...] = (
               "diameter were checked",
               ("tests/fixtures/real_runs/dome_shelled_after_its_cut_claude.json", "docs/fixlist_v6.txt:27-30",
                "tests/test_the_six_runs.py:1-13"),
-              "sure", "dome_shelled_after_its_cut_claude", _dome_70, _dome_sealed, by=("hollow/open",),
-              judged_on=DOME_70_DOWN),
+              "sure", "dome_shelled_after_its_cut_claude", _dome_70, _dome_sealed, by=("hollow/open",)),
     FalsePass(17, "P11 doughnut", _suite("P11"),
               "the 8 mm section on a 32 mm middle: 40 mm across its outside, for 40 across its centre line",
               "the 40 was read as the outside and claimed along x and y; the right 48 mm design failed those claims "
@@ -908,8 +919,7 @@ FALSE_PASSES: tuple[FalsePass, ...] = (
               "watertight check missed the doubled sheet",
               ("tests/fixtures/real_runs/validation_dome_open_side_drawn_shut.json (run 20261019T131440)",
                "docs/fixlist_v8.txt:561-595", "tests/test_the_validation_suite.py:978-1107"),
-              "sure", "validation_dome_open_side_drawn_shut", _dome_70, None, "the judge of the file shipped", by=("topology",),
-              judged_on=DOME_70_DOWN),
+              "sure", "validation_dome_open_side_drawn_shut", _dome_70, None, "the judge of the file shipped", by=("topology",)),
     FalsePass(24, "exo upper rail's STL", UPPER_RAIL,
               "the right design, its STL meshed in 3 mm cells: the holes 7.3 to 7.7 mm for 8.2, the counterbores "
               "13.5 for 15, the pockets 21.85 for 22.1",
@@ -968,7 +978,7 @@ KEYS = Path(__file__).resolve().parent.parent / "validation" / "false_passes.jso
 
 
 def keys() -> list[dict[str, Any]]:
-    """The 27 as ``forge eval-false-passes`` reads them: each brief and its right spec's draft, the answer key (None for the two briefs with no right part, which no released part can answer: 21, 22; and for the two V2 can't make as given yet, so that any part released for them is wrong: 16, 23)."""
+    """The 27 as ``forge eval-false-passes`` reads them: each brief and its right spec's draft, the answer key (None for the two briefs with no right part, which no released part can answer: 21, 22; and for any V2 can't make as given yet, so that any part released for it is wrong: none since schema 1.12 turned the dome of 16 and 23 flat side to the right)."""
     found = []
     for case in FALSE_PASSES:
         b = number_words(case.brief)

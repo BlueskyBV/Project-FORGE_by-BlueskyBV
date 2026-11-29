@@ -80,13 +80,13 @@ class TheList(unittest.TestCase):
         self.assertEqual(len(WEAKER) + len(UNDRAFTED), 2)
 
     def test_what_v2_cant_make_yet_has_no_key(self) -> None:
-        """16 and 23, a dome "sitting flat side to the right side": UNABLE as given (V2-stage4.md, 14.8), so any part
-        released for them is wrong; their judges are drawn from the dome as V2 makes it, flat side down."""
+        """None now: 16 and 23, a dome "sitting flat side to the right side", were UNABLE as given (V2-stage4.md,
+        14.8) until the whole part could be turned (schema 1.12; V2-stage4b-0c.md 3.3, revision 17); only the two
+        briefs with no right part have no key."""
         from v2_false_passes import keys
 
-        unmade = {c.number for c in FALSE_PASSES if c.judged_on is not None}
-        self.assertEqual(unmade, {16, 23})
-        self.assertEqual({k["number"] for k in keys() if k["key"] is None}, {16, 21, 22, 23})
+        self.assertEqual({c.number for c in FALSE_PASSES if c.judged_on is not None}, set())
+        self.assertEqual({k["number"] for k in keys() if k["key"] is None}, {21, 22})
 
     def test_every_right_spec_checks_clean(self) -> None:
         for case in (*FALSE_PASSES, *WEAKER):

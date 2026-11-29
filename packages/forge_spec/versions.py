@@ -28,7 +28,9 @@ and a pocket of any outline, ``"shape": "profile"`` with its ``profile``;
 1.10, ``unable``: what the brief asks that no kind makes yet (gear teeth),
 said instead of drafting a stand-in for it; 1.11, ``requirements.limits``:
 the brief's limits on the whole part, its mass and how tall, long or wide
-it is, checked on the built part.
+it is, checked on the built part; 1.12, the first body's ``orientation``:
+the whole part, drafted as it stands before it is turned, turned about the
+part's axes.
 
 >>> version_of({"schema_version": "1.1"})
 (1, 1)
@@ -59,7 +61,7 @@ __all__ = [
 Version = tuple[int, int]
 
 #: The version Forge writes, and the latest it reads.
-CURRENT: Version = (1, 11)
+CURRENT: Version = (1, 12)
 
 #: The major steps, in order: (from this major version, to the next, the migration), from :mod:`.migrations`.
 MIGRATIONS: tuple[tuple[int, int, Migration], ...] = STEPS

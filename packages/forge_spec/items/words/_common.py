@@ -18,6 +18,7 @@ from forge_spec.draft import (
     FieldValue,
     Item,
     On,
+    Orientation,
     Place,
     Profile,
     Text,
@@ -199,7 +200,15 @@ def _where(line: _Line, *, cut: bool = False) -> str:
     on = line.get("on")
     place = line.get("place")
     if not isinstance(on, On):
-        return "at the origin"
+        orientation = line.get("orientation")
+        if not isinstance(orientation, Orientation):
+            return "at the origin"
+        from forge_spec.orientation import pointing, turn_of
+
+        top = pointing(turn_of(orientation.turns), "+z")
+        turns = ", then ".join(f"{_v(turn.angle)} about {_c(turn.about)}" for turn in orientation.turns)
+        return (f"at the origin; the whole part, as drafted here, is then turned {turns}"
+                + (f" (its own +z then points along {top})" if top is not None else ""))  # fmt: skip
     verb = "into" if cut else "on"
     tilt, towards = line.get("tilt"), line.get("tilt_towards")
     leaning = f", leaning {_v(tilt)} towards {_c(towards) if towards is not None else '?'}" if tilt is not None else ""

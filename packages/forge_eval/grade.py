@@ -299,9 +299,14 @@ def unsaid_volume(truth: Truth) -> float:
 
 def grade(truth: Truth, built: ViewProxy, *, exact: ViewProxy | None = None, spacing: float = 0.5,
           reach: float = 0.01, per_box: int = 200, seed: int = 0) -> Grade:  # fmt: skip
-    """Grade the built part (its view) against the truth: see the module's docstring for each test."""
+    """Grade the built part (its view) against the truth: see the module's docstring for each test. A part the truth
+    has turned (schema 1.12) is graded moved back by the truth's own turn, to the part as drafted that it is of."""
     tried: dict[str, int] = {}
     failed: dict[str, Array] = {}
+    if truth.turned is not None:  # ``exact`` is the truth's own: as drafted
+        r = truth.turned
+        back = ((r[0][0], r[1][0], r[2][0]), (r[0][1], r[1][1], r[2][1]), (r[0][2], r[1][2], r[2][2]))  # its transpose
+        built = built.moved(back, (0.0, 0.0, 0.0))
 
     # The built part's surface: in the truth behind each point, out of it ahead. A segment that comes near
     # another of the built part's faces (at an edge, or in a sharp inner corner, where it runs on into the

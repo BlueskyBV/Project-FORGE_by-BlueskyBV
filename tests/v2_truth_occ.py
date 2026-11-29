@@ -425,7 +425,19 @@ def build(truth: Truth) -> Any:
     # every boolean valid, the merged solid not), and a solid that isn't valid makes no exact boolean with another.
     # The merging changes what it shares with the solid it is given, so it is given a copy.
     merged = unify(BRepBuilderAPI_Copy(part).Shape()).shape
-    return merged if BRepCheck_Analyzer(merged).IsValid() else part
+    found = merged if BRepCheck_Analyzer(merged).IsValid() else part
+    return found if truth.turned is None else _turned(found, truth.turned)
+
+
+def _turned(shape: Any, rows: Any) -> Any:
+    """The part made as drafted, turned as the truth says (schema 1.12): its geometry copied and moved."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
+    from OCP.gp import gp_Trsf
+
+    trsf = gp_Trsf()
+    trsf.SetValues(rows[0][0], rows[0][1], rows[0][2], 0.0, rows[1][0], rows[1][1], rows[1][2], 0.0,
+                   rows[2][0], rows[2][1], rows[2][2], 0.0)  # fmt: skip
+    return BRepBuilderAPI_Transform(shape, trsf, True).Shape()
 
 
 def _held_to(made: Any, truth: Truth, step: Any, error: Exception) -> None:

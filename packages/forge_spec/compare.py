@@ -52,9 +52,11 @@ from enum import StrEnum
 from forge_numeric import scalar as fs
 
 from .checks import SpecReport
+from .draft import Orientation
 from .geometry import EPS, Vec
 from .items.compare import COMPARE
 from .items.compare._common import Feature, _add, _mid, _r, _sub
+from .orientation import first_body, turned, turns_said
 from .placement import placed_spec
 from .problems import pointer
 
@@ -431,10 +433,28 @@ def differences(first: SpecReport, second: SpecReport) -> tuple[Difference, ...]
         found.setdefault(pointer("requirements", "limits"), []).append(
             f"the limits on the part are {', '.join(mine_limits) or 'none'} here, "
             f"{', '.join(their_limits) or 'none'} in the second draft")  # fmt: skip
+    mine_turn, their_turn = (_turned(r) for r in (first, second))
+    if mine_turn[0] != their_turn[0]:  # schema 1.12: the part turned, the same way or asked about
+        spec = first.spec
+        body = first_body(spec) if spec is not None else None
+        at = pointer("items", spec.items.index(body), "orientation") if spec is not None and body is not None else ""
+        found.setdefault(at, []).append(f"the part is {mine_turn[1]} here, {their_turn[1]} in the second draft")
     return tuple(
         Difference(at, "; ".join(dict.fromkeys(messages)))
         for at, messages in found.items()
     )
+
+
+def _turned(report: SpecReport) -> tuple[tuple[float, ...] | None, str]:
+    """How a draft turns the whole part (schema 1.12): its motion, rounded so two spellings of one turn are one, and in
+    words; None and "not turned" where it isn't."""
+    motion = turned(report.spec) if report.spec is not None else None
+    if motion is None:
+        return None, "not turned"
+    body = first_body(report.spec) if report.spec is not None else None
+    orientation = body.get("orientation") if body is not None else None
+    said = turns_said(orientation) if isinstance(orientation, Orientation) else "turned"
+    return tuple(round(x, 9) + 0.0 for row in motion.rows for x in row), f"turned {said}"
 
 
 def _what(f: Feature) -> str:

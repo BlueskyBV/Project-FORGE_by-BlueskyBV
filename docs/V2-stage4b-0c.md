@@ -23,8 +23,10 @@ ball or a cone, and a cut on a turned or a leaning item's face (2b's third
 step, revision 16), and through everything there too, and a leaning
 item's sides, flat and round, take cuts (revision 16), a slot goes round a
 side as a keyway and a pocket may be a hexagon or of its own outline
-(schema 1.9); next, 2b's
-fourth step (schema 2.0).
+(schema 1.9). 2b's fourth step is minors, with no major (revision 17):
+the whole part turned by its first body (schema 1.12) done; next, a body's
+own place among others (crossing bodies), then start conditions and two
+directions.
 Companion to [V2-stage4b.md](V2-stage4b.md),
 2.1 (4b.0c) and 2.2 items 1 to 3 and 14; the decision is
 [ADR-0037](adr/0037-the-same-numbers-on-every-machine.md).
@@ -921,6 +923,118 @@ made from generated ones.
   rotations and tilts (a fraction of draws, so today's distribution stays
   the bulk) and its truth computes in frames; the second kernel's view
   reads faces by frame.
+
+**1b's third move, item 3, decided (revision 17, 28 November 2026): no
+major version, and the first body turned first.** Revision 12 made 2.0
+the major of positions along `u` and `v` only and of each `depth` written
+as an end condition, with 2b. Neither changes what any draft means, so
+neither is a major:
+
+- A position's other names, `x`, `y` and `z`, are read on input wherever a
+  face's axes are the part's (the plan, 2.2 item 1: "x, y, z kept as
+  aliases on aligned faces"), and every program reads both today, the
+  same: no draft needs rewriting, and the writer keeps the brief's own
+  axes. Revision 12's "u and v only" is withdrawn.
+- A blind `depth` is a size, and is already its condition (`ends.Blind`);
+  through, through everything, through the next face and up to a face are
+  each written as theirs. Writing a size as `{"blind": size}` would change
+  every draft's spelling and no shape.
+
+So 2b's fourth step is minors, each an ability, and the migration
+machinery (3.2) waits for the first step that changes what a draft
+means. **Oriented bodies** (3.3, item 3 of 1b's plan) come first, as the
+corpus's runs ask for them most (V2-stage4.md, 14.7 to 14.11: A04's
+tilted bar, four domes not flat side down, a block turned on its base,
+V1's false passes 16 and 23); a body's own place among others (crossing
+bodies) follows with 4b.3's combine, start conditions and two directions
+after it.
+
+**The first body turned, planned (revision 17, schema 1.12).** The first
+body (the one with no `on`) may take `orientation`: `{"turns": [{"about":
+{"choose": "x"|"y"|"z"}, "angle": angle}, ...]}`, one to three turns,
+each about one of the part's axes through the origin, by its angle,
+anticlockwise seen from that axis's + end (the right-hand rule), in the
+order given, each about the part's fixed axes. The whole part is drafted
+as it stands before it is turned: every face name, axis, position and
+size as if there were no orientation; the part as made is that, turned.
+Only what the brief asks of the part as a whole, its limits
+(`requirements.limits`, along the part's axes as it is turned) and its
+mass, is of the part turned. A turn of a multiple of 360 degrees, or past
+360 either way, and two turns in a row about one axis, are faults; any
+other body, standing on a face, leans and turns there already (1.2,
+1.5). Each program makes it its own way (R2):
+
+- **The solver** lays the part out as it is drafted (its layout, fits and
+  material unchanged) and keeps the turns; **the words and the views** say
+  them ("the part, as drafted, is then turned 90 degrees about y: its own
+  +z points along -x"), the views drawn as drafted, saying so.
+- **The judge** places, builds its oracle and compiles its checks as the
+  part is drafted, and judges each view moved back by its own inverse of
+  the turns (`forge_checks.place.turns_of`; a view's `moved`: a B-rep's
+  shape moved by OpenCascade, a mesh's triangles by a rigid motion, its
+  tolerances its own plus their rounding). The brief's limits are judged
+  on the view as it is, turned.
+- **The planner** writes the part as drafted, then one `transform` of the
+  whole part about the origin for each turn, its own (`forge_plan`); the
+  preview's finding how deep a cut goes builds what is before the cut as
+  drafted, not turned.
+- **The build** meshes the part as turned: each finer box of its export
+  tolerance (13.10) moved by the judge's turns, the box round the moved box.
+- **The generator** turns the first body now and then (a stream of its
+  own), says so in its brief, and grades the built part moved back by its
+  own inverse; its mutants move an angle and change an axis.
+- **The brief's own words**: a dome the brief has sit other than flat side
+  down is drafted with an orientation that turns its flat side the way the
+  brief says (up `+z`, down `-z`, right `+x`, left `-x`, front `-y`, back
+  `+y`; sideways any of the four), or it is a fault; a turn the brief
+  gives ("turned 30 degrees about the vertical axis") is drafted, or said
+  in `unable`, never listed as not modelled (14.9).
+
+Tests: `tests/test_v2_plan_oriented.py`.
+
+**The first body turned, as built (revision 17, schema 1.12).** As
+planned. **The reader** reads `orientation` (`draft.Orientation`, its
+`Turn`s), a fault below 1.12, on a body with an `on` (`schema.ABSENT`),
+for a turn of nothing or a whole turn, two in a row about one axis or a
+fourth; the wire writes it back. **The solver** lays the part out as
+drafted; `forge_spec.orientation` is its own reckoning of the turn
+(`turn_of`, exact on quarter turns, `pointing`), for **the words** ("at the
+origin; the whole part, as drafted here, is then turned -90 deg about Y
+(its own +z then points along -x)"), **the views** (said under them: they
+draw the part as drafted) and **two drafts compared** (turned otherwise, a
+difference the person is asked). **The brief's own words**: a dome's flat
+side "to the right", "up", "sideways" is where its orientation turns it
+(`schema.WAY_WORDS`), else a fault; the sizes the words of a turn's axis
+give of the body ("about its 10 mm wide horizontal axis") are its own
+(`checks._turned_about_held`). **The judge** (`place.part_turn`, its own
+`Motion`) asks each view moved back (`ViewProxy.moved`, answered by
+`BrepView.moved`, OpenCascade's copy of the shape moved, and
+`MeshView.moved`, the triangles moved, each one's deflection its own and
+the rounding of moving it), the brief's limits of the view as it is
+(`Judge.drafted`). **The planner** writes the part as drafted, then a
+`transform` of the whole part per turn, `<first body>.part_turned.<k>`
+(`Plan.turns`); the preview finding how deep a cut goes builds the part
+upright (`orientation.upright`). **The build**'s finer mesh boxes are moved
+with the part (`export_tolerance(suite, judge.as_turned)`). **The
+generator** turns the part now and then (stream "forge-eval part turned",
+0.12 of seeds; two turns 0.3 of those; quarter or half turns half the
+time, else 5 to 85 degrees either way), says so in its first sentence ("the
+whole part then turned 90 degrees about y"), writes 1.12, keeps its own
+turn in its truth (`Truth.turned`), grades the built part moved back by it
+and builds it turned (`v2_truth_occ.build`); its mutants move an angle by
+8 and 16 degrees and change an axis. The suite's A04 (a bar "rotated 45
+degrees about its 10 mm wide horizontal axis") is drafted; V1's false
+passes 16 and 23 (a dome "sitting flat side to the right side") have their
+right parts again, their wrong ones made turned so. The guide says it
+(GUIDE_VERSION 35); V2-gaps.md loses the dome's row and the first body
+turned. Tests: `tests/test_v2_plan_oriented.py` (read and written; what is a
+fault; the words and the views; a dome turned right, up and sideways, or a
+fault; built and judged on its B-rep and its STL: a dome flat side to the
+right, a bar tilted 45 degrees with a hole through it, a hollow dome flat
+side up; made upright, or turned 8 degrees more, it fails; a limit of the
+part as turned; the plan's last step; the preview's depth as drafted; the
+generator's part 15 turned, its mutants, graded moved back; two drafts
+turned otherwise).
 
 ### 3.4 Item 3: any analytic face hosts
 
