@@ -28,9 +28,10 @@ face"; V2-stage4b-0c.md, 3.5, item 2b's second step; schema 1.8).
   step): a hole through the next face, how deep as the preview finds it
   along its axis, its mouth a disc square to it: a rod right across, a
   tube's wall into its bore, a dome out of its flat face, a ball seated in
-  a plate on through it, a cone's side, one standing on a plate; built and
-  judged; up to a face there, and from inside a bore, still said; the
-  generator draws it on a ball or a cone.
+  a plate on through it, a cone's side, one standing on a plate, and from
+  inside a tube's bore out through its wall (item 2b's fourth step); built
+  and judged; up to a ball's own surface, which isn't a flat face, said;
+  the generator draws it on a ball or a cone, and inside a bore.
 - **On a turned or a leaning item's face** (item 2b's third step): placed
   as with the face upright, how deep along its axis where it is moved to:
   a hole and a pocket out through a leaning boss's or post's far face and
@@ -382,6 +383,9 @@ ROUND: dict[str, tuple[Any, float]] = {
     "a ball seated in a plate, on through it": (
         lambda b: [_plate(b), _ball(b, on="plate", across=30.0), _round_hole(b, "ball", "surface", **_round(b, 50.0, 100.0))],
         30.0),
+    "out of a tube's bore, through its wall": (
+        lambda b: [_tube(b), _round_hole(b, "rod", "bore", angle=assumed("round", 30.0, "deg"),
+                                         z={"offset": assumed("off", 5.0)})], 5.0),
     "a cone's side": (lambda b: [_cone(b), _round_hole(b, "cone", "side", angle=assumed("round", 30.0, "deg"))], 25.217083),
     "a cone standing on a plate": (
         lambda b: [_plate(b), _cone(b, on="plate"), _round_hole(b, "cone", "side", angle=assumed("round", 160.0, "deg"))],
@@ -446,7 +450,6 @@ class RoundASideOnABallOrACone(unittest.TestCase):
             (lambda b: [_ball(b), {**_round_hole(b, "ball", "surface", **_round(b, 45.0, 30.0)), "depth": up_to}],
              # A hole goes up to a face from a ball's surface since 2b's fourth step, to the plane of a flat one.
              "isn't a flat face: Forge cuts up to the plane of a flat face"),
-            (lambda b: [_tube(b), {**_round_hole(b, "rod", "bore"), "depth": _next()}], "the inside of a bore"),
         ):  # fmt: skip
             with self.subTest(words):
                 found = _round_draft(make)

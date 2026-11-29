@@ -2733,16 +2733,16 @@ def _round_hole(item: Item, side: RoundSide, host: tuple[str, int, str], index: 
                 direction: Vec, layout: _Layout) -> Copy:  # fmt: skip
     radius = layout.diameters[item.id] / 2
     end = end_of(item)
-    if isinstance(end, UpToFace):  # item 2b's fourth step: from its own point, to that face's plane
-        if not side.outward or side.half is not None or layout.upright:
-            raise PlaceError(item.id, "a hole goes up to a face from the outside of a rod's or a tube's side only, for "
-                             "now")  # fmt: skip
+    begins = (
+        0.0 if side.outward else -side.radius
+    )  # inside a bore, it starts at the side's axis
+    if isinstance(end, UpToFace):  # item 2b's fourth step: from its own point, to that face's plane, from either side
+        if side.half is not None or layout.upright:
+            raise PlaceError(item.id, "a hole goes up to a face round a rod's or a tube's side, or inside its bore, "
+                             "only, for now")  # fmt: skip
         depth = _up_to_at(item, point, direction, layout)
-        return Copy(item.id, index, host, point, direction, None, span=(0.0, depth))
+        return Copy(item.id, index, host, point, direction, None, span=(begins, depth))
     if isinstance(end, (ThroughNext, ThroughEverything)):  # item 2b's third step: on the oracle's shape, or its boxes
-        if not side.outward:
-            raise PlaceError(item.id, "from inside a bore, nothing goes through the next face or through everything, "
-                             "for now")  # fmt: skip
         if layout.upright:  # round the side of what stands on a turned item's face: found where it is moved to
             depth = (end.reaches or 1.0) if isinstance(end, ThroughNext) else 1.0
         elif isinstance(end, ThroughNext):
@@ -2751,9 +2751,6 @@ def _round_hole(item: Item, side: RoundSide, host: tuple[str, int, str], index: 
             depth = _everything_at(point, direction, layout)
     else:
         depth = _side_through(item, side, radius) if _through(item) else _mm(item, "depth")
-    begins = (
-        0.0 if side.outward else -side.radius
-    )  # inside a bore, it starts at the side's axis
     return Copy(item.id, index, host, point, direction, None, span=(begins, depth))
 
 

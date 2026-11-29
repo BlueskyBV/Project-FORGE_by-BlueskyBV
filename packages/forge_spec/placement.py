@@ -1714,8 +1714,9 @@ def _curved_end(item: Item, layout: Layout, at: str, where: str) -> bool:
     """Round a side from outside, on a ball's surface or on a cone's side, and on a turned or leaning item's face, a
     cut goes through the next face as on a flat one, how deep as the preview finds it, and through everything, as far
     as everything made before it reaches along its axis from its point (item 2b's third step); a hole up to a face
-    too, each copy to that face's plane from its own point (its fourth), but not round what stands on a turned or
-    leaning item's face, for now: whether this one isn't such a cut (False: the problem is said)."""
+    too, each copy to that face's plane from its own point, and each of them from inside a bore, out through its wall
+    (its fourth), but not up to a face round what stands on a turned or leaning item's face, for now: whether this
+    one isn't such a cut (False: the problem is said)."""
     if SOLVE[item.kind].cut and isinstance(end_of(item), UpToFace) and layout.motion is not None:
         layout.issue("unable", at + pointer("depth"),
                      f"Forge cuts up to a face {where} of what stands on a turned or leaning item's face in a later "
@@ -1754,17 +1755,6 @@ def _everything_from(point: Vec, out: Vec, layout: Layout) -> float:
             for corner in itertools.product(*zip(copy.lo, copy.hi, strict=True)):
                 reach = max(reach, level - sum(corner[k] * out[k] for k in range(3)))
     return reach + THROUGH_PAST
-
-
-def _flat_end_only(item: Item, layout: Layout, at: str, where: str) -> bool:
-    """A cut through everything or up to a face is cut into a flat face, for now (item 2b's first step): whether this
-    one, ``where`` it is, isn't such a cut (False: the problem is said)."""
-    if SOLVE[item.kind].cut and isinstance(end_of(item), (ThroughEverything, ThroughNext, UpToFace)):
-        layout.issue("unable", at + pointer("depth"),
-                     "Forge cuts through everything, through the next face or up to a face from a flat face, for "
-                     f"now, not {where}")  # fmt: skip
-        return False
-    return True
 
 
 def cut_depth(item: Item, copy: Instance, layout: Layout) -> float | None:
@@ -1925,8 +1915,7 @@ def _check_depth(item: Item, outline: tuple[Part, ...], material_of: Callable[[t
 
 def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layout: Layout,
                     at: str, first: int) -> list[_Copy]:  # fmt: skip
-    if not (_curved_end(item, layout, at, "round a side") if face.outward
-            else _flat_end_only(item, layout, at, "round the inside of a bore")):  # fmt: skip
+    if not _curved_end(item, layout, at, "round a side" if face.outward else "round the inside of a bore"):
         return []
     place = _place_of(item)
     axis = face.axis
@@ -2136,7 +2125,7 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
     if len(footprints) > 1:
         _check_round_overlaps(item, face, footprints, layout, at, first)
     up_to: float | None = None
-    if entry.cut and face.outward:  # a hole up to a face, each copy from its own point (item 2b's fourth step)
+    if entry.cut:  # a hole up to a face, each copy from its own point, from outside or inside (item 2b's fourth step)
         depths = _curved_up_to(item, [(c.instance.origin, c.instance.normal) for c in out], layout, at,
                                face.depth_sources)  # fmt: skip
         if depths is None:

@@ -33,6 +33,12 @@ part inside it. A blind hole has a flat bottom.
     wall, is asked about too.
   - **Out through a wall from inside:** until it is out of the outside all
     across its mouth.
+  - **From inside, through the next face, through everything or up to a
+    face** ([sizes.md](sizes.md)): out of the wall's outside all across its
+    mouth, as one through the wall is; on through what is beyond it, as far
+    as all that is made before it reaches; to the plane of a face square to
+    it, held as a blind hole is, in the wall under its mouth, which is least
+    at its rim across the bore's axis.
   - A counterbore's or countersink's depth is measured the same way, from
     the hole's point, and a countersink's diameter is its diameter in the
     plane that touches the side there.

@@ -68,6 +68,7 @@ class Tube(DrawKind):
         part.rounds[(f.id, 0, "side")] = _Round(
             (f.id, 0, "side"), "z", origin.copy(), length, r, bore=inner
         )
+        part.bores[(f.id, 0, "bore")] = part.rounds[(f.id, 0, "side")]
         return
 
     def rise(self, f: Feature) -> float:

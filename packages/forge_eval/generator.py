@@ -805,6 +805,9 @@ class _Part:
     cones: dict[tuple[str, int, str], _Cone] = field(default_factory=dict)
     #: Round-ended tabs' ends (item 3b's fourth step), as round sides over their halves.
     ends: dict[tuple[str, int, str], _Round] = field(default_factory=dict)
+    #: Tubes' bores (item 2b's fourth step), by the bore's key: each its tube's side, whose holes from outside and from
+    #: inside go into one wall.
+    bores: dict[tuple[str, int, str], _Round] = field(default_factory=dict)
     kinds: dict[str, str] = field(default_factory=dict)
     #: What stands in each hollow: each copy's item and its box (low and high corners).
     inside: dict[tuple[str, int], list[tuple[str, Array, Array]]] = field(
@@ -2288,6 +2291,95 @@ def _on_round(
     return _draw(f.kind).on_round(f, side, index, part, strict)
 
 
+def _on_bore(f: Feature, key: tuple[str, int, str], side: _Round, index: int, part: _Part,
+             strict: bool) -> list[Copy]:  # fmt: skip
+    """A hole from inside a tube's bore (hole.md, "On a round side"; item 2b's fourth step): at an angle round its axis
+    (a circle of them), along it from its ends, out along the radius from the bore's surface, its tool from the axis;
+    blind (no deeper than the least of the wall under its mouth), out through the wall, through the next face (out of
+    the tube itself, into air), through everything, or up to a face, as deep as drawn. In the wall, it is kept as a
+    hole from outside through the wall is, by holes and what stands round the side, before it and after; what is made
+    before it that it would cut into, besides its tube and what that stands on, it keeps clear of, and what is made
+    after keeps clear of the bore's air its tool runs through from the axis."""
+    entry = _draw(f.kind)
+    if not (entry.cut_out and entry.on_curved) or f.recess is not None or f.tilt is not None or f.outline is not None:
+        raise DoesNotFitError(f"{f.id}: inside a bore, a plain hole")
+    if f.pattern is not None and not _pattern_draw(f.pattern.kind).round_whole:
+        raise DoesNotFitError(f"{f.id}: inside a bore, copies go round it (a circle)")
+    if set(f.place) - {side.axis} or f.turn is not None or f.latitude is not None:
+        raise DoesNotFitError(f"{f.id}: inside a bore, a place along its axis and an angle round it only")
+    r = f.sizes["diameter"] / 2
+    bore, outer = side.bore, side.radius
+    if bore <= 0.0 or side.half is not None or side.leans:
+        raise DoesNotFitError(f"{f.id}: {key[0]} has no bore")
+    nxt = f.end is not None and f.end.next
+    everything = f.end is not None and f.end.face is None and not f.end.next
+    up_to = f.end is not None and f.end.face is not None
+    through = f.depth is None and f.end is None
+    if (up_to and f.depth is None) or (f.depth is not None and f.end is not None and not up_to):
+        raise DoesNotFitError(f"{f.id}: inside a bore, a hole up to a face is drawn with its depth")
+    wall = outer - bore
+    # The least of the wall under its mouth, at its rim across the bore's axis: the wall's outside comes nearest there.
+    least = math.sqrt(max(outer * outer - r * r, 0.0)) - bore
+    n = f.pattern.counts["count"] if f.pattern is not None else 1
+    start = f.angle or 0.0
+    angles = [start + k * 360.0 / n for k in range(n)]
+    along = _along(f.place.get(side.axis, Position("none")), side, r)
+    w = side.frame.n
+    zero, quarter = side.frame.u, side.frame.v
+    radials = [fs.cos(math.radians(a)) * zero + fs.sin(math.radians(a)) * quarter for a in angles]
+    # Each copy's point on the bore's surface, the way out of it there (to the axis) and two ways square to that.
+    ways = [(side.start + along * w + bore * u, -u, w, np.asarray(np.cross(-u, w), dtype=np.float64)) for u in radials]
+    found: tuple[float, bool] | None = None
+    if nxt:
+        found = _comes_out_alike(f, ways, r, part)
+        if strict and not found[1]:
+            raise DoesNotFitError(_TOO_LITTLE_AIR.format(f.id))
+        if strict and found[0] > wall + 1e-6:
+            raise DoesNotFitError(f"{f.id} through the next face comes out past the tube, not of it")
+    alls = _everything_round(f, ways, r, part, strict) if everything else None
+    if strict:
+        if along - r < GAP + side.margin[0] or along + r > side.length - GAP - side.margin[1]:
+            raise DoesNotFitError(f"{f.id} runs past the bore's end, or onto a rounding of its rim")
+        if r > bore / 2:
+            raise DoesNotFitError(f"{f.id} is too wide for the bore, here")
+        if f.depth is not None and f.depth > least - GAP:
+            raise DoesNotFitError(f"{f.id} is deeper than the tube's wall under its mouth")
+        # In the wall as one through it from outside: holes and what stands round the side keep apart from it.
+        mine = [(along, a, r, wall) for a in angles]
+        for k, hole in enumerate(mine):
+            for other in side.taken + mine[:k]:
+                if not _holes_apart(hole, other, outer):
+                    raise DoesNotFitError(f"{f.id} meets another hole, or what stands, round the side")
+        if (through or nxt) and any(lo < along + r + GAP and hi > along - r - GAP for lo, hi in side.standing):
+            raise DoesNotFitError(f"{f.id} would come out under what stands round the side")
+    host = key[0]
+    beside = {host, *(c.host[0] for c in part.copies.get(host, []) if c.host is not None)}
+    sag = bore - math.sqrt(max(bore * bore - r * r, 0.0))
+    made = []
+    for k, (p, out, e1, e2) in enumerate(ways):
+        copy_index = index + k
+        depth = (alls[k] if alls is not None else wall if through
+                 else found[0] if found is not None else float(f.depth or 0.0))  # fmt: skip
+        # From just past where the bore's curve leaves its mouth, in the bore's air (its tool runs on to the axis there,
+        # through air), out to its depth; carried on into the air past it where it comes out.
+        solid = Prism(_t(p), _t(e1), _t(e2), _t(out), (r, r), r, -depth, sag + REACH)
+        past = through or everything or (found is not None and found[1])
+        if strict and not everything:  # through everything goes through what is behind it, all across (above)
+            lo, hi = bounds(solid)
+            for earlier in (*part.steps, *part.late):
+                its_lo, its_hi = bounds(earlier.solid)
+                if earlier.item not in beside and np.all(lo <= its_hi + GAP) and np.all(its_lo <= hi + GAP):
+                    raise DoesNotFitError(f"{f.id} cuts into {earlier.item}")
+        part.steps.append(Step(f.id, copy_index, False, solid, (REACH if past else 0.0, 0.0)))
+        # The bore's air its tool runs through from the axis: nothing made after reaches into it.
+        air = bounds(Prism(_t(p), _t(e1), _t(e2), _t(out), (r, r), r, 0.0, bore))
+        part.kept.append((f"{f.id} inside {host}'s bore", np.asarray(air[0]) - GAP / 2, np.asarray(air[1]) + GAP / 2,
+                          f.id))  # fmt: skip
+        made.append(Copy(f.id, copy_index, key, _t(p), _t(out), None))
+    side.taken += [(along, a, r, wall) for a in angles]
+    return made
+
+
 def _along(pos: Position, side: _Round | _Cone, half: float) -> float:
     """Where along a rod's side (from its start) a position puts an item's centre, ``half`` its extent along the axis."""
     if pos.mode in ("none", "centred"):
@@ -3025,6 +3117,7 @@ def _standing_tube(
     part.rounds[(f.id, index, "side")] = _Round(
         (f.id, index, "side"), up[1], start, length, r, bore=inner
     )
+    part.bores[(f.id, index, "bore")] = part.rounds[(f.id, index, "side")]
 
 
 def _round_tab(
@@ -3270,7 +3363,7 @@ def _item_said(f: Feature, w: Writer, names: Mapping[str, str], found: dict[str,
     if f.on is not None:
         host, face = f.on
         found["on"] = {"item": host, "face": face}
-        w.say(f", on the {face}{'' if face in ('side', 'surface') else ' face'} of {names[host]}")
+        w.say(f", on the {face}{'' if face in ('side', 'surface', 'bore') else ' face'} of {names[host]}")
         if f.tilt is not None:
             tilt, towards = f.tilt
             w.say(", ")
@@ -5556,6 +5649,8 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
             continue
         if _onto_keyway(random.Random(f"forge-eval keyways {seed} {k}"), k, plan, part):
             continue
+        if _onto_bore(random.Random(f"forge-eval bores {seed} {k}"), k, plan, part):
+            continue
         if _onto_footed_side(random.Random(f"forge-eval footed sides {seed} {k}"), k, plan, part):
             continue  # blind or right through: through the next face or everything waits (generated part 2231)
         if _onto_nut_trap(random.Random(f"forge-eval nut traps {seed} {k}"), k, plan, part):
@@ -6366,6 +6461,63 @@ def _onto_keyway(rng: random.Random, k: int, plan: list[Feature], part: _Part) -
     return False
 
 
+#: How often a hole goes inside a tube's bore, where there is one (item 2b's fourth step), from a stream of its own;
+#: and how it ends: blind, out through the wall, through the next face, through everything, or up to a face.
+_BORE = 0.2
+_BORE_ENDS = (("blind", 0.3), ("through", 0.2), ("next", 0.15), ("everything", 0.15), ("up to", 0.2))
+
+
+def _onto_bore(rng: random.Random, k: int, plan: list[Feature], part: _Part) -> bool:
+    """Now and then, from a stream of its own, a hole from inside a tube's bore (hole.md, "On a round side"; item 2b's
+    fourth step): at an angle round it (now and then a circle of them), along it from its ends; blind, out through the
+    wall, through the next face, through everything, or (squared to a quarter turn, blind, then) up to a flat face
+    square to it behind it, as deep as drawn, its offset what is left (:func:`_curved_targets`). Whether one was
+    added."""
+    bores = [key for key in part.bores if key[1] == 0]
+    if not bores or rng.random() >= _BORE:
+        return False
+    key = rng.choice(bores)
+    side = part.bores[key]
+    wall = side.radius - side.bore
+    for _ in range(10):
+        r = _q(rng.uniform(0.75, max(0.8, min(side.bore / 3, side.length / 6, 4.0))))
+        roll, how = rng.random(), _BORE_ENDS[-1][0]
+        for name, share in _BORE_ENDS:
+            if roll < share:
+                how = name
+                break
+            roll -= share
+        blind = how in ("blind", "up to")
+        depth = _q(rng.uniform(0.5, max(0.6, wall - 2 * GAP))) if blind else None
+        end = End() if how == "everything" else End(next=True) if how == "next" else None
+        angle = _q(rng.uniform(0, 359), 0.5)
+        pattern = (Pattern("circle", {}, {"count": rng.choice([2, 3, 4, 6])})
+                   if how != "up to" and rng.random() < 0.3 else None)  # fmt: skip
+        if how == "up to":  # square to a face only along one of the part's axes: at a quarter turn
+            angle = 90.0 * round(angle / 90.0) % 360.0
+        candidate = Feature(f"i{k}", "hole", {"diameter": _q(2 * r)}, (key[0], "bore"), depth, {}, None,
+                            {side.axis: _position(rng, side.axis, side.length * 0.25, False)}, angle, pattern,
+                            end=end)  # fmt: skip
+        try:
+            built = _build((*plan, candidate), True)
+        except DoesNotFitError:
+            continue
+        if how == "up to":
+            assert depth is not None
+            targets = _curved_targets(depth, built.copies.get(candidate.id, []), built)
+            if not targets:
+                continue
+            (item, name), offset, deep = rng.choice(targets)
+            candidate = replace(candidate, depth=deep, end=End((item, name), offset))
+        try:
+            render((*plan, candidate))
+        except DoesNotFitError:
+            continue
+        plan.append(candidate)
+        return True
+    return False
+
+
 def _spelled_now_and_then(rng: random.Random, plan: list[Feature], part: _Part) -> None:
     """Now and then, from a stream of its own, the item just added named along its flat face's own axes, u and v
     (schema 1.4): the same part, said otherwise."""
@@ -6411,7 +6563,7 @@ def impossible(seed: int) -> Case:
         case = generate(seed * 1000 + attempt, 4)
         # On flat faces only: not round a side, on a ball's surface, or at an angle round a round tab's end.
         cuts = [f for f in case.plan if _draw(f.kind).misfits and f.on is not None and f.pattern is None
-                and f.on[1] not in ("side", "surface") and not (f.angle is not None and f.on[1][0] in "+-")
+                and f.on[1] not in ("side", "surface", "bore") and not (f.angle is not None and f.on[1][0] in "+-")
                 and f.turn is None and f.tilt is None and f.end is None]  # fmt: skip
         if not cuts:
             continue

@@ -149,11 +149,18 @@ it to go?), and the depth each comes to is held as a blind hole's is. A
 dome's top down to 2 mm above the block it stands on; into a rod's side up
 to the plane of a wall's face beside it.
 
+From inside a tube's bore or a hollowed cylinder's, a hole goes through
+the next face, through everything or up to a face too (item 2b's fourth
+step), as from outside, out along the radius from its point, its tool
+from the side's axis (hole.md): through the next face out of the wall;
+through everything out of the wall and on through what is beyond it; up
+to the plane of a face square to it, no deeper than the wall under its
+mouth, which is least at its rim across the bore's axis.
+
 For now up to a face is cut by a hole only from a curved face (not a
 keyway, nor into a tab's round end), not round the side of what stands on
-a turned or leaning item's face, and none of them leaning; and nothing
-goes through the next face, through everything or up to a face from inside
-a bore: Forge says it can't, and why.
+a turned or leaning item's face, and none of them leaning: Forge says it
+can't, and why.
 
 ## Sizes from standard tables
 

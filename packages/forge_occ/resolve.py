@@ -38,7 +38,7 @@ from forge_plan.planner import _plan
 from forge_plan.tools import CARRY
 from forge_spec.draft import Item, PartSpec, read_draft
 from forge_spec.ends import ThroughNext, end_of
-from forge_spec.geometry import FlatFace
+from forge_spec.geometry import FlatFace, SideFace
 from forge_spec.items.solve import SOLVE
 from forge_spec.orientation import upright
 from forge_spec.outline import Arc, Line, Shape
@@ -194,8 +194,10 @@ def _comes_out(made: Any, item: Item, instance: Instance, layout: Layout) -> flo
         level = sum(instance.origin[k] * n[k] for k in range(3))
         far = max(level - sum(c[k] * n[k] for k in range(3)) for c in corners) + _PAST
         # On a curved face, from a millimetre out: its end then meets the face nowhere (a ball's touches it at its
-        # middle, a cone's or a side's along a line, where a boolean may go wrong: generated part 2947).
-        lift = 0.0 if isinstance(face, FlatFace) else 1.0
+        # middle, a cone's or a side's along a line, where a boolean may go wrong: generated part 2947). Inside a bore,
+        # out towards its axis, no farther than halfway to it (item 2b's fourth step).
+        lift = (0.0 if isinstance(face, FlatFace)
+                else min(1.0, face.radius / 2) if isinstance(face, SideFace) and not face.outward else 1.0)  # fmt: skip
         begin = tuple(instance.origin[k] + lift * n[k] for k in range(3))
         prism = _prism(outline, begin, e1, e2, n, far + lift)
         common = BRepAlgoAPI_Common(made, prism)

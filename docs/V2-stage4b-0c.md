@@ -2517,6 +2517,29 @@ place is said by its own problem, which the report holds already, so the
 UNABLE waits behind it (`with_unresolved`); what doesn't build is named.
 Tests: `tests/test_v2_plan_throughnext.py` (`WhatThePreviewFindsWrong`).
 
+**From inside a bore, as built (revision 21).** As planned, for a hole (a
+keyway goes into a side from outside only, slot.md). **The solver** places
+one out of a tube's bore or a hollowed cylinder's hollow as it places one
+from outside (`placement._curved_end`, where `_flat_end_only` said UNABLE):
+through everything from each copy's own point along its own way; up to a
+face each copy from its own point (`_curved_up_to`), held as a blind hole
+is, in the wall under its mouth, which is least at its rim across the
+bore's axis. **The preview** carries its mouth from no farther out than
+halfway to the axis (`resolve._comes_out`). **The judge** finds each depth
+its own way (`place._round_hole`), its span from the axis. **The planner**
+builds it from the axis to the solver's depth, as it did a hole through
+the wall. **The generator** draws holes inside a tube's bore now and then
+(stream "forge-eval bores", 0.2 of items where a tube is; it drew none
+there before, blind or through): blind, out through the wall, through the
+next face, through everything, or up to a face (at a quarter turn, as deep
+as drawn). In the wall it keeps them apart from holes and what stands round
+the side from outside as it keeps a hole through the wall from outside; its
+own shape takes each from just inside the bore's air, past the curve of its
+mouth, and what is made after it keeps clear of the bore's air its tool
+runs through from the axis.
+Tests: `tests/test_v2_plan_bore_ends.py`; `test_v2_plan_throughnext` (out
+of a tube's bore through its wall).
+
 **What bc5e066's exit pairs found.** Besides 2624 and 4338 (above), seven
 parts had a body at its own place that the solver asked about, filling a
 cut made before it, where the generator had kept it a millimetre clear:

@@ -33,6 +33,7 @@ from forge_eval.generator import (
     _footprint,
     _named,
     _on_ball,
+    _on_bore,
     _on_cone,
     _on_exit,
     _on_flat,
@@ -231,15 +232,18 @@ class DrawKind:
             key = (host, host_copy.index, face_name)
             everything = f.end is not None and f.end.face is None and not f.end.next
             up_to = f.end is not None and f.end.face is not None  # from a curved face too (item 2b's fourth step)
-            if f.end is not None and key not in part.flats and not (f.end.next and (key in part.balls or key in part.cones)) \
+            if f.end is not None and key not in part.flats and key not in part.bores \
+                    and not (f.end.next and (key in part.balls or key in part.cones)) \
                     and not ((everything or up_to) and (key in part.balls or key in part.cones or key in part.rounds)):  # fmt: skip
                 # Through the next face also on a ball's surface or a cone's side, and through everything round a side
-                # too (item 2b's third step).
+                # too (item 2b's third step); inside a bore, any (its fourth).
                 raise DoesNotFitError(f"{f.id}: the generator ends a cut by a condition on a flat face, or through the "
                                       "next face or everything on a ball or a cone, or through everything round a "
                                       "side")  # fmt: skip
             if key in part.flats:
                 made += _on_flat(f, part.flats[key], len(made), part, strict)
+            elif key in part.bores:
+                made += _on_bore(f, key, part.bores[key], len(made), part, strict)
             elif key in part.rounds:
                 made += _on_round(f, part.rounds[key], len(made), part, strict)
             elif key in part.balls:
