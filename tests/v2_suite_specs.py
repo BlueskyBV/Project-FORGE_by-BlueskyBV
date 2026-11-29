@@ -127,7 +127,8 @@ DRAFTS: dict[str, Callable[[NumberedBrief], Draft]] = {}
 #: Each brief not drafted, and why.
 UNDRAFTED: dict[str, str] = {}
 #: The drafted briefs V1 had to turn back as impossible: each ends CAN'T at the spec checks, for this reason.
-CANT: dict[str, str] = {"X06": "is larger than the face it is on"}
+CANT: dict[str, str] = {"X06": "is larger than the face it is on",
+                        "X12": "meets nothing made before it where it is: the part would come apart"}
 
 
 def drafts(
@@ -921,10 +922,23 @@ def _c16(b: NumberedBrief) -> Draft:
     ], material=made_of(b, "machined aluminium"), silent=[no_load(b)])  # fmt: skip
 
 
-UNDRAFTED["C06"] = (
-    "six rods round a pole, 60 degrees apart: Forge stands items round a rod's side a quarter "
-    "turn apart only, for now (the spec checks say UNABLE)"
-)
+@drafts("C06")
+def _c06(b: NumberedBrief) -> Draft:
+    # The rods are bosses round the pole's side, a circle of six (place.md, "On a round side": at any angle, 3b's
+    # first step); "near its top" is an assumed place along it, their 20 mm their own height from the pole's surface.
+    return draft("hydra", [
+        item("base", "cylinder", cite(b, "a round base"), diameter=mm(b, 40, "40 mm across"),
+             length=mm(b, 5, "5 mm thick"), axis=choose("z", said(b, "upright"))),
+        item("pole", "cylinder", cite(b, "an upright pole"), on=on("base", "+end"), diameter=mm(b, 10, "10 mm across"),
+             length=mm(b, 80, "80 mm tall"), place={"concentric": {"item": "base", "from": said(b, "on the middle of it")}}),
+        item("arms", "boss", cite(b, "Six 4 mm rods"), on=on("pole", "side"), diameter=mm(b, 4, "4 mm rods"),
+             height=mm(b, 20, "each 20 mm long"), count=count(b, 6, "Six"),
+             place={"z": {"side": "+z", "distance": assumed("near its top: 5 mm down from it", 5.0), "to": "centre"},
+                    "angle": assumed("where the first arm is round the pole doesn't matter", 0.0, "deg"),
+                    "pattern": {"circle": {"count": count(b, 6, "Six")}}}),
+    ], material=made_of(b, "PLA"),
+       not_modelled=[left_out(b, "evenly spaced", "how they are spaced: a circle of copies is evenly spaced")],
+       silent=[no_load(b)])  # fmt: skip
 @drafts("C07")
 def _c07(b: NumberedBrief) -> Draft:
     # The first rod stands upright on the origin; the other two lie along x and y, each at its own place (schema 1.13),
@@ -988,9 +1002,15 @@ def _a05(b: NumberedBrief) -> Draft:
     ], material=made_of(b, "PLA"), silent=[no_load(b)])  # fmt: skip
 
 
-UNDRAFTED["A06"] = (
-    "a hole drilled into a ball: Forge cuts into flat faces and round sides, not a ball's surface"
-)
+@drafts("A06")
+def _a06(b: NumberedBrief) -> Draft:
+    # On the ball's surface at its pole (place.md, "On a ball's surface"; schema 1.6), right through it.
+    return draft("bead", [
+        item("ball", "sphere", cite(b, "ball"), diameter=mm(b, 40, "40 mm"), portion=choose("whole", said(b, "ball"))),
+        item("hole", "hole", cite(b, "hole drilled straight through its centre"), on=on("ball", "surface"),
+             diameter=mm(b, 10, "10 mm hole"), depth=through(b, "straight through its centre"),
+             place={"latitude": assumed("through its centre: from its top, square to it", 90.0, "deg")}),
+    ], material=made_of(b, "PLA"), silent=[no_load(b)])  # fmt: skip
 
 
 @drafts("A07")
@@ -1298,5 +1318,15 @@ UNDRAFTED["X09"] = (
 UNDRAFTED["X10"] = ("a heart's outline: the brief gives only its width, so its curves would be Forge's own, which a "
                     "person must see drawn first")  # fmt: skip
 UNDRAFTED["X11"] = "no sizes and no load figure: the honest answer is a question"
-UNDRAFTED["X12"] = ("two loose cubes: every body after the first stands on an earlier one's face, so a part is one "
-                    "piece")  # fmt: skip
+@drafts("X12")
+def _x12(b: NumberedBrief) -> Draft:
+    # The second cube at its own place (schema 1.13), 10 mm clear of the first along x: it meets nothing made before
+    # it, so the part would come apart, and a part is one piece (CAN'T).
+    def cube(id_: str, **rest: Any) -> dict[str, Any]:
+        side = mm(b, 20, "20 mm each")
+        return item(id_, "block", cite(b, "Two separate PLA cubes"), length=side, width=side, height=side, **rest)
+
+    return draft("two cubes", [
+        cube("cube_1"),
+        cube("cube_2", at={"x": formula(30, "20 mm + 10 mm", cite(b, "20 mm each") + cite(b, "10 mm apart"))}),
+    ], material=made_of(b, "PLA"))  # fmt: skip

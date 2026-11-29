@@ -5666,7 +5666,8 @@ def _at_its_place_now_and_then(rng: random.Random, plan: list[Feature]) -> None:
         point = tuple(_q(rng.uniform(lo[k] + 0.1 * (hi[k] - lo[k]), hi[k] - 0.1 * (hi[k] - lo[k])), 0.5) for k in range(3))
         turns: tuple[tuple[str, float], ...] = ()
         if rng.random() < _AT_TURNED:
-            about = rng.choice("xyz")
+            # Not about a round body's own axis, which turns it into itself (generated part 489's mutant).
+            about = rng.choice("xy" if _brief(body.kind).axial else "xyz")
             degrees = rng.choice((90.0, -90.0)) if rng.random() < 0.5 else _q(rng.uniform(5.0, 85.0), 0.5) * rng.choice((1, -1))
             turns = ((about, degrees),)
         candidate = replace(body, at=point, turns=turns)  # type: ignore[arg-type]

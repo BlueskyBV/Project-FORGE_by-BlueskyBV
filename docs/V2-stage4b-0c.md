@@ -1110,14 +1110,18 @@ generator** (stream "forge-eval at its own place", 0.1 of seeds, of which
 about 0.06 fit) puts a block or a cylinder last, crossing the first body
 alone (`_at_its_place`): its point within the box round the first body,
 turned half the time (a quarter turn, or 5 to 85 degrees either way, about
-any axis), a share of it in the part and a share out of it, 1 mm clear of
+any axis, a cylinder's not about its own), a share of it in the part and a share out of it, 1 mm clear of
 everything else made before it (whose faces and edges it would cover), so
 nothing is cut into it and nothing stands on it yet. It says so ("crossing
 the body, its own origin (where it would sit as the first body) at x -4
 mm, y -12 mm and z 4 mm, fused to it"), writes 1.13, and its mutants move
 its point along each axis. The suite's A03 (three balls in a row), A08 (a
 plus sign, before drafted as a bar and two halves standing on its sides)
-and C07 (a jack) are drafted with it. The guide says it (GUIDE_VERSION 36);
+and C07 (a jack) are drafted with it, and X12 (two loose cubes, 10 mm
+apart) ends CAN'T: its second cube meets nothing. A06 (a bead: a hole
+through a ball) and C06 (a hydra: six rods round a pole, 60 degrees apart),
+whose reasons not to be drafted had been out of date since schema 1.6 and
+3b's first step, are drafted too. The guide says it (GUIDE_VERSION 36);
 V2-gaps.md keeps only copies of such a body (a pattern of bodies, 4b.4).
 Tests: `tests/test_v2_plan_at.py` (read and written; what is a fault; an
 axis not given assumed; the words and the views; meeting nothing is CAN'T;
