@@ -16,7 +16,7 @@ its tool.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from forge_numeric import scalar as fs
 from forge_spec.draft import (
@@ -38,6 +38,7 @@ from forge_spec.geometry import (
 )
 from forge_spec.outline import Shape
 from forge_spec.placement import Instance, Layout
+from forge_spec.values import Value
 
 from .errors import PlanError
 from .items.plan import PLAN
@@ -211,8 +212,39 @@ def clear_of(
 def body_tool(
     chain: Chain, ctx: Context, item: Item, copy: Instance, *, dome_cut: bool = False
 ) -> str:
-    """One copy of a body: block, cylinder, tube, cone or sphere. ``dome_cut``: a dome as the ball less the box behind its flat face (5.4)."""
+    """One copy of a body: block, cylinder, tube, cone or sphere. ``dome_cut``: a dome as the ball less the box behind its flat face (5.4).
+
+    With a second direction (schema 1.14), it is built from behind its foot, so much longer (:func:`from_behind`).
+    """
+    item, copy = from_behind(item, copy)
     return PLAN[item.kind].body_tool(chain, ctx, item, copy, dome_cut)
+
+
+def from_behind(item: Item, copy: Instance) -> tuple[Item, Instance]:
+    """A body with a second direction (schema 1.14), as the planner builds it: from its far end behind its face (or
+    behind its point, symmetric at its own place), its length so much longer, a cone's base so much wider as its side
+    goes on at its slope; as it is, with none. Its box is the solver's, all of it."""
+    second = item.get("second")
+    name = "height" if item.get("height") is not None else "length"
+    value = item.get(name)
+    if second is None or not isinstance(value, Value):
+        return item, copy
+    length = value.made_in("mm")
+    if isinstance(second, Value):
+        behind = longer = second.made_in("mm")
+    else:  # symmetric: its length half each way
+        behind, longer = length / 2, 0.0
+    fields = dict(item.fields)
+    if longer > 0.0:
+        from forge_units import Q
+
+        fields[name] = Value(Q(length + longer, "mm"), value.provenance)
+        base, top = item.get("base_diameter"), item.get("top_diameter")
+        if isinstance(base, Value) and isinstance(top, Value):
+            wide = base.made_in("mm") + (base.made_in("mm") - top.made_in("mm")) * longer / length
+            fields["base_diameter"] = Value(Q(wide, "mm"), base.provenance)
+    origin = add(copy.origin, copy.normal, -behind)
+    return replace(item, fields=fields), replace(copy, origin=origin)
 
 
 def cut_tool(chain: Chain, ctx: Context, item: Item, copy: Instance, *,
@@ -437,6 +469,9 @@ def standing_tool(
         by = turn_of(item) or (1.0, 0.0)
         cross = Shape.rect((0.0, 0.0), (halves[face.axes[0]], halves[face.axes[1]])).turned(*by)
         return leaning_standing(chain, item, copy, face, cross, 0.0, height)
+    if item.get("second") is not None:  # a second direction (schema 1.14): from behind its foot, so much longer
+        item, copy = from_behind(item, copy)
+        return PLAN[item.kind].standing_tool(chain, item, copy, 0.0)
     behind = CARRY if sink and sink_box(chain, ctx, item, copy) is not None else 0.0
     turned = turned_on(ctx.layout, item, face)
     if turned is not None:  # turned in its face's plane (1b's first move)

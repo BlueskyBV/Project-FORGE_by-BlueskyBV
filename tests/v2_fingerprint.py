@@ -101,7 +101,9 @@ ADDED = frozenset({("Copy", "turn"), ("Feature", "turn"), ("Place", "turn"), ("_
                    # Its second step: through the next face, how deep the preview found it goes.
                    ("Through", "next"), ("Through", "reaches"), ("End", "next"),
                    # The judge's: how far in the material under a cut through everything or up to a face goes.
-                   ("Copy", "wall")})  # fmt: skip
+                   ("Copy", "wall"),
+                   # 2b's fourth step: a body's second direction (schema 1.14), how far behind its face it goes.
+                   ("Copy", "behind"), ("Copy", "longer"), ("Over", "behind"), ("Layout", "behind")})  # fmt: skip
 
 
 def _at_default(value: Any, f: dataclasses.Field[Any]) -> bool:

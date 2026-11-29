@@ -235,6 +235,8 @@ def value_for(rng: random.Random, spec: FieldSpec, kind: str, others: list[str],
         sink = angle(rng)
         sink["value"], sink["unit"] = rng.choice([82, 90, 100]), "deg"
         return {"diameter": length(rng), "angle": sink}
+    if t is FieldType.SECOND:  # a body's second direction (schema 1.14): how far behind its foot, or half each way
+        return {"symmetric": True, "from": stated(rng)} if rng.random() < 0.3 else length(rng)
     raise AssertionError(t)  # pragma: no cover
 
 
@@ -249,6 +251,8 @@ def random_item(
     for field in spec.fields:
         if field.type is FieldType.CHOICE:
             pass
+        if field.type is FieldType.SECOND:  # drawn by its own tests (test_v2_plan_second): a seed's draft as it was
+            continue
         if field.only_when is not None:
             other, when = field.only_when
             if when == PRESENT:

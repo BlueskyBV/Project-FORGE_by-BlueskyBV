@@ -29,6 +29,7 @@ from forge_eval.truth import Copy
 
 class Post(DrawKind):
     key = "post"
+    pins = True
     on_curved = True
     curved_weight = 2
     curved_rank = 3

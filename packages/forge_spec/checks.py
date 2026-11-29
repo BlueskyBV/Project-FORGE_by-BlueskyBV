@@ -69,6 +69,7 @@ from .draft import (
     PartSpec,
     Place,
     Profile,
+    Symmetric,
     Text,
     Through,
     UpTo,
@@ -193,6 +194,8 @@ def _provenances(
         yield at, raw.provenance, None
         if raw.offset is not None:
             yield at + pointer("offset"), raw.offset, None
+    elif isinstance(raw, Symmetric):  # a body's second direction, half each way (schema 1.14): its words
+        yield at, raw, None
     elif isinstance(raw, At):  # a body at its own place (schema 1.13): each axis's length
         for axis, value in raw.axes():
             if value is not None:
@@ -1038,6 +1041,10 @@ def _check_one(
                 c,
                 lambda r: r.unit is None and r.value == len(thing.faces),
             )
+    elif isinstance(thing, Symmetric):  # its length half each way (schema 1.14): the brief's "half" is that
+        _stated(thing.provenance, at, f"{label}: half each way", c)
+        if thing.provenance.source is Source.BRIEF:
+            _numbers_named(thing.provenance.words, c, lambda r: r.unit is None and r.value == 0.5)
     elif isinstance(thing, _Copies):
         if thing.provenance.source is Source.BRIEF:
             # "Along both long edges": the count is how many copies the pattern places.

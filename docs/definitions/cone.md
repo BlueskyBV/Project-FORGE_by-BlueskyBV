@@ -57,6 +57,18 @@ drafted (frame.md, "A body at its own place"; schema 1.13). It is made as
 the first body is, turned by its own `orientation` about that point, moved
 there and fused with what is made before it, which it must meet.
 
+### `second`
+
+How far it goes on behind its foot, standing square to a flat face
+(schema 1.14; frame.md, "Through what it stands on"): a size, along its
+axis into the face and through what is under it, its side going on at its slope, its base wider (or narrower) so: one whose side would meet its axis there is a fault; or
+`{"symmetric": true, "from": ...}`, its length half each way from the
+face; at its own place, from its point, along its own axis (the size form there is a fault: move its point). What it goes through is made before it. Only its far face
+takes anything, for now: its sides and its far end behind take nothing yet
+(they run on through what is there), nor is it rounded, chamfered,
+threaded or hollowed. Gone on behind its foot wholly within material the
+same under all of it, it changes nothing, and Forge asks.
+
 ### `orientation`
 
 The first body's: the whole part, drafted as it stands before it is

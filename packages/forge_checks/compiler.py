@@ -627,7 +627,7 @@ class _Compiler:
 
     # --- the item kinds -----------------------------------------------
     def item(self, item: Item) -> None:
-        if any(copy.frame is not None for copy in self.copies(item)):
+        if any(copy.frame is not None for copy in self.copies(item)) or item.get("second") is not None:
             self._moved(item)
             return
         COMPILE[item.kind].checks(self, item)
@@ -641,11 +641,15 @@ class _Compiler:
     def _moved(self, item: Item) -> None:
         """An item on a turned item's face (place.md, "A turned item's faces"), or a body turned at its own place
         (schema 1.13): made upright, then moved, its every leaf is held by its faces, as the oracle builds them; its
-        sizes are feature sizes where it is."""
+        sizes are feature sizes where it is. So too a body with a second direction (schema 1.14): its sizes run on
+        behind its face, its far end there out of the part or buried, and where it is out, its faces say it."""
         for value in item.fields.values():
             if isinstance(value, Value) and value.quantity.unit.dimension == LENGTH and value.made_in("mm") > 0:
                 self.size(item, value.made_in("mm"))
-        where = "it is turned at its own place" if item.get("at") is not None else "it is on a turned item's face"
+        where = ("it goes on behind its face, or both ways from its point (its second direction, schema 1.14)"
+                 if item.get("second") is not None and not any(copy.frame is not None for copy in self.copies(item))
+                 else "it is turned at its own place" if item.get("at") is not None
+                 else "it is on a turned item's face")  # fmt: skip
         for name in leaves(item):
             self.skip(item, name, f"{where}: its sizes, where it is and its turn are held by where its faces are, as "
                       "the oracle builds them", "face accounting")  # fmt: skip

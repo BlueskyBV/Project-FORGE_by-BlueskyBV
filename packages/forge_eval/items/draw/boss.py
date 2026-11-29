@@ -25,6 +25,7 @@ from forge_eval.truth import Copy
 
 class Boss(DrawKind):
     key = "boss"
+    pins = True
     on_curved = True
     curved_weight = 3
     curved_rank = 2

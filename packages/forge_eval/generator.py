@@ -220,6 +220,9 @@ class Feature:
     #: A body at its own place (schema 1.13; frame.md, "A body at its own place"): where its own origin goes, in the
     #: part as drafted (mm). It is made as the first body is, turned by its ``turns``, moved there and fused.
     at: Vec | None = None
+    #: A body's second direction standing on a flat face (schema 1.14): how far it goes on behind its foot (mm), or
+    #: "symmetric", its length half each way from the face.
+    second: float | str | None = None
 
 
 Plan = tuple[Feature, ...]
@@ -2230,6 +2233,8 @@ def _stands_in_air(
         )
         if float(np.min(fv.matmul(corners - point, up))) >= -(REACH + 1e-3):
             continue  # nothing of it under its face but its foot
+        if f.second is not None:
+            continue  # it goes on through its face and out of the far side, clear of what is there (_through_its_face)
         # Over the whole box, and finer over where each cut made before meets it: a hole's air is
         # looked at by points a tenth of its box apart, however large what is sunk over it.
         regions = [(lo, hi, max(_SUNK_STEP, float(np.max(hi - lo)) / _SUNK_CELLS))]
@@ -3364,6 +3369,12 @@ def _item_said(f: Feature, w: Writer, names: Mapping[str, str], found: dict[str,
         host, face = f.on
         found["on"] = {"item": host, "face": face}
         w.say(f", on the {face}{'' if face in ('side', 'surface', 'bore') else ' face'} of {names[host]}")
+        if f.second == "symmetric":  # schema 1.14: its length half each way from the face
+            w.say(", ")
+            found["second"] = {"symmetric": True, "from": {"words": w.cite("its length half each way from that face")}}
+        elif isinstance(f.second, float):
+            w.say(", ")
+            found["second"] = _mm(w, f.second, before="going on ", after=" behind that face")
         if f.tilt is not None:
             tilt, towards = f.tilt
             w.say(", ")
@@ -4913,12 +4924,14 @@ def _option_since(item: Mapping[str, Any]) -> tuple[int, int]:
 
 def draft_of(items: Iterable[Mapping[str, Any]], name: str = "generated") -> dict[str, Any]:
     """A generated part's draft: its items, in the least schema version that reads them (forge_spec.versions):
-    1.13 where a body is at its own place, 1.12 where the whole part is turned, 1.9 where it chooses an option 1.9 added (a hexagonal pocket), 1.8 where a cut goes through the next face, 1.7 where one goes through everything or up to a face, 1.6 where an
+    1.14 where a body goes on behind its face, 1.13 where a body is at its own place, 1.12 where the whole part is turned, 1.9 where it chooses an option 1.9 added (a hexagonal pocket), 1.8 where a cut goes through the next face, 1.7 where one goes through everything or up to a face, 1.6 where an
     item is on a ball's surface (place.latitude), 1.5 where a body leans on its face, 1.4 where an item names its face's own axes (u and v), 1.3 where one leans
     on its face (tilt), 1.2 where one is
     turned in it (place.turn), else the first, so a part that does none of these is read, and its spec's digest
     made, as it always was."""
     found = list(items)
+    if any("second" in item for item in found):
+        return {"schema_version": "1.14", "name": name, "items": found}  # a body's second direction
     if any("at" in item for item in found):
         return {"schema_version": "1.13", "name": name, "items": found}  # a body at its own place
     if any("orientation" in item for item in found):
@@ -5757,6 +5770,10 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
             _curved_up_to_now_and_then(random.Random(f"forge-eval up to round {seed} {k}"), before, plan)
             _hollowed_now_and_then(seed, k, plan[before], plan, part)
     _decorate(seed, plan, tries)
+    # A pin through a plate now and then (schema 1.14), after the rest: a seed that draws none stays as it was drawn.
+    pins = random.Random(f"forge-eval pins {seed}")
+    if pins.random() < _PIN:
+        _onto_pin(pins, _next_index(plan), plan, _build(tuple(plan), True))
     _at_its_place_now_and_then(random.Random(f"forge-eval at its own place {seed}"), plan)
     _part_turned_now_and_then(random.Random(f"forge-eval part turned {seed}"), plan)
     return render(tuple(plan))
@@ -6461,6 +6478,88 @@ def _onto_keyway(rng: random.Random, k: int, plan: list[Feature], part: _Part) -
     return False
 
 
+#: How often a part gets a pin through a plate, after its other items, where the first body has a face a cut right
+#: through comes out of the far side of (schema 1.14), from a stream of its own; how often its length is half each way
+#: from the face; and how far it comes out of the far side, at least (mm).
+_PIN, _PIN_SYMMETRIC, _PIN_OUT = 0.15, 0.3, 1.0
+#: The most material a pin is drawn through (mm): a plate's, not a block's length.
+_PIN_THROUGH = 30.0
+
+
+def _onto_pin(rng: random.Random, k: int, plan: list[Feature], part: _Part) -> bool:
+    """A pin through a plate (schema 1.14; V2-stage4b-0c.md 3.5, revision 22), drawn after a part's other items now and
+    then, from a stream of its own:
+    a cylinder, a boss or a post standing on a face of the first body that a cut right through comes out of the far
+    side of, going on behind its foot through all the material under it and out of the far face by 1 to 8 mm (its
+    second direction), or, now and then, its length half each way from the face, long enough to come out so. Whether
+    one was added."""
+    first = plan[0].id
+    faces = [key for key, g in part.flats.items() if key[0] == first and key[1] == 0 and not g.turned and g.takes
+             and g.hollow is None and g.exit is not None and g.exit in part.flats and g.level and g.dome <= 0
+             and g.flare[1] <= 0 and g.slant is None and not g.leans and g.material <= _PIN_THROUGH]  # fmt: skip
+    if not faces:
+        return False
+    key = rng.choice(faces)
+    face = part.flats[key]
+    narrow = min(face.half) if face.shape in ("rect", "profile") else face.half[0]
+    from forge_spec.schema import KINDS
+
+    kinds = sorted(name for name in KINDS if _draw(name).pins)
+    for _ in range(10):
+        kind = rng.choice(kinds)
+        across = _q(rng.uniform(2.0, max(2.5, min(12.0, narrow / 2))))
+        out = _q(rng.uniform(_PIN_OUT, 8.0))
+        symmetric = rng.random() < _PIN_SYMMETRIC
+        length = _q(2 * (face.material + out)) if symmetric else _q(rng.uniform(3.0, 25.0))
+        sizes = _draw(kind).pin_sizes(rng, across, length, min(12.0, narrow / 2))
+        place = {axis: _position(rng, axis, (face.half[i] if face.shape in ("rect", "profile") else face.half[0]) * 0.3,
+                                 False) for i, axis in enumerate(face.axes)}  # fmt: skip
+        candidate = Feature(f"i{k}", kind, sizes, (key[0], key[2]), place=place,
+                            second="symmetric" if symmetric else _q(face.material + out))  # fmt: skip
+        try:
+            render((*plan, candidate))
+        except DoesNotFitError:
+            continue
+        plan.append(candidate)
+        return True
+    return False
+
+
+def _through_its_face(f: Feature, copy_index: int, p: Array, n: Array, e1: Array, e2: Array, face: _Flat,
+                      part: _Part, strict: bool, foot: _Foot, height: float, round_far_end: bool) -> None:  # fmt: skip
+    """One copy of a body with a second direction standing on a flat face (schema 1.14): from its far end behind the
+    face to its far face in front, as one solid (its length so much more; symmetric, half each way). The generator
+    draws it only going on through all the material under its foot and out of the far face, wholly on it, clear of
+    what is there and of everything made before it but what it stands on; what is put on the far face after keeps
+    clear of where it comes out. Only its far face takes things, the material under it its own whole length."""
+    behind, front = (f.second, height) if isinstance(f.second, float) else (height / 2, height / 2)
+    (h1, h2), r = _footprint(f, face.axes)
+    solid = Prism(_t(p), _t(e1), _t(e2), _t(n), (h1, h2), r, -behind, front)
+    out = part.flats.get(face.exit) if face.exit is not None else None
+    mine = _on_exit(face, out, foot) if out is not None else None
+    if strict:
+        if out is None or mine is None or face.hollow is not None or f.turn is not None or f.tilt is not None:
+            raise DoesNotFitError(f"{f.id}: the generator draws a pin through a plate that comes out of its far face")
+        if behind < face.material_under(foot) + _PIN_OUT - 1e-9 or behind < face.material + _PIN_OUT - 1e-9:
+            raise DoesNotFitError(f"{f.id} doesn't come out of the far side of {face.key[0]}")
+        if not out.holds(mine) or any(not mine.clear_of(other, GAP) for other in out.taken):
+            raise DoesNotFitError(f"{f.id} comes out of {face.exit} where something is, or off it")
+        lo, hi = bounds(replace(solid, high=0.0))
+        for earlier in (*part.steps, *part.late):
+            if earlier.item == face.key[0] and earlier.add:
+                continue  # what it stands on, which it goes through
+            its_lo, its_hi = bounds(earlier.solid)
+            if np.all(lo < its_hi + GAP) and np.all(its_lo < hi + GAP):
+                raise DoesNotFitError(f"{f.id} goes on behind its face into {earlier.item}")
+    part.steps.append(Step(f.id, copy_index, True, solid, (0.0, 0.0)))
+    up = _named(n)
+    far = (f.id, copy_index, "+end" if round_far_end else up)
+    part.flats[far] = _Flat(far, p + front * n, n.copy(), _flat_axes(up), "disc" if round_far_end else "rect",
+                            (h1, h1) if round_far_end else (h1, h2), front + behind, None)  # fmt: skip
+    if out is not None and mine is not None:
+        out.taken.append(mine)
+
+
 #: How often a hole goes inside a tube's bore, where there is one (item 2b's fourth step), from a stream of its own;
 #: and how it ends: blind, out through the wall, through the next face, through everything, or up to a face.
 _BORE = 0.2
@@ -6688,6 +6787,8 @@ def _changes(f: Feature, plan: Plan) -> Iterator[tuple[str, list[Feature]]]:
         yield (f"orientation.turns.{k}.about",
                [replace(f, turns=(*f.turns[:k], (other, degrees), *f.turns[k + 1 :]))
                 for other in "xyz" if other != about and other not in neighbours])  # fmt: skip
+    if isinstance(f.second, float):  # its second direction (schema 1.14): further behind its face, or less far
+        yield "second", [replace(f, second=_q(f.second + d)) for d in _by(f.second) if f.second + d > 0]
     if f.at is not None:  # a body at its own place (schema 1.13): its point moved along each axis
         for k, axis in enumerate("xyz"):
             yield (f"at.{axis}", [replace(f, at=tuple(_q(v + d) if j == k else v for j, v in enumerate(f.at)))  # type: ignore[arg-type]

@@ -86,6 +86,16 @@ are at their own heights. A cut made before it doesn't go into it: a cut
 that goes through it comes after it, and none is covered by it, at its mouth
 or where it comes out.
 
+A body standing square to a flat face (a block, a cylinder, a tube, a cone,
+an extrusion, a boss, a post) may go on behind its foot (schema 1.14): its
+``second``, a size, how far it goes on along its axis into the face and
+through what is under it, its section going on as in front (a cone's side at
+its slope): a pin through a plate, sticking out below it. Or
+``{"symmetric": true, "from": ...}``: its length half each way from the face;
+at its own place, from its point (three rods crossing at their centres).
+What it goes through is made before it; a cut made before it there is asked
+about, and one made after it there cuts it too.
+
 Where a value may come from
 ---------------------------
 A size may come from the brief's words, a table of standard sizes, a formula
@@ -174,6 +184,7 @@ class FieldType(str, Enum):
     COUNTERSINK = "countersink"  # {"diameter": length, "angle": angle}
     ORIENTATION = "orientation"  # {"turns": [{"about": an axis's choice, "angle": angle}, ...]}: the part turned
     AT = "at"  # {"x": length, "y": length, "z": length}: where a body at its own place has its origin (schema 1.13)
+    SECOND = "second"  # a length Value, or {"symmetric": true, "from": ...}: a body's second direction (schema 1.14)
 
 
 #: Where a value of each field type may come from (see the module docstring).
@@ -416,6 +427,15 @@ _AT = _f(
     required=False, only_when=("on", ABSENT),
 )  # fmt: skip
 
+#: A body's second direction and mid-plane (schema 1.14; V2-stage4b-0c.md 3.5, revision 22).
+_SECOND = _f(
+    "second", FieldType.SECOND,
+    "standing square to a flat face: how far it goes on behind its foot along its axis, into the face and through "
+    'what is under it, a size; or {"symmetric": true, "from": ...}, its length half each way from the face (at its '
+    "own place, from its point)",
+    required=False,
+)  # fmt: skip
+
 KINDS: Mapping[str, KindSpec] = {
     spec.kind: spec
     for spec in (
@@ -432,6 +452,7 @@ KINDS: Mapping[str, KindSpec] = {
                 _BODY_TILT,
                 _TILT_TOWARDS,
                 _AT,
+                _SECOND,
                 _ORIENTATION,
             ),
             faces=BLOCK_FACES,
@@ -451,6 +472,7 @@ KINDS: Mapping[str, KindSpec] = {
                 _BODY_TILT,
                 _TILT_TOWARDS,
                 _AT,
+                _SECOND,
                 _ORIENTATION,
             ),
             faces=(*ROUND_FACES, *INNER_ROUND_FACES),
@@ -473,6 +495,7 @@ KINDS: Mapping[str, KindSpec] = {
                 _ON_BODY,
                 _BODY_PLACE,
                 _AT,
+                _SECOND,
                 _ORIENTATION,
             ),
             faces=(*ROUND_FACES, "bore"),
@@ -524,6 +547,7 @@ KINDS: Mapping[str, KindSpec] = {
                 _ON_BODY,
                 _BODY_PLACE,
                 _AT,
+                _SECOND,
                 _ORIENTATION,
             ),
             faces=ROUND_FACES,
@@ -545,6 +569,7 @@ KINDS: Mapping[str, KindSpec] = {
                 _ON_BODY,
                 _BODY_PLACE,
                 _AT,
+                _SECOND,
                 _ORIENTATION,
             ),
             faces=("+end", "-end", "side"),
@@ -729,6 +754,7 @@ KINDS: Mapping[str, KindSpec] = {
                 _TILT,
                 _TILT_TOWARDS,
                 _COUNT,
+                _SECOND,
             ),
             faces=("+end", "side"),
             edges=("top", "joint"),
@@ -747,6 +773,7 @@ KINDS: Mapping[str, KindSpec] = {
                 _TILT,
                 _TILT_TOWARDS,
                 _COUNT,
+                _SECOND,
             ),
             faces=DIRECTIONS,
             edges=STANDING_BOX_EDGES,

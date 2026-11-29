@@ -107,6 +107,7 @@ __all__ = [
     "Requirements",
     "Segment",
     "Silent",
+    "Symmetric",
     "Text",
     "Through",
     "Turn",
@@ -308,6 +309,15 @@ class At:
         return (("x", self.x), ("y", self.y), ("z", self.z))
 
 
+@dataclass(frozen=True)
+class Symmetric:
+    """A body's length half each way from the face it stands on, or from its point at its own place (schema 1.14,
+    ``{"symmetric": true, "from": ...}``, a body's ``second``): its own shape moved back along its axis by half its
+    length."""
+
+    provenance: Provenance
+
+
 FieldValue = (
     Value
     | Count
@@ -325,6 +335,7 @@ FieldValue = (
     | Place
     | Orientation
     | At
+    | Symmetric
     | str
 )
 
@@ -1120,6 +1131,25 @@ def _at(raw: Any, at: str, problems: Problems) -> At | None:
     return At(found["x"], found["y"], found["z"])
 
 
+def _second(raw: Any, at: str, problems: Problems) -> Value | Symmetric | None:
+    """A body's second direction (schema 1.14): how far it goes on behind its foot, a size more than 0; or
+    ``{"symmetric": true, "from": ...}``, its length half each way from its face or its point."""
+    if isinstance(raw, Mapping) and "symmetric" in raw:
+        obj = _object(raw, at, problems, '{"symmetric": true, "from": ...}', {"symmetric", "from"})
+        if obj is None:
+            return None
+        if obj.get("symmetric") is not True:
+            problems.fault(at + pointer("symmetric"), 'write "symmetric": true, or give how far it goes on behind its foot')
+            return None
+        provenance = read_provenance(obj.get("from"), at + pointer("from"), problems, STATED_SOURCES)
+        return None if provenance is None else Symmetric(provenance)
+    value = _length(raw, at, problems)
+    if value is not None and min(value.nominal, value.made.nominal) <= 0:
+        problems.fault(at + pointer("value"), f"how far a body goes on behind its foot is more than 0{made_note(value)}")
+        return None
+    return value
+
+
 def _orientation(raw: Any, at: str, problems: Problems) -> Orientation | None:
     """The first body's orientation (schema 1.12): one to three turns, each about one of the part's axes by an angle
     that turns it (neither nothing nor past a whole turn either way), no two in a row about one axis."""
@@ -1235,6 +1265,8 @@ def _read_field(
         return _orientation(raw, at, problems)
     if t is FieldType.AT:
         return _at(raw, at, problems)
+    if t is FieldType.SECOND:
+        return _second(raw, at, problems)
     raise AssertionError(f"no reader for {t}")  # pragma: no cover - every type has one
 
 
@@ -1405,6 +1437,10 @@ def read_draft(raw: Any) -> tuple[PartSpec | None, Problems]:
                     problems.fault(pointer("items", n, "at"),
                                    'a body at its own place is schema 1.13\'s: give the draft\'s "schema_version": '
                                    '"1.13"')  # fmt: skip
+                if item.get("second") is not None and version < (1, 14):
+                    problems.fault(pointer("items", n, "second"),
+                                   'a body\'s second direction is schema 1.14\'s: give the draft\'s "schema_version": '
+                                   '"1.14"')  # fmt: skip
                 if item.get("orientation") is not None and version < (1, 12):
                     problems.fault(pointer("items", n, "orientation"),
                                    'the part turned is schema 1.12\'s: give the draft\'s "schema_version": "1.12"')  # fmt: skip

@@ -2540,6 +2540,77 @@ runs through from the axis.
 Tests: `tests/test_v2_plan_bore_ends.py`; `test_v2_plan_throughnext` (out
 of a tube's bore through its wall).
 
+**A body's second direction and mid-plane, designed (revision 22, 29
+November 2026).** The first of the three minors (schema 1.14), as item 1
+above has it, each choice made here:
+
+- **One field, two forms.** `second` on a block, a post, a boss, a
+  cylinder, a tube, a cone or an extrusion: a size, `{"value": 5, "unit":
+  "mm", "from": ...}`, how far it goes on behind its foot along its axis,
+  into the face and through what is under it, its section going on as it
+  does in front of the face (a cone's side at its own slope); or `{"symmetric":
+  true, "from": ...}`, its length half each way from the face, its own shape
+  moved back along its axis by half its length. A body at its own place
+  takes the symmetric form only, about its point (a size there would only
+  move its point: the writer's to move it). The first body takes neither
+  (it is where the part starts), nor a body round a side, on a ball or on
+  a cone (a second direction is square to a flat face): faults. A cone
+  whose side would meet its axis behind its foot is a fault too.
+- **Not yet** (UNABLE, rows in V2-gaps.md, closed in 4b.1 with item 2's
+  other directions): a leaning body's second direction, a hollowed one's,
+  and anything standing on or cut into its sides or its far end behind
+  the face (its sides run behind the face, through what is there, and
+  where they are out of the part isn't told yet). Its far face in front
+  takes things as any body's does, the material under it its own length
+  and, where the host is deeper than its second direction, the host's.
+- **Asked.** A second direction wholly within the material it stands in
+  changes nothing: asked (where is it to come out?). Behind its foot, a
+  cut made before it that it would fill, or whose way out under the face
+  it would close, is asked about as at its own place (frame.md).
+- **Each program its own way.** The solver reckons the body as standing
+  that far behind the face, its length so much more, and its faces so;
+  the judge places it so, holds its height from the face round its foot
+  to its far face as now, and its second direction from that face to its
+  far end behind where that end is out of the part (by face accounting
+  where it is buried); the planner builds it from behind its foot; the
+  generator draws, now and then from a stream of its own, a pin through a
+  plate: a cylinder, a post or a boss standing on a block's face going on
+  through it and out of its far face, or centred on it.
+
+**A body's second direction and mid-plane, as built (revision 22).** As
+designed. **The reader** reads `second` (`draft.Symmetric` for the
+symmetric form), a fault below 1.14, not true or not more than 0; the wire
+writes it back; the guide says it (GUIDE_VERSION 37); the words say "going
+on 12 mm behind it" or "its length half each way from it"; a symmetric
+form's "half" in the brief is its. **The solver** stands the body that far
+behind its face, so much longer (`placement._second_of`, `_lengthened`: a
+cone's base wider as its side goes on at its slope), its point kept on the
+face; closes every face but its far one (`_behind_closed`), whose material
+is its own length and, where the host is deeper, the host's past it
+(`geometry.Over.behind`); keeps the box round what it goes on into behind
+the face (`Layout.behind`), which a cut made before it there fills or
+closes (`_check_filled`, as a body at its own place); asks where it goes on
+wholly within material the same under all its foot (`_behind_shows`); and
+says UNABLE where it leans, is turned in its face, is hollowed, rounded,
+chamfered or threaded. A body at its own place, symmetric, is made from
+half its length behind its point. **The judge** places it its own way
+(`place._standing`, `_second_of`, `lengthened`), its far face's host
+material past its own (`place.Over.behind`); the oracle builds it from its
+far end behind (`items/oracle/protocol.py`); every leaf of it is held by
+face accounting, as a body moved is (`compiler._moved`). **The planner**
+builds it from behind its foot, so much longer (`tools.from_behind`), a
+body's tool and a boss's or a post's alike. **The generator** draws a pin
+through a plate now and then (stream "forge-eval pins", 0.05 of items
+where the first body has a face a cut right through comes out of the far
+side of, no more than 30 mm through): a cylinder, a boss or a post going on
+through all the material under it and out of the far face by 1 to 8 mm, or
+symmetric, as long as that brings it out, clear of what is on the far face
+and of everything made before it but what it stands on
+(`_through_its_face`); what is put on the far face after keeps clear of
+where it comes out; its mutants move how far it goes on.
+Tests: `tests/test_v2_plan_second.py`; the schema version's (1.14) in
+test_v2_spec_versions, test_v2_spec_writer and test_v2_spec_contract.
+
 **What bc5e066's exit pairs found.** Besides 2624 and 4338 (above), seven
 parts had a body at its own place that the solver asked about, filling a
 cut made before it, where the generator had kept it a millimetre clear:

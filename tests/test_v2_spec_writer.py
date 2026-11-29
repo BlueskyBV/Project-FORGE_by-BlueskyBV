@@ -129,7 +129,7 @@ class WhatTheTransportHandsOverIsReadAsWritten(unittest.TestCase):
         with self.assertRaises(RepairExhaustedError) as caught:
             write_spec(ScriptedProvider([answer, answer]), EXAMPLE_BRIEF)
         said = " ".join(caught.exception.detail["last_problems"])
-        self.assertIn('written as text, in quotes: "1.13", not the number 7.3', said)
+        self.assertIn('written as text, in quotes: "1.14", not the number 7.3', said)
 
     def test_a_figure_is_matched_to_the_text_the_schema_names(self) -> None:
         schema = {"properties": {"schema_version": {"const": "1.10"}, "items": {}}}
@@ -171,7 +171,7 @@ class WhatTheTransportHandsOverIsReadAsWritten(unittest.TestCase):
 
     def test_a_replayed_record_is_read_as_the_live_writer_read_it(self) -> None:
         answer = {"spec": good()}
-        answer["spec"]["schema_version"] = float(good()["schema_version"])  # "1.13", as the transport hands it over
+        answer["spec"]["schema_version"] = float(good()["schema_version"])  # "1.14", as the transport hands it over
         self.assertEqual(read_answer(answer), good())
 
 

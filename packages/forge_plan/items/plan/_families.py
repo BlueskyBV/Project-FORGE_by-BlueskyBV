@@ -28,6 +28,9 @@ class BodyPlan(PlanKind):
     def tool(
         self, chain: Chain, ctx: Context, item: Item, copy: Instance, how: str
     ) -> list[str]:
+        from forge_plan.tools import from_behind
+
+        item, copy = from_behind(item, copy)  # with a second direction (schema 1.14): from behind its foot
         return [self.body_tool(chain, ctx, item, copy, how == "dome_cut")]
 
 

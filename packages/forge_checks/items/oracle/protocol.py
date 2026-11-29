@@ -87,7 +87,15 @@ class OracleKind:
                     item, copy, False, self.node(item, copy, face, making.placed)
                 )
             ]
-        node = self.node(item, copy, face, making.placed)
+        if copy.behind > 0.0:  # a second direction (schema 1.14): made from its far end behind, so much longer
+            from dataclasses import replace
+
+            from forge_checks.place import lengthened
+
+            back = tuple(copy.point[k] - copy.behind * copy.direction[k] for k in range(3))
+            node = self.node(lengthened(item, copy.longer), replace(copy, point=back), face, making.placed)  # type: ignore[arg-type]
+        else:
+            node = self.node(item, copy, face, making.placed)
         making.made[(item.id, copy.index)] = node
         return [making.step(item, copy, True, node)]
 

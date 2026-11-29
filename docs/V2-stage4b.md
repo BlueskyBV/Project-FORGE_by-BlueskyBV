@@ -247,8 +247,10 @@ kind modules on the same foundation, never as a rebuild of it.
   be a hexagon (a nut trap) or of its own outline (schema 1.9). Its
   fourth step is minors, with no major (V2-stage4b-0c.md, revision 17):
   the whole part turned by its first body (schema 1.12) and a body at its
-  own place among others (crossing bodies, schema 1.13) done; next, start
-  conditions and two directions.
+  own place among others (crossing bodies, schema 1.13) done; a hole up to
+  a face from a curved face, and every end from inside a bore, done; a
+  body's second direction and mid-plane (a pin through a plate, schema
+  1.14) done; next, a cut's (1.15) and where an item starts (1.16).
 - **4b.0d, the rest, in four parts, old against new after each:** d1 the
   oracle and the reader (items 4, 5, 9, 24, the continuity check kind, and
   the oracle's certified face-face intersections with convex, concave and

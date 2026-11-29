@@ -52,6 +52,7 @@ from forge_spec.draft import (
     Pattern,
     Place,
     Profile,
+    Symmetric,
     Text,
     UpTo,
     axis_names,
@@ -427,6 +428,13 @@ class Over:
     over: tuple[Outline, ...]
     host: Material
     turn: float = 0.0
+    #: Going on this far behind its host's face (a body's second direction, schema 1.14): its own material runs into
+    #: its host's, whose adds only past it.
+    behind: float = 0.0
+
+    def past(self, host: float) -> float:
+        """What of the host's material adds to the item's own: past where the item's own ends behind the face."""
+        return max(host - self.behind, 0.0)
 
 
 def _plus(own: Solid | Taper | Turned, host: float) -> Solid | Turned:
@@ -520,7 +528,7 @@ def same_under(face: FlatFace) -> float | None:
         and isinstance(material.host, Solid)
         and any(face.outline.within(over) for over in material.over)
     ):
-        return material.own.depth + material.host.depth
+        return material.own.depth + material.past(material.host.depth)
     return None
 
 
@@ -535,7 +543,7 @@ def material_at(material: Material, p: Point) -> float:
     if isinstance(material, Less):
         return material_at(material.base, p) - material.depth
     if all(o.contains(p) for o in material.over):
-        return material_at(_plus(material.own, material_at(material.host, _on_host(material, p))), p)
+        return material_at(_plus(material.own, material.past(material_at(material.host, _on_host(material, p)))), p)
     return material_at(material.own, p)
 
 
@@ -562,7 +570,7 @@ def most(material: Material, mouth: Sequence[Outline]) -> float:
     region = [*mouth, *material.over]
     if overlap(region):
         host = most(material.host, [_host_outline(material, o) for o in region])
-        found = max(found, most(_plus(material.own, host), region))
+        found = max(found, most(_plus(material.own, material.past(host)), region))
     return found
 
 
@@ -581,7 +589,7 @@ def least(material: Material, mouth: Outline) -> float:
     if isinstance(material, Less):
         return least(material.base, mouth) - material.depth
     if all(mouth.within(o) for o in material.over):
-        return least(_plus(material.own, least(material.host, _host_outline(material, mouth))), mouth)
+        return least(_plus(material.own, material.past(least(material.host, _host_outline(material, mouth)))), mouth)
     return least(material.own, mouth)
 
 
@@ -882,6 +890,10 @@ class Copy:
     #: (``local``) onto the part; its point, direction, box and lean are the part's.
     frame: Motion | None = None
     local: Copy | None = None
+    #: A body with a second direction (schema 1.14): how far behind the face it stands its far end behind is (its
+    #: ``point`` stays on the face), and how much longer than its length it is made there.
+    behind: float = 0.0
+    longer: float = 0.0
     #: A cut whose end doesn't follow the material under its face (through everything, up to a face; item 2b): how
     #: far in from its mouth that material surely goes, the least under its mouth. Its side is measured there: on
     #: past it, it may run through a hollow, where it has no side (generated part 127, a ring of round pockets
@@ -1278,7 +1290,13 @@ def _at_its_place(item: Item, layout: _Layout) -> Copy:
     up = "+z"
     if _entry(item.kind).axial:
         up = "+" + (_choice(item, "axis") or "z")
-    copy = _body(item, layout, 0, None, (point[0], point[1], point[2]), up, FLAT_AXES[up[1]], None)
+    behind, _ = _second_of(item)  # symmetric about its point (schema 1.14): made from half its length behind it
+    if isinstance(item.get("second"), Value):
+        raise PlaceError(item.id, "at its own place, a second direction is symmetric about its point, or none")
+    base = _add((point[0], point[1], point[2]), unit(up), -behind)
+    copy = _body(item, layout, 0, None, base, up, FLAT_AXES[up[1]], None)
+    if behind > 0.0:
+        copy = replace(copy, point=(point[0], point[1], point[2]), behind=behind)
     orientation = item.get("orientation")
     if not isinstance(orientation, Orientation):
         return copy
@@ -2783,7 +2801,69 @@ def _standing(item: Item, face: Face, host: tuple[str, int, str], index: int, po
                 item.id,
                 f"it stands on a face facing {up}, so it runs along {up[1]}, not {axis}",
             )
-    return _body(item, layout, index, host, point, up, axes, face)
+    behind, longer = _second_of(item)
+    if behind <= 0.0:
+        return _body(item, layout, index, host, point, up, axes, face)
+    # A second direction (schema 1.14): made as standing that far behind the face, so much longer.
+    place = _place(item)
+    if not isinstance(face, FlatFace) or item.get("tilt") is not None or (place is not None and place.turn is not None) \
+            or item.id in layout.shells:  # fmt: skip
+        raise PlaceError(item.id, "a second direction goes on behind a flat face it stands square to, unturned, unhollowed")
+    u = unit(up)
+    copy = _body(_lengthened(item, longer), layout, index, host, _add(point, u, -behind), up, axes, face)
+    key = (item.id, index)
+    far = up if up in KINDS[item.kind].faces else "+end"
+    top = layout.faces.get(key, {}).get(far)
+    if isinstance(top, FlatFace) and isinstance(top.material, Over):  # the host's under it adds past its own only
+        layout.faces[key][far] = replace(top, material=replace(top.material, behind=behind))
+    for name in KINDS[item.kind].faces:
+        if name != far and not name.startswith("inner "):
+            layout.close(key, name, "it goes on behind the face it stands on: only its far face takes anything, for now")
+    return replace(copy, point=point, behind=behind, longer=longer)
+
+
+def _second_of(item: Item) -> tuple[float, float]:
+    """A body's second direction (schema 1.14), as the judge reads it: how far behind its face or its point its far
+    end behind is, and how much longer than its length it is made there; (0, 0) for none."""
+    second = item.get("second")
+    if isinstance(second, Value):
+        return _length(second), _length(second)
+    if isinstance(second, Symmetric):
+        return _length_value(item) / 2, 0.0
+    return 0.0, 0.0
+
+
+def _length_value(item: Item) -> float:
+    """A body's length along the way it grows: its height, standing on a face, or its length along its axis."""
+    value = item.get("height") if item.get("height") is not None else item.get("length")
+    if not isinstance(value, Value):
+        raise PlaceError(item.id, "a body with a second direction has a height or a length")
+    return _length(value)
+
+
+def lengthened(item: Item, longer: float) -> Item:
+    """A body made ``longer`` than its length behind its foot (schema 1.14), the judge's way: its height or its length
+    so much more, a cone's base diameter wider as its side goes on at its slope."""
+    if longer <= 0.0:
+        return item
+    from forge_units import Q
+
+    name = "height" if item.get("height") is not None else "length"
+    value = item.get(name)
+    assert isinstance(value, Value)
+    length = _length(value)
+    fields = dict(item.fields)
+    fields[name] = Value(Q(length + longer, "mm"), value.provenance)
+    base, top = item.get("base_diameter"), item.get("top_diameter")
+    if isinstance(base, Value) and isinstance(top, Value):
+        wider = _length(base) + (_length(base) - _length(top)) * longer / length
+        if wider <= TOL:
+            raise PlaceError(item.id, "its side meets its axis behind its foot, short of its second direction")
+        fields["base_diameter"] = Value(Q(wider, "mm"), base.provenance)
+    return replace(item, fields=fields)
+
+
+_lengthened = lengthened
 
 
 def _curve_sag(face: RoundBall | RoundCone, point: Vec, across: float, along: float) -> float:

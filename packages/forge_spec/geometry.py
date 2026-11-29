@@ -164,11 +164,17 @@ class Over:
     its centre. The host's material
     adds only where the item's own runs right down to its foot: a cone's
     within its smaller end (its :class:`Taper`'s ``flat``), a revolution's
-    where the line runs right through it (its :class:`Turned`).
+    where the line runs right through it (its :class:`Turned`). Going on ``behind`` the host's face (a body's
+    second direction, schema 1.14), its own material runs that far into the host's: the host's adds only past it.
     """
 
     host: FlatFace
     at: tuple[float, float]
+    behind: float = 0.0
+
+    def past(self, host: float) -> float:
+        """What of the host's material under a point adds to the item's own: past where the item's own ends."""
+        return max(host - self.behind, 0.0)
 
 
 def _into_host(footprint: Footprint, p1: float, p2: float, turn: float) -> list[tuple[Footprint, float, float]]:
@@ -1420,7 +1426,7 @@ def least_material_under(
                       for f, q1, q2 in _into_host(footprint, p1, p2, face.turn - over.host.turn)]  # fmt: skip
             if all(footprint_on_face(over.host, *piece) for piece in pieces):
                 host = min(least_material_under(over.host, *piece) for piece in pieces)
-                found = _depth_range(add_material(face, host), near, far)[0]
+                found = _depth_range(add_material(face, over.past(host)), near, far)[0]
             else:
                 found = _depth_range(face, near, far)[0]
             break
@@ -1435,7 +1441,8 @@ def least_material_under(
         if step.face is None:
             found -= step.less
         else:
-            found = _depth_range(add_material(step.face, found), step.near, step.far)[0]
+            past = step.face.over.past(found) if step.face.over is not None else found
+            found = _depth_range(add_material(step.face, past), step.near, step.far)[0]
     return found
 
 
@@ -1480,7 +1487,7 @@ def most_material_under(
             meeting = [piece for piece in pieces if _footprint_meets(over.host, *piece)]
             if meeting:
                 host = max(most_material_under(over.host, *piece) for piece in meeting)
-                found = max(found, _depth_range(add_material(face, host), near, far)[1])
+                found = max(found, _depth_range(add_material(face, over.past(host)), near, far)[1])
             break
         if over is None or not _footprint_meets(
             over.host, footprint, p1 + over.at[0], p2 + over.at[1]
@@ -1492,9 +1499,10 @@ def most_material_under(
         if step.face is None:
             found -= step.less
         else:
+            past = step.face.over.past(found) if step.face.over is not None else found
             found = max(
                 step.own,
-                _depth_range(add_material(step.face, found), step.near, step.far)[1],
+                _depth_range(add_material(step.face, past), step.near, step.far)[1],
             )
     return found
 

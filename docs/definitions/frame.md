@@ -128,6 +128,34 @@ shank, but it must meet the face. A standing feature must lie wholly on the
 face. A whole ball standing on a face is centred on the point, half sunk into
 what it stands on.
 
+## Through what it stands on
+
+A block, a cylinder, a tube, a cone, an extrusion, a boss or a post
+standing square to a flat face may go on behind its foot (schema 1.14),
+its `second`:
+
+- **A size:** how far it goes on along its axis into the face and through
+  what is under it, its section going on as it is in front (a cone's side
+  at its slope): a pin through a plate, sticking out below it. Its height
+  or length is still how far it rises out of the face.
+- **Symmetric** (`{"symmetric": true}`): its height or length half each
+  way from the face, its own shape moved back along its axis by half of
+  it. A body at its own place may be symmetric about its point, along its
+  own axis (three rods crossing at their centres); only so.
+- It is one solid with what it goes through, fused. What it goes through is
+  made before it: a cut made before it there, that it would fill or whose
+  way out it would close, is asked about, as at its own place; one made
+  after it cuts it too (a plate's hole made after the pin, through the
+  pin).
+- Gone on behind its foot wholly within material the same under all of it
+  (a pin into a plate thicker than it goes), it changes nothing: Forge
+  asks where it is to come out.
+- For now, only its far face takes anything: its sides and its far end
+  behind it take nothing yet, and it isn't turned or leaning on its face,
+  hollowed, rounded, chamfered or threaded. The first body has no second
+  direction (it is where the part starts); a body round a side, or on a
+  ball or a cone, has none either.
+
 ## Cutting into a face
 
 A cut on a face at a point on it (a hole, a slot, a pocket, engraved letters)

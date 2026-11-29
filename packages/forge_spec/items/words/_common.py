@@ -22,6 +22,7 @@ from forge_spec.draft import (
     Orientation,
     Place,
     Profile,
+    Symmetric,
     Text,
     Through,
     UpTo,
@@ -177,6 +178,8 @@ def _generic(value: FieldValue) -> str:
         return _outline(value)
     if isinstance(value, At):
         return _own_place(value, None)
+    if isinstance(value, Symmetric):
+        return "its length half each way" + _tag(value.provenance)
     return str(value)
 
 
@@ -209,6 +212,17 @@ def _own_place(place_at: At, orientation: FieldValue | None) -> str:
     return f"at {where}{turned}, fused with what is there"
 
 
+def _second(line: _Line) -> str:
+    """A body's second direction (schema 1.14), in words: ", going on 5 mm behind the face" or ", its length half each
+    way from it"; nothing for none."""
+    second = line.get("second")
+    if isinstance(second, Symmetric):
+        return ", its length half each way from it" + _tag(second.provenance)
+    if isinstance(second, Value):
+        return f", going on {_v(second)} behind it"
+    return ""
+
+
 def _where(line: _Line, *, cut: bool = False) -> str:
     on = line.get("on")
     place = line.get("place")
@@ -216,7 +230,7 @@ def _where(line: _Line, *, cut: bool = False) -> str:
         orientation = line.get("orientation")
         place_at = line.get("at")
         if isinstance(place_at, At):  # a body at its own place (schema 1.13)
-            return f"at its own place, its origin {_own_place(place_at, orientation)}"
+            return f"at its own place, its origin {_own_place(place_at, orientation)}{_second(line)}"
         if not isinstance(orientation, Orientation):
             return "at the origin"
         from forge_spec.orientation import pointing, turn_of
@@ -228,7 +242,8 @@ def _where(line: _Line, *, cut: bool = False) -> str:
     verb = "into" if cut else "on"
     tilt, towards = line.get("tilt"), line.get("tilt_towards")
     leaning = f", leaning {_v(tilt)} towards {_c(towards) if towards is not None else '?'}" if tilt is not None else ""
-    return f"{verb} the {on.face} face of {on.item}, {_place(place if isinstance(place, Place) else None)}{leaning}"
+    return (f"{verb} the {on.face} face of {on.item}, {_place(place if isinstance(place, Place) else None)}{leaning}"
+            + ("" if cut else _second(line)))  # fmt: skip
 
 
 def _count(line: _Line) -> str:

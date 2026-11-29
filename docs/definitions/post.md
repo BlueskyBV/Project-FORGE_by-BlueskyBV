@@ -67,6 +67,18 @@ Only the face's two axes are ways it may lean (on a `+z` face, `x` or `y`).
 
 How many posts there are in the whole part ([place.md](place.md)).
 
+### `second`
+
+How far it goes on behind its foot, standing square to a flat face
+(schema 1.14; frame.md, "Through what it stands on"): a size, along its
+axis into the face and through what is under it, its section going on as it is in front; or
+`{"symmetric": true, "from": ...}`, its height half each way from the
+face. What it goes through is made before it. Only its far face
+takes anything, for now: its sides and its far end behind take nothing yet
+(they run on through what is there), nor is it rounded, chamfered,
+threaded or hollowed. Gone on behind its foot wholly within material the
+same under all of it, it changes nothing, and Forge asks.
+
 ## Faces
 
 - `+x`, `-x`, `+y`, `-y`, `+z`, `-z`: its flat faces, by the direction each

@@ -59,7 +59,9 @@ Stages are as the plan names them: 4b.0c's and 4b.0d's items and 4b.1 to
 | `forge_spec/placement.py:_far_material` (2) | The far face of a turned item, or of one on a turned or leaning item's face, without the same material under all of it | 4b.0c item 2b (the material along a direction) |
 | `forge_spec/placement.py:_place_on_hosts` (7) | On a turned host: an item concentric with another, a hollow of what stands on it; on a leaning host: standing or leaning round its round side, leaning on its side, a cut right through its far face; an item standing at an angle; more copies on every copy of a host than a bound (section 9) | 4b.0c items 1b step 5 and 3b; 4b.0d1; the bound: section 9 |
 | `forge_spec/placement.py:_leaning_faults` (3) | Leaning past the most degrees Forge leans an item; a countersunk hole leaning; leaning on a face without the same material under all of it | 4b.0c item 1b step 5; 4b.2 (a leaning countersink); 4b.0c item 2b (the material along a direction) |
-| `forge_spec/placement.py:_check_turned_edges` (1) | Rounding or chamfering a leaning item's edges where it meets its face | 4b.0d1 (a leaning item's joint), then 4b.3 |
+| `forge_spec/placement.py:_check_turned_edges` (2) | Rounding or chamfering a leaning item's edges where it meets its face; rounding, chamfering or threading a body with a second direction (schema 1.14) | 4b.0d1 (a leaning item's joint), then 4b.3; 4b.1 (item 2's two directions, with 4b.3's rounding on any edge) |
+| `forge_spec/placement.py:_second_of` (1) | A second direction (schema 1.14) of a body leaning, turned in its face or hollowed | 4b.1 (every depth mode of item 2, as V2-stage4b.md 2.2 defines them) |
+| `forge_spec/placement.py:_behind_closed` (1) | Placing on the sides of a body with a second direction, or on its far end behind the face it stands on (only its far face takes anything) | 4b.1 (item 2's two directions), with 4b.0d1 (where its faces are out of the part, from the oracle's own shape) |
 
 ## 3. How deep a cut goes
 
