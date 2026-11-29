@@ -468,10 +468,18 @@ def _standing(item: Item, inst: Instance, up: str, layout: Layout, at: str, host
     hollowed = item.id in layout.shells and entry.body
     turn = _turn_value(item)
     if turn is not None and isinstance(host_face, FlatFace):
-        # Round, on a turned face: the same turned, its far face turned with it; its others take nothing yet.
+        # Round, turned in its face or on a turned face: the same turned, its far face turned with it. Its round side
+        # (a tube's bore too) is where it was: placed on as unturned, then moved by its turn about its axis, its angles
+        # round it so from its own turned axes (V2-stage4b-0c.md 3.5, revision 26, item 2), as the side of what stands
+        # on a turned item's face is. Its others take nothing yet.
         top_face = _turned_far(faces, far, item, turn)
+        motion = _turned_motion(inst, (a1, a2), turn)
         for name in [n for n in KINDS[kind].faces if n != far and n in faces]:
-            layout.close(key, name, "unable", _TURNED_FACES.format(item.id))
+            found = faces[name]
+            if isinstance(found, SideFace) and found.local is None and found.half is None:
+                faces[name] = replace(found, local=motion)
+            else:
+                layout.close(key, name, "unable", _TURNED_FACES.format(item.id))
         if hollowed:
             layout.issue("unable", at, f"Forge doesn't hollow a turned or leaning {item.kind} yet")
             hollowed = False
@@ -617,8 +625,8 @@ def _standing_turned(item: Item, inst: Instance, up: str, layout: Layout, at: st
             # sides).
             side = _clear_of_foot(found, up, (a1, a2), lean, lo, hi)
             if side is None:
-                layout.close(key, name, "unable", f"{item.id} leans so far that its foot reaches all the way up its "
-                             f"{name} side")  # fmt: skip
+                layout.close(key, name, "fault", f"{item.id} leans so far that its foot reaches all the way up its "
+                             f"{name} side: none of it is clear of its foot to take anything")  # fmt: skip
             else:
                 faces[name] = _moved(side, leaned)
         elif leaned is not None and lean is not None and isinstance(found, SideFace) and found.outward \
@@ -627,8 +635,8 @@ def _standing_turned(item: Item, inst: Instance, up: str, layout: Layout, at: st
             # item's sides).
             rise = found.radius * lean.tan
             if found.length <= rise:
-                layout.close(key, name, "unable", f"{item.id} leans so far that its foot reaches all the way up its "
-                             "side")  # fmt: skip
+                layout.close(key, name, "fault", f"{item.id} leans so far that its foot reaches all the way up its "
+                             "side: none of it is clear of its foot to take anything")  # fmt: skip
             else:
                 step = rise if up[0] == "+" else 0.0  # its foot at its start, or at its far end
                 lift = _dir("+" + up[1])

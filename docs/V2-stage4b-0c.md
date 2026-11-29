@@ -2839,6 +2839,48 @@ it; away, to the 18 mm over the plate; right through over the plate; a boss
 on the overhang; built and judged, a wrong one caught; the strips agreeing
 with the closed form); a pocket's floor (`test_v2_spec_lean`).
 
+**1b's step 5, the rest, planned (revision 26, 29 November 2026).** What
+V2-gaps.md gives 4b.0c's 1b step 5 that waited for 2b, in the order it is
+built, each designed (and its decisions written here) when it is reached:
+
+1. **A side wholly inside a leaning item's foot** (`_standing_turned`): not
+   a gap: none of the side is clear of the foot, so there is nothing to
+   place on; a fault now, as a face joined to its host is. Done.
+2. **A round item turned with its face** (`_standing`; a round item can't
+   be turned in its own face, which is a fault): its round side, and a
+   tube's bore, which its turn leaves where they are, placed on as
+   unturned and moved by its turn about its axis (`SideFace.local`, as
+   the side of what stands on a turned item's face is), its angles round
+   them so from its own turned axes; the judge so too (`_turned_copy`).
+   Done: `tests/test_v2_plan_turned_round.py` (a hole and a boss round a
+   boss on a turned block's far face, placed, built and judged, 5 degrees
+   off caught). A cone's side, and hollowing it, wait with item 3; the
+   generator puts nothing round a standing round item's side, turned or
+   not.
+3. **A leaning round item's other faces and hollow** (`_standing_turned`):
+   of what leans, only a cylinder has other faces than its far face and its
+   side, its hollow's (a tube, a cone, don't lean); a leaning cylinder, or
+   a block or a post turned in its face and leaning, hollowed as upright,
+   its floor raised clear of the face it leans on, then leaned, its inside
+   faces with it (as a leaning block is, step 5.5).
+4. **On a turned item's faces** (`_place_on_hosts`): an item concentric with
+   another there, and what stands there hollowed, placed and hollowed
+   upright, then moved, as everything on such a face is.
+5. **On a leaning item** (`_place_on_hosts`): what stands or leans round its
+   round side, and what leans on its flat sides, as on an upright item's,
+   clear of its foot, leaned with it; a cut right through its far face,
+   through its own material along its axis and on through what it stands
+   on, as through a standing item and its host.
+6. **A turned item's floors and far faces over material that isn't the same
+   under all of it** (`_turned_floor`, `_far_material`): its host's
+   material, read where its host is upright and moved, under it, as over
+   any other flat face.
+7. **What Forge doesn't turn yet, on a turned face** (`_flat_instances`),
+   and **up to a face round the side of what stands on a turned or leaning
+   item's face** (`_curved_end`): each kind's outline turned with its face;
+   the side's axis, where it is moved to, square to the face it is cut up
+   to.
+
 **What bc5e066's exit pairs found.** Besides 2624 and 4338 (above), seven
 parts had a body at its own place that the solver asked about, filling a
 cut made before it, where the generator had kept it a millimetre clear:

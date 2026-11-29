@@ -2167,7 +2167,8 @@ def _foot_material(face: FlatFace, at: Point, lean: _Lean, along: float, other: 
 def _turned_copy(item: Item, copy: Copy, face: FlatFace, at: Point, degrees: float, layout: _Layout) -> Copy:
     """A copy turned in its face's plane by ``degrees`` as placed (its own turn and its face's): its turn kept, as on a
     plane along the part's axes; a standing one's box round its footprint turned so. A round one is the same turned:
-    its faces turned with its face, its far face standing (place.md, "A turned item's far face"), its others closed. A
+    its faces turned with its face, its far face standing (place.md, "A turned item's far face"), its round side where
+    it was, moved by its turn, its others closed. A
     box's far face is turned with it, its own height of material under it and, wholly over a host with the same
     material under all of it, the host's; anywhere else it is closed, as every other face of a turned item is."""
     key = (item.id, copy.index)
@@ -2192,9 +2193,11 @@ def _turned_copy(item: Item, copy: Copy, face: FlatFace, at: Point, degrees: flo
         kept = _turned_far(item, faces[far], face, at, degrees, round_)  # type: ignore[arg-type]
     motion = None
     hollowed = item.id in layout.shells
-    if not entry.taken and not round_ and copy.lo is not None:
+    if not entry.taken and copy.lo is not None:
         # A turned box's other faces are its own, turned with it: kept as they are upright, moved by its turn; hollowed
-        # (step 5.1), its hollow made as it stands upright, its far face and its inside faces turned so too.
+        # (step 5.1), its hollow made as it stands upright, its far face and its inside faces turned so too. A round
+        # one's side (a tube's bore too) is where it was, placed on so, its angles round it from its turned axes
+        # (V2-stage4b-0c.md 3.5, revision 26, item 2).
         e1, e2 = unit("+" + face.axes[0]), unit("+" + face.axes[1])
         square = (e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0])
         motion = Motion.about(copy.point, square, by)
@@ -2202,7 +2205,9 @@ def _turned_copy(item: Item, copy: Copy, face: FlatFace, at: Point, degrees: flo
         if (kept is not None and name == kept.name) or name in layout.closed.get(key, {}):
             continue
         own = faces.get(name)
-        if motion is not None and isinstance(own, FlatFace) and (hollowed or (name != far and not name.startswith("inner "))):
+        round_side = round_ and isinstance(own, RoundSide) and own.local is None and own.half is None and not hollowed
+        box_face = not round_ and isinstance(own, FlatFace) and (hollowed or (name != far and not name.startswith("inner ")))
+        if motion is not None and own is not None and (round_side or box_face):
             faces[name] = replace(own, local=motion)
         else:
             layout.close(key, name, "it is turned in its face: only a turned box's faces, or a round item's far face, "

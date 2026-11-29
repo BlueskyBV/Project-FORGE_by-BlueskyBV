@@ -86,7 +86,9 @@ plane add. What is placed on such a face is placed along its own axes, `u`
 and `v`, from its own edges and centre, and is turned with it: an item
 turned there turns by its own turn from the face's first axis, so by both
 from the part's. A round item (a hole, a boss, a round pocket, a cylinder)
-is the same turned, its own faces turned with it; an item whose outline
+is the same turned, its own faces turned with it: its far face turned so,
+and its round side (a tube's bore too) where it was, an angle round it
+measured from its own turned axes (V2-stage4b-0c.md 3.5, revision 26); an item whose outline
 isn't round and doesn't turn (an extrusion, a revolution, a region) waits
 for a later step there.
 
