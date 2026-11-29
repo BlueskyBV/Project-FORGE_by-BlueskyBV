@@ -16,8 +16,10 @@
   unless the brief denies it ("carries no load", "Load: none") or says it
   is checked outside Forge; a silent sentence with a number in it is asked
   about already.
-- **A dome sits flat side down:** one the brief has sit any other way can't
-  be made yet (UNABLE), said once where the draft says so itself.
+- **A dome sits flat side down:** one the brief has sit any other way
+  couldn't be made (UNABLE), said once where the draft says so itself; since
+  schema 1.12 the whole part is turned so, and a dome drafted flat side down
+  for it is at fault.
 - **Questions nobody needed,** each still asked where the spec doesn't hold
   it: "a stepped shaft on one axis" (C04); "one divider ... splitting it
   into two compartments" (C10); a ball "half sunk" into a face (C14); "56
@@ -208,13 +210,15 @@ def _dome(text: str, words: str) -> tuple[Any, dict[str, Any]]:
 
 
 class ADomeSitsFlatSideDown(unittest.TestCase):
-    def test_any_other_way_cant_be_made_yet(self) -> None:
+    def test_any_other_way_is_turned_so(self) -> None:
+        # As drafted; the whole part turned so since schema 1.12 (test_v2_plan_oriented), at fault until it is.
         for way, said_ in (("up", "flat side up"), ("to the right side", "flat side to the right")):
             with self.subTest(way=way):
                 text = f"A PLA dome, exactly half of a 50 mm sphere, sitting flat side {way}."
                 b, d = _dome(text, f"dome, exactly half of a 50 mm sphere, sitting flat side {way}")
-                self.assertEqual(_problems(b, d), [("unable", "Forge makes a dome flat side down only, for now: dome "
-                                                    f"is to sit {said_!r}")])  # fmt: skip
+                self.assertEqual(_problems(b, d), [("fault", f"dome's flat side faces down as drafted, and the brief "
+                                                    f"has it sit {said_!r}: turn the part so (its orientation), or "
+                                                    "say in unable that Forge can't")])  # fmt: skip
         b, d = _dome("A PLA dome, exactly half of a 50 mm sphere, sitting flat side down.",
                      "dome, exactly half of a 50 mm sphere, sitting flat side down")  # fmt: skip
         self.assertEqual(_problems(b, d), [])

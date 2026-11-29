@@ -62,6 +62,13 @@ Which way it leans: one of its face's two axes, + or -.
 - `+y`, `-y`: towards +Y or -Y.
 - `+z`, `-z`: towards +Z or -Z.
 
+### `orientation`
+
+The first body only: the whole part, drafted as it stands before it is
+turned, then turned about the part's axes through the origin (frame.md,
+"The part turned"; schema 1.12). Standing on a face, a body turns and
+leans there instead.
+
 ## Faces
 
 - `+end`: its flat end at the far end of its axis, a disc.

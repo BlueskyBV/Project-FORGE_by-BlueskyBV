@@ -48,6 +48,13 @@ The face of an earlier item it stands on: a body's, or a feature's (a boss's top
 Where on that face it stands ([place.md](place.md)). The first body has
 none.
 
+### `orientation`
+
+The first body only: the whole part, drafted as it stands before it is
+turned, then turned about the part's axes through the origin (frame.md,
+"The part turned"; schema 1.12). Standing on a face, a body turns and
+leans there instead.
+
 ## Faces
 
 - `+end`: its far end, a ring.

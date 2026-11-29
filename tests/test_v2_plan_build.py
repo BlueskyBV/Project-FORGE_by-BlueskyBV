@@ -35,7 +35,7 @@ def judged_plan(spec: Any, found: Any) -> tuple[Any, Any, list[str]]:
     from forge_checks.compiler import compile_checks
     from forge_checks.measure import Probe
     from forge_checks.oracle import oracle
-    from forge_checks.place import place
+    from forge_checks.place import part_turn, place
     from forge_checks.view import ViewProxy
     from forge_occ.planned import build_plan
     from forge_occ.view import BrepView
@@ -46,6 +46,10 @@ def judged_plan(spec: Any, found: Any) -> tuple[Any, Any, list[str]]:
     placed = place(spec)
     part = oracle(spec, placed)
     view = ViewProxy(BrepView(built.result.shape))
+    turned = part_turn(spec)
+    if turned is not None:  # the part turned (schema 1.12): judged moved back, as the judge asks it
+        back = turned.inverse()
+        view = view.moved(back.rows, back.shift)
     accounting = account_faces(part, view, 1.0)
     suite = compile_checks(spec, placed, part)
     probe = Probe(view, part, suite.resolution)

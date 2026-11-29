@@ -182,9 +182,14 @@ class GeneratedPartsAreTheirGeneratorsShape(unittest.TestCase):
                 points = np.random.default_rng(seed).uniform(
                     np.asarray(lo) - 2, np.asarray(hi) + 2, (4000, 3)
                 )
-                sides = BrepView(built.shape).classify(points)
+                # The truth is of the part as drafted; the part made, and the truth's own solid, turned as it is
+                # (schema 1.12): asked at the points turned so.
+                turn = np.asarray(case.truth.turned if case.truth.turned is not None else np.eye(3))
+                made = np.stack([points[:, 0] * turn[i, 0] + points[:, 1] * turn[i, 1] + points[:, 2] * turn[i, 2]
+                                 for i in range(3)], axis=1)  # fmt: skip
+                sides = BrepView(built.shape).classify(made)
                 truth = case.truth.inside(points)
-                exact = BrepView(build(case.truth)).classify(points)
+                exact = BrepView(build(case.truth)).classify(made)
                 settled = (
                     (sides != Side.ON) & (exact != Side.ON) & ~case.truth.unsure(points)
                 )
