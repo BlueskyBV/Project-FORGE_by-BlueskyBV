@@ -59,6 +59,7 @@ from .draft import (
     Pattern,
     Place,
     Symmetric,
+    Through,
     UpTo,
     axis_names,
 )
@@ -192,6 +193,8 @@ class Instance:
     #: A cut through everything or up to a face (item 2b's first step): how deep it goes from its point, as the solver
     #: worked it out.
     depth: float | None = None
+    #: A cut's second direction (schema 1.15): how far it goes on out of its face from its mouth, back along its way in.
+    out: float = 0.0
 
 
 @dataclass
@@ -1608,8 +1611,8 @@ def _check_turned_edges(
         target = layout.items.get(acted_on) if isinstance(acted_on, str) else None
         if target is not None and target.get("second") is not None:
             layout.issue("unable", pointer("items", position[item.id]),
-                         f"{acted_on} goes on behind the face it stands on, or both ways from its point (its second "
-                         "direction): Forge rounds, chamfers and threads such a body in a later step")  # fmt: skip
+                         f"{acted_on} goes on behind or out of the face it is on, or both ways from its point (its "
+                         "second direction): Forge rounds, chamfers and threads such an item in a later step")  # fmt: skip
             continue
         if SOLVE[item.kind].threads and isinstance(of, str) and leaning(layout.items.get(of) or item):
             _leaning_thread(item, of, layout, pointer("items", position[item.id]))
@@ -2814,6 +2817,8 @@ def solve(spec: PartSpec) -> Layout:
         placed = as_placed(item, _upright(hosts[0][1]), layout)
         layout.items[item.id] = placed
         made = _place_on_hosts(item, placed, on, hosts, layout, at)
+        if made and entry.cut and item.get("second") is not None:  # schema 1.15: out of its face too
+            made = _out_of_face(item, made, layout, at)
         layout.instances[item.id] = made
         count = item.get("count")
         if isinstance(count, Count) and made and count.n != len(made):
@@ -3121,9 +3126,10 @@ def _filling(item: Item, cut: Instance, after: Sequence[Item], owners: Sequence[
         square = abs(sum(way[k] * face.frame.n[k] for k in range(3)))
         depth = face.depth_below / square if square > EPS else None
     across = _across(item, cut, face, way, layout)
-    stretches: list[tuple[Sequence[Item], float, float, str]] = [(owners, -_COVERS, 0.0, "mouth")]
+    out = cut.out  # a cut's second direction (schema 1.15): its mouth that far out of its face
+    stretches: list[tuple[Sequence[Item], float, float, str]] = [(owners, -out - _COVERS, -out, "mouth")]
     if depth is not None:
-        stretches.insert(0, (after, 0.0, depth, "fills"))
+        stretches.insert(0, (after, -out, depth, "fills"))
         if through:
             stretches.append((owners, depth, depth + _COVERS, "exit"))
     for which, start, stop, how in stretches:
@@ -3524,6 +3530,7 @@ class _Footprints:
         self.standing: list[_Print] = []
         self.cuts: list[_Print] = []
         self._standing_cells: dict[tuple[int, int], list[int]] = {}
+        self._standing_box_cells: dict[tuple[int, int], list[int]] = {}
         self._cut_cells: dict[tuple[int, int], list[int]] = {}
 
     def _index(self, u: float, k: int) -> int:
@@ -3547,6 +3554,15 @@ class _Footprints:
         found = {n for key in self._cells(p) for n in self._standing_cells.get(key, [])}
         return [self.standing[n] for n in sorted(found)]
 
+    def standing_over(self, p: _Print) -> list[_Print]:
+        """The standing copies whose boxes hold this cut's centre: those that may cover its mouth."""
+        return [self.standing[n] for n in self._standing_box_cells.get(self._cell(p), [])]
+
+    def cuts_under(self, p: _Print) -> list[_Print]:
+        """The cuts whose boxes meet this standing copy's: those whose mouths it may cover."""
+        found = {n for key in self._cells(p) for n in self._cut_cells.get(key, [])}
+        return [self.cuts[n] for n in sorted(found)]
+
     def add(self, p: _Print, cuts: bool) -> None:
         if cuts:
             self.cuts.append(p)
@@ -3557,6 +3573,8 @@ class _Footprints:
             self._standing_cells.setdefault(self._cell(p), []).append(
                 len(self.standing) - 1
             )
+            for key in self._cells(p):
+                self._standing_box_cells.setdefault(key, []).append(len(self.standing) - 1)
 
 
 def _boxed(inner: _Print, outer: _Print) -> bool:
@@ -3564,6 +3582,22 @@ def _boxed(inner: _Print, outer: _Print) -> bool:
         abs(inner.at[k] - outer.at[k]) + inner.half[k] <= outer.half[k] + EPS
         for k in (0, 1)
     )
+
+
+def _print_of(item: Item, index: int, face: FlatFace, at: tuple[float, float], layout: Layout) -> _Print:
+    """What a copy of an item covers on a flat face, at ``at`` on it: its outline there, or the box round its turned
+    one (and that outline)."""
+    turned = turned_outline(item, layout, face.axes)
+    if turned is None and SOLVE[item.kind].profiled:
+        # An extrusion's or a revolution's foot is its outline, not parts (generated part 2279: a pulley's foot, read
+        # as nothing, was taken for wholly within a pocket of its own outline beside it).
+        turned = _footing(item)
+    if turned is None:
+        parts = _outline(item, layout, face.axes)
+        return _Print(item.id, index, parts, at, bbox(parts))
+    (l1, l2), (h1, h2) = turned.box()
+    box = (Part(((l1 + h1) / 2, (l2 + h2) / 2), ((h1 - l1) / 2, (h2 - l2) / 2)),)
+    return _Print(item.id, index, box, at, bbox(box), turned)
 
 
 def _check_over_openings(item: Item, copy: Instance, face: FlatFace, host: tuple[str, int, str], layout: Layout,
@@ -3574,22 +3608,7 @@ def _check_over_openings(item: Item, copy: Instance, face: FlatFace, host: tuple
     (docs/definitions/frame.md): asked about, with the values that put them
     there. Letters are left out: their box isn't their shape.
     """
-    turned = turned_outline(item, layout, face.axes)
-    if turned is None and SOLVE[item.kind].profiled:
-        # An extrusion's or a revolution's foot is its outline, not parts (generated part 2279: a pulley's foot, read
-        # as nothing, was taken for wholly within a pocket of its own outline beside it).
-        turned = _footing(item)
-    if turned is None:
-        parts = _outline(item, layout, face.axes)
-        here = _Print(
-            item.id, copy.index, parts, face.frame.on(copy.origin), bbox(parts)
-        )
-    else:
-        (l1, l2), (h1, h2) = turned.box()
-        box = (Part(((l1 + h1) / 2, (l2 + h2) / 2), ((h1 - l1) / 2, (h2 - l2) / 2)),)
-        here = _Print(
-            item.id, copy.index, box, face.frame.on(copy.origin), bbox(box), turned
-        )
+    here = _print_of(item, copy.index, face, face.frame.on(copy.origin), layout)
     cuts = SOLVE[item.kind].cut
     found = layout.footprints.setdefault(host, _Footprints(face))
     for other in found.standing_in(here) if cuts else found.cuts_round(here):
@@ -3605,7 +3624,131 @@ def _check_over_openings(item: Item, copy: Instance, face: FlatFace, host: tuple
             message = f"{item.id} copy {copy.index + 1} stands wholly over the mouth of {other.item} copy {other.index + 1}"
         layout.problem("question", at, message + ": nothing would hold it up", values)
         break
+    else:
+        _check_mouth_covered(item, copy, here, found, cuts, layout, at)
     found.add(here, cuts)
+
+
+def _out_of_face(item: Item, made: list[Instance], layout: Layout, at: str) -> list[Instance]:
+    """A cut's second direction (schema 1.15; V2-stage4b-0c.md 3.5, revision 23): each copy as far out of its face as
+    it goes, from its mouth back along its way in: a size; through everything made before it in front of its face, and
+    on past it (:data:`THROUGH_PAST`); symmetric, a blind cut's depth half each way (:func:`~forge_spec.ends.end_of`
+    halves how deep it goes in). Square to a flat face only, not leaning, with no counterbore or countersink, not
+    through the next face. Over its mouth, what stands on its face and its mouth lies wholly within it cuts, and what
+    stands on that in turn: where it ends within one, it is closed there; where nothing stands over its mouth, it
+    changes nothing. Each is asked about. Where it can't be, nothing of it is placed (said)."""
+    second = item.get("second")
+    here = at + pointer("second")
+    end = end_of(item)
+    if leaning(item) or isinstance(end, ThroughNext) or item.get("counterbore") is not None \
+            or item.get("countersink") is not None:  # fmt: skip
+        layout.issue("unable", here, f"Forge cuts {item.id} on out of its face square to it, with no counterbore or "
+                     "countersink, and not through the next face, for now")  # fmt: skip
+        return []
+    if isinstance(second, Symmetric) and not isinstance(end, Blind):
+        layout.issue("fault", here, f"{item.id}'s depth half each way is a blind cut's: give its depth, or how far it "
+                     "goes on out of its face")  # fmt: skip
+        return []
+    found: list[Instance] = []
+    for copy in made:
+        face = layout.faces.get(copy.host[:2], {}).get(copy.host[2]) if copy.host is not None else None
+        if not isinstance(face, FlatFace) or copy.direction is not None:
+            layout.issue("fault", here, f"{item.id}'s second direction is square to the flat face it is cut into")
+            return []
+        n = copy.normal
+        if isinstance(second, Through):
+            out = _everything_from(copy.origin, (-n[0], -n[1], -n[2]), layout)
+        elif isinstance(second, Symmetric):
+            assert isinstance(end, Blind)
+            out = mm(end.depth)
+        else:
+            assert isinstance(second, Value)
+            out = mm(second)
+        if not isinstance(second, Through) and not _comes_out_of(item, copy, face, out, layout, here):
+            return []
+        found.append(replace(copy, out=out))
+    return found
+
+
+def _comes_out_of(item: Item, copy: Instance, face: FlatFace, out: float, layout: Layout, here: str) -> bool:
+    """Whether a cut going ``out`` out of its face comes out of what stands over its mouth (:func:`_out_of_face`):
+    over it, the first standing item its mouth lies wholly within, if its far face is no further out than ``out``,
+    then what stands on that far face so, in turn. Ending within one, or with nothing over its mouth at all, it is
+    asked about (False)."""
+    host = copy.host
+    point, n = copy.origin, copy.normal
+    left, met, depth = out, False, 0
+    values = [item.get("second"), *_item_values(item, *_outline_fields(item)), *_place_values(item)]
+    while host is not None and depth < 8:
+        depth += 1
+        on_face = layout.faces.get(host[:2], {}).get(host[2])
+        prints = layout.footprints.get(host)
+        if not isinstance(on_face, FlatFace) or prints is None:
+            break
+        mouth = _print_of(item, copy.index, _in_its_axes(item, on_face), on_face.frame.on(point), layout)
+        over = None
+        for standing in prints.standing_over(mouth):
+            if not SOLVE[layout.items[standing.item].kind].solid:
+                continue
+            met = met or _boxed(standing, mouth) or _print_within(mouth, standing)
+            if _print_within(mouth, standing):
+                over = standing
+                break
+        if over is None:
+            break
+        others = layout.instances.get(over.item, [])
+        other = next((c for c in others if c.index == over.index), None)
+        if other is None or other.lo is None or other.hi is None:
+            break
+        level = sum(point[k] * n[k] for k in range(3))
+        top = max(sum(c[k] * n[k] for k in range(3)) for c in itertools.product(*zip(other.lo, other.hi, strict=True)))
+        height = top - level
+        if left < height - EPS:
+            layout.problem("question", here,
+                           f"{item.id} copy {copy.index + 1} goes on {out:g} mm out of its face and ends within "
+                           f"{over.item} copy {over.index + 1}, closing it there: should it go on out of it "
+                           f"({height + out - left:g} mm), or stop short of it?",
+                           [*values, *_item_values(layout.items[over.item], "height", "length")])  # fmt: skip
+            return False
+        far = next((name for name, f in layout.faces.get((over.item, over.index), {}).items()
+                    if isinstance(f, FlatFace) and all(abs(f.frame.n[k] - n[k]) < EPS for k in range(3))), None)  # fmt: skip
+        left -= height
+        point = tuple(point[k] + height * n[k] for k in range(3))  # type: ignore[assignment]
+        host = (over.item, over.index, far) if far is not None else None
+    if not met and depth <= 1:
+        layout.problem("question", here, f"{item.id} copy {copy.index + 1} goes on {out:g} mm out of its face, where "
+                       "nothing stands over its mouth: it changes nothing: should it stop at its face?", values)  # fmt: skip
+        return False
+    return True
+
+
+def _check_mouth_covered(item: Item, copy: Instance, here: _Print, found: _Footprints, cuts: bool, layout: Layout,
+                         at: str) -> None:  # fmt: skip
+    """A cut whose mouth what stands on its face covers all across, made before it or after, is closed there: a hollow
+    sealed in the part, or a cut from the far side only (V2-stage4b-0c.md 3.5, revision 23). Asked about, as a body at
+    its own place over a cut's mouth is (:func:`_check_filled`)."""
+    if cuts and item.get("second") is not None:
+        return  # it goes on out of its face: how far, through what is over its mouth, is looked at (_out_of_face)
+    pairs = ([(other, here) for other in found.standing_over(here)] if cuts
+             else [(here, other) for other in found.cuts_under(here)])  # fmt: skip
+    for standing, mouth in pairs:
+        if not _print_within(mouth, standing):
+            continue
+        cut, over = (item, layout.items[standing.item]) if cuts else (layout.items[mouth.item], item)
+        if not SOLVE[over.kind].solid:  # a region: its envelope, not yet a solid (stage 5)
+            continue
+        values = [*_item_values(cut, *_outline_fields(cut)), *_place_values(cut),
+                  *_item_values(over, *_outline_fields(over)), *_place_values(over)]  # fmt: skip
+        if cuts:
+            message = (f"{cut.id} copy {mouth.index + 1}'s mouth is all under {over.id} copy {standing.index + 1}, made "
+                       f"before it, which closes it: should {cut.id} be cut into {over.id}'s own face, or go on out "
+                       "through it?")  # fmt: skip
+        else:
+            message = (f"{over.id} copy {standing.index + 1} covers the mouth of {cut.id} copy {mouth.index + 1} all "
+                       f"across, closing it: should {cut.id} be cut into {over.id}'s own face, or {over.id} stand "
+                       "clear of it?")  # fmt: skip
+        layout.problem("question", at, message, values)
+        return
 
 
 def _place_on_hosts(item: Item, placed_item: Item, on: On, hosts: list[tuple[int, Face]], layout: Layout,
@@ -3765,6 +3908,10 @@ def _second_of(item: Item, layout: Layout, at: str) -> tuple[float, float] | Non
                      f"turned in it, leaning or hollowed, for now: {item.id} is "
                      + ("leaning" if leaning(item) else "turned in it" if _turn_value(item) is not None
                         else "hollowed"))  # fmt: skip
+        return None
+    if isinstance(second, Through):
+        layout.issue("fault", here, f"{item.id}'s second direction is how far it goes on behind its foot, or symmetric: "
+                     "through everything is a cut's")  # fmt: skip
         return None
     height = height_of(item)
     if height is None:  # pragma: no cover - every kind that takes one has a length

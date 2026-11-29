@@ -96,6 +96,17 @@ at its own place, from its point (three rods crossing at their centres).
 What it goes through is made before it; a cut made before it there is asked
 about, and one made after it there cuts it too.
 
+A hole, a slot or a pocket cut square to a flat face may go on out of its
+face too (schema 1.15): its ``second``, a size, how far it goes on from its
+mouth back along its way in, through what stands over its mouth (a hole
+through a plate and the boss standing on it, cut from the plate's face);
+``{"through_all": true, "from": ...}``, out through everything in front of
+the face; or ``{"symmetric": true, "from": ...}``, a blind cut's depth half
+each way from the face. What stands over its mouth, made before it, it cuts;
+it must come out of that all across its mouth. A cut whose mouth what stands
+on its face covers all across, with no second direction, is closed there:
+cut it into the face of what covers it instead.
+
 Where a value may come from
 ---------------------------
 A size may come from the brief's words, a table of standard sizes, a formula
@@ -436,6 +447,15 @@ _SECOND = _f(
     required=False,
 )  # fmt: skip
 
+#: A cut's second direction and mid-plane (schema 1.15; V2-stage4b-0c.md 3.5, revision 23).
+_CUT_SECOND = _f(
+    "second", FieldType.SECOND,
+    "cut square to a flat face: how far it goes on out of its face from its mouth, back along its way in, through "
+    'what stands over its mouth, a size; {"through_all": true, "from": ...}, out through everything in front of its '
+    'face; or {"symmetric": true, "from": ...}, a blind cut\'s depth half each way from the face',
+    required=False,
+)  # fmt: skip
+
 KINDS: Mapping[str, KindSpec] = {
     spec.kind: spec
     for spec in (
@@ -627,6 +647,7 @@ KINDS: Mapping[str, KindSpec] = {
                 _TILT,
                 _TILT_TOWARDS,
                 _COUNT,
+                _CUT_SECOND,
             ),
             faces=(),
             edges=("top",),
@@ -671,6 +692,7 @@ KINDS: Mapping[str, KindSpec] = {
                     "up to a face",
                 ),
                 _COUNT,
+                _CUT_SECOND,
             ),
             faces=(),
             edges=("top",),
@@ -737,6 +759,7 @@ KINDS: Mapping[str, KindSpec] = {
                     "up to a face",
                 ),
                 _COUNT,
+                _CUT_SECOND,
             ),
             faces=("bottom",),
             edges=("top", "bottom"),

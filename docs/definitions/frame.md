@@ -163,6 +163,31 @@ has its mouth in the face's plane, centred on the point, and goes into the
 material, against the face's outward direction, by its depth. Embossed
 letters stand out of the face instead.
 
+What stands on the face over a cut's mouth, all across it, closes it: a
+cut is made into the face as it is, so one under a boss made before it,
+or one a boss made after it covers, would leave a hollow sealed in the
+part (or open only from the far side). Forge asks: cut it into the face of
+what covers it, or (made after that) on out through it.
+
+## Out of its face
+
+A hole, a slot or a pocket cut square to a flat face may go on out of the
+face too, back along its way in from its mouth (schema 1.15), its `second`:
+
+- **A size:** how far it goes on out of the face, through what stands over
+  its mouth, made before it: a hole through a plate and the boss standing
+  on it, cut from the plate's face.
+- **Through everything** (`{"through_all": true}`): out through all made
+  before it in front of its face, and on past it.
+- **Symmetric** (`{"symmetric": true}`): a blind cut's depth half each way
+  from the face.
+- Over its mouth, the first thing standing on the face that its mouth lies
+  wholly within, and what stands on that in turn, it cuts as far as it
+  goes: ending within one all across its mouth, it is closed there, and
+  Forge asks; with nothing over its mouth, it changes nothing, and Forge
+  asks too. A body made after it standing over its mouth, within its reach,
+  fills it: asked, as for any cut.
+
 ## The material under a face
 
 How deep "through" goes, and whether a blind cut fits, are measured in the

@@ -212,14 +212,17 @@ def _own_place(place_at: At, orientation: FieldValue | None) -> str:
     return f"at {where}{turned}, fused with what is there"
 
 
-def _second(line: _Line) -> str:
-    """A body's second direction (schema 1.14), in words: ", going on 5 mm behind the face" or ", its length half each
-    way from it"; nothing for none."""
+def _second(line: _Line, *, cut: bool = False) -> str:
+    """A body's second direction (schema 1.14), in words: ", going on 5 mm behind it" or ", its length half each way
+    from it"; a cut's (schema 1.15): ", going on 5 mm out of it", ", out through everything in front of it" or ", its
+    depth half each way from it"; nothing for none."""
     second = line.get("second")
     if isinstance(second, Symmetric):
-        return ", its length half each way from it" + _tag(second.provenance)
+        return f", its {'depth' if cut else 'length'} half each way from it" + _tag(second.provenance)
     if isinstance(second, Value):
-        return f", going on {_v(second)} behind it"
+        return f", going on {_v(second)} {'out of' if cut else 'behind'} it"
+    if isinstance(second, Through):
+        return ", out through everything in front of it" + _tag(second.provenance)
     return ""
 
 
@@ -243,7 +246,7 @@ def _where(line: _Line, *, cut: bool = False) -> str:
     tilt, towards = line.get("tilt"), line.get("tilt_towards")
     leaning = f", leaning {_v(tilt)} towards {_c(towards) if towards is not None else '?'}" if tilt is not None else ""
     return (f"{verb} the {on.face} face of {on.item}, {_place(place if isinstance(place, Place) else None)}{leaning}"
-            + ("" if cut else _second(line)))  # fmt: skip
+            + _second(line, cut=cut))  # fmt: skip
 
 
 def _count(line: _Line) -> str:

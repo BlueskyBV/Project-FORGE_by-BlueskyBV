@@ -85,6 +85,19 @@ How deep it goes, from the face: a size, or `through` ([sizes.md](sizes.md)).
 Schema 1.7: also `through_all` or `up_to` a face, with an offset
 ([sizes.md](sizes.md)); schema 1.8, `through_next`.
 
+### `second`
+
+How far it goes on out of its face (schema 1.15; frame.md, "Out of its
+face"), cut square to a flat face: a size, from its mouth back along its
+way in, through what stands over its mouth, made before it (a hole through
+a plate and the boss standing on it, cut from the plate's face);
+`{"through_all": true, "from": ...}`, out through everything in front of
+its face; or `{"symmetric": true, "from": ...}`, its depth half each way
+from the face (a blind slot's only). It must come out of what stands over
+its mouth all across it, or it is asked about; with nothing over its mouth
+it changes nothing, and is asked about too. Not yet: leaning, or
+through the next face; and its rim isn't rounded or chamfered.
+
 ### `count`
 
 How many slots there are in the whole part ([place.md](place.md)).

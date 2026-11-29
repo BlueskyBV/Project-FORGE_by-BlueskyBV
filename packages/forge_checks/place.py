@@ -54,10 +54,18 @@ from forge_spec.draft import (
     Profile,
     Symmetric,
     Text,
+    Through,
     UpTo,
     axis_names,
 )
-from forge_spec.ends import ThroughAll, ThroughEverything, ThroughNext, UpToFace, end_of
+from forge_spec.ends import (
+    Blind,
+    ThroughAll,
+    ThroughEverything,
+    ThroughNext,
+    UpToFace,
+    end_of,
+)
 from forge_spec.font import missing_letters, text_width
 from forge_spec.schema import KINDS
 from forge_spec.tables import lookup_fit
@@ -2419,12 +2427,29 @@ def _flat_cut(item: Item, face: FlatFace, host: tuple[str, int, str], index: int
                 item.id, "there is no material under its mouth to cut through"
             )
     else:
-        depth = _mm(item, "depth")
+        blind = end_of(item)  # a symmetric cut's (schema 1.15): half its depth, in
+        depth = _length(blind.depth) if isinstance(blind, Blind) else _mm(item, "depth")
     wall = face.least_under(mouth) if isinstance(end_of(item), (ThroughEverything, UpToFace)) else None
+    out = 0.0 if embossed else _out_of_face(item, face, point, depth, layout)
     copy = Copy(item.id, index, host, point, face.frame.n, face.axes,
-                span=(-depth, 0.0) if embossed else (0.0, depth), wall=wall if wall and wall > TOL else None)  # fmt: skip
+                span=(-depth, 0.0) if embossed else (-out, depth), wall=wall if wall and wall > TOL else None)  # fmt: skip
     entry.after_cut(item, face, index, point, mouth, depth, layout)
     return copy
+
+
+def _out_of_face(item: Item, face: FlatFace, point: Vec, depth: float, layout: _Layout) -> float:
+    """How far a cut goes on out of its face from its mouth (its second direction, schema 1.15), as the judge reads it:
+    a size; symmetric, as far as it goes in (``depth``, half its own); out through everything, as far as all placed so
+    far reaches in front of its face, and on past it (:data:`_THROUGH_PAST`); 0 for none."""
+    second = item.get("second")
+    if isinstance(second, Value):
+        return _length(second)
+    if isinstance(second, Symmetric):
+        return depth
+    if isinstance(second, Through):
+        n = face.frame.n
+        return _everything_at(point, (-n[0], -n[1], -n[2]), layout)
+    return 0.0
 
 
 def _pocket_floor(item: Item, face: FlatFace, index: int, point: Vec, mouth: Outline, depth: float,

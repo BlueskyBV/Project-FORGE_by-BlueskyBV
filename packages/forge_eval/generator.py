@@ -221,7 +221,8 @@ class Feature:
     #: part as drafted (mm). It is made as the first body is, turned by its ``turns``, moved there and fused.
     at: Vec | None = None
     #: A body's second direction standing on a flat face (schema 1.14): how far it goes on behind its foot (mm), or
-    #: "symmetric", its length half each way from the face.
+    #: "symmetric", its length half each way from the face. A cut's (schema 1.15): how far it goes on out of its face
+    #: (mm), or "everything", out through everything in front of it.
     second: float | str | None = None
 
 
@@ -1812,6 +1813,8 @@ def _on_flat(
                               "through everything")  # fmt: skip
     if f.tilt is not None:
         return _on_flat_leaning(f, face, index, part, strict)
+    if f.second is not None and _draw(f.kind).cut_out:  # out of its face too (schema 1.15)
+        return _out_through(f, face, index, part, strict)
     if (
         f.pattern is not None
         and _pattern_draw(f.pattern.kind).at_the_corners
@@ -3372,9 +3375,14 @@ def _item_said(f: Feature, w: Writer, names: Mapping[str, str], found: dict[str,
         if f.second == "symmetric":  # schema 1.14: its length half each way from the face
             w.say(", ")
             found["second"] = {"symmetric": True, "from": {"words": w.cite("its length half each way from that face")}}
+        elif f.second == "everything":  # a cut's, schema 1.15: out through everything in front of its face
+            w.say(", ")
+            found["second"] = {"through_all": True,
+                               "from": {"words": w.cite("and on out through everything in front of that face")}}
         elif isinstance(f.second, float):
             w.say(", ")
-            found["second"] = _mm(w, f.second, before="going on ", after=" behind that face")
+            found["second"] = _mm(w, f.second, before="going on ",
+                                  after=" out of that face" if own.cut_out else " behind that face")
         if f.tilt is not None:
             tilt, towards = f.tilt
             w.say(", ")
@@ -4924,12 +4932,15 @@ def _option_since(item: Mapping[str, Any]) -> tuple[int, int]:
 
 def draft_of(items: Iterable[Mapping[str, Any]], name: str = "generated") -> dict[str, Any]:
     """A generated part's draft: its items, in the least schema version that reads them (forge_spec.versions):
-    1.14 where a body goes on behind its face, 1.13 where a body is at its own place, 1.12 where the whole part is turned, 1.9 where it chooses an option 1.9 added (a hexagonal pocket), 1.8 where a cut goes through the next face, 1.7 where one goes through everything or up to a face, 1.6 where an
+    1.15 where a cut goes on out of its face, 1.14 where a body goes on behind its face, 1.13 where a body is at its own
+    place, 1.12 where the whole part is turned, 1.9 where it chooses an option 1.9 added (a hexagonal pocket), 1.8 where a cut goes through the next face, 1.7 where one goes through everything or up to a face, 1.6 where an
     item is on a ball's surface (place.latitude), 1.5 where a body leans on its face, 1.4 where an item names its face's own axes (u and v), 1.3 where one leans
     on its face (tilt), 1.2 where one is
     turned in it (place.turn), else the first, so a part that does none of these is read, and its spec's digest
     made, as it always was."""
     found = list(items)
+    if any("second" in item and _draw(str(item.get("kind"))).cut_out for item in found):
+        return {"schema_version": "1.15", "name": name, "items": found}  # a cut's second direction
     if any("second" in item for item in found):
         return {"schema_version": "1.14", "name": name, "items": found}  # a body's second direction
     if any("at" in item for item in found):
@@ -5774,6 +5785,10 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
     pins = random.Random(f"forge-eval pins {seed}")
     if pins.random() < _PIN:
         _onto_pin(pins, _next_index(plan), plan, _build(tuple(plan), True))
+    # A hole through a plate and the boss over it now and then (schema 1.15), after the rest, so too.
+    holes = random.Random(f"forge-eval out through {seed}")
+    if holes.random() < _OUT_THROUGH:
+        _onto_out_through(holes, plan)
     _at_its_place_now_and_then(random.Random(f"forge-eval at its own place {seed}"), plan)
     _part_turned_now_and_then(random.Random(f"forge-eval part turned {seed}"), plan)
     return render(tuple(plan))
@@ -6558,6 +6573,118 @@ def _through_its_face(f: Feature, copy_index: int, p: Array, n: Array, e1: Array
                             (h1, h1) if round_far_end else (h1, h2), front + behind, None)  # fmt: skip
     if out is not None and mine is not None:
         out.taken.append(mine)
+
+
+#: How often a part gets a hole through a plate and the boss or the cylinder standing over it, cut from the plate's
+#: face (schema 1.15), after its other items, from a stream of its own; and how often it goes out through everything.
+_OUT_THROUGH, _OUT_EVERYTHING = 0.3, 0.3
+
+
+def _onto_out_through(rng: random.Random, plan: list[Feature]) -> None:
+    """Now and then, after a part's other items, from a stream of its own: a hole cut into a face of the first body
+    under a boss or a cylinder standing on it (round, square to it, untouched, one copy), at its point, narrower than
+    it, blind or right through the material under the face, and going on out of the face (its second direction,
+    schema 1.15) through the boss and out of its far end, flush with it or past it, or out through everything. Kept
+    only if the part it makes is valid (:func:`_out_through`)."""
+    first = plan[0].id
+    flats = _build(tuple(plan), True).flats
+    over = [g for g in plan if g.on is not None and g.on[0] == first and (first, 0, g.on[1]) in flats
+            and _draw(g.kind).round_far_end
+            and _draw(g.kind).stands(g) and g.pattern is None and g.turn is None and g.tilt is None
+            and g.second is None and "diameter" in g.sizes and not any(h.of == g.id for h in plan)]  # fmt: skip
+    if not over:
+        return
+    g = rng.choice(over)
+    height = g.sizes[_draw(g.kind).stand_height]
+    d = _q(rng.uniform(1.5, max(1.6, g.sizes["diameter"] - 2 * GAP - 1.0)))
+    everything = rng.random() < _OUT_EVERYTHING
+    second: float | str = "everything" if everything else _q(height + (0.0 if rng.random() < 0.4 else rng.uniform(0.5, 4.0)))
+    depth = None if rng.random() < 0.5 else _q(rng.uniform(0.5, 6.0))
+    # At its point: placed as it is, from an edge to its near edge the difference of their radii further.
+    wider = (g.sizes["diameter"] - d) / 2
+    place = {axis: replace(pos, distance=_q(pos.distance + wider)) if pos.mode == "side" and pos.to == "edge" else pos
+             for axis, pos in g.place.items()}  # fmt: skip
+    candidate = Feature(f"i{_next_index(plan)}", "hole", {"diameter": d}, g.on, depth, place=place,
+                        second=second)  # fmt: skip
+    try:
+        render((*plan, candidate))
+    except DoesNotFitError:
+        return
+    plan.append(candidate)
+
+
+def _out_through(f: Feature, face: _Flat, index: int, part: _Part, strict: bool) -> list[Copy]:
+    """A hole on a flat face going on out of it (schema 1.15; :func:`_onto_out_through`): one copy, at its point, under
+    a round item standing there, its mouth wholly within that item's foot and clear of its edge; blind (no deeper than
+    the material under it) or right through it (out of the far face, wholly on it, clear of what is there); and out
+    of the face as far as its second direction says, out of that item's far end all across its mouth (flush with it,
+    or past it into the air), or out through everything made before it in front of the face. Nothing else made before
+    it is in its way. What is put on that item's far end after keeps clear of where it comes out."""
+    if f.pattern is not None or f.recess is not None or f.end is not None or f.turn is not None or f.outline is not None:
+        raise DoesNotFitError(f"{f.id}: the generator cuts one plain hole out of its face")
+    (at,) = _flat_spots(f, face)
+    p = _point(face, at)
+    n = face.normal
+    e1, e2 = face.frame.u, face.frame.v
+    r = f.sizes["diameter"] / 2
+    over = None
+    for step in part.steps:  # the round item standing over its mouth: its own solid, from the face out
+        s = step.solid
+        if not step.add or not isinstance(s, Prism) or step.item == face.key[0]:
+            continue
+        if fs.dist(_t(_v(s.centre)), _t(p)) < 1e-6 and abs(float(fv.matmul(_v(s.normal), n)) - 1.0) < 1e-9 \
+                and s.corner >= min(s.half) - 1e-9:  # fmt: skip
+            over = step
+    if over is None:
+        raise DoesNotFitError(f"{f.id}: nothing round stands over its mouth")
+    s = over.solid
+    assert isinstance(s, Prism)
+    if r > s.half[0] - GAP:
+        raise DoesNotFitError(f"{f.id} isn't within the foot of {over.item}")
+    top = s.high
+    if f.second == "everything":
+        reach = 0.0
+        for step in (*part.steps, *part.late):
+            if step.add:
+                lo, hi = bounds(step.solid)
+                for j in range(8):
+                    corner = np.array([(lo, hi)[(j >> i) & 1][i] for i in range(3)])
+                    reach = max(reach, float(fv.matmul(corner - p, n)))
+        out = reach + _PAST_ALL
+    else:
+        assert isinstance(f.second, float)
+        out = f.second
+    if strict and out < top - 1e-9:
+        raise DoesNotFitError(f"{f.id} ends within {over.item}")
+    material = face.material_under(face.foot(f, at))
+    through = f.depth is None
+    depth = material if through else float(f.depth or 0.0)
+    if strict:
+        if not through and depth > material - GAP:
+            raise DoesNotFitError(f"{f.id} is deeper than the material under {face.key}")
+        outer = part.flats.get(face.exit) if through and face.exit is not None else None
+        if through:
+            if outer is None:
+                raise DoesNotFitError(f"{f.id} can't go right through {face.key}")
+            mine = _on_exit(face, outer, face.foot(f, at))
+            if not outer.holds(mine) or any(not mine.clear_of(o, GAP) for o in outer.taken):
+                raise DoesNotFitError(f"{f.id} comes out through {face.exit} where something is, or off it")
+        solid = Prism(_t(p), _t(e1), _t(e2), _t(n), (r, r), r, -depth, out)
+        lo, hi = bounds(solid)
+        for earlier in (*part.steps, *part.late):
+            if earlier.item in (face.key[0], over.item):
+                continue
+            its_lo, its_hi = bounds(earlier.solid)
+            if np.all(lo < its_hi + GAP) and np.all(its_lo < hi + GAP):
+                raise DoesNotFitError(f"{f.id} goes into {earlier.item}")
+    part.steps.append(Step(f.id, index, False, Prism(_t(p), _t(e1), _t(e2), _t(n), (r, r), r, -depth, out),
+                           (REACH if through else 0.0, REACH)))  # fmt: skip
+    far = part.flats.get((over.item, over.index, "+end"))
+    if far is not None:  # what is put on its far end after keeps clear of where it comes out
+        far.taken.append(_Foot(far.frame.plane(p + top * n), (r, r), r))
+    if through and face.exit is not None and face.exit in part.flats:
+        part.flats[face.exit].taken.append(_on_exit(face, part.flats[face.exit], face.foot(f, at)))
+    return [Copy(f.id, index, face.key, _t(p), _t(n), face.axes)]
 
 
 #: How often a hole goes inside a tube's bore, where there is one (item 2b's fourth step), from a stream of its own;

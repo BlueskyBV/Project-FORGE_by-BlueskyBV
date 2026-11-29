@@ -2611,6 +2611,77 @@ where it comes out; its mutants move how far it goes on.
 Tests: `tests/test_v2_plan_second.py`; the schema version's (1.14) in
 test_v2_spec_versions, test_v2_spec_writer and test_v2_spec_contract.
 
+**A cut's second direction and mid-plane, designed (revision 23, 29
+November 2026).** The second minor (schema 1.15), as item 2 above has it,
+each choice made here:
+
+- **One field, three forms.** `second` on a hole, a slot or a pocket cut
+  square to a flat face: a size, how far it goes on out of its face, back
+  along its way in from its mouth, through what stands over its mouth (a
+  hole through a plate and the boss standing on it, from the plate's
+  face); `{"through_all": true}`, out through everything made before it in
+  front of its face, and on past it, as through everything goes in; or
+  `{"symmetric": true}`, a blind cut's depth half each way from its face.
+  A leaning cut's, one round a side, on a ball or a cone, and a through
+  cut's symmetric form: faults.
+- **What stands over its mouth.** What is made before it there it cuts:
+  over its mouth, the first thing out of the face that its mouth lies
+  wholly within, and what stands on that, in turn, as far as its second
+  direction goes. Ending within one of them all across its mouth, it is
+  closed there: asked (should it go on out of it, or stop short?); with
+  nothing over its mouth at all, it changes nothing: asked. A body made
+  after it standing over its mouth, within its reach out of the face, fills
+  it: asked, as a body at its own place over a cut's mouth is.
+- **Without a second direction**, a cut whose mouth what stands on its face
+  covers all across, made before it or after, leaves a hollow sealed in
+  the part, which the solver let pass: it is asked about now (should it be
+  cut into what covers it, or go on out through it, its second
+  direction?), as a body at its own place over a cut's mouth already is.
+- **Not yet** (UNABLE, rows in V2-gaps.md, closed in 4b.1): rounding or
+  chamfering the rim of its mouth out of the face, a counterbore's or a
+  countersink's second direction, and a cut through the next face's.
+- **Each program its own way.** The solver reckons its reach out of the
+  face from the face's footprints and what stands on each (its own
+  copies' points, its way out); the judge places its span from the far end
+  out of the face to its floor, and its oracle cuts so; the planner builds
+  its tool from there, carried on into the air past it where that is
+  proved; the generator draws, now and then, a hole through a plate and the
+  boss standing over it, from the plate's face.
+
+**A cut's second direction and mid-plane, as built (revision 23).** As
+designed. **The reader** reads a cut's `second`, a size, `{"through_all":
+true}` (`draft.Through`) or symmetric, a fault below 1.15; a body's through
+everything is a fault; the words say "going on 10 mm out of it", "out
+through everything in front of it" or "its depth half each way from it";
+GUIDE_VERSION 38. A symmetric cut's depth in is half its own, as every
+program reads its end (`ends.end_of`). **The solver** works out how far
+each copy goes on out of its face (`placement._out_of_face`: through
+everything, as far as all that is made before it reaches in front of its
+face, and on past it), and what it meets there (`_comes_out_of`): over its
+mouth, the first thing standing on the face that its mouth lies wholly
+within, from the face's footprints, and what stands on that one's far face,
+in turn; ending within one, closed: asked; with nothing over its mouth at
+all, it changes nothing: asked. Its reach out of the face is the copy's
+(`Instance.out`), which `_check_filled` asks a body at its own place, or
+one going on behind its face, over it about. A cut whose mouth what stands
+on its face covers all across, with no second direction, made before it or
+after (`_check_mouth_covered`; `_Footprints.standing_over`, `cuts_under`):
+asked about now, where the solver had let a hollow be sealed in the part;
+a region isn't a solid, and doesn't cover it. Leaning, with a counterbore
+or a countersink, through the next face, or rounding its rim: UNABLE for
+now. **The judge** reads how far it goes on out its own way
+(`place._out_of_face`), its copy's span from there to its floor, which its
+oracle cuts; face accounting holds every leaf of it. **The planner** builds
+its tool from its far end out of the face (`tools.cut_tool`), carried on
+into the air past it where that is proved, the box round it its own.
+**The generator** cuts, now and then after a part's other items (stream
+"forge-eval out through"), a hole into a face of the first body under a
+boss or a cylinder standing on it, narrower than it, blind or right
+through the material under it, and on out of the face through that and
+out of its far end, flush or past it, or out through everything
+(`_onto_out_through`, `_out_through`).
+Tests: `tests/test_v2_plan_cut_second.py`; the schema version's (1.15).
+
 **What bc5e066's exit pairs found.** Besides 2624 and 4338 (above), seven
 parts had a body at its own place that the solver asked about, filling a
 cut made before it, where the generator had kept it a millimetre clear:

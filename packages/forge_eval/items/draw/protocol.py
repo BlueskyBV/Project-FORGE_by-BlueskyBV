@@ -243,6 +243,8 @@ class DrawKind:
                 raise DoesNotFitError(f"{f.id}: the generator ends a cut by a condition on a flat face, or through the "
                                       "next face or everything on a ball or a cone, or through everything round a "
                                       "side")  # fmt: skip
+            if f.second is not None and key not in part.flats:
+                raise DoesNotFitError(f"{f.id}: a second direction is square to a flat face")
             if key in part.flats:
                 made += _on_flat(f, part.flats[key], len(made), part, strict)
             elif key in part.bores:

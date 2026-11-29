@@ -1131,9 +1131,20 @@ def _at(raw: Any, at: str, problems: Problems) -> At | None:
     return At(found["x"], found["y"], found["z"])
 
 
-def _second(raw: Any, at: str, problems: Problems) -> Value | Symmetric | None:
+def _second(raw: Any, at: str, problems: Problems) -> Value | Symmetric | Through | None:
     """A body's second direction (schema 1.14): how far it goes on behind its foot, a size more than 0; or
-    ``{"symmetric": true, "from": ...}``, its length half each way from its face or its point."""
+    ``{"symmetric": true, "from": ...}``, its length half each way from its face or its point. A cut's (schema 1.15):
+    how far it goes on out of its face, or symmetric, its depth half each way; or ``{"through_all": true, "from":
+    ...}``, out through everything in front of its face."""
+    if isinstance(raw, Mapping) and "through_all" in raw:
+        obj = _object(raw, at, problems, '{"through_all": true, "from": ...}', {"through_all", "from"})
+        if obj is None:
+            return None
+        if obj.get("through_all") is not True:
+            problems.fault(at + pointer("through_all"), 'write "through_all": true, or give how far it goes on')
+            return None
+        provenance = read_provenance(obj.get("from"), at + pointer("from"), problems, STATED_SOURCES)
+        return None if provenance is None else Through(provenance, everything=True)
     if isinstance(raw, Mapping) and "symmetric" in raw:
         obj = _object(raw, at, problems, '{"symmetric": true, "from": ...}', {"symmetric", "from"})
         if obj is None:
@@ -1437,10 +1448,13 @@ def read_draft(raw: Any) -> tuple[PartSpec | None, Problems]:
                     problems.fault(pointer("items", n, "at"),
                                    'a body at its own place is schema 1.13\'s: give the draft\'s "schema_version": '
                                    '"1.13"')  # fmt: skip
-                if item.get("second") is not None and version < (1, 14):
+                cut = KINDS[item.kind].category is Category.CUT
+                if item.get("second") is not None and version < ((1, 15) if cut else (1, 14)):
                     problems.fault(pointer("items", n, "second"),
-                                   'a body\'s second direction is schema 1.14\'s: give the draft\'s "schema_version": '
-                                   '"1.14"')  # fmt: skip
+                                   ('a cut\'s second direction is schema 1.15\'s: give the draft\'s "schema_version": '
+                                    '"1.15"') if cut else
+                                   ('a body\'s second direction is schema 1.14\'s: give the draft\'s "schema_version": '
+                                    '"1.14"'))  # fmt: skip
                 if item.get("orientation") is not None and version < (1, 12):
                     problems.fault(pointer("items", n, "orientation"),
                                    'the part turned is schema 1.12\'s: give the draft\'s "schema_version": "1.12"')  # fmt: skip

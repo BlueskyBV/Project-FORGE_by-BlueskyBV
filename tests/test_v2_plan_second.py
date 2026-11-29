@@ -175,7 +175,7 @@ class Placed(unittest.TestCase):
         b, d = _part(_size(b))
         d["items"].append({"id": "round", "kind": "fillet", "words": cite(b, "pin"), "radius": assumed("small", 1.0),
                            "edges": {"of": "pin", "which": "top"}})  # fmt: skip
-        self.assertTrue(any(k == "unable" and "rounds, chamfers and threads such a body" in m
+        self.assertTrue(any(k == "unable" and "rounds, chamfers and threads such an item" in m
                             for k, _, m in _problems(b, d)), _problems(b, d))  # fmt: skip
 
     def test_said_in_words_and_shown(self) -> None:

@@ -250,7 +250,8 @@ kind modules on the same foundation, never as a rebuild of it.
   own place among others (crossing bodies, schema 1.13) done; a hole up to
   a face from a curved face, and every end from inside a bore, done; a
   body's second direction and mid-plane (a pin through a plate, schema
-  1.14) done; next, a cut's (1.15) and where an item starts (1.16).
+  1.14) and a cut's (a hole through a plate and its boss, 1.15) done;
+  next, where an item starts (1.16).
 - **4b.0d, the rest, in four parts, old against new after each:** d1 the
   oracle and the reader (items 4, 5, 9, 24, the continuity check kind, and
   the oracle's certified face-face intersections with convex, concave and

@@ -22,7 +22,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .draft import Item, On, Through, UpTo
+from forge_units import Q
+
+from .draft import Item, On, Symmetric, Through, UpTo
 from .values import Value
 
 __all__ = ["Blind", "End", "ThroughAll", "ThroughEverything", "ThroughNext", "UpToFace", "end_of"]
@@ -86,5 +88,7 @@ def end_of(item: Item) -> End | None:
     if isinstance(depth, UpTo):
         return UpToFace(depth.face, depth.offset, depth)
     if isinstance(depth, Value):
+        if isinstance(item.get("second"), Symmetric):  # its depth half each way from its face (schema 1.15)
+            return Blind(Value(Q(depth.made_in("mm") / 2, "mm"), depth.provenance))
         return Blind(depth)
     return None

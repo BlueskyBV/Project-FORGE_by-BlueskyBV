@@ -33,7 +33,10 @@ the whole part, drafted as it stands before it is turned, turned about the
 part's axes; 1.13, a body's ``at``: a body other than the first at its own
 place, fused with what is there (crossing bodies); 1.14, a body's
 ``second``: how far it goes on behind its foot, or its length half each way
-from its face or its point (``{"symmetric": true}``).
+from its face or its point (``{"symmetric": true}``); 1.15, a cut's
+``second``: how far it goes on out of its face, through what stands over
+its mouth, out through everything in front of it (``{"through_all":
+true}``), or its depth half each way (``{"symmetric": true}``).
 
 >>> version_of({"schema_version": "1.1"})
 (1, 1)
@@ -64,7 +67,7 @@ __all__ = [
 Version = tuple[int, int]
 
 #: The version Forge writes, and the latest it reads.
-CURRENT: Version = (1, 14)
+CURRENT: Version = (1, 15)
 
 #: The major steps, in order: (from this major version, to the next, the migration), from :mod:`.migrations`.
 MIGRATIONS: tuple[tuple[int, int, Migration], ...] = STEPS

@@ -81,7 +81,7 @@ __all__ = [
 
 #: Changes whenever what the writer is told changes, so a recorded answer is
 #: never replayed against instructions it wasn't written for.
-GUIDE_VERSION = 37
+GUIDE_VERSION = 38
 
 #: The worked example the writer is shown: a brief written for it (not from
 #: the corpus or a blind set), and a draft the checks pass with no problem,
@@ -366,7 +366,10 @@ def _defs() -> dict[str, Any]:
         "second": {"oneOf": [
             _ref("length"),
             _obj({"symmetric": {"const": True}, "from": _ref("stated")}, ("symmetric", "from"),
-                 "schema 1.14: its length half each way from the face it stands on (at its own place, its point)"),
+                 "schema 1.14: its length half each way from the face it stands on (at its own place, its point); "
+                 "schema 1.15, a blind cut's depth half each way from its face"),
+            _obj({"through_all": {"const": True}, "from": _ref("stated")}, ("through_all", "from"),
+                 "schema 1.15: a cut out through everything in front of its face"),
         ]},
         "pattern": {"oneOf": [_pattern_schema(kind) for kind in PATTERN_FIELDS]},
         "concentric": _obj(
@@ -588,7 +591,7 @@ def _type_name(spec: FieldSpec) -> str:
         FieldType.COUNTERSINK: "countersink",
         FieldType.ORIENTATION: "orientation",
         FieldType.AT: "a point",
-        FieldType.SECOND: "size, or symmetric",
+        FieldType.SECOND: "size, symmetric, or (a cut's) through_all",
     }[spec.type]
 
 

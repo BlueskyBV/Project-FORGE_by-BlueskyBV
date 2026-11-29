@@ -257,6 +257,20 @@ def cut_tool(chain: Chain, ctx: Context, item: Item, copy: Instance, *,
     """
     face = ctx.face(copy)
     mouth, far = (CARRY if c else 0.0 for c in carry)
+    if copy.out > 0.0 and isinstance(face, FlatFace):  # a second direction (schema 1.15): from its far end out of it
+        tools = _cut_tool(chain, ctx, item, copy, face, mouth + copy.out, far)
+        turned = turned_on(ctx.layout, item, face)
+        at_mouth = turned_halves(turned) if turned is not None else PLAN[item.kind].air_outline(ctx, item, face)[0]
+        a1, a2 = face.axes
+        chain.cut_box(Box(*_span_box(copy.origin, neg(copy.normal), -copy.out, 0.0,
+                                     {a1: at_mouth[0], a2: at_mouth[1]}), item.id, copy.index))  # fmt: skip
+        return tools
+    return _cut_tool(chain, ctx, item, copy, face, mouth, far)
+
+
+def _cut_tool(chain: Chain, ctx: Context, item: Item, copy: Instance, face: Face, mouth: float,
+              far: float) -> list[str]:  # fmt: skip
+    """One copy of a cut, its mouth carried ``mouth`` out of its face and its far end ``far`` past its floor."""
     if mouth and isinstance(face, SideFace) and not face.outward:
         raise PlanError(
             "a hole into a bore or a hollow starts at its axis: its mouth isn't carried",
@@ -295,7 +309,8 @@ def air_boxes(
         depth_of: Footprint = turned
     else:
         at_mouth, at_far, depth_of = PLAN[item.kind].air_outline(ctx, item, face)
-    mouth = _span_box(w, d, -CARRY, 0.0, {a1: at_mouth[0], a2: at_mouth[1]})
+    # Its mouth out of its face, a second direction's (schema 1.15) its far end there.
+    mouth = _span_box(w, d, -copy.out - CARRY, -copy.out, {a1: at_mouth[0], a2: at_mouth[1]})
     if not _through(item):
         return mouth, None
     depth = _cut_depth(item, face, depth_of, copy)
