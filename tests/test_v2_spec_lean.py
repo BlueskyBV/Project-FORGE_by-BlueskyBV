@@ -138,14 +138,18 @@ class WhatALeanMustSay(unittest.TestCase):
         report = _report(_hole(countersink=sink))
         self.assertTrue(_says(report, "a countersunk one leaning is a later step"))
 
-    def test_only_where_the_material_is_the_same_under_all_of_the_face(self) -> None:
-        # Under a pocket's floor is the material the pocket leaves: not all of the face's (its sides are deeper).
+    def test_on_a_face_without_the_same_material_under_all_of_it_along_its_lean(self) -> None:
+        # Under a pocket's floor is the material the pocket leaves, 3 mm of the plate's 8 (V2-stage4b-0c.md 3.5,
+        # revision 25: it leaned only on a face with the same material under all of it, before): along its axis, (3 - 3
+        # sin 20) / cos 20 = 2.1 mm of it.
         pocket = {"id": "pocket", "kind": "pocket", "words": cite(B, "post"), "on": {"item": "plate", "face": "+z"},
                   "shape": {"choose": "rectangle", "from": {"assumed": "a pocket"}},
                   "length": assumed("long", 30.0), "width": assumed("wide", 20.0), "depth": mm(B, 5, "5 mm")}  # fmt: skip
         hole = _hole(degrees=20.0, way="+y", on={"item": "pocket", "face": "bottom"}, depth=assumed("deep", 2.0))
-        report = _report(pocket, hole)
-        self.assertTrue(_says(report, "hasn't the same material under all of it"), _issues(report) + _placing(report))
+        report = _report(pocket, hole, version="1.16")
+        self.assertFalse(_says(report, "material"), _issues(report) + _placing(report))
+        hole = _hole(degrees=20.0, way="+y", on={"item": "pocket", "face": "bottom"}, depth=assumed("deep", 2.2))
+        self.assertTrue(_says(_report(pocket, hole, version="1.16"), "2.2 mm deep in 2.10062 mm of material"))
 
 
 class ALeaningItemIsPlacedByItsFoot(unittest.TestCase):

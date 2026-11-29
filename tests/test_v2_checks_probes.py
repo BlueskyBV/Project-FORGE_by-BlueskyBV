@@ -24,7 +24,7 @@ from forge_checks.oracle import Oracle, oracle
 from forge_checks.place import place
 from forge_checks.probes import LEAST, draw
 from forge_checks.view import ViewProxy
-from forge_eval.generator import Case, Position, generate, render
+from forge_eval.generator import Case, DoesNotFitError, Position, generate, render
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_v2_eval_truth import spec_of, view_of
@@ -137,7 +137,10 @@ class Judged(unittest.TestCase):
             for f in plan[1:]:
                 if f.id in hosts:
                     continue  # something stands on it or is cut into it, or rounds it
-                gone = render(tuple(g for g in plan if g.id != f.id))
+                try:
+                    gone = render(tuple(g for g in plan if g.id != f.id))
+                except DoesNotFitError:
+                    continue  # the rest isn't made without it (a boss a hole goes on out of its face through)
                 with self.subTest(seed=seed, item=f.id):
                     found = self.verdicts(seed, gone)
                     self.assertIs(found[f.id], Verdict.FAIL)

@@ -164,10 +164,11 @@ material, against the face's outward direction, by its depth. Embossed
 letters stand out of the face instead.
 
 What stands on the face over a cut's mouth, all across it, closes it: a
-cut is made into the face as it is, so one under a boss made before it,
-or one a boss made after it covers, would leave a hollow sealed in the
-part (or open only from the far side). Forge asks: cut it into the face of
-what covers it, or (made after that) on out through it.
+cut is made into the face as it is, so one under a boss made before it
+would leave a hollow sealed in the part (or open only from the far side).
+Forge asks: cut it into the face of what covers it, or on out through it.
+What is made after a cut and covers its mouth is a lid, as drafted: the
+hollow sealed under it is made so.
 
 ## Out of its face
 

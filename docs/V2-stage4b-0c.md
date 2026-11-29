@@ -2750,6 +2750,95 @@ made before it, as deep into the face as it was
 (`_started_now_and_then`, `_out_clear`); its mutants move how far a pin
 is sunk. Tests: `tests/test_v2_plan_start.py`; the schema version's (1.16).
 
+**The material along a direction, designed (revision 25, 29 November
+2026).** With 2b's fourth step done, what V2-gaps.md gives 4b.0c's item
+2b that is left: an item leaning on a face without the same material under
+all of it (`placement._leaning_faults`, the judge's `_leaning_copy`); and a
+turned item's far face over a turned or leaning item's face without it
+(`_far_material`), which goes with 1b's step 5. Each choice made here:
+
+- **The material under a face is a depth at each point of it**, from the
+  face down to where it ends (frame.md, "The material under a face"): its
+  own, falling away from a dome's or a cone's centre; where it stands, its
+  host's too, where it is over its host's face; a pocket's floor's, less
+  its depth. Every program reckons it already, over an outline
+  (`geometry.least_material_under`, `most_material_under`; the judge's
+  `place.least`, `most`; the generator's `_Flat.material_under`).
+- **Along a lean.** A straight cut of radius `r` leaning `t` towards `w`,
+  `D` along its axis from its point, goes deepest, at each distance `x`
+  along `w` from its point (from `-r / cos t`, its mouth's back edge, to
+  `D sin t + r cos t`), to `(x cos t + r) / sin t`, down to `D cos t + r
+  sin t` under its floor's back edge, then `(D - x sin t) / cos t`, up to
+  `D cos t - r sin t` at its floor's front edge; across its lean it is no
+  wider than `r` either side. So a blind one stays in the material where,
+  over each strip of the face square to its lean, the deepest it goes in
+  the strip is no more than the least material under the strip: each
+  program takes its reach in sixteen strips, the deepest of each at its
+  deeper edge, which errs only short (by the strip's width times the
+  slope), never past the material; the generator keeps its gap. What
+  stands (a boss, a post) reaches back into the face from its foot by its
+  half size along its lean times `tan t`: held to the least material under
+  its foot, not the face's.
+- **Right through**, a leaning cut goes as far along its axis as its whole
+  circle is past the material: where the material under every strip it
+  crosses is the same, as on a face with the same under all of it, that is
+  `(T + r sin t) / cos t` with that `T`, and it comes out on the one far
+  face there, as now. Where it isn't (it would come out on two far faces,
+  or into a hollow and on), UNABLE for now: a later step of 4b.1's depth by
+  geometry (V2-gaps.md).
+- **A turned item's far face** on a turned or leaning item's face without
+  the same material under all of it (`_far_material`) is what stands on a
+  turned item's faces, whose material is read where its host is upright and
+  then moved: it goes with 1b's step 5 rows (V2-gaps.md), designed with them.
+- **Each program its own way**, as now: the solver per copy, from where it
+  is on its face (`_leaning_copies`); the judge from its own material
+  (`_leaning_copy`); the planner builds a leaning cut as deep along its axis
+  as its copy says, through as far as the solver found; the generator
+  draws, now and then, a blind hole, a boss or a post leaning on a dome's
+  flat face or a flared cone's top, where its own model of the material
+  under each point is the solver's (falling away from the centre); a
+  standing item's far face over an overhang and a pocket's floor, which it
+  doesn't model point by point, are the tests' (`test_v2_plan_lean_over`).
+
+**What 16de24b's tests found (revision 25).** Schema 1.15's covered mouth
+asked about a cut a body made after it covers all across, as well as one cut
+under a body made before it: the reference parts' covered pocket (a lid over
+a pocket, a hollow sealed under it, drafted so), and the oracle's voids
+(posts filling a pocket under a lid), were asked about, and wouldn't lock.
+What is made after a cut and covers its mouth is a lid, as the part is
+drafted to be made, which every program makes: it isn't asked about now
+(`placement._check_mouth_covered`); a cut under a body made before it is,
+as before. A probe test taking an item away now passes over one the rest
+isn't made without (a boss a hole goes on out of its face through). And
+3f6da70's tests had found what its job's success hid: a seed (51) whose
+row of holes round a rod's side holes inside a tube's bore had taken the
+draws of (the test reads seed 78's), and a test of a hole out of a hollowed
+cylinder's hollow reading its solved copies by the wrong item's name.
+
+**The material along a direction, as built (revision 25).** As designed.
+**The solver** leans an item on any flat face (`placement._leaning_faults`
+no longer says UNABLE where the face hasn't the same material under all of
+it); on such a face each copy's material is its own (`_leaning_over`):
+`forge_spec.lean.strips` takes a leaning cut's reach in sixteen strips
+square to its lean, `along_in` finds how far along its axis it stays in the
+material (to a micrometre: doubling, then halving), which a blind cut's
+depth, and its counterbore's, is held to; `through_in`, how far one right
+through goes, where all it crosses has the same material (the copy's
+`depth`), else UNABLE for now (V2-gaps.md). What stands is held to the
+least material under its foot. On a face with the same material under all
+of it nothing changes: the closed forms, as before. **The judge** reckons
+the same its own way (`place._lean_strips`, `_leaning_through`,
+`_foot_material`, from its own material under each strip). **The planner**
+cuts a leaning hole right through as deep as its copy says, kept within the
+`T` its copy found (`_tools.leaning_cut`). **The generator** now and then
+leans a blind hole, a boss or a post on a dome's flat face or a flared
+cone's top (`_leans_over`), held strip by strip to its own model of the
+material there (`_lean_strips`). Tests: `tests/test_v2_plan_lean_over.py`
+(a block overhanging its plate's end: blind towards the overhang, held to
+it; away, to the 18 mm over the plate; right through over the plate; a boss
+on the overhang; built and judged, a wrong one caught; the strips agreeing
+with the closed form); a pocket's floor (`test_v2_spec_lean`).
+
 **What bc5e066's exit pairs found.** Besides 2624 and 4338 (above), seven
 parts had a body at its own place that the solver asked about, filling a
 cut made before it, where the generator had kept it a millimetre clear:

@@ -1,9 +1,9 @@
 """V2: a cut's second direction and mid-plane (schema 1.15; V2-stage4b-0c.md 3.5, revision 23; frame.md, "Out of its
 face"), and a cut whose mouth what stands on its face covers.
 
-- **A covered mouth:** a cut under a boss made before it, or one a boss made
-  after it covers all across, closed there: asked about, blind or through;
-  a region over it isn't a solid, and isn't.
+- **A covered mouth:** a cut under a boss made before it, closed there:
+  asked about, blind or through; a region over it isn't a solid, and isn't;
+  a boss made after it, covering it, is a lid, as drafted, and isn't.
 - **Read and written:** a cut's ``second``, a size, ``{"through_all":
   true}`` or ``{"symmetric": true}``; a fault below 1.15; a body's through
   everything, a fault.
@@ -87,13 +87,18 @@ class ACoveredMouth(unittest.TestCase):
         for order, depth, said_ in (
             ("boss first", None, "hole copy 1's mouth is all under boss copy 1, made before it, which closes it: should "
                                  "hole be cut into boss's own face, or go on out through it?"),
-            ("hole first", None, "boss copy 1 covers the mouth of hole copy 1 all across, closing it: should hole be "
-                                 "cut into boss's own face, or boss stand clear of it?"),
             ("boss first", through, "hole copy 1's mouth is all under boss copy 1"),
         ):  # fmt: skip
             with self.subTest(order=order, through=depth is not None):
                 _, d = _part(depth=depth, order=order)
                 self.assertTrue(any(k == "question" and m.startswith(said_) for k, m in _problems(b, d)), _problems(b, d))
+
+    def test_a_lid_made_after_is_as_drafted(self) -> None:
+        # The boss made after the hole covers its mouth: a hollow sealed under it, as the part is drafted to be made
+        # (the reference parts' covered pocket; V2-stage4b-0c.md 3.5, revision 25), not asked about.
+        b = number_words(BRIEF)
+        _, d = _part(order="hole first")
+        self.assertFalse(any("mouth" in m for _, m in _problems(b, d)), _problems(b, d))
 
     def test_not_by_a_region(self) -> None:
         b, d = _part()

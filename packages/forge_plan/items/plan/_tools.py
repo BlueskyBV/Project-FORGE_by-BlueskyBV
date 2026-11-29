@@ -520,13 +520,16 @@ def leaning_cut(chain: Chain, item: Item, copy: Instance, face: FlatFace, radius
     radius and depth along the axis), from far enough out that all of each is past the face's plane, along its axis
     into the material; kept within the face's material, a box from the face's plane in: to the far face (right
     through; its cylinder runs on past it, so it comes out all across its mouth there) or past its floor. The face
-    has the same material under all of it, ``T`` (the solver holds that): through, it goes ``(T + r sin) / cos``.
+    has the same material under all of it, ``T`` (the solver holds that), or all it crosses has (its copy's depth):
+    through, it goes ``(T + r sin) / cos``.
     Its faces take nothing yet, so none is named; its box is the keeping box's."""
     if chain.early.get(item.id):
         raise PlanError("a rounding of a leaning item's edges is made early", item=item.id)
     k, w = copy.index, copy.origin
     u, n, _, c, s = _leaning(copy, face)
-    thick = face.depth_below
+    # Right through: on a face without the same material under all of it, as far as the solver found its whole circle
+    # is past what it crosses (its copy's depth: V2-stage4b-0c.md 3.5, revision 25), the same T under all of that.
+    thick = face.depth_below if copy.depth is None else copy.depth * c - radius * s
     widest = max(radius, bore[0] if bore is not None else 0.0)
     back = widest * s / c + 1.0
     through = _through(item)

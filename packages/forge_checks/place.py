@@ -1993,9 +1993,8 @@ def _leaning_copy(item: Item, copy: Copy, face: FlatFace, lean: _Lean, layout: _
     past the far side: ``(T + r sin) / cos``); a standing one's box round its foot and its far end, and what it
     reaches back into the face from its foot (its half size along its lean times tan) held to ``T``. Every face it
     has is closed, as a turned item's is."""
-    thick = face.same_under
-    if thick is None:
-        raise PlaceError(item.id, "it leans on a face without the same material under all of it: not yet")
+    thick = face.same_under  # None: the material under it is each copy's, along its lean (V2-stage4b-0c.md 3.5, r. 25)
+    at = face.frame.plane(copy.point)
     n = face.frame.n
     a1, a2 = face.frame.u, face.frame.v
     w = tuple(lean.way[0] * a1[k] + lean.way[1] * a2[k] for k in range(3))
@@ -2071,11 +2070,14 @@ def _leaning_copy(item: Item, copy: Copy, face: FlatFace, lean: _Lean, layout: _
     if _entry(item.kind).taken:
         r = layout.diameters[item.id] / 2
         if _through(item):
-            depth = (thick + r * lean.s) / lean.c
+            depth = (thick + r * lean.s) / lean.c if thick is not None else _leaning_through(item, face, at, lean, r)
         else:
             depth = _mm(item, "depth")
-            if depth * lean.c + r * lean.s > thick + TOL:
+            if thick is not None and depth * lean.c + r * lean.s > thick + TOL:
                 raise PlaceError(item.id, "leaning, it is deeper than the material under it")
+            if thick is None and any(deepest > face.least_under(strip) + TOL
+                                     for strip, deepest in _lean_strips(lean, at, r, depth)):  # fmt: skip
+                raise PlaceError(item.id, "leaning, it is deeper than the material under it, along its lean")
         return replace(copy, span=(0.0, depth), lean=u)
     height = _mm(item, _entry(item.kind).rise)
     foot = _entry(item.kind).footprint(item, layout.diameters, face.axes)
@@ -2085,7 +2087,7 @@ def _leaning_copy(item: Item, copy: Copy, face: FlatFace, lean: _Lean, layout: _
     top = tuple(p[k] + height * u[k] for k in range(3))
     if foot.shape == "rect":
         along, other = (foot.half[0], foot.half[1]) if lean.first else (foot.half[1], foot.half[0])
-        if along * lean.s / lean.c > thick - TOL:
+        if along * lean.s / lean.c > _foot_material(face, at, lean, along, other, thick) - TOL:
             raise PlaceError(item.id, "leaning, its foot reaches back into the face past the material under it")
         tilted = tuple(lean.c * w[k] - lean.s * n[k] for k in range(3))
         points = [tuple(c_[k] + i * h * x[k] + j * other * q[k] for k in range(3))
@@ -2094,13 +2096,72 @@ def _leaning_copy(item: Item, copy: Copy, face: FlatFace, lean: _Lean, layout: _
         hi = tuple(max(pt[k] for pt in points) for k in range(3))
     else:
         r = foot.half[0]
-        if r * lean.s / lean.c > thick - TOL:
+        if r * lean.s / lean.c > _foot_material(face, at, lean, r, r, thick) - TOL:
             raise PlaceError(item.id, "leaning, its foot reaches back into the face past the material under it")
         reach = [fs.hypot(r / lean.c * w[k], r * q[k]) for k in range(3)]
         cap = [r * math.sqrt(max(1.0 - u[k] * u[k], 0.0)) for k in range(3)]
         lo = tuple(min(p[k] - reach[k], top[k] - cap[k]) for k in range(3))
         hi = tuple(max(p[k] + reach[k], top[k] + cap[k]) for k in range(3))
     return replace(copy, lean=u, lo=(lo[0], lo[1], lo[2]), hi=(hi[0], hi[1], hi[2]))
+
+
+#: A leaning cut's reach on a face without the same material under all of it, taken in so many strips square to its
+#: lean (as the solver takes it: forge_spec.lean, STRIPS).
+_STRIPS = 16
+
+
+def _lean_box(at: Point, way: Point, a: float, b: float, across: float) -> Outline:
+    """The rectangle from ``a`` to ``b`` along ``way`` from ``at`` on a face, ``across`` either side of it."""
+    q = (-way[1], way[0])
+    corners = [(at[0] + x * way[0] + y * q[0], at[1] + x * way[1] + y * q[1])
+               for x, y in ((a, -across), (b, -across), (b, across), (a, across))]  # fmt: skip
+    return Outline.profile([Segment(corners[k], corners[(k + 1) % 4]) for k in range(4)])
+
+
+def _lean_strips(lean: _Lean, at: Point, radius: float, depth: float) -> list[tuple[Outline, float]]:
+    """A leaning cut's reach on its face, the judge's way: from its mouth's back edge, ``radius / cos`` back against
+    its lean from ``at``, to its floor's front edge, ``depth sin + radius cos`` along it, in :data:`_STRIPS` strips
+    square to it, each with the deepest the cut goes under it, at its deeper edge; ``depth cos + radius sin`` where it
+    holds the floor's back edge (place.md, "Leaning on the face")."""
+    c, s = lean.c, lean.s
+    start, end = -radius / c, depth * s + radius * c
+    peak = depth * s - radius * c
+
+    def deep(x: float) -> float:
+        return (min(depth, (x + radius * c) / s) - x * s) / c
+
+    found = []
+    for k in range(_STRIPS):
+        a, b = start + (end - start) * k / _STRIPS, start + (end - start) * (k + 1) / _STRIPS
+        deepest = depth * c + radius * s if a <= peak <= b else max(deep(a), deep(b))
+        found.append((_lean_box(at, lean.way, a, b, radius), deepest))
+    return found
+
+
+def _leaning_through(item: Item, face: FlatFace, at: Point, lean: _Lean, radius: float) -> float:
+    """How far along its axis a leaning cut right through goes on a face without the same material under all of it:
+    until its whole circle is past the material, where that is the same under all it crosses; a PlaceError where it
+    isn't (not yet)."""
+    thick = min(face.least_under(strip) for strip, _ in _lean_strips(lean, at, radius, 0.0))
+    for _ in range(8):
+        depth = (thick + radius * lean.s) / lean.c
+        reach = _lean_strips(lean, at, radius, depth)
+        least_ = min(face.least_under(strip) for strip, _ in reach)
+        most_ = max(face.most_under([strip]) for strip, _ in reach)
+        if most_ - least_ > TOL:
+            break
+        if abs(most_ - thick) <= TOL:
+            return depth
+        thick = most_
+    raise PlaceError(item.id, "leaning right through where the material under it isn't the same all along: not yet")
+
+
+def _foot_material(face: FlatFace, at: Point, lean: _Lean, along: float, other: float, thick: float | None) -> float:
+    """The material under a leaning item's foot: the face's, where it is the same under all of it; else the least
+    under its foot's box, ``along / cos`` either way along its lean and ``other`` across it."""
+    if thick is not None:
+        return thick
+    return face.least_under(_lean_box(at, lean.way, -along / lean.c, along / lean.c, other))
 
 
 def _turned_copy(item: Item, copy: Copy, face: FlatFace, at: Point, degrees: float, layout: _Layout) -> Copy:

@@ -998,6 +998,39 @@ def _lean_box(lean: _Lean, at: tuple[float, float], offset: float, along: float,
     return _Foot(centre, (w1 * along + w2 * across, w2 * along + w1 * across), 0.0)
 
 
+#: A leaning cut's reach on a face without the same material under all of it, in so many strips square to its lean
+#: (as the solver takes it: forge_spec.lean.STRIPS).
+_STRIPS = 16
+
+
+def _lean_strips(lean: _Lean, at: tuple[float, float], radius: float, depth: float) -> list[tuple[_Foot, float]]:
+    """A blind leaning cut's reach on its face, the generator's way: from its mouth's back edge, ``radius / cos``
+    back against its lean from ``at``, to its floor's front edge, ``depth sin + radius cos`` along it, in
+    :data:`_STRIPS` strips square to it, each the box round it and the deepest the cut goes under it, at its deeper
+    edge (``depth cos + radius sin`` where it holds the floor's back edge)."""
+    c, s = lean.c, lean.s
+    start, end = -radius / c, depth * s + radius * c
+    peak = depth * s - radius * c
+    found = []
+    for k in range(_STRIPS):
+        a, b = start + (end - start) * k / _STRIPS, start + (end - start) * (k + 1) / _STRIPS
+        deep = depth * c + radius * s if a <= peak <= b else max(
+            (min(depth, (x + radius * c) / s) - x * s) / c for x in (a, b))  # fmt: skip
+        found.append((_lean_box(lean, at, (a + b) / 2, (b - a) / 2, radius), deep))
+    return found
+
+
+def _leans_over(f: Feature, face: _Flat) -> bool:
+    """Whether the generator leans an item on a face without the same material under all of it (V2-stage4b-0c.md 3.5,
+    revision 25): a blind hole, a boss or a post, on a dome's flat face or a flared cone's top (a rectangle or a
+    disc, out of any hollow), where its own model of the material under each point is the solver's (falling away
+    from its centre). Not right through: where all it crosses has the same material only, which it doesn't draw."""
+    if _draw(f.kind).cut_out and (f.depth is None or f.end is not None):
+        return False
+    return (face.dome > 0 or face.flare[1] > 0) and face.shape in ("rect", "disc") and face.hollow is None \
+        and math.isinf(face.room) and face.slant is None  # fmt: skip
+
+
 def _leaning_foot(f: Feature, axes: tuple[str, str]) -> tuple[float, float]:
     """The half sizes of the box round a leaning item's foot about its point (place.md: its cross-section's section
     by the face, drawn out along its lean by 1 / cos(tilt)), along the face's two axes: what it is placed by."""
@@ -1042,7 +1075,8 @@ def _on_flat_leaning(f: Feature, face: _Flat, index: int, part: _Part, strict: b
     for axis in (f.pattern.axis if f.pattern is not None else None, *f.place):
         if axis and axis not in face.axes:
             raise DoesNotFitError(f"{f.id}: {axis} isn't one of {face.key}'s axes {face.axes}")
-    if not face.uniform:
+    over = not face.uniform  # on a dome's flat face or a flared cone's top: the material along its lean, strip by strip
+    if over and not _leans_over(f, face):
         raise DoesNotFitError(f"{f.id} leans on {face.key}, which hasn't the same material under all of it")
     lean = _lean_of(f, face.axes)
     if strict and lean.tilt > _MOST_LEAN:
@@ -1080,10 +1114,17 @@ def _on_flat_leaning(f: Feature, face: _Flat, index: int, part: _Part, strict: b
             for other in face.taken + covers[:k]:
                 if not cover.clear_of(other, GAP):
                     raise DoesNotFitError(f"{f.id} copy {k}, leaning, meets something else on {face.key}")
-        if not cut and along * lean.tan > thick - GAP:
+        if not cut and along * lean.tan > min(face.material_under(cover) if over else thick for cover in covers) - GAP:
             # It reaches back into the face from its foot (the solver asks for that much material under it).
             raise DoesNotFitError(f"{f.id} leans further back into {face.key} than its material")
-        if cut:
+        if cut and over:  # blind, each bore held to the material along its lean, strip by strip (forge_spec.lean)
+            for at, (r, d) in itertools.product(spots, bores):
+                assert d is not None
+                if any(deep > face.material_under(strip) - GAP for strip, deep in _lean_strips(lean, at, r, d)):
+                    raise DoesNotFitError(f"{f.id}, leaning, is deeper than the material along it under {face.key}")
+            if f.recess is not None and f.depth is not None and f.recess[2] > f.depth - GAP:
+                raise DoesNotFitError(f"{f.id}'s counterbore is as deep as it is")
+        elif cut:
             for r, d in bores:
                 if d is not None and d * lean.c + r * lean.s > thick - GAP:
                     raise DoesNotFitError(f"{f.id}, leaning, is deeper than the material under {face.key}")
@@ -1251,7 +1292,8 @@ def _leaned_now_and_then(rng: random.Random, f: Feature, face: _Flat) -> Feature
     None when it doesn't lean."""
     if rng.random() >= _LEANED or not _draw(f.kind).leans or f.on is None or f.on[1] == "side":
         return None
-    if not face.uniform or f.angle is not None or (f.recess is not None and f.recess[0] == "countersink"):
+    if not (face.uniform or _leans_over(f, face)) or f.angle is not None or (f.recess is not None
+                                                                              and f.recess[0] == "countersink"):
         return None
     tilt = rng.choice((10.0, 15.0, 20.0, 30.0, 45.0, 60.0)) if rng.random() < 0.5 else _q(rng.uniform(0.5, _MOST_LEAN), 0.5)
     towards = rng.choice(("+", "-")) + rng.choice(face.axes)

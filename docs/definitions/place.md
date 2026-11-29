@@ -150,9 +150,9 @@ cross-section's section by the face's plane: drawn out along the lean by
 where it meets the face; it is joined to the face over it, and what of its
 cross-section lies under the face's plane is the face's own material.
 
-Under the face, what leans is measured along its direction, so it leans
-only on a face with **the same material under all of it** (`T` deep): a
-block's face, a cylinder's end, the side of a box standing on a face. There:
+Under the face, what leans is measured along its direction. On a face with
+**the same material under all of it** (`T` deep: a block's face, a
+cylinder's end, the side of a box standing on a face):
 
 - a hole right through goes on until all of its circle is past the far
   side, `(T + r sin(tilt)) / cos(tilt)` along it, and comes out there
@@ -163,11 +163,30 @@ block's face, a cylinder's end, the side of a box standing on a face. There:
 - a boss or a post reaches back into the face from its foot by its half
   size along the lean times tan(`tilt`), which must be less than `T`.
 
+On any other flat face (a standing item's far face partly over an
+overhang, a pocket's floor, a dome's flat face), the material is a depth at
+each point of the face, and each copy's is its own (V2-stage4b-0c.md 3.5,
+revision 25):
+
+- a blind hole of radius `r`, `D` along its axis, goes deepest at each
+  distance `x` along its lean from its point (from its mouth's back edge,
+  `r / cos(tilt)` back, to its floor's front edge, `D sin(tilt) + r
+  cos(tilt)` on) to `(min(D, (x + r cos(tilt)) / sin(tilt)) - x
+  sin(tilt)) / cos(tilt)`: it stays in the material where, over each strip
+  of the face square to its lean (sixteen, along its reach), the deepest it
+  goes is no more than the least material under the strip;
+- a hole right through goes on until all of its circle is past the
+  material, where that is the same under all it crosses (`(T + r
+  sin(tilt)) / cos(tilt)` with that `T`); where it isn't, Forge can't make
+  it yet;
+- a boss or a post's reach back into the face is held to the least
+  material under its foot.
+
 A lean of 0, or of 90 degrees or more, is a fault, as is a lean without its
 `tilt_towards`, a way that isn't one of the face's axes, or a lean round a
 side or with `concentric`. Forge leans an item at most 75 degrees, a plain or
-counterbored hole (not a countersunk one), and only on such a face, for now:
-anything else that leans is CAN'T. A leaning item's far face takes things,
+counterbored hole (not a countersunk one), for now: anything else that
+leans is CAN'T. A leaning item's far face takes things,
 and its sides take cuts and, its flat ones, what stands (below); a leaning
 block is hollowed as with it upright, its floor raised clear of the face it
 leans on (shell.md), and its far face, its sides and its inside faces take

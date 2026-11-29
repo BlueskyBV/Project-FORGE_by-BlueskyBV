@@ -117,7 +117,7 @@ from .items.solve._common import (
     route,
 )
 from .items.solve.pattern import PATTERN_SOLVE
-from .lean import MOST, Lean, ellipse, lean_of, leaning
+from .lean import MOST, Lean, along_in, ellipse, lean_of, leaning, through_in
 from .outline import Piece, Shape, boundary_within
 from .problems import pointer
 from .schema import DIRECTIONS, FACE_AXES, FACE_OWN_AXES, KINDS
@@ -1393,7 +1393,8 @@ def _leaning_outline(item: Item, layout: Layout, axes: tuple[str, str], lean: Le
 
 def _leaning_faults(item: Item, face: FlatFace, layout: Layout, at: str) -> Lean | None:
     """A leaning item's lean on its face, or None and why not: its way not one of the face's axes, its tilt out of
-    range, a countersink (a later step), or a face without the same material under all of it."""
+    range, or a countersink (a later step). On a face without the same material under all of it, the material along
+    its lean is each copy's (:func:`_leaning_over`)."""
     tilt, towards = item.get("tilt"), item.get("tilt_towards")
     if not isinstance(towards, Choice):
         layout.issue("fault", at + pointer("tilt"), "a tilt says which way it leans: give its tilt_towards")
@@ -1413,11 +1414,6 @@ def _leaning_faults(item: Item, face: FlatFace, layout: Layout, at: str) -> Lean
     if isinstance(item.get("countersink"), Countersink):
         layout.issue("unable", at + pointer("countersink"), "Forge leans a plain or counterbored hole; a "
                      "countersunk one leaning is a later step")  # fmt: skip
-        return None
-    if not face.uniform:
-        layout.issue("unable", at + pointer("tilt"),
-                     f"face {face.name} hasn't the same material under all of it: Forge leans items on such faces "
-                     "in a later step (the material along a direction, item 2b)")  # fmt: skip
         return None
     return lean_of(item, face.axes)
 
@@ -1513,6 +1509,8 @@ def _leaning_copies(item: Item, lean: Lean, face: FlatFace, host: tuple[str, int
     direction, the material along its axis that a blind cut of its radius stays in, ``(T - r sin) / cos``; a cut's
     depths held to that; what stands reaching back into the face from its foot by its half size along its lean times
     tan(tilt), which the face must have under it (forge_spec.lean)."""
+    if not face.uniform:
+        return _leaning_over(item, lean, face, host, layout, at, positions, values)
     entry = SOLVE[item.kind]
     thick = face.depth_below
     direction = lean.direction(face.frame.n, face.frame.u, face.frame.v)
@@ -1546,6 +1544,59 @@ def _leaning_copies(item: Item, lean: Lean, face: FlatFace, host: tuple[str, int
     for p1, p2 in positions:
         instance = Instance(item.id, 0, face.frame_at((p1, p2)).origin, face.frame.n, host, face.part_axes,
                             direction=direction)  # fmt: skip
+        out.append(_Copy(instance, material, face.depth_sources, face.room, face.room_sources))
+    return out
+
+
+def _leaning_over(item: Item, lean: Lean, face: FlatFace, host: tuple[str, int, str], layout: Layout, at: str,
+                  positions: Sequence[tuple[float, float]], values: list[object]) -> list[_Copy]:  # fmt: skip
+    """A leaning item's copies on a face without the same material under all of it (V2-stage4b-0c.md 3.5, revision
+    25): each its own material along its lean, from where it is on the face (forge_spec.lean). A blind cut's depths
+    held to the least of its copies'; one right through as far along its axis as its whole circle is past the
+    material, where that is the same under all it crosses (the copy's ``depth``; else UNABLE, for now); what stands
+    reaching back into the face from its foot held to the least material under its foot."""
+    entry = SOLVE[item.kind]
+    direction = lean.direction(face.frame.n, face.frame.u, face.frame.v)
+    depths: list[float | None] = [None] * len(positions)
+    if entry.cut:
+        hole = layout.diameters.get(item.id, 0.0) / 2
+        if _is_through(item):
+            for k, place in enumerate(positions):
+                depths[k] = through_in(face, place, lean, hole)
+                if depths[k] is None:
+                    layout.issue("unable", at + pointer("depth"),
+                                 f"{item.id} copy {k + 1}, leaning, would come out on more than one far face, or into a "
+                                 "hollow and on: Forge cuts a leaning cut right through where the material under all "
+                                 "it crosses is the same, for now")  # fmt: skip
+                    return []
+        materials = [along_in(face, place, lean, hole) for place in positions]
+
+        def material_of(mouth: tuple[Part, ...]) -> float:
+            radius = max(p.half[0] for p in mouth) if mouth else hole
+            return min(along_in(face, place, lean, radius) for place in positions)
+
+        _check_depth(item, (), material_of, layout, at, face.depth_sources)
+    else:
+        sizes = entry.turnable(item, layout, face.axes)
+        if sizes is not None:
+            half, other = (sizes[0], sizes[1]) if lean.along_first else (sizes[1], sizes[0])
+        else:
+            parts = entry.outline(item, layout, face.axes)
+            half = other = parts[0].half[0] if parts else 0.0
+        reach = half * lean.tan
+        foot = Shape.rect((0.0, 0.0), (half / lean.c, other)).turned(*lean.way)
+        materials = [face.material_under(foot, place) for place in positions]
+        for k, material in enumerate(materials):
+            if reach > material - EPS:
+                layout.problem("question", at,
+                               f"{item.id} copy {k + 1}, leaning {lean.tilt:g}\u00b0, reaches {reach:g} mm back into face "
+                               f"{face.name} from its foot, which has {material:g} mm of material under it there",
+                               [*values, *layout.values_of(face.depth_sources)])  # fmt: skip
+                return []
+    out = []
+    for (p1, p2), material, depth in zip(positions, materials, depths, strict=True):
+        instance = Instance(item.id, 0, face.frame_at((p1, p2)).origin, face.frame.n, host, face.part_axes,
+                            direction=direction, depth=depth)  # fmt: skip
         out.append(_Copy(instance, material, face.depth_sources, face.room, face.room_sources))
     return out
 
@@ -3573,11 +3624,6 @@ class _Footprints:
         """The standing copies whose boxes hold this cut's centre: those that may cover its mouth."""
         return [self.standing[n] for n in self._standing_box_cells.get(self._cell(p), [])]
 
-    def cuts_under(self, p: _Print) -> list[_Print]:
-        """The cuts whose boxes meet this standing copy's: those whose mouths it may cover."""
-        found = {n for key in self._cells(p) for n in self._cut_cells.get(key, [])}
-        return [self.cuts[n] for n in sorted(found)]
-
     def add(self, p: _Print, cuts: bool) -> None:
         if cuts:
             self.cuts.append(p)
@@ -3770,30 +3816,25 @@ def _comes_out_of(item: Item, copy: Instance, face: FlatFace, out: float, layout
 
 def _check_mouth_covered(item: Item, copy: Instance, here: _Print, found: _Footprints, cuts: bool, layout: Layout,
                          at: str) -> None:  # fmt: skip
-    """A cut whose mouth what stands on its face covers all across, made before it or after, is closed there: a hollow
-    sealed in the part, or a cut from the far side only (V2-stage4b-0c.md 3.5, revision 23). Asked about, as a body at
-    its own place over a cut's mouth is (:func:`_check_filled`)."""
-    if cuts and (item.get("second") is not None or item.get("start") is not None):
-        return  # it goes on out of its face, or starts off it: what is over its mouth is looked at (_out_of_face)
-    pairs = ([(other, here) for other in found.standing_over(here)] if cuts
-             else [(here, other) for other in found.cuts_under(here)])  # fmt: skip
-    for standing, mouth in pairs:
-        if not _print_within(mouth, standing):
+    """A cut whose mouth what stands on its face, made before it, covers all across, is closed there: cut into the face
+    under it, it is a hollow sealed in the part, or a cut from the far side only, which a cut into the face of what
+    covers it, or one going on out through it, is meant as (V2-stage4b-0c.md 3.5, revisions 23 and 25). Asked about,
+    as a body at its own place over a cut's mouth is (:func:`_check_filled`). What stands on the face over a cut made
+    before it, covering its mouth, the part is drafted to be made so: a hollow sealed under a lid (the reference
+    parts' covered pocket), which every program makes; it isn't asked about."""
+    if not cuts or item.get("second") is not None or item.get("start") is not None:
+        return  # going on out of its face, or starting off it, what is over its mouth is looked at (_out_of_face)
+    for standing in found.standing_over(here):
+        if not _print_within(here, standing):
             continue
-        cut, over = (item, layout.items[standing.item]) if cuts else (layout.items[mouth.item], item)
+        over = layout.items[standing.item]
         if not SOLVE[over.kind].solid:  # a region: its envelope, not yet a solid (stage 5)
             continue
-        values = [*_item_values(cut, *_outline_fields(cut)), *_place_values(cut),
+        values = [*_item_values(item, *_outline_fields(item)), *_place_values(item),
                   *_item_values(over, *_outline_fields(over)), *_place_values(over)]  # fmt: skip
-        if cuts:
-            message = (f"{cut.id} copy {mouth.index + 1}'s mouth is all under {over.id} copy {standing.index + 1}, made "
-                       f"before it, which closes it: should {cut.id} be cut into {over.id}'s own face, or go on out "
-                       "through it?")  # fmt: skip
-        else:
-            message = (f"{over.id} copy {standing.index + 1} covers the mouth of {cut.id} copy {mouth.index + 1} all "
-                       f"across, closing it: should {cut.id} be cut into {over.id}'s own face, or {over.id} stand "
-                       "clear of it?")  # fmt: skip
-        layout.problem("question", at, message, values)
+        layout.problem("question", at, f"{item.id} copy {here.index + 1}'s mouth is all under {over.id} copy "
+                       f"{standing.index + 1}, made before it, which closes it: should {item.id} be cut into "
+                       f"{over.id}'s own face, or go on out through it?", values)  # fmt: skip
         return
 
 

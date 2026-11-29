@@ -91,13 +91,13 @@ def _problems(b: Any, d: dict[str, Any]) -> list[tuple[str, str, str]]:
             for p in check_draft(b, read_answer(copy.deepcopy(d)), strict=False).problems]  # fmt: skip
 
 
-def _solved(d: dict[str, Any]) -> list[Any]:
+def _solved(d: dict[str, Any], item_id: str = "hole") -> list[Any]:
     from forge_spec.draft import read_draft
     from forge_spec.placement import solve
 
     spec, _ = read_draft(copy.deepcopy(d))
     assert spec is not None
-    return list(solve(spec).instances["hole"])
+    return list(solve(spec).instances[item_id])
 
 
 class Placed(unittest.TestCase):
@@ -204,7 +204,7 @@ class BuiltAndJudged(unittest.TestCase):
                 report = check_draft(RANDOM, resolved.draft, strict=False)
                 self.assertEqual([p.message for p in report.problems], [])
                 confirmed = lock(report, RANDOM, by="draft", strict=False)
-                self.assertEqual(_solved(resolved.draft)[0].depth, deep)
+                self.assertEqual(_solved(resolved.draft, "h")[0].depth, deep)
                 self.assertEqual((place(confirmed.spec).copies["h"][0].span or (0.0, 0.0))[0], -13.0)
                 built, accounting, failed = judged_plan(confirmed.spec, plan(confirmed))
                 self.assertIsNone(built.gap, built.refusals)

@@ -18,6 +18,19 @@ radius ``r`` and depth ``D`` along its axis stays in it while
 whole circle is past the far side, ``(T + r sin(tilt)) / cos(tilt)``, and
 comes out there ``T tan(tilt)`` from its point, against the lean.
 
+On a face without the same material under all of it (a standing item's far
+face over its host, a pocket's floor, a dome's flat face: V2-stage4b-0c.md
+3.5, revision 25), the material is a depth at each point of the face, and a
+leaning cut is held to it strip by strip square to its lean
+(:func:`strips`): at ``x`` along its lean from its point, from its mouth's
+back edge ``-r / cos`` to its floor's front edge ``D sin + r cos``, it goes
+``(min(D, (x + r cos) / sin) - x sin) / cos`` deep, deepest, ``D cos + r
+sin``, under its floor's back edge; it fits where in every strip the deepest
+it goes there is no more than the least material under the strip
+(:func:`along_in`). Right through, it goes on as far as its whole circle is
+past the material, where that is the same under all it crosses
+(:func:`through_in`).
+
 A round foot's section is an ellipse; Forge's outlines are lines and arcs,
 so it is drawn as the polygon of :data:`SIDES` tangents round it, with the
 four that touch it where it reaches farthest along the face's axes: no
@@ -36,18 +49,22 @@ from dataclasses import dataclass
 from forge_numeric import scalar as fs
 
 from .draft import Choice, Item, Place
-from .geometry import Vec
+from .geometry import FlatFace, Vec
 from .items.solve._common import _turn, degrees
 from .outline import Line, Shape
 from .values import Value
 
-__all__ = ["MOST", "SIDES", "Lean", "ellipse", "lean_of", "leaning"]
+__all__ = ["MOST", "SIDES", "STRIPS", "Lean", "along_in", "ellipse", "lean_of", "leaning", "strips", "through_in"]
 
 #: The most a lean may be, for now (degrees).
 MOST = 75.0
 
 #: The sides of the polygon an ellipse is drawn as.
 SIDES = 128
+
+#: How many strips square to its lean a leaning cut's reach is taken in, on a face without the same material under
+#: all of it (the module's docstring).
+STRIPS = 16
 
 Point = tuple[float, float]
 
@@ -130,3 +147,69 @@ def ellipse(a: float, b: float, way: Point, sides: int = SIDES) -> Shape:
         x, y = a * fs.cos(m) / fs.cos(d), b * fs.sin(m) / fs.cos(d)
         corners.append((x * w1 + y * p1, x * w2 + y * p2))
     return Shape(tuple(Line(corners[k], corners[(k + 1) % len(corners)]) for k in range(len(corners))))
+
+
+def strips(lean: Lean, radius: float, depth: float) -> list[tuple[Shape, float]]:
+    """A leaning cut's reach on its face, ``radius`` round, ``depth`` along its axis from its point: :data:`STRIPS`
+    strips square to its lean, each its outline about the point in the face's coordinates (``radius`` either side of
+    the lean) and the deepest the cut goes under it, at its deeper edge (under its floor's back edge where the strip
+    holds that)."""
+    c, s = lean.c, lean.s
+    start, end = -radius / c, depth * s + radius * c
+    peak = depth * s - radius * c
+
+    def deep(x: float) -> float:
+        return (min(depth, (x + radius * c) / s) - x * s) / c
+
+    found = []
+    for k in range(STRIPS):
+        a, b = start + (end - start) * k / STRIPS, start + (end - start) * (k + 1) / STRIPS
+        deepest = depth * c + radius * s if a <= peak <= b else max(deep(a), deep(b))
+        middle = (a + b) / 2
+        strip = Shape.rect((0.0, 0.0), ((b - a) / 2, radius)).turned(*lean.way)
+        found.append((strip.moved(middle * lean.way[0], middle * lean.way[1]), deepest))
+    return found
+
+
+def _fits(face: FlatFace, at: Point, lean: Lean, radius: float, depth: float) -> bool:
+    """Whether a leaning cut that far along its axis stays in the material under the face, strip by strip."""
+    return all(deepest <= face.material_under(strip, at) for strip, deepest in strips(lean, radius, depth))
+
+
+def along_in(face: FlatFace, at: Point, lean: Lean, radius: float) -> float:
+    """The most a cut ``radius`` round, leaning so from ``at``, goes along its axis and stays in the material under the
+    face (the module's docstring): found to a micrometre, doubling and then halving. Where even its mouth's run below
+    the face doesn't fit, ``(m - r sin) / cos`` from the least material ``m`` under it there, below 0."""
+    if not _fits(face, at, lean, radius, 0.0):
+        least = min(face.material_under(strip, at) for strip, _ in strips(lean, radius, 0.0))
+        return (least - radius * lean.s) / lean.c
+    low, high = 0.0, 1.0
+    for _ in range(40):
+        if not _fits(face, at, lean, radius, high):
+            break
+        low, high = high, 2.0 * high
+    while high - low > 1e-6:
+        middle = (low + high) / 2
+        if _fits(face, at, lean, radius, middle):
+            low = middle
+        else:
+            high = middle
+    return low
+
+
+def through_in(face: FlatFace, at: Point, lean: Lean, radius: float) -> float | None:
+    """How far along its axis a cut right through, ``radius`` round, leaning so from ``at``, goes: on until its whole
+    circle is past the material, ``(T + r sin) / cos``, where the material under all it crosses is the same ``T``;
+    None where it isn't (it would come out on more than one far face, or into a hollow and on)."""
+    thick = min(face.material_under(strip, at) for strip, _ in strips(lean, radius, 0.0))
+    for _ in range(8):
+        depth = (thick + radius * lean.s) / lean.c
+        reach = strips(lean, radius, depth)
+        least = min(face.material_under(strip, at) for strip, _ in reach)
+        most = max(face.most_material_under(strip, at) for strip, _ in reach)
+        if most - least > 1e-9:
+            return None
+        if abs(most - thick) <= 1e-9:
+            return depth
+        thick = most
+    return None

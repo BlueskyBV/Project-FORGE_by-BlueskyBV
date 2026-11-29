@@ -252,8 +252,10 @@ kind modules on the same foundation, never as a rebuild of it.
   body's second direction and mid-plane (a pin through a plate, schema
   1.14) and a cut's (a hole through a plate and its boss, 1.15) done;
   and where an item starts (a pin sunk into a plate, a hole's mouth out of
-  its face, 1.16): 2b's fourth step done. Next, the rows V2-gaps.md gives
-  4b.0c that waited for 2b (the material along a direction; 1b's step 5).
+  its face, 1.16): 2b's fourth step done; and the material along a
+  direction (an item leaning on a face without the same material under all
+  of it, V2-stage4b-0c.md, revision 25). Next, the rows V2-gaps.md gives
+  4b.0c's 1b step 5 that waited for 2b.
 - **4b.0d, the rest, in four parts, old against new after each:** d1 the
   oracle and the reader (items 4, 5, 9, 24, the continuity check kind, and
   the oracle's certified face-face intersections with convex, concave and
