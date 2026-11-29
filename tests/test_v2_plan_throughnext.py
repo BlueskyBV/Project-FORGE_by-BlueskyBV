@@ -209,6 +209,34 @@ class TheSpecWaitsForIt(unittest.TestCase):
                         [(p.kind, p.message) for p in report.problems])  # fmt: skip
 
 
+@needs_occ
+class WhatThePreviewFindsWrong(unittest.TestCase):
+    """2b's fourth step: what the preview finds wrong with the draft itself is the brief's or the draft's to settle,
+    not an UNABLE (Forge's gap)."""
+
+    def test_no_material_under_its_mouth_is_asked_and_never_coming_out_can_t_be(self) -> None:
+        from forge_occ import resolve
+
+        with self.assertRaises(resolve._AskedError) as found:
+            resolve._first_out([], 10.0)
+        self.assertEqual((found.exception.kind, str(found.exception)),
+                         ("question", "there is no material under its mouth: where is it to go?"))  # fmt: skip
+        with self.assertRaises(resolve._AskedError) as found:
+            resolve._first_out([(0.0, 9.0)], 10.0)  # material on to where it stops looking
+        self.assertEqual(found.exception.kind, "cant")
+
+    def test_said_so_in_the_report(self) -> None:
+        from forge_cli.spec import with_asked, with_unresolved
+
+        report = _report(_draft(CASES["a solid box"][0]))
+        why = "there is no material under its mouth: where is it to go?"
+        asked = with_asked(report, [("hole", "question", why)])
+        self.assertEqual([(p.kind, p.at, p.message) for p in asked.problems],
+                         [("question", "/items/1/depth", f"hole goes through the next face, but {why}")])  # fmt: skip
+        # Asked, an UNABLE waits for the answer.
+        self.assertIs(with_unresolved(asked, [("hole", "what is made before it doesn't build")]), asked)
+
+
 def _confirmed(found: dict[str, Any]) -> Any:
     from forge_spec.lock import lock
     from forge_spec.words import number_words

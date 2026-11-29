@@ -238,8 +238,9 @@ class WhatIsntSoIsSaid(unittest.TestCase):
             (lambda b: [_box(b), _row({**_ledge(b), "kind": "post", "place": {}}), _hole(b, _up_to("ledge", "+z"), face="-z")],
              "unable", "has 2 copies"),
             (lambda b: [_box(b), {**_hole(b, ALL), **leaning}], "unable", "a leaning item through everything"),
-            (lambda b: [_box(b), _boss(b), _hole(b, _up_to("box", "-z"), on="rod", face="side")], "unable",
-             "not round a side"),
+            # Round a side since 2b's fourth step: each copy square to the face where it goes in, or asked.
+            (lambda b: [_box(b), _boss(b), _hole(b, _up_to("box", "-z"), on="rod", face="side")], "question",
+             "isn't square to hole where it goes in"),
             (lambda b: [_box(b), _hollow(b), _hole(b, _up_to("box", "-z", 4.0))], "fault", "mm of material"),
             (lambda b: [_box(b), {**_hole(b, _up_to("box", "-z", 26.0)), "counterbore": {
                 "diameter": assumed("across", 10.0), "depth": assumed("deep", 5.0)}}], "fault",

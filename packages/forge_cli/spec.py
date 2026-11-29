@@ -397,7 +397,22 @@ def _depths_found(numbered: NumberedBrief, report: SpecReport, strict: bool) -> 
 
     found = resolve_draft(to_wire(report.spec))
     checked = check_draft(numbered, found.draft, strict=strict)
-    return with_unresolved(checked, found.notes)
+    return with_unresolved(with_asked(checked, found.asked), found.notes)
+
+
+def with_asked(report: SpecReport, asked: Sequence[tuple[str, str, str]]) -> SpecReport:
+    """A report with what the preview found the draft itself leaves wrong at a cut through the next face (``asked``,
+    each the item, a question or a CAN'T, and why): the brief's or the draft's to settle, not a gap of Forge's (2b's
+    fourth step: a cut with no material under its mouth was an UNABLE)."""
+    if not asked:
+        return report
+    where = {item.id: n for n, item in enumerate(report.spec.items)} if report.spec is not None else {}
+    found = tuple(
+        SpecProblem(kind, f"/items/{where[item]}/depth" if item in where else "/items",
+                    f"{item} goes through the next face, but {why}")
+        for item, kind, why in asked
+    )  # fmt: skip
+    return replace(report, problems=(*report.problems, *found))
 
 
 def with_unresolved(report: SpecReport, notes: Sequence[tuple[str, str]]) -> SpecReport:

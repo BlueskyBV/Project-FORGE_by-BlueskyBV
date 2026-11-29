@@ -2503,6 +2503,15 @@ depth from its own faces again as it builds (`_curved_depths_hold`). A hole
 at a ball's pole has no angle round it to move: its mutants don't.
 Tests: `tests/test_v2_plan_upto_curved.py`.
 
+**The preview's refusals, as built (revision 21).** A cut through the next
+face with no material under its mouth is asked about ("where is it to
+go?"), and one that never comes out of what is made before it is CAN'T
+(`resolve._AskedError`, `forge_cli.spec.with_asked`): the draft's, not
+Forge's gap, where both were UNABLE. What is made before it that doesn't
+place is said by its own problem, which the report holds already, so the
+UNABLE waits behind it (`with_unresolved`); what doesn't build is named.
+Tests: `tests/test_v2_plan_throughnext.py` (`WhatThePreviewFindsWrong`).
+
 **What e8e2b8b's exit pairs found.** Two of 10,000 generated parts, each
 turned whole (schema 1.12), failed:
 

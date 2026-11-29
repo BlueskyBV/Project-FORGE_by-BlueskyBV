@@ -75,11 +75,15 @@ _SOLID = 1e-9
 
 @dataclass(frozen=True)
 class Resolved:
-    """What resolving a draft came to: the draft (its cuts through the next face given how deep they go), and what
-    couldn't be found, each with the item it is about."""
+    """What resolving a draft came to: the draft (its cuts through the next face given how deep they go), what
+    couldn't be found, each with the item it is about (``notes``: Forge can't find it yet), and what the draft itself
+    leaves wrong there (``asked``: each item, the problem's kind, a question or a CAN'T, and what it says; 2b's
+    fourth step: a cut through the next face with no material under its mouth is the brief's or the draft's, not a
+    gap of Forge's)."""
 
     draft: dict[str, Any]
     notes: tuple[tuple[str, str], ...] = ()
+    asked: tuple[tuple[str, str, str], ...] = ()
 
 
 def resolve_draft(draft: Mapping[str, Any]) -> Resolved:
@@ -99,6 +103,7 @@ def resolve_draft(draft: Mapping[str, Any]) -> Resolved:
         return Resolved(out)
     layout = solve(spec)
     notes: list[tuple[str, str]] = []
+    asked: list[tuple[str, str, str]] = []
     raw_items = out.get("items", [])
     for n in through_next:
         item = spec.items[n]
@@ -106,7 +111,10 @@ def resolve_draft(draft: Mapping[str, Any]) -> Resolved:
             continue
         try:
             found = reaches(spec, layout, item)
-        except _UnresolvedError as why:
+        except _AskedError as why:
+            asked.append((item.id, why.kind, str(why)))
+            continue
+        except _UnresolvedError as why:  # what is made before it not placing is said by that item's own problem too
             notes.append((item.id, str(why)))
             continue
         except OccError as error:  # building what is made before it, or its mouth, refused: said, not raised
@@ -115,11 +123,20 @@ def resolve_draft(draft: Mapping[str, Any]) -> Resolved:
         depth = raw_items[n].get("depth") if n < len(raw_items) and isinstance(raw_items[n], dict) else None
         if isinstance(depth, dict):
             depth["reaches"] = found
-    return Resolved(out, tuple(notes))
+    return Resolved(out, tuple(notes), tuple(asked))
 
 
 class _UnresolvedError(Exception):
     """A cut through the next face whose depth the preview can't find, and why."""
+
+
+class _AskedError(_UnresolvedError):
+    """A cut through the next face that, as drafted, has no depth to find: a question (no material under its mouth)
+    or a CAN'T (it never comes out of what is made before it)."""
+
+    def __init__(self, kind: str, message: str) -> None:
+        super().__init__(message)
+        self.kind = kind
 
 
 def reaches(spec: PartSpec, layout: Layout, item: Item) -> float:
@@ -148,7 +165,8 @@ def _made_before(spec: PartSpec, layout: Layout, item: Item) -> Any:
         raise _UnresolvedError(f"what is made before it doesn't place: {solved.issues[0].message}")
     built = build_plan(_plan(prefix, solved, digest=None))
     if built.result is None or built.gap is not None:
-        raise _UnresolvedError("what is made before it doesn't build")
+        earlier = f": {built.gap.item}, {built.gap.reason}" if built.gap is not None else ""
+        raise _UnresolvedError(f"what is made before it doesn't build{earlier}")
     return built.result.shape
 
 
@@ -193,14 +211,14 @@ def _first_out(stretches: Sequence[tuple[float, float]], far: float) -> float:
     """Where the stretches of material along a cut (each its depths, in order) that begin at its face end, ``far`` past
     all of them: and that the air past there is at least twice :data:`CARRY` deep, its tool carried on into it."""
     if not stretches or stretches[0][0] > _MEET:
-        raise _UnresolvedError("there is no material under its mouth")
+        raise _AskedError("question", "there is no material under its mouth: where is it to go?")
     end = stretches[0][1]
     for start, stop in stretches[1:]:
         if start > end + _MEET:
             break
         end = max(end, stop)
     if end >= far - _PAST / 2:
-        raise _UnresolvedError("it doesn't come out of what is made before it")
+        raise _AskedError("cant", "it never comes out of what is made before it")
     room = min([start for start, _ in stretches if start > end + _MEET] or [far]) - end
     if room < 2 * CARRY:
         raise _UnresolvedError(f"where it first comes out, {end:.6g} mm in, there is only {room:.3g} mm of air past it "

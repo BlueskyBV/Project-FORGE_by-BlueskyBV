@@ -333,7 +333,8 @@ pole**:
 - What it covers must stay on the surface: above a dome's rim, above a
   standing ball's equator (below it is what it stands on). A hole goes right
   through a whole ball standing on nothing only, for now; otherwise it has a
-  depth no more than the material under it.
+  depth no more than the material under it, or goes through the next face,
+  through everything, or up to a flat face square to it (sizes.md).
 - Only holes, bosses and posts go on a ball's surface, for now, and not on
   a hollowed ball's.
 
