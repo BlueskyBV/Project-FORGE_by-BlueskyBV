@@ -2859,10 +2859,17 @@ built, each designed (and its decisions written here) when it is reached:
    not.
 3. **A leaning round item's other faces and hollow** (`_standing_turned`):
    of what leans, only a cylinder has other faces than its far face and its
-   side, its hollow's (a tube, a cone, don't lean); a leaning cylinder, or
-   a block or a post turned in its face and leaning, hollowed as upright,
-   its floor raised clear of the face it leans on, then leaned, its inside
-   faces with it (as a leaning block is, step 5.5).
+   side, its hollow's (a tube, a cone, don't lean); a leaning cylinder
+   hollowed as upright, its floor (its near end) raised clear of the face
+   it leans on by as much as that face rises under its hollow's far side
+   along its lean (its inner radius times its tilt's tan), then leaned, its
+   inside floor, far end and side with it (as a leaning block is, step
+   5.5): the solver (`_leaning_hollow`, the cylinder's hollow from its
+   raised box), the judge (`_hollow`; its cylinder's hollow raised as far)
+   and the planner (`cylinder._cylinder`, from the solver's cavity, then
+   moved). Done: `tests/test_v2_plan_leancyl.py`. A block or a post turned
+   in its face and leaning waits with its faces (V2-gaps.md); the
+   generator hollows no standing cylinder, leaning or not.
 4. **On a turned item's faces** (`_place_on_hosts`): an item concentric with
    another there, and what stands there hollowed, placed and hollowed
    upright, then moved, as everything on such a face is.

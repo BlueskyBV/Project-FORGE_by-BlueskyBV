@@ -73,7 +73,10 @@ is `floor` thick (or `thickness`) where it is thinnest, measured along its
 axis, and thicker back against its lean; its walls, its far face's wall and
 its inside faces are leaned with it, and the material under its inside
 floor is its own, back along its axis to the face it leans on. A leaning
-cylinder, and a block turned and leaning, aren't hollowed yet. Tubes are
+cylinder is hollowed so too, its floor (its near end) raised by its inner
+radius times tan(`tilt`), its inside floor, far end and side leaned with it
+(V2-stage4b-0c.md 3.5, revision 26). A block turned and leaning isn't
+hollowed yet. Tubes are
 hollow already, and other kinds can't be hollowed, for now.
 
 ## Fields

@@ -2019,20 +2019,28 @@ def _leaning_copy(item: Item, copy: Copy, face: FlatFace, lean: _Lean, layout: _
         axis = (n[1] * w[2] - n[2] * w[1], n[2] * w[0] - n[0] * w[2], n[0] * w[1] - n[1] * w[0])
         motion = Motion.about(copy.point, axis, (lean.c, lean.s))
     floor = None  # the material under its hollow's inside floor at its middle, back along its axis to its face
+    # Its floor: a box's face it stands on; a cylinder's end opposite its far one (revision 26, item 3).
+    floor_end = {"+end": "-end", "-end": "+end"}.get(far or "", opposite(up) if up is not None else "")
     if hollow is not None and up is not None and copy.lo is not None and copy.hi is not None:
         k = _INDEX[face.axes[0] if lean.first else face.axes[1]]
         sign = 1.0 if lean.way[0] + lean.way[1] > 0 else -1.0
         towards = ("+" if sign > 0 else "-") + "xyz"[k]
-        far_side = max((copy.hi[k] - copy.lo[k]) / 2 - hollow.walls.get(towards, 0.0), 0.0)
+        wall = hollow.walls.get("side", 0.0) if _entry(item.kind).axial else hollow.walls.get(towards, 0.0)
+        far_side = max((copy.hi[k] - copy.lo[k]) / 2 - wall, 0.0)
         middle = sign * ((hollow.lo[k] + hollow.hi[k]) / 2 - copy.point[k])
-        floor = hollow.walls.get(opposite(up), 0.0) + (far_side - middle) * lean.s / lean.c
+        floor = hollow.walls.get(floor_end, 0.0) + (far_side - middle) * lean.s / lean.c
     for name in list(layout.faces.get(key, {})) + [n_ for n_ in KINDS[item.kind].faces if n_ not in layout.faces.get(key, {})]:
         found = layout.faces.get(key, {}).get(name)
         if motion is not None and up is not None and isinstance(found, FlatFace) and name.startswith("inner ") \
                 and name not in layout.closed.get(key, {}):  # fmt: skip
             # Inside its hollow (step 5.5): as upright, leaned so; under its floor, its own back along its axis.
-            if name == f"inner {opposite(up)}" and floor is not None:
+            if name == f"inner {floor_end}" and floor is not None:
                 found = replace(found, material=Slant(found.outline.centre, lean.way, lean.s / lean.c, floor))
+            layout.faces[key][name] = replace(found, local=motion)
+        elif motion is not None and hollow is not None and isinstance(found, RoundSide) and not found.outward \
+                and name.startswith("inner ") and name not in layout.closed.get(key, {}):  # fmt: skip
+            # Inside a leaning cylinder's hollow (revision 26, item 3): its side as upright, above its raised floor and
+            # so clear of the face it leans on, leaned so.
             layout.faces[key][name] = replace(found, local=motion)
         elif upright is not None and motion is not None and name == far and hollow is not None:
             layout.faces[key][name] = replace(upright, local=motion)  # over its hollow, its wall
@@ -3234,13 +3242,15 @@ def _hollow(
         layout.close(key, name, f"{shell.id} leaves it open")
     lean = _lean(item, axes) if axes is not None else None
     if lean is not None and axes is not None:
-        if not entry.turnable(item) or _turn_of(item) is not None:
-            raise PlaceError(shell.id, f"Forge hollows a leaning block, not yet a leaning {kind} that is round or "
+        if (not entry.turnable(item) and not entry.axial) or _turn_of(item) is not None:
+            raise PlaceError(shell.id, f"Forge hollows a leaning block or cylinder, not yet a leaning {kind} that is "
                              "turned in its face")  # fmt: skip
         k = _INDEX[axes[0] if lean.first else axes[1]]
         towards = ("+" if lean.way[0] + lean.way[1] > 0 else "-") + "xyz"[k]
         walls = _walls(DIRECTIONS, shell, open_faces, floor, thickness)
-        rise = max((hi[k] - lo[k]) / 2 - walls.get(towards, 0.0), 0.0) * lean.s / lean.c
+        # Its wall along its lean: a box's face that way, a cylinder's side (V2-stage4b-0c.md 3.5, revision 26).
+        along = thickness if entry.axial else walls.get(towards, 0.0)
+        rise = max((hi[k] - lo[k]) / 2 - along, 0.0) * lean.s / lean.c
         j = _INDEX[up[1]]
         low, high = list(lo), list(hi)
         if up[0] == "+":

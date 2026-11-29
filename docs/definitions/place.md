@@ -190,7 +190,7 @@ side or with `concentric`. Forge leans an item at most 75 degrees, a plain or
 counterbored hole (not a countersunk one), for now: anything else that
 leans is CAN'T. A leaning item's far face takes things,
 and its sides take cuts and, its flat ones, what stands (below); a leaning
-block is hollowed as with it upright, its floor raised clear of the face it
+block or cylinder is hollowed as with it upright, its floor raised clear of the face it
 leans on (shell.md), and its far face, its sides and its inside faces take
 things as a leaning item's do; a leaning rod is threaded along its lean
 from its far end, clear of its foot (thread.md); its far end's edges and a box's

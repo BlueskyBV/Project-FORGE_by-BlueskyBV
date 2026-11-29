@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 Vec = tuple[float, float, float]
 
 
-def _cylinder(chain: Chain, shell: Item, body: Item, copy: Instance) -> str:
+def _cylinder(chain: Chain, shell: Item, body: Item, copy: Instance, cavity: tuple[Vec, Vec] | None) -> str:
     key = (body.id, copy.index)
     t = _mm(shell, "thickness")
     o, u = copy.origin, copy.normal
@@ -38,6 +38,14 @@ def _cylinder(chain: Chain, shell: Item, body: Item, copy: Instance) -> str:
     radius = _mm(body, "diameter") / 2 - t
     start = add(o, u, walls["-end"])
     height = _mm(body, "length") - walls["-end"] - walls["+end"]
+    leaning = key in chain.motions and cavity is not None and copy.direction is not None
+    if leaning and cavity is not None:
+        # Leaning (V2-stage4b-0c.md 3.5, revision 26, item 3): its floor raised clear of the face it leans on, as the
+        # solver's cavity has it upright; made so, then leaned with it.
+        k = "xyz".index(axis_of(u))
+        near, far = (cavity[0][k], cavity[1][k]) if u[k] > 0 else (cavity[1][k], cavity[0][k])
+        start = tuple(near if j == k else o[j] for j in range(3))  # type: ignore[assignment]
+        height = abs(far - near)
     step = f"{shell.id}.{copy.index}.hollow"
     tool = chain.cylinder(step, start, u, 2 * radius, height, item=shell.id)
     ends = {"+end": (Ref(step, "top"),), "-end": (Ref(step, "base"),)}
@@ -60,6 +68,14 @@ def _cylinder(chain: Chain, shell: Item, body: Item, copy: Instance) -> str:
     across = {a: radius for a in "xyz" if a != axis_of(u)}
     lo, hi = _span(start, u, 0.0, height, across)
     chain.hollows[key] = Hollow(lo, hi, radius)
+    if leaning:
+        from forge_plan.moved import transform_params
+
+        motion = chain.motions[key][2]
+        tool = chain.step(f"{step}.moved", "transform", transform_params(motion), item=shell.id, inputs=(tool,))
+        moved_lo, moved_hi = motion.box(lo, hi)
+        chain.cut_box(Box(moved_lo, moved_hi, shell.id, copy.index))
+        return tool
     chain.cut_box(Box(lo, hi, shell.id, copy.index))
     return tool
 
@@ -87,7 +103,7 @@ class Cylinder(BodyPlan):
         copy: Instance,
         cavity: tuple[Vec, Vec] | None,
     ) -> str:
-        return _cylinder(chain, shell, body, copy)
+        return _cylinder(chain, shell, body, copy, cavity)
 
     def own_edges(self, chain: Chain, queries: Queries, target: Item, copy: Instance, which: str,
                   open_faces: set[str], part: str | None) -> frozenset[frozenset[str]]:  # fmt: skip

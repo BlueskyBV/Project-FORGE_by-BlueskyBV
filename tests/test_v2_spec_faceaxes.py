@@ -227,7 +227,10 @@ class ATurnedItemsFarFaceTakesThings(unittest.TestCase):
         faces = report.layout.faces[("boss", 0)]
         top = next(f for f in faces.values() if f.normal == "+z")
         self.assertEqual((top.turn, top.depth_below), (30.0, 5.0 + 10.0 + 8.0))
-        self.assertTrue(report.layout.closed[("boss", 0)])
+        # Its round side is where it was, placed on as unturned and moved by its turn (V2-stage4b-0c.md 3.5, revision
+        # 26, item 2): it isn't closed.
+        self.assertIsNotNone(faces["side"].local)
+        self.assertNotIn("side", report.layout.closed.get(("boss", 0), {}))
 
     def test_over_a_face_without_the_same_material_under_all_of_it(self) -> None:
         # A block over the plate's edge has the plate's material under its far face only where it is over the plate;

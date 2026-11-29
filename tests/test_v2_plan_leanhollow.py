@@ -36,7 +36,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_v2_plan_faceaxes import _judged, _planned
-from test_v2_plan_leanbody import _block, _cylinder
+from test_v2_plan_leanbody import _block
 from test_v2_plan_turnedover import _report
 from v2_drafts import assumed, cite
 from v2_occ import needs_occ
@@ -143,9 +143,10 @@ class WhatIsntYetIsSaid(unittest.TestCase):
         from test_v2_plan_faceaxes import _TEXT, _plate
         from v2_drafts import draft
 
+        # A leaning cylinder is hollowed now (V2-stage4b-0c.md 3.5, revision 26, item 3: test_v2_plan_leancyl); a block
+        # turned in its face and leaning isn't yet.
         turned = {"place": {"turn": assumed("turned", 30.0, "deg")}}
-        for make in (lambda b: [_cylinder(b), _shell(b, opened=("+end",))],
-                     lambda b: [_block(b, 25.0, "-y", sizes=(20.0, 10.0, 12.0), **turned), _shell(b)]):  # fmt: skip
+        for make in (lambda b: [_block(b, 25.0, "-y", sizes=(20.0, 10.0, 12.0), **turned), _shell(b)],):  # fmt: skip
             report = _report(make)
             self.assertTrue(any("Forge hollows a leaning block" in p.message for p in report.problems),
                             [p.message for p in report.problems])  # fmt: skip

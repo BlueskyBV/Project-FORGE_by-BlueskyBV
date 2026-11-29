@@ -53,7 +53,7 @@ Stages are as the plan names them: 4b.0c's and 4b.0d's items and 4b.1 to
 | `forge_spec/placement.py:_curved_footed` (1) | The faces of what stands on a curved face (a ball, a cone): they take nothing yet | 4b.0c item 3b (its later step) |
 | `forge_spec/placement.py:_round_footed` (1) | The faces of what stands round a side, but its far face and flat sides | 4b.0c item 3b (its later step) |
 | `forge_spec/placement.py:_standing` (2) | The faces of a turned round item but its far face and its round side (a cone's side); hollowing a turned or leaning round item | 4b.0c item 1b step 5 (what waits for 2b and 4b.0d1) |
-| `forge_spec/placement.py:_standing_turned` (2) | A leaning round item's other faces; hollowing a leaning item that is round or turned in its face | 4b.0c item 1b step 5; 4b.0d1 (a leaning item's joint) |
+| `forge_spec/placement.py:_standing_turned` (2) | The faces of an item turned in its face and leaning, but its far face; hollowing a leaning item turned in its face | 4b.0c item 1b step 5; 4b.0d1 (a leaning item's joint) |
 | `forge_spec/placement.py:_turned_floor` (1) | A turned item's faces other than those placed so far | 4b.0c item 1b step 5 |
 | `forge_spec/placement.py:_flat_instances` (1) | An item on a face that is turned with its host, of a kind Forge doesn't turn yet | 4b.0c item 1b step 5 |
 | `forge_spec/placement.py:_far_material` (2) | The far face of a turned item, or of one on a turned or leaning item's face, without the same material under all of it | 4b.0c item 1b step 5 (what stands on a turned item's faces, its host's material read upright and moved) |

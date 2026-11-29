@@ -101,7 +101,11 @@ class Cylinder(SolveKind):
         radius = (hi[_INDEX[FACE_AXES[up][0]]] - lo[_INDEX[FACE_AXES[up][0]]]) / 2
         length = _size(item, "length")
         top, bottom = wall("+end", "-end"), wall("-end", "+end")
-        if radius - t <= EPS or length - top - bottom <= EPS:
+        # Leaning (V2-stage4b-0c.md 3.5, revision 26, item 3): its floor raised clear of the face it leans on, ``lo`` and
+        # ``hi`` that much shorter along its axis than it is long.
+        raised = length - (hi[_INDEX[up[1]]] - lo[_INDEX[up[1]]])
+        raised = raised if raised > EPS else 0.0
+        if radius - t <= EPS or length - top - bottom - raised <= EPS:
             layout.problem("cant", shell_at + pointer("thickness"),
                            f"{t:g} mm walls leave no hollow inside {item.id}",
                            [thickness_value, floor_value, *_item_values(item, "diameter" if radius - t <= EPS else "length")])  # fmt: skip
@@ -121,7 +125,7 @@ class Cylinder(SolveKind):
         centre_line = [(lo[i] + hi[i]) / 2 for i in range(3)]
         a1, a2 = FACE_AXES[up]
         diameter = ((item.id, "diameter"), *walls)
-        inner_length = length - top - bottom
+        inner_length = length - top - bottom - raised
         for name, depth, where, normal, far in (("inner +end", top, inner_plus, _opposite(up), "-end"),
                                                 ("inner -end", bottom, inner_minus, up, "+end")):  # fmt: skip
             if depth == 0.0:

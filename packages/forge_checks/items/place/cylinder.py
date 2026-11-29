@@ -81,7 +81,12 @@ class Cylinder(PlaceKind):
         radius, length = side.radius, side.length
         inner = radius - thickness
         plus, minus = walls.get("+end", 0.0), walls.get("-end", 0.0)
-        if inner <= TOL or length - plus - minus <= TOL:
+        # Leaning (V2-stage4b-0c.md 3.5, revision 26, item 3): its floor raised clear of the face it leans on, as far as
+        # ``lo`` (``hi``, standing down) is raised from its foot.
+        k = _INDEX[up[1]]
+        raised = max(lo[k] - base[k] if up[0] == "+" else base[k] - hi[k], 0.0)
+        raised = raised if raised > TOL else 0.0
+        if inner <= TOL or length - plus - minus - raised <= TOL:
             raise PlaceError(shell.id, f"its walls leave no hollow inside {item.id}")
         u = unit(up)
         for name, wall in (("+end", plus), ("-end", minus)):
@@ -93,7 +98,7 @@ class Cylinder(PlaceKind):
         faces["side"] = RoundSide(
             "side", side.axis, side.start, side.length, radius, True, inner
         )
-        near, far = _add(base, u, minus), _add(base, u, length - plus)
+        near, far = _add(base, u, minus + raised), _add(base, u, length - plus)
         plane = FLAT_AXES[up[1]]
         for name, wall, at, normal in (
             ("inner +end", plus, far, opposite(up)),
@@ -116,9 +121,8 @@ class Cylinder(PlaceKind):
             )
         start = near if up[0] == "+" else far
         faces["inner side"] = RoundSide(
-            "inner side", up[1], start, length - plus - minus, inner, False, radius
+            "inner side", up[1], start, length - plus - minus - raised, inner, False, radius
         )
-        k = _INDEX[up[1]]
         h_lo, h_hi = list(lo), list(hi)
         for i in range(3):
             if i != k:
