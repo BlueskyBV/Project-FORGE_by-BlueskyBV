@@ -107,6 +107,7 @@ __all__ = [
     "Requirements",
     "Segment",
     "Silent",
+    "Start",
     "Symmetric",
     "Text",
     "Through",
@@ -318,6 +319,14 @@ class Symmetric:
     provenance: Provenance
 
 
+@dataclass(frozen=True)
+class Start:
+    """Where an item starts (schema 1.16, ``{"offset": size}``): its foot's or its mouth's offset along its face's
+    outward normal, signed (+ out of the face, - into it)."""
+
+    offset: Value
+
+
 FieldValue = (
     Value
     | Count
@@ -336,6 +345,7 @@ FieldValue = (
     | Orientation
     | At
     | Symmetric
+    | Start
     | str
 )
 
@@ -1161,6 +1171,27 @@ def _second(raw: Any, at: str, problems: Problems) -> Value | Symmetric | Throug
     return value
 
 
+def _start(raw: Any, at: str, problems: Problems) -> Start | None:
+    """Where an item starts (schema 1.16): ``{"offset": size}``, a signed length along its face's outward normal, not
+    0."""
+    obj = _object(raw, at, problems, '{"offset": size}', {"offset"})
+    if obj is None:
+        return None
+    if "offset" not in obj:
+        problems.fault(at + pointer("offset"), "give its offset out of its face (+) or into it (-)")
+        return None
+    value = read_value(obj["offset"], at + pointer("offset"), problems)
+    if value is None:
+        return None
+    if value.quantity.unit.dimension != LENGTH:
+        problems.fault(at + pointer("offset", "unit"), f"a length, got {value.unit!r}")
+        return None
+    if value.nominal == 0:
+        problems.fault(at + pointer("offset", "value"), "an offset of 0 starts it at its face: leave start out")
+        return None
+    return Start(value)
+
+
 def _orientation(raw: Any, at: str, problems: Problems) -> Orientation | None:
     """The first body's orientation (schema 1.12): one to three turns, each about one of the part's axes by an angle
     that turns it (neither nothing nor past a whole turn either way), no two in a row about one axis."""
@@ -1278,6 +1309,8 @@ def _read_field(
         return _at(raw, at, problems)
     if t is FieldType.SECOND:
         return _second(raw, at, problems)
+    if t is FieldType.START:
+        return _start(raw, at, problems)
     raise AssertionError(f"no reader for {t}")  # pragma: no cover - every type has one
 
 
@@ -1455,6 +1488,9 @@ def read_draft(raw: Any) -> tuple[PartSpec | None, Problems]:
                                     '"1.15"') if cut else
                                    ('a body\'s second direction is schema 1.14\'s: give the draft\'s "schema_version": '
                                     '"1.14"'))  # fmt: skip
+                if item.get("start") is not None and version < (1, 16):
+                    problems.fault(pointer("items", n, "start"),
+                                   'where an item starts is schema 1.16\'s: give the draft\'s "schema_version": "1.16"')  # fmt: skip
                 if item.get("orientation") is not None and version < (1, 12):
                     problems.fault(pointer("items", n, "orientation"),
                                    'the part turned is schema 1.12\'s: give the draft\'s "schema_version": "1.12"')  # fmt: skip

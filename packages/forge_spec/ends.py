@@ -24,7 +24,7 @@ from dataclasses import dataclass
 
 from forge_units import Q
 
-from .draft import Item, On, Symmetric, Through, UpTo
+from .draft import Item, On, Start, Symmetric, Through, UpTo
 from .values import Value
 
 __all__ = ["Blind", "End", "ThroughAll", "ThroughEverything", "ThroughNext", "UpToFace", "end_of"]
@@ -88,7 +88,13 @@ def end_of(item: Item) -> End | None:
     if isinstance(depth, UpTo):
         return UpToFace(depth.face, depth.offset, depth)
     if isinstance(depth, Value):
-        if isinstance(item.get("second"), Symmetric):  # its depth half each way from its face (schema 1.15)
-            return Blind(Value(Q(depth.made_in("mm") / 2, "mm"), depth.provenance))
-        return Blind(depth)
+        start = item.get("start")
+        if not isinstance(item.get("second"), Symmetric) and not isinstance(start, Start):
+            return Blind(depth)
+        # Its depth half each way from its face (schema 1.15); from its mouth off its face, so much less into the face
+        # (schema 1.16).
+        deep = depth.made_in("mm") / (2 if isinstance(item.get("second"), Symmetric) else 1)
+        if isinstance(start, Start):
+            deep -= start.offset.made_in("mm")
+        return Blind(Value(Q(deep, "mm"), depth.provenance))
     return None

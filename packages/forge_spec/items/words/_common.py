@@ -8,7 +8,7 @@ kind's modes, moved again at step 5 (V2-stage4b-0b.md, 7).
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from forge_spec.draft import (
     At,
@@ -22,6 +22,7 @@ from forge_spec.draft import (
     Orientation,
     Place,
     Profile,
+    Start,
     Symmetric,
     Text,
     Through,
@@ -226,6 +227,20 @@ def _second(line: _Line, *, cut: bool = False) -> str:
     return ""
 
 
+def _start(line: _Line, *, cut: bool = False) -> str:
+    """Where an item starts (schema 1.16), in words: ", its foot 2 mm out of the face" or ", its mouth 2 mm into it";
+    nothing where it starts at its face."""
+    start = line.get("start")
+    if not isinstance(start, Start):
+        return ""
+    off = start.offset
+    way = "out of" if off.nominal > 0 else "into"
+    from forge_units import Q
+
+    shown = replace(off, quantity=Q(abs(off.nominal), off.unit)) if off.nominal < 0 else off
+    return f", its {'mouth' if cut else 'foot'} {_v(shown)} {way} it"
+
+
 def _where(line: _Line, *, cut: bool = False) -> str:
     on = line.get("on")
     place = line.get("place")
@@ -246,7 +261,7 @@ def _where(line: _Line, *, cut: bool = False) -> str:
     tilt, towards = line.get("tilt"), line.get("tilt_towards")
     leaning = f", leaning {_v(tilt)} towards {_c(towards) if towards is not None else '?'}" if tilt is not None else ""
     return (f"{verb} the {on.face} face of {on.item}, {_place(place if isinstance(place, Place) else None)}{leaning}"
-            + _second(line, cut=cut))  # fmt: skip
+            + _start(line, cut=cut) + _second(line, cut=cut))  # fmt: skip
 
 
 def _count(line: _Line) -> str:

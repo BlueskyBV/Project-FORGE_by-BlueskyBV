@@ -36,6 +36,7 @@ from forge_eval.truth import Copy, Prism, Step
 class Hole(DrawKind):
     key = "hole"
     on_curved = True
+    starts_out = True
     curved_weight = 5
     curved_rank = 1
 

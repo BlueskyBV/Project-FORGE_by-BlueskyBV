@@ -90,19 +90,6 @@ cone's point, 90 degrees for most screws) until it meets the hole's diameter.
 So it is (countersink diameter - hole diameter) / 2 / tan(angle / 2) deep.
 A hole has a counterbore or a countersink, not both, for now.
 
-### `second`
-
-How far it goes on out of its face (schema 1.15; frame.md, "Out of its
-face"), cut square to a flat face: a size, from its mouth back along its
-way in, through what stands over its mouth, made before it (a hole through
-a plate and the boss standing on it, cut from the plate's face);
-`{"through_all": true, "from": ...}`, out through everything in front of
-its face; or `{"symmetric": true, "from": ...}`, its depth half each way
-from the face (a blind hole's only). It must come out of what stands over
-its mouth all across it, or it is asked about; with nothing over its mouth
-it changes nothing, and is asked about too. Not yet: leaning, with a counterbore or a countersink, or
-through the next face; and its rim isn't rounded or chamfered.
-
 ### `tilt`
 
 How far it leans from square to its flat face, towards `tilt_towards`
@@ -124,6 +111,33 @@ Only the face's two axes are ways it may lean (on a `+z` face, `x` or `y`).
 ### `count`
 
 How many holes there are in the whole part ([place.md](place.md)).
+
+### `second`
+
+How far it goes on out of its face (schema 1.15; frame.md, "Out of its
+face"), cut square to a flat face: a size, from its mouth back along its
+way in, through what stands over its mouth, made before it (a hole through
+a plate and the boss standing on it, cut from the plate's face);
+`{"through_all": true, "from": ...}`, out through everything in front of
+its face; or `{"symmetric": true, "from": ...}`, its depth half each way
+from the face (a blind hole's only). It must come out of what stands over
+its mouth all across it, or it is asked about; with nothing over its mouth
+it changes nothing, and is asked about too. Not yet: leaning, with a counterbore or a countersink, or
+through the next face; and its rim isn't rounded or chamfered.
+
+### `start`
+
+Where its mouth is, off the flat face it is cut square to (schema 1.16;
+frame.md, "Where it starts"): `{"offset": size}`, signed, along the face's
+outward normal (+ out of the face, - into it). Its depth is measured from
+there: so much less of it goes into the face, and the stretch out of the
+face is cut as a `second` is, through what stands over its mouth, made
+before it (ending within one, it is closed there, and Forge asks). Through,
+through everything or up to a face, it goes as far into the face as it
+would from the face. Its mouth inside the material closes it, and a depth
+no more than its offset doesn't reach the face: each is asked. Not yet:
+leaning, with a counterbore or a countersink, or through the next face;
+and its rim isn't rounded or chamfered.
 
 ## Faces
 

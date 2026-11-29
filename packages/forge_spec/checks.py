@@ -69,6 +69,7 @@ from .draft import (
     PartSpec,
     Place,
     Profile,
+    Start,
     Symmetric,
     Text,
     Through,
@@ -196,6 +197,8 @@ def _provenances(
             yield at + pointer("offset"), raw.offset, None
     elif isinstance(raw, Symmetric):  # a body's second direction, half each way (schema 1.14): its words
         yield at, raw, None
+    elif isinstance(raw, Start):  # where it starts (schema 1.16): its offset
+        yield at + pointer("offset"), raw.offset, None
     elif isinstance(raw, At):  # a body at its own place (schema 1.13): each axis's length
         for axis, value in raw.axes():
             if value is not None:

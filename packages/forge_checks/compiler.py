@@ -627,7 +627,8 @@ class _Compiler:
 
     # --- the item kinds -----------------------------------------------
     def item(self, item: Item) -> None:
-        if any(copy.frame is not None for copy in self.copies(item)) or item.get("second") is not None:
+        if any(copy.frame is not None for copy in self.copies(item)) or item.get("second") is not None \
+                or item.get("start") is not None:  # fmt: skip
             self._moved(item)
             return
         COMPILE[item.kind].checks(self, item)
@@ -642,12 +643,15 @@ class _Compiler:
         """An item on a turned item's face (place.md, "A turned item's faces"), or a body turned at its own place
         (schema 1.13): made upright, then moved, its every leaf is held by its faces, as the oracle builds them; its
         sizes are feature sizes where it is. So too a body with a second direction (schema 1.14): its sizes run on
-        behind its face, its far end there out of the part or buried, and where it is out, its faces say it."""
+        behind its face, its far end there out of the part or buried, and where it is out, its faces say it; and one
+        that starts off its face (schema 1.16), its sizes measured from there."""
         for value in item.fields.values():
             if isinstance(value, Value) and value.quantity.unit.dimension == LENGTH and value.made_in("mm") > 0:
                 self.size(item, value.made_in("mm"))
+        unturned = not any(copy.frame is not None for copy in self.copies(item))
         where = ("it goes on behind its face, or both ways from its point (its second direction, schema 1.14)"
-                 if item.get("second") is not None and not any(copy.frame is not None for copy in self.copies(item))
+                 if item.get("second") is not None and unturned
+                 else "it starts off its face (schema 1.16)" if item.get("start") is not None and unturned
                  else "it is turned at its own place" if item.get("at") is not None
                  else "it is on a turned item's face")  # fmt: skip
         for name in leaves(item):

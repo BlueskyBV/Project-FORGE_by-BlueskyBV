@@ -52,6 +52,7 @@ from forge_spec.draft import (
     Pattern,
     Place,
     Profile,
+    Start,
     Symmetric,
     Text,
     Through,
@@ -1298,6 +1299,8 @@ def _at_its_place(item: Item, layout: _Layout) -> Copy:
     up = "+z"
     if _entry(item.kind).axial:
         up = "+" + (_choice(item, "axis") or "z")
+    if item.get("start") is not None:
+        raise PlaceError(item.id, "at its own place, its point is where it starts: it takes no start")
     behind, _ = _second_of(item)  # symmetric about its point (schema 1.14): made from half its length behind it
     if isinstance(item.get("second"), Value):
         raise PlaceError(item.id, "at its own place, a second direction is symmetric about its point, or none")
@@ -2440,16 +2443,21 @@ def _flat_cut(item: Item, face: FlatFace, host: tuple[str, int, str], index: int
 def _out_of_face(item: Item, face: FlatFace, point: Vec, depth: float, layout: _Layout) -> float:
     """How far a cut goes on out of its face from its mouth (its second direction, schema 1.15), as the judge reads it:
     a size; symmetric, as far as it goes in (``depth``, half its own); out through everything, as far as all placed so
-    far reaches in front of its face, and on past it (:data:`_THROUGH_PAST`); 0 for none."""
+    far reaches in front of its face, and on past it (:data:`_THROUGH_PAST`); 0 for none. Its mouth off its face
+    (schema 1.16), so much further."""
     second = item.get("second")
+    start = item.get("start")
+    off = _length(start.offset) if isinstance(start, Start) else 0.0  # its mouth off its face (schema 1.16)
+    if off < -TOL:
+        raise PlaceError(item.id, "its mouth is inside the material, which closes it")
     if isinstance(second, Value):
-        return _length(second)
+        return off + _length(second)
     if isinstance(second, Symmetric):
-        return depth
+        return depth + 2 * off  # half its depth each way from its mouth, ``depth`` from the face in
     if isinstance(second, Through):
         n = face.frame.n
         return _everything_at(point, (-n[0], -n[1], -n[2]), layout)
-    return 0.0
+    return off
 
 
 def _pocket_floor(item: Item, face: FlatFace, index: int, point: Vec, mouth: Outline, depth: float,
@@ -2827,20 +2835,23 @@ def _standing(item: Item, face: Face, host: tuple[str, int, str], index: int, po
                 f"it stands on a face facing {up}, so it runs along {up[1]}, not {axis}",
             )
     behind, longer = _second_of(item)
-    if behind <= 0.0:
+    if item.get("second") is None and item.get("start") is None:
         return _body(item, layout, index, host, point, up, axes, face)
-    # A second direction (schema 1.14): made as standing that far behind the face, so much longer.
+    # A second direction (schema 1.14): made as standing that far behind the face, so much longer. Its foot off the
+    # face (schema 1.16): so much less behind it.
     place = _place(item)
     if not isinstance(face, FlatFace) or item.get("tilt") is not None or (place is not None and place.turn is not None) \
             or item.id in layout.shells:  # fmt: skip
         raise PlaceError(item.id, "a second direction goes on behind a flat face it stands square to, unturned, unhollowed")
+    if behind < -TOL:
+        raise PlaceError(item.id, f"its foot is out of its face, and it stops {-behind:g} mm short of it")
     u = unit(up)
     copy = _body(_lengthened(item, longer), layout, index, host, _add(point, u, -behind), up, axes, face)
     key = (item.id, index)
     far = up if up in KINDS[item.kind].faces else "+end"
     top = layout.faces.get(key, {}).get(far)
     if isinstance(top, FlatFace) and isinstance(top.material, Over):  # the host's under it adds past its own only
-        layout.faces[key][far] = replace(top, material=replace(top.material, behind=behind))
+        layout.faces[key][far] = replace(top, material=replace(top.material, behind=max(behind, 0.0)))
     for name in KINDS[item.kind].faces:
         if name != far and not name.startswith("inner "):
             layout.close(key, name, "it goes on behind the face it stands on: only its far face takes anything, for now")
@@ -2848,14 +2859,17 @@ def _standing(item: Item, face: Face, host: tuple[str, int, str], index: int, po
 
 
 def _second_of(item: Item) -> tuple[float, float]:
-    """A body's second direction (schema 1.14), as the judge reads it: how far behind its face or its point its far
-    end behind is, and how much longer than its length it is made there; (0, 0) for none."""
+    """A body's second direction (schema 1.14), and where it starts (schema 1.16), as the judge reads them: how far
+    behind its face or its point its far end behind is (less than 0, its foot out of its face, short of it), and how
+    much longer than its length it is made there; (0, 0) for neither."""
     second = item.get("second")
+    start = item.get("start")
+    off = _length(start.offset) if isinstance(start, Start) else 0.0
     if isinstance(second, Value):
-        return _length(second), _length(second)
+        return _length(second) - off, _length(second)
     if isinstance(second, Symmetric):
-        return _length_value(item) / 2, 0.0
-    return 0.0, 0.0
+        return _length_value(item) / 2 - off, 0.0
+    return -off, 0.0
 
 
 def _length_value(item: Item) -> float:

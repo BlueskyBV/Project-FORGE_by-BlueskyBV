@@ -81,7 +81,7 @@ __all__ = [
 
 #: Changes whenever what the writer is told changes, so a recorded answer is
 #: never replayed against instructions it wasn't written for.
-GUIDE_VERSION = 38
+GUIDE_VERSION = 39
 
 #: The worked example the writer is shown: a brief written for it (not from
 #: the corpus or a blind set), and a draft the checks pass with no problem,
@@ -363,6 +363,11 @@ def _defs() -> dict[str, Any]:
             {axis: _ref("signed_length") for axis in AXES}, (),
             "schema 1.13: where a body at its own place has its origin, in the part as drafted; an axis not given is 0",
         ),
+        "start": _obj(
+            {"offset": _ref("signed_length")}, ("offset",),
+            "schema 1.16: its foot's or its mouth's offset along its face's outward normal, + out of it, - into it "
+            "(a start at a vertex, or an end up to one, isn't made yet: say so in unable)",
+        ),
         "second": {"oneOf": [
             _ref("length"),
             _obj({"symmetric": {"const": True}, "from": _ref("stated")}, ("symmetric", "from"),
@@ -440,6 +445,7 @@ _FIELD_DEFS: Mapping[FieldType, str] = {
     FieldType.ORIENTATION: "orientation",
     FieldType.AT: "at",
     FieldType.SECOND: "second",
+    FieldType.START: "start",
 }
 
 
@@ -592,6 +598,7 @@ def _type_name(spec: FieldSpec) -> str:
         FieldType.ORIENTATION: "orientation",
         FieldType.AT: "a point",
         FieldType.SECOND: "size, symmetric, or (a cut's) through_all",
+        FieldType.START: "an offset",
     }[spec.type]
 
 

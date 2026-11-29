@@ -23,6 +23,7 @@ from forge_spec.draft import (
     Counterbore,
     Item,
     PartSpec,
+    Start,
 )
 from forge_spec.ends import ThroughEverything, ThroughNext, end_of
 from forge_spec.geometry import (
@@ -223,17 +224,23 @@ def body_tool(
 def from_behind(item: Item, copy: Instance) -> tuple[Item, Instance]:
     """A body with a second direction (schema 1.14), as the planner builds it: from its far end behind its face (or
     behind its point, symmetric at its own place), its length so much longer, a cone's base so much wider as its side
-    goes on at its slope; as it is, with none. Its box is the solver's, all of it."""
+    goes on at its slope; as it is, with none. Its foot off its face (schema 1.16): so much less behind it, or sunk
+    into it. Its box is the solver's, all of it."""
     second = item.get("second")
+    start = item.get("start")
     name = "height" if item.get("height") is not None else "length"
     value = item.get(name)
-    if second is None or not isinstance(value, Value):
+    if (second is None and start is None) or not isinstance(value, Value):
         return item, copy
     length = value.made_in("mm")
+    off = start.offset.made_in("mm") if isinstance(start, Start) else 0.0
     if isinstance(second, Value):
         behind = longer = second.made_in("mm")
+    elif second is None:
+        behind = longer = 0.0
     else:  # symmetric: its length half each way
         behind, longer = length / 2, 0.0
+    behind -= off
     fields = dict(item.fields)
     if longer > 0.0:
         from forge_units import Q
@@ -484,8 +491,8 @@ def standing_tool(
         by = turn_of(item) or (1.0, 0.0)
         cross = Shape.rect((0.0, 0.0), (halves[face.axes[0]], halves[face.axes[1]])).turned(*by)
         return leaning_standing(chain, item, copy, face, cross, 0.0, height)
-    if item.get("second") is not None:  # a second direction (schema 1.14): from behind its foot, so much longer
-        item, copy = from_behind(item, copy)
+    if item.get("second") is not None or item.get("start") is not None:  # a second direction (schema 1.14), a start
+        item, copy = from_behind(item, copy)  # off its face (1.16): from behind its foot, so much longer
         return PLAN[item.kind].standing_tool(chain, item, copy, 0.0)
     behind = CARRY if sink and sink_box(chain, ctx, item, copy) is not None else 0.0
     turned = turned_on(ctx.layout, item, face)

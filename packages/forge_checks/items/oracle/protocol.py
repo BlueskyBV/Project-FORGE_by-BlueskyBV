@@ -87,7 +87,8 @@ class OracleKind:
                     item, copy, False, self.node(item, copy, face, making.placed)
                 )
             ]
-        if copy.behind > 0.0:  # a second direction (schema 1.14): made from its far end behind, so much longer
+        if copy.behind > 0.0 or copy.longer > 0.0:  # a second direction (schema 1.14), a start off its face (1.16):
+            # made from its far end behind, so much longer
             from dataclasses import replace
 
             from forge_checks.place import lengthened

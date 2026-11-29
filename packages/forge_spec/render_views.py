@@ -64,6 +64,7 @@ from .draft import (
     PartSpec,
     Pattern,
     Place,
+    Start,
     Symmetric,
     Text,
     Through,
@@ -281,6 +282,8 @@ def _to_show(item: Item) -> dict[str, str]:
             out[name] = "at " + ", ".join(f"{axis} {_value(v) if v is not None else '0'}" for axis, v in value.axes())
         elif isinstance(value, Symmetric):  # a body's second direction, half each way (schema 1.14)
             out[name] = f"its length half each way{_tag(value.provenance)}"
+        elif isinstance(value, Start):  # where it starts, off its face (schema 1.16): + out of it, - into it
+            out[name] = f"starting at an offset of {_value(value.offset)} from its face"
         elif isinstance(value, _SHOWN):
             out[name] = f"{name.replace('_', ' ')} {_generic(value)}"
     return out

@@ -8,7 +8,7 @@ from typing import Any
 
 from forge_numeric import scalar as fs
 from forge_spec.draft import Choice, Item, Place, Profile
-from forge_spec.ends import ThroughAll, end_of
+from forge_spec.ends import Blind, ThroughAll, end_of
 from forge_spec.geometry import (
     Face,
     FlatFace,
@@ -251,12 +251,14 @@ def _through(item: Item) -> bool:
 
 
 def _cut_depth(item: Item, face: FlatFace, parts: Footprint, copy: Instance) -> float:
-    """How deep a cut on a flat face goes: its depth; through everything or up to a face, as the solver worked it out
+    """How deep a cut on a flat face goes: its depth (half of it symmetric, schema 1.15; less its start off its face,
+    schema 1.16: :func:`~forge_spec.ends.end_of`); through everything or up to a face, as the solver worked it out
     for the copy (item 2b's first step); or through the most material under its mouth."""
     if copy.depth is not None:
         return copy.depth
     if not _through(item):
-        return _mm(item, "depth")
+        end = end_of(item)
+        return end.depth.made_in("mm") if isinstance(end, Blind) else _mm(item, "depth")
     w = copy.origin
     p1, p2 = _on_face(face, w)
     deep = face.most_material_under(parts, (p1, p2))

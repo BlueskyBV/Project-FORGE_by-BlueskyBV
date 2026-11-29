@@ -103,7 +103,9 @@ ADDED = frozenset({("Copy", "turn"), ("Feature", "turn"), ("Place", "turn"), ("_
                    # The judge's: how far in the material under a cut through everything or up to a face goes.
                    ("Copy", "wall"),
                    # 2b's fourth step: a body's second direction (schema 1.14), how far behind its face it goes.
-                   ("Copy", "behind"), ("Copy", "longer"), ("Over", "behind"), ("Layout", "behind")})  # fmt: skip
+                   ("Copy", "behind"), ("Copy", "longer"), ("Over", "behind"), ("Layout", "behind"),
+                   # And where an item starts (schema 1.16): a generated one's offset off its face.
+                   ("Feature", "start")})  # fmt: skip
 
 
 def _at_default(value: Any, f: dataclasses.Field[Any]) -> bool:

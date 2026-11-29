@@ -74,6 +74,8 @@ class DrawKind:
     round_far_end = False
     #: Drawn as a pin through a plate (schema 1.14; generator._onto_pin): a cylinder, a boss, a post.
     pins = False
+    #: Drawn now and then with its mouth out of its flat face (schema 1.16; generator._started_now_and_then): a hole.
+    starts_out = False
     #: Its foot is round, its diameter across (a boss's), standing round a side.
     round_foot = False
     #: It goes on a ball's, a dome's or a cone's curved surface (item 3b's second and third steps): a hole, a boss, a
@@ -377,7 +379,8 @@ class DrawKind:
                    flush: frozenset[tuple[int, float]]) -> None:  # fmt: skip
         """One copy standing on a flat face, at ``p``: a box's, or a rod's (its far end a disc), over an overhang or flush with a hollow's wall as it is placed."""
         height = f.sizes[self.stand_height]
-        if f.second is not None:  # a second direction (schema 1.14): on through the face and out of the far one
+        if f.second is not None or f.start is not None:  # a second direction (schema 1.14), sunk into the face (1.16):
+            # on through the face and out of the far one
             _through_its_face(f, copy_index, p, n, e1, e2, face, part, strict, feet[k], height, self.round_far_end)
             return
         (h1, h2), r = _footprint(f, face.axes)

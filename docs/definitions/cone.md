@@ -69,6 +69,19 @@ takes anything, for now: its sides and its far end behind take nothing yet
 threaded or hollowed. Gone on behind its foot wholly within material the
 same under all of it, it changes nothing, and Forge asks.
 
+### `start`
+
+Where its foot is, off the flat face it stands square to (schema 1.16;
+frame.md, "Where it starts"): `{"offset": size}`, signed, along the face's
+outward normal (+ out of the face, - into it). Its height or length is
+measured from there, and its `second` behind it. Out of the face, it must
+reach back to it by its `second`, or it meets nothing and can't be made;
+sunk into it, it rises out of it by what is left, and where all it goes on
+into the face is within material the same under all its foot, it changes
+nothing, and Forge asks. Not at its own place (its point is where it
+starts), nor the first body; not yet leaning, turned in its face or
+hollowed, and it isn't rounded, chamfered or threaded.
+
 ### `orientation`
 
 The first body's: the whole part, drafted as it stands before it is

@@ -87,6 +87,10 @@ Schema 1.7: also `through_all` or `up_to` a face, with an offset
 ([sizes.md](sizes.md)): a pocket up to a face has its floor in that face's
 plane, less the offset; schema 1.8, `through_next`.
 
+### `count`
+
+How many pockets there are in the whole part ([place.md](place.md)).
+
 ### `second`
 
 How far it goes on out of its face (schema 1.15; frame.md, "Out of its
@@ -100,9 +104,19 @@ its mouth all across it, or it is asked about; with nothing over its mouth
 it changes nothing, and is asked about too. Not yet: leaning, or
 through the next face; and its rim isn't rounded or chamfered.
 
-### `count`
+### `start`
 
-How many pockets there are in the whole part ([place.md](place.md)).
+Where its mouth is, off the flat face it is cut square to (schema 1.16;
+frame.md, "Where it starts"): `{"offset": size}`, signed, along the face's
+outward normal (+ out of the face, - into it). Its depth is measured from
+there: so much less of it goes into the face, and the stretch out of the
+face is cut as a `second` is, through what stands over its mouth, made
+before it (ending within one, it is closed there, and Forge asks). Through,
+through everything or up to a face, it goes as far into the face as it
+would from the face. Its mouth inside the material closes it, and a depth
+no more than its offset doesn't reach the face: each is asked. Not yet:
+leaning, with a counterbore or a countersink, or through the next face;
+and its rim isn't rounded or chamfered.
 
 ## Faces
 

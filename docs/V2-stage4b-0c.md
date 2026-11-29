@@ -25,8 +25,10 @@ item's sides, flat and round, take cuts (revision 16), a slot goes round a
 side as a keyway and a pocket may be a hexagon or of its own outline
 (schema 1.9). 2b's fourth step is minors, with no major (revision 17):
 the whole part turned by its first body (schema 1.12) and a body at its
-own place among others (crossing bodies, schema 1.13) done; next, start
-conditions and two directions.
+own place among others (crossing bodies, schema 1.13) done, and a hole up
+to a face from a curved face, every end from inside a bore, a body's and a
+cut's second direction and mid-plane (schemas 1.14 and 1.15) and where an
+item starts (schema 1.16, revision 24): 2b's fourth step done.
 Companion to [V2-stage4b.md](V2-stage4b.md),
 2.1 (4b.0c) and 2.2 items 1 to 3 and 14; the decision is
 [ADR-0037](adr/0037-the-same-numbers-on-every-machine.md).
@@ -2681,6 +2683,72 @@ through the material under it, and on out of the face through that and
 out of its far end, flush or past it, or out through everything
 (`_onto_out_through`, `_out_through`).
 Tests: `tests/test_v2_plan_cut_second.py`; the schema version's (1.15).
+
+**Where an item starts, designed (revision 24, 29 November 2026).** The
+third minor (schema 1.16), as item 3 above has it, each choice made here:
+
+- **One field.** `start: {"offset": size}` on the kinds that take
+  `second` (a block, a cylinder, a tube, a cone, an extrusion, a boss, a
+  post; a hole, a slot, a pocket), standing or cut square to a flat face: its
+  foot's or its mouth's offset along the face's outward normal, signed (+
+  out of the face, - into it). Its sizes are measured from there: a body's
+  height or length from its foot, its second direction behind its foot; a
+  cut's depth from its mouth, its second direction out of its mouth.
+- **A body** whose foot is out of the face reaches it only by its second
+  direction (as far behind its foot, or further): one that doesn't meets
+  nothing, and can't be made (CAN'T); one sunk into the face rises out of it
+  by what is left of its length, and where all it goes on into the face is
+  within material the same under all its foot, it changes nothing there:
+  asked, as a second direction is. Sunk wholly, it is asked about too.
+- **A cut** whose mouth is out of the face goes in from there: its depth
+  less the offset into the face, the stretch out of it as a second
+  direction (what stands over its mouth, made before it, it cuts; ending
+  within one, closed: asked). One whose mouth is inside the material is
+  closed at its mouth: asked. Through, through everything, up to a face or
+  the next face, it goes on as far as it would from the face.
+- **Not yet:** starting from a vertex, or up to one, waits for datums (4b.0
+  item 8): the writer says so in `unable`. A leaning or turned item's start,
+  a body's at its own place (its point is its start already: a fault), as a
+  second direction's.
+- **Each program its own way**, as the second directions are: the offset
+  moves where each reckons the item from, and every one of their checks
+  holds it so; the generator draws, now and then, a hole whose mouth is out
+  of its face, and a body sunk into its face with a second direction out of
+  the far side.
+
+**Where an item starts, as built (revision 24).** As designed. **The
+reader** reads `start: {"offset": size}` (`draft.Start`), a length, not 0,
+a fault below 1.16; the wire writes it back; the guide says it
+(GUIDE_VERSION 39); the words say "its foot 2 mm into it", "its mouth 3 mm
+out of it". A cut's depth into its face is its depth less its offset (after
+a symmetric one's is halved), as every program reads its end
+(`ends.end_of`). **The solver** stands a body from its foot off the face
+(`placement._second_of`: so much less behind it, or sunk into it): out of
+the face and not back to it, CAN'T; sunk wholly, or gone on into the face
+wholly within material the same under all its foot, asked
+(`_behind_shows`); at its own place, or the first body, a fault. Before a
+cut that starts off its face is placed (`_cut_starts`), its mouth inside
+the material, or a depth no more than its offset, is asked about; its mouth
+out of the face goes on as a second direction does (`_out_of_face`,
+`_comes_out_of`), through what stands over it, and with nothing over it is
+in the air, which changes nothing and isn't asked about. Leaning, turned in
+its face, hollowed, with a counterbore or a countersink, through the next
+face, or rounded, chamfered or threaded: UNABLE for now (V2-gaps.md).
+**The judge** reads where it starts its own way (`place._second_of`,
+`_out_of_face`); its oracle builds a body from its far end behind, so much
+longer, where that is on the face itself too; face accounting holds every
+leaf of it, as an item moved. **The planner** builds a body from behind its
+foot (`tools.from_behind`), and a cut's tool from its mouth, as deep into
+the face as `end_of` says (`_tools._cut_depth`, which had taken a symmetric
+cut's whole depth into its face, schema 1.15's: no draft the generator
+drew had one; it takes half now, built and judged in
+`test_v2_plan_start`). **The generator** now and then, after a part's other
+items (stream "forge-eval starts"), sinks a pin through a plate into its
+face, its far end out of the far side as much further, or starts a plain
+hole square to a flat face out of it, through the air there, clear of all
+made before it, as deep into the face as it was
+(`_started_now_and_then`, `_out_clear`); its mutants move how far a pin
+is sunk. Tests: `tests/test_v2_plan_start.py`; the schema version's (1.16).
 
 **What bc5e066's exit pairs found.** Besides 2624 and 4338 (above), seven
 parts had a body at its own place that the solver asked about, filling a

@@ -237,6 +237,10 @@ def value_for(rng: random.Random, spec: FieldSpec, kind: str, others: list[str],
         return {"diameter": length(rng), "angle": sink}
     if t is FieldType.SECOND:  # a body's second direction (schema 1.14): how far behind its foot, or half each way
         return {"symmetric": True, "from": stated(rng)} if rng.random() < 0.3 else length(rng)
+    if t is FieldType.START:  # where it starts (schema 1.16): its offset off its face, signed
+        offset = length(rng)
+        offset["value"] = -offset["value"] if rng.random() < 0.5 else offset["value"]
+        return {"offset": offset}
     raise AssertionError(t)  # pragma: no cover
 
 
@@ -251,8 +255,8 @@ def random_item(
     for field in spec.fields:
         if field.type is FieldType.CHOICE:
             pass
-        if field.type is FieldType.SECOND:  # drawn by its own tests (test_v2_plan_second): a seed's draft as it was
-            continue
+        if field.type in (FieldType.SECOND, FieldType.START):  # drawn by their own tests (test_v2_plan_second,
+            continue  # test_v2_plan_start): a seed's draft as it was
         if field.only_when is not None:
             other, when = field.only_when
             if when == PRESENT:

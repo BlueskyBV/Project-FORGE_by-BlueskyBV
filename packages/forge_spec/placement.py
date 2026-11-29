@@ -58,6 +58,7 @@ from .draft import (
     PartSpec,
     Pattern,
     Place,
+    Start,
     Symmetric,
     Through,
     UpTo,
@@ -1609,10 +1610,11 @@ def _check_turned_edges(
         edges = item.get("edges")
         acted_on = edges.of if isinstance(edges, EdgeSet) else of if SOLVE[item.kind].threads else None
         target = layout.items.get(acted_on) if isinstance(acted_on, str) else None
-        if target is not None and target.get("second") is not None:
+        if target is not None and (target.get("second") is not None or target.get("start") is not None):
             layout.issue("unable", pointer("items", position[item.id]),
                          f"{acted_on} goes on behind or out of the face it is on, or both ways from its point (its "
-                         "second direction): Forge rounds, chamfers and threads such an item in a later step")  # fmt: skip
+                         "second direction), or starts off it: Forge rounds, chamfers and threads such an item in a "
+                         "later step")  # fmt: skip
             continue
         if SOLVE[item.kind].threads and isinstance(of, str) and leaning(layout.items.get(of) or item):
             _leaning_thread(item, of, layout, pointer("items", position[item.id]))
@@ -2696,6 +2698,10 @@ def _at_its_place(item: Item, first: Instance, up: str, place_at: At, layout: La
             point.append(mm(value))
     origin = (point[0], point[1], point[2])
     base = origin
+    if item.get("start") is not None:
+        layout.issue("fault", at + pointer("start"),
+                     f"{item.id} is at its own place: its point is where it starts; move its point")  # fmt: skip
+        return
     second = item.get("second")
     if isinstance(second, Value):
         layout.issue("fault", at + pointer("second"),
@@ -2784,6 +2790,11 @@ def solve(spec: PartSpec) -> Layout:
                              f"{item.id} is the first body, which sits on the origin: leave out its at")  # fmt: skip
                 layout.unplaced.add(item.id)
                 continue
+            if not bodies_seen and item.get("start") is not None:
+                layout.issue("fault", at + pointer("start"),
+                             f"{item.id} is the first body, which sits on the origin: it starts at no face")  # fmt: skip
+                layout.unplaced.add(item.id)
+                continue
             if not bodies_seen and item.get("second") is not None:
                 layout.issue("fault", at + pointer("second"),
                              f"{item.id} is the first body, which sits on the origin: it has no second direction "
@@ -2814,11 +2825,14 @@ def solve(spec: PartSpec) -> Layout:
         if hosts is None or not all(_names_fit(item, on, face, layout, at) for _, face in hosts):
             layout.unplaced.add(item.id)
             continue
+        if entry.cut and item.get("start") is not None and not _cut_starts(item, layout, at):
+            layout.unplaced.add(item.id)
+            continue
         placed = as_placed(item, _upright(hosts[0][1]), layout)
         layout.items[item.id] = placed
         made = _place_on_hosts(item, placed, on, hosts, layout, at)
-        if made and entry.cut and item.get("second") is not None:  # schema 1.15: out of its face too
-            made = _out_of_face(item, made, layout, at)
+        if made and entry.cut and (item.get("second") is not None or item.get("start") is not None):
+            made = _out_of_face(item, made, layout, at)  # schemas 1.15 and 1.16: out of its face too, or from off it
         layout.instances[item.id] = made
         count = item.get("count")
         if isinstance(count, Count) and made and count.n != len(made):
@@ -3096,6 +3110,7 @@ def _check_filled(spec: PartSpec, layout: Layout) -> None:
                       *_item_values(owner, *_outline_fields(owner)), *_place_values(owner)]  # fmt: skip
             if owner.get("second") is not None:
                 values.append(owner.get("second"))
+            values += _flatten(owner.get("start")) if owner.get("start") is not None else []
             where = "at its own place" if isinstance(owner.get("at"), At) else "going on behind its face"
             said = {
                 "fills": f"{owner.id} copy {other.index + 1}, {where} and made after {item.id}, fills where "
@@ -3638,12 +3653,14 @@ def _out_of_face(item: Item, made: list[Instance], layout: Layout, at: str) -> l
     stands on that in turn: where it ends within one, it is closed there; where nothing stands over its mouth, it
     changes nothing. Each is asked about. Where it can't be, nothing of it is placed (said)."""
     second = item.get("second")
-    here = at + pointer("second")
+    start = item.get("start")
+    off = mm(start.offset) if isinstance(start, Start) else 0.0  # its mouth off its face (schema 1.16)
+    here = at + pointer("second" if second is not None else "start")
     end = end_of(item)
     if leaning(item) or isinstance(end, ThroughNext) or item.get("counterbore") is not None \
             or item.get("countersink") is not None:  # fmt: skip
-        layout.issue("unable", here, f"Forge cuts {item.id} on out of its face square to it, with no counterbore or "
-                     "countersink, and not through the next face, for now")  # fmt: skip
+        layout.issue("unable", here, f"Forge cuts {item.id} on out of its face, or from off it, square to it, with no "
+                     "counterbore or countersink, and not through the next face, for now")  # fmt: skip
         return []
     if isinstance(second, Symmetric) and not isinstance(end, Blind):
         layout.issue("fault", here, f"{item.id}'s depth half each way is a blind cut's: give its depth, or how far it "
@@ -3660,17 +3677,45 @@ def _out_of_face(item: Item, made: list[Instance], layout: Layout, at: str) -> l
             out = _everything_from(copy.origin, (-n[0], -n[1], -n[2]), layout)
         elif isinstance(second, Symmetric):
             assert isinstance(end, Blind)
-            out = mm(end.depth)
+            out = mm(end.depth) + 2 * off  # half its depth out of its mouth, which is off its face
         else:
-            assert isinstance(second, Value)
-            out = mm(second)
-        if not isinstance(second, Through) and not _comes_out_of(item, copy, face, out, layout, here):
+            out = off + (mm(second) if isinstance(second, Value) else 0.0)
+        if not isinstance(second, Through) and not _comes_out_of(item, copy, face, out, layout, here,
+                                                                 nothing=second is not None):  # fmt: skip
             return []
         found.append(replace(copy, out=out))
     return found
 
 
-def _comes_out_of(item: Item, copy: Instance, face: FlatFace, out: float, layout: Layout, here: str) -> bool:
+def _cut_starts(item: Item, layout: Layout, at: str) -> bool:
+    """Whether a cut's mouth off its face (schema 1.16; V2-stage4b-0c.md 3.5, revision 24) opens: into the face, inside
+    the material, it is closed at its mouth; out of it, its depth goes in from there, and as deep as that or less it
+    doesn't reach the face. Each is asked about (False), before it is placed; leaning, with a counterbore or a
+    countersink, or through the next face, it is UNABLE for now, as a second direction is."""
+    start = item.get("start")
+    assert isinstance(start, Start)
+    here = at + pointer("start")
+    off = mm(start.offset)
+    end = end_of(item)
+    if leaning(item) or isinstance(end, ThroughNext) or item.get("counterbore") is not None \
+            or item.get("countersink") is not None:  # fmt: skip
+        layout.issue("unable", here, f"Forge cuts {item.id} on out of its face, or from off it, square to it, with no "
+                     "counterbore or countersink, and not through the next face, for now")  # fmt: skip
+        return False
+    if off < 0.0:
+        layout.problem("question", here, f"{item.id}'s mouth is {-off:g} mm into its face, inside the material, which "
+                       "closes it: should it start at its face, or out of it?", [start.offset])  # fmt: skip
+        return False
+    if isinstance(end, Blind) and mm(end.depth) <= EPS:
+        layout.problem("question", here, f"{item.id} starts {off:g} mm out of its face and goes in no further than "
+                       "that: it doesn't reach its face. Should it be deeper, or start nearer it?",
+                       [start.offset, *_flatten(item.get("depth"))])  # fmt: skip
+        return False
+    return True
+
+
+def _comes_out_of(item: Item, copy: Instance, face: FlatFace, out: float, layout: Layout, here: str, *,
+                  nothing: bool = True) -> bool:  # fmt: skip
     """Whether a cut going ``out`` out of its face comes out of what stands over its mouth (:func:`_out_of_face`):
     over it, the first standing item its mouth lies wholly within, if its far face is no further out than ``out``,
     then what stands on that far face so, in turn. Ending within one, or with nothing over its mouth at all, it is
@@ -3678,7 +3723,8 @@ def _comes_out_of(item: Item, copy: Instance, face: FlatFace, out: float, layout
     host = copy.host
     point, n = copy.origin, copy.normal
     left, met, depth = out, False, 0
-    values = [item.get("second"), *_item_values(item, *_outline_fields(item)), *_place_values(item)]
+    values = [*_flatten(item.get("second")), *_flatten(item.get("start")), *_item_values(item, *_outline_fields(item)),
+              *_place_values(item)]  # fmt: skip
     while host is not None and depth < 8:
         depth += 1
         on_face = layout.faces.get(host[:2], {}).get(host[2])
@@ -3715,7 +3761,7 @@ def _comes_out_of(item: Item, copy: Instance, face: FlatFace, out: float, layout
         left -= height
         point = tuple(point[k] + height * n[k] for k in range(3))  # type: ignore[assignment]
         host = (over.item, over.index, far) if far is not None else None
-    if not met and depth <= 1:
+    if nothing and not met and depth <= 1:
         layout.problem("question", here, f"{item.id} copy {copy.index + 1} goes on {out:g} mm out of its face, where "
                        "nothing stands over its mouth: it changes nothing: should it stop at its face?", values)  # fmt: skip
         return False
@@ -3727,8 +3773,8 @@ def _check_mouth_covered(item: Item, copy: Instance, here: _Print, found: _Footp
     """A cut whose mouth what stands on its face covers all across, made before it or after, is closed there: a hollow
     sealed in the part, or a cut from the far side only (V2-stage4b-0c.md 3.5, revision 23). Asked about, as a body at
     its own place over a cut's mouth is (:func:`_check_filled`)."""
-    if cuts and item.get("second") is not None:
-        return  # it goes on out of its face: how far, through what is over its mouth, is looked at (_out_of_face)
+    if cuts and (item.get("second") is not None or item.get("start") is not None):
+        return  # it goes on out of its face, or starts off it: what is over its mouth is looked at (_out_of_face)
     pairs = ([(other, here) for other in found.standing_over(here)] if cuts
              else [(here, other) for other in found.cuts_under(here)])  # fmt: skip
     for standing, mouth in pairs:
@@ -3842,10 +3888,19 @@ def _place_on_hosts(item: Item, placed_item: Item, on: On, hosts: list[tuple[int
     if second is None:
         return []
     behind, longer = second
-    whole = _lengthened(item, longer, layout, at) if behind > 0.0 else item
+    moved = item.get("second") is not None or item.get("start") is not None  # off its face, or on behind it
+    whole = _lengthened(item, longer, layout, at) if moved else item
     if whole is None:
         return []
     front = height[0] - (behind - longer) if height is not None else None  # how far it rises out of its face
+    start = item.get("start")
+    off = mm(start.offset) if isinstance(start, Start) else 0.0  # where its foot is, off its face (schema 1.16)
+    if isinstance(start, Start) and height is not None and front is not None and front <= EPS:
+        layout.problem("question", at + pointer("start"),
+                       f"{item.id} is sunk {-off:g} mm into its face, deeper than it is long ({height[0]:g} mm): it "
+                       "doesn't rise out of it. Should it start nearer the face, or be longer?",
+                       [start.offset, item.get(height[1])])  # fmt: skip
+        return []
     for copy, motion in zip(copies, motions, strict=True):
         inst = copy.instance
         up = _direction_of(inst.normal)
@@ -3861,19 +3916,27 @@ def _place_on_hosts(item: Item, placed_item: Item, on: On, hosts: list[tuple[int
                            f"{item.id} ({front:g} mm) rises past the far wall of the hollow it stands in "
                            f"({copy.room:g} mm)", [item.get(height[1]), *layout.values_of(copy.room_sources)])  # fmt: skip
         host_face = _host_face(inst, layout)
-        if behind > 0.0 and not isinstance(host_face, FlatFace):
-            layout.issue("fault", at + pointer("second"),
-                         f"{item.id}'s second direction is square to a flat face it stands on, or about its own point: "
-                         "not round a side, on a ball or on a cone")  # fmt: skip
+        if moved and not isinstance(host_face, FlatFace):
+            layout.issue("fault", at + pointer("second" if item.get("second") is not None else "start"),
+                         f"{item.id}'s second direction, or its start off its face, is square to a flat face it stands "
+                         "on, or about its own point: not round a side, on a ball or on a cone")  # fmt: skip
+            return []
+        if behind < -EPS:  # its foot out of the face, its second direction not back to it (schema 1.16)
+            back = (f"it goes on only {off + behind:g} mm back towards it" if item.get("second") is not None
+                    else "nothing of it goes back to it")  # fmt: skip
+            layout.problem("cant", at + pointer("start"),
+                           f"{item.id}'s foot is {off:g} mm out of its face, and {back}: it meets nothing made before "
+                           "it, and the part would come apart",
+                           [*_flatten(start), *_flatten(item.get("second"))])  # fmt: skip
             return []
         if behind > 0.0 and isinstance(host_face, FlatFace) and not _behind_shows(item, inst, host_face, behind,
                                                                                     layout, at):  # fmt: skip
             return []
-        base = inst if behind <= 0.0 else replace(inst, origin=tuple(inst.origin[k] - behind * inst.normal[k]
-                                                                     for k in range(3)))  # type: ignore[arg-type]  # fmt: skip
+        base = inst if not moved else replace(inst, origin=tuple(inst.origin[k] - behind * inst.normal[k]
+                                                                 for k in range(3)))  # type: ignore[arg-type]  # fmt: skip
         placed = _standing(whole, base, up, layout, at, on.item, None if host_face is None else _upright(host_face),
-                           copy.depth_sources, behind)  # fmt: skip
-        if behind > 0.0:
+                           copy.depth_sources, max(behind, 0.0))  # fmt: skip
+        if moved:
             placed = replace(placed, origin=inst.origin)  # its point on the face, where its foot was
             _behind_closed(item, placed, up, behind, layout)
         if isinstance(_host_face(inst, layout), SideFace):
@@ -3900,12 +3963,14 @@ def _second_of(item: Item, layout: Layout, at: str) -> tuple[float, float] | Non
     the face it stands, and how much longer than its length it is made: (s, s) for a size, (half its length, 0)
     symmetric, (0, 0) for none. None where it can't be (said): leaning, turned in its face or hollowed, for now."""
     second = item.get("second")
-    if second is None:
+    start = item.get("start")
+    off = mm(start.offset) if isinstance(start, Start) else 0.0  # where its foot is, off its face (schema 1.16)
+    if second is None and start is None:
         return 0.0, 0.0
-    here = at + pointer("second")
+    here = at + pointer("second" if second is not None else "start")
     if leaning(item) or _turn_value(item) is not None or item.id in layout.shells:
-        layout.issue("unable", here, f"Forge makes a second direction of a body standing square to its face, not "
-                     f"turned in it, leaning or hollowed, for now: {item.id} is "
+        layout.issue("unable", here, f"Forge makes a second direction, or a start off its face, of a body standing "
+                     f"square to its face, not turned in it, leaning or hollowed, for now: {item.id} is "
                      + ("leaning" if leaning(item) else "turned in it" if _turn_value(item) is not None
                         else "hollowed"))  # fmt: skip
         return None
@@ -3917,9 +3982,11 @@ def _second_of(item: Item, layout: Layout, at: str) -> tuple[float, float] | Non
     if height is None:  # pragma: no cover - every kind that takes one has a length
         return 0.0, 0.0
     if isinstance(second, Symmetric):
-        return height[0] / 2, 0.0
+        return height[0] / 2 - off, 0.0
+    if second is None:
+        return -off, 0.0
     assert isinstance(second, Value)
-    return mm(second), mm(second)
+    return mm(second) - off, mm(second)
 
 
 def _lengthened(item: Item, longer: float, layout: Layout, at: str) -> Item | None:
@@ -3955,6 +4022,14 @@ def _behind_shows(item: Item, inst: Instance, face: FlatFace, behind: float, lay
     foot = _outline(item, layout, inst.face_axes or FACE_AXES[_direction_of(inst.normal) or "+z"])
     if not face.holds(foot, face.frame.on(inst.origin)) or behind > face.depth_below + EPS:
         return True
+    start = item.get("start")
+    if isinstance(start, Start):  # sunk into its face (schema 1.16), or going on behind it
+        layout.problem("question", at + pointer("start"),
+                       f"{item.id} goes on {behind:g} mm into its face, all within the {face.depth_below:g} mm of "
+                       "material under it, which it changes nothing in: should it come out of the far side, or start "
+                       "at the face?", [start.offset, *_flatten(item.get("second")),
+                                        *layout.values_of(face.depth_sources)])  # fmt: skip
+        return False
     layout.problem("question", at + pointer("second"),
                    f"{item.id} goes on {behind:g} mm behind its foot, all within the {face.depth_below:g} mm of material "
                    "under it, which it changes nothing in: should it come out of the far side, or stop at the face?",
@@ -3978,7 +4053,7 @@ def _behind_closed(item: Item, placed: Instance, up: str, behind: float, layout:
     for name in KINDS[item.kind].faces:
         if name != far and not name.startswith("inner "):  # its far end behind is joined to nothing now
             layout.close(key, name, "unable", _BEHIND_FACES.format(item.id))
-    if placed.lo is None or placed.hi is None:
+    if placed.lo is None or placed.hi is None or behind <= 0.0:
         return
     n = placed.normal
     k = max(range(3), key=lambda j: abs(n[j]))  # it stands square to its face, along one of the part's axes

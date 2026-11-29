@@ -26,6 +26,7 @@ from .draft import (
     Place,
     Profile,
     Requirements,
+    Start,
     Symmetric,
     Text,
     Through,
@@ -179,6 +180,8 @@ def _field(value: Any) -> Any:
         return {axis: value_to_wire(v) for axis, v in value.axes() if v is not None}
     if isinstance(value, Symmetric):  # a body's second direction, half each way (schema 1.14)
         return {"symmetric": True, "from": provenance_to_wire(value.provenance)}
+    if isinstance(value, Start):  # where an item starts (schema 1.16)
+        return {"offset": value_to_wire(value.offset)}
     if isinstance(value, Orientation):
         return {"turns": [{"about": _field(turn.about), "angle": value_to_wire(turn.angle)} for turn in value.turns]}
     if isinstance(value, str):

@@ -188,6 +188,34 @@ face too, back along its way in from its mouth (schema 1.15), its `second`:
   asks too. A body made after it standing over its mouth, within its reach,
   fills it: asked, as for any cut.
 
+## Where it starts
+
+An item that takes a `second` (a block, a cylinder, a tube, a cone, an
+extrusion, a boss or a post standing square to a flat face; a hole, a slot
+or a pocket cut square to one) may start off the face (schema 1.16), its
+`start`: `{"offset": size}`, signed, along the face's outward normal (+ out
+of the face, - into it). Its sizes are measured from there.
+
+- **A body** measures its height or length from its foot, and its `second`
+  behind its foot. Out of the face, it reaches back to it only by its
+  `second` (as far behind its foot, or further): one that doesn't meets
+  nothing made before it, and can't be made. Sunk into the face, it rises
+  out of it by what is left of its length (sunk wholly, Forge asks); where
+  all it goes on into the face is within material the same under all its
+  foot, it changes nothing there, and Forge asks, as of a second direction.
+- **A cut** measures its depth from its mouth: out of the face, so much
+  less of it goes into the face, and the stretch out of it is cut as a
+  second direction is (through what stands over its mouth, made before it;
+  ending within one, it is closed there, and Forge asks). Through, through
+  everything or up to a face, it goes as far into the face as it would
+  from the face. Its mouth inside the material is closed (asked), and a
+  depth no more than its offset doesn't reach the face (asked).
+- Not at its own place (its point is where it starts already), nor the
+  first body; not yet leaning or turned in its face, hollowed, rounded,
+  chamfered or threaded, nor a cut with a counterbore or a countersink or
+  through the next face. Starting from a vertex, or up to one, waits for
+  datums.
+
 ## The material under a face
 
 How deep "through" goes, and whether a blind cut fits, are measured in the

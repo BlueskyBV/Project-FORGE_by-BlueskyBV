@@ -107,6 +107,12 @@ it must come out of that all across its mouth. A cut whose mouth what stands
 on its face covers all across, with no second direction, is closed there:
 cut it into the face of what covers it instead.
 
+Any of these may start off its face (schema 1.16): ``start``,
+``{"offset": size}``, signed along the face's outward normal, its foot's or
+its mouth's offset out of the face (+) or into it (-), its sizes measured
+from there. A body whose foot is out of the face must reach it by its second
+direction; a cut whose mouth is inside the material is closed there.
+
 Where a value may come from
 ---------------------------
 A size may come from the brief's words, a table of standard sizes, a formula
@@ -196,6 +202,7 @@ class FieldType(str, Enum):
     ORIENTATION = "orientation"  # {"turns": [{"about": an axis's choice, "angle": angle}, ...]}: the part turned
     AT = "at"  # {"x": length, "y": length, "z": length}: where a body at its own place has its origin (schema 1.13)
     SECOND = "second"  # a length Value, or {"symmetric": true, "from": ...}: a body's second direction (schema 1.14)
+    START = "start"  # {"offset": signed length}: where an item starts, off its face (schema 1.16)
 
 
 #: Where a value of each field type may come from (see the module docstring).
@@ -456,6 +463,14 @@ _CUT_SECOND = _f(
     required=False,
 )  # fmt: skip
 
+#: Where an item starts (schema 1.16; V2-stage4b-0c.md 3.5, revision 24).
+_START = _f(
+    "start", FieldType.START,
+    'standing or cut square to a flat face: {"offset": size}, signed along the face\'s outward normal, its foot\'s or '
+    "its mouth's offset out of the face (+) or into it (-); its sizes are measured from there",
+    required=False,
+)  # fmt: skip
+
 KINDS: Mapping[str, KindSpec] = {
     spec.kind: spec
     for spec in (
@@ -473,6 +488,7 @@ KINDS: Mapping[str, KindSpec] = {
                 _TILT_TOWARDS,
                 _AT,
                 _SECOND,
+                _START,
                 _ORIENTATION,
             ),
             faces=BLOCK_FACES,
@@ -493,6 +509,7 @@ KINDS: Mapping[str, KindSpec] = {
                 _TILT_TOWARDS,
                 _AT,
                 _SECOND,
+                _START,
                 _ORIENTATION,
             ),
             faces=(*ROUND_FACES, *INNER_ROUND_FACES),
@@ -516,6 +533,7 @@ KINDS: Mapping[str, KindSpec] = {
                 _BODY_PLACE,
                 _AT,
                 _SECOND,
+                _START,
                 _ORIENTATION,
             ),
             faces=(*ROUND_FACES, "bore"),
@@ -568,6 +586,7 @@ KINDS: Mapping[str, KindSpec] = {
                 _BODY_PLACE,
                 _AT,
                 _SECOND,
+                _START,
                 _ORIENTATION,
             ),
             faces=ROUND_FACES,
@@ -590,6 +609,7 @@ KINDS: Mapping[str, KindSpec] = {
                 _BODY_PLACE,
                 _AT,
                 _SECOND,
+                _START,
                 _ORIENTATION,
             ),
             faces=("+end", "-end", "side"),
@@ -648,6 +668,7 @@ KINDS: Mapping[str, KindSpec] = {
                 _TILT_TOWARDS,
                 _COUNT,
                 _CUT_SECOND,
+                _START,
             ),
             faces=(),
             edges=("top",),
@@ -693,6 +714,7 @@ KINDS: Mapping[str, KindSpec] = {
                 ),
                 _COUNT,
                 _CUT_SECOND,
+                _START,
             ),
             faces=(),
             edges=("top",),
@@ -760,6 +782,7 @@ KINDS: Mapping[str, KindSpec] = {
                 ),
                 _COUNT,
                 _CUT_SECOND,
+                _START,
             ),
             faces=("bottom",),
             edges=("top", "bottom"),
@@ -778,6 +801,7 @@ KINDS: Mapping[str, KindSpec] = {
                 _TILT_TOWARDS,
                 _COUNT,
                 _SECOND,
+                _START,
             ),
             faces=("+end", "side"),
             edges=("top", "joint"),
@@ -797,6 +821,7 @@ KINDS: Mapping[str, KindSpec] = {
                 _TILT_TOWARDS,
                 _COUNT,
                 _SECOND,
+                _START,
             ),
             faces=DIRECTIONS,
             edges=STANDING_BOX_EDGES,
