@@ -2520,6 +2520,10 @@ def _crossings(part: _Part, p: Array, out: Array, radius: float, depth: float) -
     return found
 
 
+#: The least slant two copies of one hole through everything cross at (degrees), where they cross.
+_ALL_SLANT = 20.0
+
+
 def _everything_round(f: Feature, ways: Sequence[tuple[Array, Array, Array, Array]], radius: float, part: _Part,
                       strict: bool) -> list[float]:  # fmt: skip
     """How deep a hole through everything goes from each of its copies' points (``ways``: each point, the way out of
@@ -2566,6 +2570,31 @@ def _everything_round(f: Feature, ways: Sequence[tuple[Array, Array, Array, Arra
             for g, foot in _crossings(part, p, out, radius, depth - REACH):
                 if any(not foot.clear_of(other, GAP) for other in g.taken[: before.get(g.key, 0)]):
                     raise DoesNotFitError(f"{f.id} through everything comes out where something is")
+        if strict:
+            # Its own copies may cross one another (through a dome's middle), along one line or at a slant; at a slant
+            # less than :data:`_ALL_SLANT` their walls meet along long thin curves, which OpenCascade holds only
+            # loosely (generated part 8881's mutant: two holes through everything from opposite sides of a cone's side,
+            # crossing at 15 degrees at its axis).
+            for j, (q, other, _, _) in enumerate(ways[:k]):
+                cos = abs(float(fv.matmul(out, other)))
+                if cos < fs.cos(math.radians(_ALL_SLANT)):
+                    continue
+                across = np.cross(out, other)
+                size = float(fv.norm(across))
+                gap = q - p
+                if size < 1e-9:  # along one line, or beside it
+                    apart = float(fv.norm(gap - float(fv.matmul(gap, out)) * out))
+                    if apart <= 1e-9:
+                        continue
+                else:  # where their axes come nearest, if that is within both (each from its point, into the part)
+                    apart = abs(float(fv.matmul(gap, across))) / size
+                    m = np.array([[1.0, -float(fv.matmul(out, other))], [float(fv.matmul(out, other)), -1.0]])
+                    t1, t2 = fv.solve(m, [float(fv.matmul(-gap, out)), float(fv.matmul(-gap, other))])
+                    if not (-radius <= t1 <= depth + radius and -radius <= t2 <= found[j] + radius):
+                        continue
+                if apart < 2 * radius + GAP:
+                    raise DoesNotFitError(f"{f.id} copies {j + 1} and {k + 1} through everything cross at a slant "
+                                          f"too shallow to make")  # fmt: skip
         # Its way, which nothing made after it that adds to the part reaches into (the solver asks about one that
         # does): the box round all it sweeps, as wide as its mouth every way.
         ends = np.array([p, p - (depth + _NEXT_KEPT) * out])
@@ -5503,11 +5532,13 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
             _next_now_and_then(random.Random(f"forge-eval through next round {seed} {k}"), len(plan) - 1, plan, part)
             _everything_now_and_then(random.Random(f"forge-eval through everything round {seed} {k}"), len(plan) - 1,
                                      plan, part)  # fmt: skip
+            _curved_up_to_now_and_then(random.Random(f"forge-eval up to round {seed} {k}"), len(plan) - 1, plan)
             continue
         if _onto_cone(random.Random(f"forge-eval on cones {seed} {k}"), k, plan, part, len(plan) < size):
             _next_now_and_then(random.Random(f"forge-eval through next round {seed} {k}"), len(plan) - 1, plan, part)
             _everything_now_and_then(random.Random(f"forge-eval through everything round {seed} {k}"), len(plan) - 1,
                                      plan, part)  # fmt: skip
+            _curved_up_to_now_and_then(random.Random(f"forge-eval up to round {seed} {k}"), len(plan) - 1, plan)
             continue
         if _onto_end(random.Random(f"forge-eval on round ends {seed} {k}"), k, plan, part, len(plan) < size):
             continue
@@ -5628,6 +5659,7 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
             # Round a side, through everything now and then (item 2b's third step), from a stream of its own.
             _everything_now_and_then(random.Random(f"forge-eval through everything round {seed} {k}"), before, plan,
                                      part)  # fmt: skip
+            _curved_up_to_now_and_then(random.Random(f"forge-eval up to round {seed} {k}"), before, plan)
             _hollowed_now_and_then(seed, k, plan[before], plan, part)
     _decorate(seed, plan, tries)
     _at_its_place_now_and_then(random.Random(f"forge-eval at its own place {seed}"), plan)
@@ -5781,6 +5813,101 @@ def _everything_now_and_then(rng: random.Random, at: int, plan: list[Feature], p
     except DoesNotFitError:
         return
     plan[at] = ended
+
+
+#: How often a blind hole just drawn round a rod's side, on a ball's surface or a cone's side goes up to a face instead,
+#: where one is so placed (item 2b's fourth step).
+_CURVED_UP_TO = 0.3
+
+
+def _curved_up_to_now_and_then(rng: random.Random, at: int, plan: list[Feature]) -> None:
+    """Now and then a blind hole just drawn round a rod's or a tube's side from outside, on a ball's or a dome's
+    surface or on a cone's side, not on a turned or leaning item's, goes up to a face behind it instead (item 2b's
+    fourth step), from a stream of its own (a seed that sends none so stays as it was drawn): as deep as drawn, its
+    offset what is left, where a flat face is square to every copy's axis behind each by the same offset. Where that
+    doesn't fit, it is as drawn."""
+    f = plan[at]
+    if rng.random() >= _CURVED_UP_TO or f.end is not None or f.depth is None or f.recess is not None:
+        return
+    if not _draw(f.kind).cut_out or f.on is None or f.tilt is not None or f.outline is not None:
+        return
+    part = _build(tuple(plan), True)
+    key = (f.on[0], 0, f.on[1])
+    side = part.rounds.get(key)
+    if not (key in part.balls or (side is not None and side.half is None and not side.leans and f.on[1] == "side")):
+        return
+    # Square to a face only along one of the part's axes: round a side at the quarter turn nearest it, on a ball at
+    # its pole (a cone's side faces none of them).
+    if key in part.balls:
+        squared = replace(f, latitude=90.0, angle=None, pattern=None)
+    else:
+        squared = replace(f, angle=90.0 * round((f.angle or 0.0) / 90.0) % 360.0)
+    trial = [*plan]
+    trial[at] = squared
+    try:
+        part = _build(tuple(trial), True)
+    except DoesNotFitError:
+        return
+    f = squared
+    copies = part.copies.get(f.id, [])
+    if not copies or any(c.lean is not None for c in copies) or f.depth is None:
+        return
+    targets = _curved_targets(f.depth, copies, part)
+    if not targets:
+        return
+    (item, name), offset, depth = rng.choice(targets)
+    ended = replace(f, depth=depth, end=End((item, name), offset))
+    trial = [*plan]
+    trial[at] = ended
+    try:
+        render(tuple(trial))
+    except DoesNotFitError:
+        return
+    plan[at] = ended
+
+
+def _curved_targets(depth: float, copies: Sequence[Copy], part: _Part) -> list[tuple[tuple[str, str], float, float]]:
+    """The faces a hole ``depth`` deep from a curved face may be cut up to instead (item 2b's fourth step), each with
+    its offset and the depth it then goes to: flat faces of items with one copy, not turned nor inside a hollow,
+    square to every copy's axis and as far behind each copy's point, by at least ``depth``; the offset what is left,
+    on the grid sizes are drawn on, the depth what is left of that (a point round a side or on a ball is off the
+    grid)."""
+    found = []
+    for (item, index, name), g in part.flats.items():
+        if index != 0 or g.turned or name.startswith("inner") or len(part.copies.get(item, ())) != 1:
+            continue
+        behind = []
+        for c in copies:
+            d = _v(c.direction)
+            if abs(abs(float(fv.matmul(g.normal, d))) - 1.0) > 1e-9:
+                break
+            behind.append(float(fv.matmul(_v(c.point) - g.centre, d)))
+        else:
+            if max(behind) - min(behind) > 1e-9:
+                continue
+            offset = _q(behind[0] - depth)
+            deep = behind[0] - offset
+            if offset >= 0.0 and deep > GAP and abs(deep - depth) < 1e-3:
+                found.append(((item, name), offset, deep))
+    return found
+
+
+def _curved_depths_hold(f: Feature, made: Sequence[Copy], part: _Part) -> None:
+    """A hole up to a face from a curved face (item 2b's fourth step), as the generator reads its own faces: each
+    copy's depth from its own point to that face's plane, square to it, less its offset, is the depth it was drawn
+    with (a :class:`DoesNotFitError` where it isn't, or that face isn't one Forge cuts up to)."""
+    assert f.end is not None and f.end.face is not None and f.depth is not None
+    item, name = f.end.face
+    target = part.flats.get((item, 0, name))
+    if target is None or target.turned or name.startswith("inner") or len(part.copies.get(item, ())) != 1:
+        raise DoesNotFitError(f"{f.id}: the generator cuts up to a flat face of an item with one copy, not {item}'s {name}")
+    for c in made:
+        d = _v(c.direction)
+        if abs(abs(float(fv.matmul(target.normal, d))) - 1.0) > 1e-9:
+            raise DoesNotFitError(f"{f.id}: {item}'s {name} isn't square to copy {c.index + 1}")
+        deep = float(fv.matmul(_v(c.point) - target.centre, d)) - f.end.offset
+        if abs(deep - f.depth) > 1e-6:
+            raise DoesNotFitError(f"{f.id}: copy {c.index + 1} goes {deep:g} mm up to {item}'s {name}, not {f.depth:g}")
 
 
 #: How often a blind cut on a turned item's face or a leaning box's side that :func:`_everything_now_and_then` ends is
@@ -6500,7 +6627,8 @@ def _changes(f: Feature, plan: Plan) -> Iterator[tuple[str, list[Feature]]]:
     if f.latitude is not None:
         # On a ball's surface: a little further up or down it, and a little further round its pole.
         yield "place.latitude", [replace(f, latitude=_q(f.latitude + d, 0.5)) for d in (8.0, -8.0, 16.0, -16.0)]
-        yield "place.angle", [replace(f, angle=_q((f.angle or 0.0) + d, 0.5)) for d in (15.0, -15.0, 40.0, -40.0)]
+        if abs(f.latitude - 90.0) > 1e-9:  # at its pole, round it is where it is
+            yield "place.angle", [replace(f, angle=_q((f.angle or 0.0) + d, 0.5)) for d in (15.0, -15.0, 40.0, -40.0)]
     elif f.angle is not None:
         # A hole turned a little round its side; something standing round it, a quarter or a half.
         turned = _draw(f.kind).turned(f.angle)

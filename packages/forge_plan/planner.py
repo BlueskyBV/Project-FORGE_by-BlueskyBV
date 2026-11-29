@@ -11,7 +11,7 @@ spec and the choice.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from forge_ir.v2 import DocumentV2
 from forge_spec.checks import SpecReport
@@ -189,6 +189,12 @@ class Plan:
 
     def document(self, choice: Mapping[str, int] | None = None) -> DocumentV2:
         return self.written(choice).document
+
+    def upright(self) -> Plan:
+        """The plan of the part as drafted, not turned (schema 1.12): its items as they are, without the whole part's
+        turns after them; what the second kernel is held to (forge_occ.agreement), as the judge asks each view moved
+        back."""
+        return replace(self, turns=(), turned_by="")
 
     def applying(self, choice: Mapping[str, int], key: str) -> list[int]:
         """Every construction of a planned item whose proof holds on the part made so far with ``choice``, in order."""

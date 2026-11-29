@@ -1644,35 +1644,10 @@ def _end_depth(item: Item, face: FlatFace, layout: Layout, at: str) -> tuple[boo
                 for corner in itertools.product(*zip(copy.lo, copy.hi, strict=True)):
                     reach = max(reach, level - sum(corner[k] * n[k] for k in range(3)))
         return True, reach + THROUGH_PAST
+    depth = _up_to_from(item, centre, n, layout, at, face.depth_sources)
+    if depth is None:
+        return False, None
     target, name = end.face.item, end.face.face
-    here = at + pointer("depth", "up_to")
-    if target not in layout.instances:
-        if target not in layout.items:
-            layout.issue("fault", here, f"no item {target!r} to cut up to")
-        return False, None  # not placed: its own problem says why
-    if len(layout.instances[target]) != 1:
-        layout.issue("unable", here, f"{target} has {len(layout.instances[target])} copies: Forge cuts up to a face of "
-                     "an item with one, for now")  # fmt: skip
-        return False, None
-    other = layout.faces.get((target, 0), {}).get(name)
-    if name not in KINDS[layout.kinds[target]].faces:
-        layout.issue("fault", here, f"{target} has no face {name!r}")
-        return False, None
-    if not isinstance(other, FlatFace):
-        layout.issue("unable", here, f"{target}'s {name} isn't a flat face: Forge cuts up to the plane of a flat face")
-        return False, None
-    m = other.frame.n
-    if abs(abs(sum(m[k] * n[k] for k in range(3))) - 1.0) > EPS:
-        layout.issue("unable", here, f"{target}'s {name} face isn't square to {item.id}: Forge cuts up to a face "
-                     "parallel to the one it is cut into, for now")  # fmt: skip
-        return False, None
-    offset = mm(end.offset) if end.offset is not None else 0.0
-    depth = level - sum(other.centre[k] * n[k] for k in range(3)) - offset
-    if depth <= EPS:
-        layout.problem("question", here, f"the plane of {target}'s {name} face"
-                       + (f", {offset:g} mm back," if offset else "") + f" isn't behind {item.id}'s mouth",
-                       [*([end.offset] if end.offset is not None else []), *layout.values_of(face.depth_sources)])  # fmt: skip
-        return False, None
     bore = item.get("counterbore")
     if isinstance(bore, Counterbore) and mm(bore.depth) >= depth - EPS:
         layout.problem("question", at + pointer("counterbore"),
@@ -1681,6 +1656,51 @@ def _end_depth(item: Item, face: FlatFace, layout: Layout, at: str) -> tuple[boo
                        [bore.depth, *([end.offset] if end.offset is not None else [])])  # fmt: skip
         return False, None
     return True, depth
+
+
+def _up_to_from(item: Item, point: Vec, n: Vec, layout: Layout, at: str, depth_sources: tuple[Source, ...] = (),
+                copy: int | None = None, *, curved: bool = False) -> float | None:  # fmt: skip
+    """How deep a cut up to a face goes from ``point``, along ``-n`` (``n`` out of its face): to the plane of that flat
+    face of an item with one copy, square to the cut there, less its offset (item 2b's first step; from a curved face,
+    each copy from its own point, its fourth). None where it can't be (the problem is said)."""
+    end = end_of(item)
+    assert isinstance(end, UpToFace)
+    target, name = end.face.item, end.face.face
+    here = at + pointer("depth", "up_to")
+    if target not in layout.instances:
+        if target not in layout.items:
+            layout.issue("fault", here, f"no item {target!r} to cut up to")
+        return None  # not placed: its own problem says why
+    if len(layout.instances[target]) != 1:
+        layout.issue("unable", here, f"{target} has {len(layout.instances[target])} copies: Forge cuts up to a face of "
+                     "an item with one, for now")  # fmt: skip
+        return None
+    other = layout.faces.get((target, 0), {}).get(name)
+    if name not in KINDS[layout.kinds[target]].faces:
+        layout.issue("fault", here, f"{target} has no face {name!r}")
+        return None
+    if not isinstance(other, FlatFace):
+        layout.issue("unable", here, f"{target}'s {name} isn't a flat face: Forge cuts up to the plane of a flat face")
+        return None
+    m = other.frame.n
+    which = f"{item.id}" if copy is None else f"{item.id} copy {copy + 1}"
+    if abs(abs(sum(m[k] * n[k] for k in range(3))) - 1.0) > EPS:
+        if not curved:
+            layout.issue("unable", here, f"{target}'s {name} face isn't square to {item.id}: Forge cuts up to a face "
+                         "parallel to the one it is cut into, for now")  # fmt: skip
+        else:  # from a curved face: square to the cut where it is, as each copy goes in along its own way
+            layout.problem("question", here, f"{target}'s {name} face isn't square to {which} where it goes in: "
+                           "should it go to a depth, or stand where it is square to it?", _place_values(item))  # fmt: skip
+        return None
+    offset = mm(end.offset) if end.offset is not None else 0.0
+    level = sum(point[k] * n[k] for k in range(3))
+    depth = level - sum(other.centre[k] * n[k] for k in range(3)) - offset
+    if depth <= EPS:
+        layout.problem("question", here, f"the plane of {target}'s {name} face"
+                       + (f", {offset:g} mm back," if offset else "") + f" isn't behind {which}'s mouth",
+                       [*([end.offset] if end.offset is not None else []), *layout.values_of(depth_sources)])  # fmt: skip
+        return None
+    return depth
 
 
 def _next_on(item: Item) -> float | None:
@@ -1693,13 +1713,31 @@ def _next_on(item: Item) -> float | None:
 def _curved_end(item: Item, layout: Layout, at: str, where: str) -> bool:
     """Round a side from outside, on a ball's surface or on a cone's side, and on a turned or leaning item's face, a
     cut goes through the next face as on a flat one, how deep as the preview finds it, and through everything, as far
-    as everything made before it reaches along its axis from its point (item 2b's third step); up to a face only from
-    a flat face, for now: whether this one isn't such a cut (False: the problem is said)."""
-    if SOLVE[item.kind].cut and isinstance(end_of(item), UpToFace):
+    as everything made before it reaches along its axis from its point (item 2b's third step); a hole up to a face
+    too, each copy to that face's plane from its own point (its fourth), but not round what stands on a turned or
+    leaning item's face, for now: whether this one isn't such a cut (False: the problem is said)."""
+    if SOLVE[item.kind].cut and isinstance(end_of(item), UpToFace) and layout.motion is not None:
         layout.issue("unable", at + pointer("depth"),
-                     f"Forge cuts up to a face from a flat face, for now, not {where}")  # fmt: skip
+                     f"Forge cuts up to a face {where} of what stands on a turned or leaning item's face in a later "
+                     "step")  # fmt: skip
         return False
     return True
+
+
+def _curved_up_to(item: Item, points: Sequence[tuple[Vec, Vec]], layout: Layout, at: str,
+                  depth_sources: tuple[Source, ...]) -> list[float] | None:
+    """A hole up to a face from a curved face (item 2b's fourth step): each copy's depth from its own point along its
+    own way (``points``: each copy's point and its way out of the face), as :func:`_up_to_from`; None where one can't
+    be (said), or for any other cut ([])."""
+    if not isinstance(end_of(item), UpToFace):
+        return []
+    found = []
+    for k, (point, out) in enumerate(points):
+        depth = _up_to_from(item, point, out, layout, at, depth_sources, k if len(points) > 1 else None, curved=True)
+        if depth is None:
+            return None
+        found.append(depth)
+    return found
 
 
 def _everything_from(point: Vec, out: Vec, layout: Layout) -> float:
@@ -1908,7 +1946,7 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
         elif _choice_of(item, "along") != axis:
             why = (f"round a side, Forge cuts a slot along the side's axis ({axis}), a keyway, for now, not along "
                    f"{_choice_of(item, 'along')}")  # fmt: skip
-        elif isinstance(end_of(item), (ThroughNext, ThroughEverything)):
+        elif isinstance(end_of(item), (ThroughNext, ThroughEverything, UpToFace)):
             why = "round a side, a slot goes in to a depth or right through, for now"
         if why is not None:
             layout.issue("unable", at, why)
@@ -1957,7 +1995,8 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
         layout.issue("fault", at + pointer("place", others[0]),
                      f"on a round side, position along {axis} and an angle only")  # fmt: skip
         return []
-    if face.half is not None and entry.cut and _is_through(item) and not isinstance(end_of(item), ThroughNext):
+    if face.half is not None and entry.cut and ((_is_through(item) and not isinstance(end_of(item), ThroughNext))
+                                                or isinstance(end_of(item), UpToFace)):  # fmt: skip
         layout.issue("unable", at + pointer("depth"),
                      f"Forge cuts a blind hole into a tab's round end, or one through the next face, for now: give the hole into {host[0]} a depth")  # fmt: skip
         return []
@@ -2096,6 +2135,15 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
         )
     if len(footprints) > 1:
         _check_round_overlaps(item, face, footprints, layout, at, first)
+    up_to: float | None = None
+    if entry.cut and face.outward:  # a hole up to a face, each copy from its own point (item 2b's fourth step)
+        depths = _curved_up_to(item, [(c.instance.origin, c.instance.normal) for c in out], layout, at,
+                               face.depth_sources)  # fmt: skip
+        if depths is None:
+            return []
+        if depths:
+            out = [replace(c, instance=replace(c.instance, depth=d)) for c, d in zip(out, depths, strict=True)]
+            up_to = max(depths)
     if entry.cut:
         # Round a side, only how far the mouth reaches counts: any axes give it; on a round-ended tab's end, where. A
         # keyway's, how far it reaches round the side: along the axis the side is the same all the way.
@@ -2106,7 +2154,7 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
         else:
             _check_depth(item, _outline(item, layout, ("x", "y")),
                          lambda mouth: min(face.material_under(mouth, (angle, 0.0)) for angle in angles), layout, at,
-                         face.depth_sources,
+                         face.depth_sources, up_to=up_to,
                          most_of=lambda mouth: min(_most_round_a_side(face, mouth, angle) for angle in angles))  # fmt: skip
         bore = face.radius - face.wall
         hole = layout.diameters.get(item.id, 0.0) / 2
@@ -2333,23 +2381,32 @@ def _ball_instances(item: Item, face: BallFace, host: tuple[str, int, str], layo
                      "Forge cuts right through a whole ball only, standing on nothing, for now: go through the next "
                      f"face, or through everything, or give the hole into {host[0]} a depth")  # fmt: skip
         return []
-    if entry.cut:
-        _check_depth(item, outline, lambda mouth: face.material_under(mouth, (angles[0], latitude)), layout, at,
-                     face.depth_sources,
-                     most_of=lambda mouth: face.most_material_under(mouth, (angles[0], latitude)))  # fmt: skip
-    if len(angles) > 1:
-        _check_ball_overlaps(item, face, angles, latitude, far, layout, at, first)
     frame = face.frame
     pole = face.frame_at((1.0, 0.0), (0.0, 1.0))
-    out: list[_Copy] = []
+    motions: list[Rigid | None] = []
     for angle in angles:
         motion: Rigid | None = None
         if abs(latitude - 90.0) > EPS or abs(math.remainder(angle, 360.0)) > EPS:
             # Down from its pole to its latitude about the line through its centre along v, then round its pole.
             down = Rigid.turn_about(frame.origin, frame.v, *_turn(90.0 - latitude))
             motion = Rigid.turn_about(frame.origin, frame.n, *_turn(angle)).after(down)
+        motions.append(motion)
+    depths: list[float] = []
+    if entry.cut:  # a hole up to a face, each copy from its own point (item 2b's fourth step)
+        found = _curved_up_to(item, [(pole.origin, pole.n) if m is None else (m.point(pole.origin), m.vector(pole.n))
+                                     for m in motions], layout, at, face.depth_sources)  # fmt: skip
+        if found is None:
+            return []
+        depths = found
+        _check_depth(item, outline, lambda mouth: face.material_under(mouth, (angles[0], latitude)), layout, at,
+                     face.depth_sources, up_to=max(depths) if depths else None,
+                     most_of=lambda mouth: face.most_material_under(mouth, (angles[0], latitude)))  # fmt: skip
+    if len(angles) > 1:
+        _check_ball_overlaps(item, face, angles, latitude, far, layout, at, first)
+    out: list[_Copy] = []
+    for k, motion in enumerate(motions):
         out.append(_Copy(Instance(item.id, 0, pole.origin, pole.n, host, axes if entry.adds else None,
-                                  depth=_next_on(item)),
+                                  depth=depths[k] if depths else _next_on(item)),
                          face.wall, face.depth_sources, motion=motion))  # fmt: skip
     return out
 
@@ -2465,18 +2522,26 @@ def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layo
     if abs(along) + foot > half + EPS:
         layout.problem("question", at, f"{item.id} runs past the end of {host[0]}'s side", along_values)
         return []
-    if entry.cut:
+    depths: list[float] = []
+    if entry.cut:  # a hole up to a face, each copy from its own point (item 2b's fourth step)
+        found = _curved_up_to(item, [(here.origin, here.n) for here in (face.frame_at(_turn(a), along) for a in angles)],
+                              layout, at, face.depth_sources)  # fmt: skip
+        if found is None:
+            return []
+        depths = found
         _check_depth(item, _outline(item, layout, ("x", "y")),
                      lambda mouth: face.material_under(mouth, (0.0, along)), layout, at, face.depth_sources,
+                     up_to=max(depths) if depths else None,
                      most_of=lambda mouth: face.most_material_under(mouth, (0.0, along)))  # fmt: skip
     if len(angles) > 1:
         _check_cone_overlaps(item, face, angles, along, across_size, layout, at, first)
     material = face.material_under((disc(across_size),), (0.0, along))
     out: list[_Copy] = []
-    for angle in angles:
+    for k, angle in enumerate(angles):
         here = face.frame_at(_turn(angle), along)
         if entry.cut:
-            out.append(_Copy(Instance(item.id, 0, here.origin, here.n, host, None, depth=_next_on(item)), material,
+            out.append(_Copy(Instance(item.id, 0, here.origin, here.n, host, None,
+                                      depth=depths[k] if depths else _next_on(item)), material,
                              face.depth_sources))  # fmt: skip
             continue
         below = 90.0 * math.floor(angle / 90.0 + EPS)

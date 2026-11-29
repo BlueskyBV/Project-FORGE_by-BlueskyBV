@@ -24,7 +24,7 @@ from forge_spec.draft import (
     Item,
     PartSpec,
 )
-from forge_spec.ends import ThroughNext, end_of
+from forge_spec.ends import ThroughEverything, ThroughNext, end_of
 from forge_spec.geometry import (
     EPS,
     BallFace,
@@ -299,7 +299,7 @@ def side_air_boxes(
         radius, widest = PLAN[item.kind].widest(ctx, item)
         w, d = copy.origin, neg(copy.normal)
         mouth = _bounds_of_cylinder(add(w, d, -CARRY), d, widest, CARRY)
-        if copy.depth is not None:  # through the next face: out of the part all across there (2b's third step)
+        if copy.depth is not None and _comes_out(item):  # out of the part all across there (2b's third step)
             return mouth, _bounds_of_cylinder(add(w, d, copy.depth), d, radius, CARRY)
         if not _through(item) or not isinstance(face, BallFace) or face.dome:
             return mouth, None
@@ -314,7 +314,7 @@ def side_air_boxes(
     mouth = None
     if face.outward:  # into a bore or a hollow a hole starts at the axis, in air
         mouth = _bounds_of_cylinder(add(w, d, -CARRY), d, widest, CARRY)
-    if copy.depth is not None:  # through the next face: out of the part all across there (2b's third step)
+    if copy.depth is not None and _comes_out(item):  # out of the part all across there (2b's third step)
         return mouth, _bounds_of_cylinder(add(w, d, copy.depth), d, radius, CARRY)
     if not _through(item):
         return mouth, None
@@ -327,6 +327,13 @@ def side_air_boxes(
         if not _inside_holds(ctx, copy, face, radius):
             return mouth, None
     return mouth, _bounds_of_cylinder(add(w, d, depth), d, radius, CARRY)
+
+
+def _comes_out(item: Item) -> bool:
+    """Whether a cut whose copy's depth the solver worked out comes out of the part there: through the next face or
+    through everything (2b's third step), not up to a face, whose floor is in the material (its fourth: a hole up to a
+    face from a dome's top, its tool carried past its floor, went 0.05 mm too deep)."""
+    return isinstance(end_of(item), (ThroughNext, ThroughEverything))
 
 
 def _keyway_air_boxes(item: Item, copy: Instance, face: SideFace) -> tuple[tuple[Vec, Vec] | None, tuple[Vec, Vec] | None]:

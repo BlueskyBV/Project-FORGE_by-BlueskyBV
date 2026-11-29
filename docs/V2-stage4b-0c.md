@@ -2462,6 +2462,102 @@ before the first paid one:
 
 Tests: `tests/test_v2_occ_apart.py`.
 
+**2b's fourth step, planned (revision 21, 29 November 2026): a second
+direction, the mid-plane, and where an item starts.** What is left of
+item 2's protocol (4b plan, 2.2 item 2: "two directions with their own end
+conditions, and start conditions (from a face, a vertex, an offset)", and
+the symmetric end), and the rows V2-gaps.md gives this step. First the
+rows, which change no schema (each is an end a draft can say today, which
+Forge says it can't yet make there):
+
+- **Up to a face from a curved face** (`placement._curved_end`): round a
+  rod's side from outside, on a ball's or a dome's surface, on a cone's
+  side, a cut goes up to the plane of a flat face square to its axis where
+  it is, as from a flat face; each copy its own depth from its own point,
+  a copy whose axis isn't square to the face asked about.
+- **From inside a bore** (`placement._flat_end_only`): through everything,
+  through the next face and up to a face, as from outside.
+- **The preview's refusals said as what they are** (`resolve._first_out`,
+  `_made_before`): a cut through the next face with no material under its
+  mouth, or that never comes out, asked about or CAN'T as the solver says
+  of a cut that does neither; what is made before it that doesn't place
+  or build, that item's own ending, not the cut's.
+
+**Up to a face from a curved face, as built (revision 21).** As planned,
+for a hole. **The solver** works each copy's depth out from its own point
+along its own way (`placement._up_to_from`, `_curved_up_to`), round a side
+from outside, on a ball's or a dome's surface and on a cone's side, and
+holds it as a blind one's (`_check_depth`'s `up_to`); a copy not square to
+the face is asked about; a keyway, a hole into a tab's round end, and one
+round what stands on a turned or leaning item's face are UNABLE, for now.
+**The judge** works it out its own way (`place._up_to_at`), each copy's
+span to it. **The planner** builds it from the solver's depth; its tool is
+no longer carried past a floor that is in the material (`tools._comes_out`:
+a hole down from a dome's top went 0.05 mm too deep, which the judge's face
+accounting caught). **The generator** (stream "forge-eval up to round", 0.3
+of blind holes on a ball or round a side) squares the hole first, to the
+ball's pole or the quarter turn round the side nearest it, then cuts it up
+to a flat face square to every copy and as far behind each, as deep as
+drawn (the offset on the grid, the depth what is left); it reads each copy's
+depth from its own faces again as it builds (`_curved_depths_hold`). A hole
+at a ball's pole has no angle round it to move: its mutants don't.
+Tests: `tests/test_v2_plan_upto_curved.py`.
+
+**What e8e2b8b's exit pairs found.** Two of 10,000 generated parts, each
+turned whole (schema 1.12), failed:
+
+- 7080: the second kernel put one point of 66,392 on the other side, by a
+  pocket's edge turned 68.5 degrees, where the implicit kernel's grid runs
+  along the part's axes. A rigid turn changes neither kernel's part: `forge
+  build` and the exit harness hold the two together on the part as drafted
+  (`Plan.upright`), as the judge asks each view moved back.
+- 8881: which mutant a seed draws moved with the turns' leaves; the one now
+  drawn, a cone 0.9 mm wider at its top, wasn't built: two holes through
+  everything from opposite sides of its side crossed at 15 degrees at its
+  axis, their walls meeting along long thin curves OpenCascade held only
+  loosely. The generator keeps a hole's own copies through everything from
+  crossing at less than 20 degrees (`_ALL_SLANT`), as it keeps rods of one
+  size from crossing.
+
+Then three minors, as revision 17 decided: none changes what a draft
+means, each is an ability. The corpus asks for none of them yet (every
+one of its parts builds without), so each comes as the plan orders it,
+the bodies' first, as the corpus's pins and rods through a plate are
+drafted today as bodies at their own place:
+
+1. **A body's second direction and mid-plane (schema 1.14).** A body
+   standing on a flat face (a block, a post, a boss, a cylinder, a tube, a
+   cone, an extrusion) may take `second`, a size: how far it goes on
+   behind its foot, into the face and through what is under it (a pin
+   through a plate, sticking out below it); or `symmetric` (true): its
+   length (a block's or a post's height) half each way from the face. A
+   body at its own place may take `symmetric` too: its length half each
+   way from its point (three rods crossing at their centres, each at the
+   centre). The solver reckons its box both ways and asks where what
+   comes out of the far face is made where a cut made before it is (as
+   at its own place); the judge's oracle builds it so, its far end held
+   where it is out of the part, by face accounting where it is buried; the
+   planner builds it from behind its foot; the generator draws pins
+   through a plate now and then.
+2. **A cut's second direction and mid-plane (schema 1.15).** A cut square
+   to a flat face may take `second`, its own end out of the face (blind,
+   or through everything): through what stands over its mouth (a hole
+   through a plate and the boss on it, from the plate's face); or
+   `symmetric`. What it cuts out of the face is what stands over its
+   mouth, made before it; what is made after it there is asked about.
+3. **Where an item starts (schema 1.16).** `start: {"offset": size}`,
+   signed along the face's outward normal: a cut's mouth or a body's foot
+   that far out of the face or into it. A body whose foot is off the face
+   must reach it by its second direction, or it meets nothing (CAN'T); a
+   cut that starts inside the material is asked about (it would be closed
+   at its mouth). Starting from a vertex, or up to one, waits for datums
+   (4b.0 item 8): the writer says so in `unable`.
+
+Each is built in every program and proven as the steps before it were
+(each program's layout, the oracle, the planner, the generator's draws,
+the second kernel, the exit harness old against new) before the next
+starts.
+
 ### 3.6 The proof, and what each step costs
 
 | Step | Proof | Runner time |

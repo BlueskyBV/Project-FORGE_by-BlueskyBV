@@ -18,6 +18,8 @@
 - **The generator** turns the part now and then: its brief says so, its
   draft is 1.12, its truth is graded moved back, and its mutants move an
   angle and change an axis.
+- **The second kernel** is held to the part as drafted, the turns left
+  out of both.
 - **Two drafts turned otherwise** are a difference the person is asked.
 """
 
@@ -288,6 +290,29 @@ class TheGenerator(unittest.TestCase):
         assert case.truth is not None
         self.assertEqual(grade(case.truth, ViewProxy(BrepView(shape))).problems(), [])
         self.assertEqual(judge.first_failure(ViewProxy(BrepView(shape)), 1), None)
+
+
+@needs_occ
+class TheSecondKernel(unittest.TestCase):
+    def test_holds_the_part_as_drafted(self) -> None:
+        # A rigid turn changes neither kernel's part; the implicit kernel's grid runs along the part's axes, and a
+        # pocket's edge turned 68.5 degrees put one point of 66,392 on its other side (generated part 7080): forge
+        # build holds the two together on the part as drafted.
+        from forge_occ.agreement import agree
+        from forge_occ.planned import build_plan
+        from forge_plan import plan
+        from forge_spec.lock import lock
+
+        b, d = _bar()
+        planned = plan(lock(check_draft(b, read_answer(d)), b, by="draft", strict=False))
+        built = build_plan(planned)
+        assert built.result is not None
+        upright = planned.upright()
+        self.assertTrue(planned.turns)
+        self.assertEqual(upright.turns, ())
+        self.assertIn("part_turned", planned.document(built.choice).to_json())
+        self.assertNotIn("part_turned", upright.document(built.choice).to_json())
+        self.assertTrue(agree(upright.document(built.choice), "part").holds)
 
 
 class TwoDraftsTurnedOtherwise(unittest.TestCase):

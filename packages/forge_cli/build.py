@@ -372,7 +372,10 @@ def _build(run: _Run) -> str:
         return _finish(run, "UNABLE")
     assert built.result is not None and document is not None
     _judge_brep(run, built.result.shape)
-    _agreement(run, document, built.result)
+    if planned.turns:  # the whole part turned (schema 1.12): the two kernels held together on it as drafted
+        _agreement(run, planned.upright().document(built.choice), None)
+    else:
+        _agreement(run, document, built.result)
     _files(run, built.result.shape, file_stem(confirmed.spec.name))
     if run.held:
         return _finish(run, "HELD")
@@ -432,7 +435,10 @@ def _judge_brep(run: _Run, shape: Any) -> None:
 
 
 def _agreement(run: _Run, document: Any, result: Any) -> None:
-    """The second kernel's opinion: the implicit kernel builds the document down-converted, and the two parts are held together."""
+    """The second kernel's opinion: the implicit kernel builds the document down-converted, and the two parts are held
+    together; the exact part built afresh from the document where ``result`` is None (the part turned, held together
+    as drafted: a rigid turn changes neither's shape, and the implicit kernel's grid runs along the part's axes,
+    generated part 7080's pocket turned 68.5 degrees putting one point of 66,392 on its other side)."""
     from forge_occ.agreement import agree
 
     started = time.perf_counter()

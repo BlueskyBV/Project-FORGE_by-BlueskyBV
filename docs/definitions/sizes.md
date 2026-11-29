@@ -141,10 +141,19 @@ bottom; from a leaning post's side to the plate's side. A face at a slant
 to it, as every face is to a leaning item's far face, isn't one Forge cuts
 up to.
 
-For now up to a face is cut from a flat face only, not round a side, on a
-ball or a cone; none of the three leaning; and nothing goes through the
-next face, through everything or up to a face from inside a bore: Forge
-says it can't, and why.
+A **hole** goes up to a face round a rod's or a tube's side from outside,
+and on a ball's or a dome's surface or a cone's side, too (item 2b's fourth
+step): each copy to that face's plane from its own point, square to it
+there, less the offset; a copy not square to it is asked about (where is
+it to go?), and the depth each comes to is held as a blind hole's is. A
+dome's top down to 2 mm above the block it stands on; into a rod's side up
+to the plane of a wall's face beside it.
+
+For now up to a face is cut by a hole only from a curved face (not a
+keyway, nor into a tab's round end), not round the side of what stands on
+a turned or leaning item's face, and none of them leaning; and nothing
+goes through the next face, through everything or up to a face from inside
+a bore: Forge says it can't, and why.
 
 ## Sizes from standard tables
 

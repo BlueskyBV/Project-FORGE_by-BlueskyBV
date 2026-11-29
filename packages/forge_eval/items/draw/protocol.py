@@ -24,6 +24,7 @@ from forge_eval.generator import (
     DoesNotFitError,
     Feature,
     Plan,
+    _curved_depths_hold,
     _exit_over,
     _first,
     _Flat,
@@ -229,8 +230,9 @@ class DrawKind:
         for host_copy in part.copies.get(host, []):
             key = (host, host_copy.index, face_name)
             everything = f.end is not None and f.end.face is None and not f.end.next
+            up_to = f.end is not None and f.end.face is not None  # from a curved face too (item 2b's fourth step)
             if f.end is not None and key not in part.flats and not (f.end.next and (key in part.balls or key in part.cones)) \
-                    and not (everything and (key in part.balls or key in part.cones or key in part.rounds)):  # fmt: skip
+                    and not ((everything or up_to) and (key in part.balls or key in part.cones or key in part.rounds)):  # fmt: skip
                 # Through the next face also on a ball's surface or a cone's side, and through everything round a side
                 # too (item 2b's third step).
                 raise DoesNotFitError(f"{f.id}: the generator ends a cut by a condition on a flat face, or through the "
@@ -250,6 +252,9 @@ class DrawKind:
                 raise DoesNotFitError(
                     f"{f.id}: {host} has no face {face_name} that takes things"
                 )
+            if f.end is not None and f.end.face is not None and key not in part.flats:
+                # Up to a face from a curved face (item 2b's fourth step): each copy as deep as drawn, to its plane.
+                _curved_depths_hold(f, made, part)
         part.copies[f.id] = made
 
     def shell(self, f: Feature, plan: Any, part: Any) -> None:

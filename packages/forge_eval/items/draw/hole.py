@@ -77,8 +77,10 @@ class Hole(DrawKind):
             )
         # Through everything (item 2b's third step): from its point along its radius, through what is behind it too.
         everything = f.end is not None and f.end.face is None and not f.end.next
-        if f.end is not None and not everything:
-            raise DoesNotFitError(f"{f.id}: round a side, a hole is blind, right through it or through everything")
+        up_to = f.end is not None and f.end.face is not None and f.depth is not None  # as deep as drawn (2b's fourth)
+        if f.end is not None and not (everything or (up_to and side.half is None and not side.leans)):
+            raise DoesNotFitError(f"{f.id}: round a side, a hole is blind, right through it, through everything or up "
+                                  "to a face")  # fmt: skip
         r = f.sizes["diameter"] / 2
         w = side.frame.n
         zero, quarter = side.frame.u, side.frame.v

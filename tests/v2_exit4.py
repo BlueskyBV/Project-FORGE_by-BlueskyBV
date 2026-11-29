@@ -304,7 +304,9 @@ def _views(
     shape = built.result.shape
     entry: dict[str, Any] = {}
     record["views"] = entry
-    report = agree(plan.document(built.choice), "part", exact=built.result)
+    # The whole part turned (schema 1.12): the two kernels held together on it as drafted, as forge build holds them.
+    report = (agree(plan.upright().document(built.choice), "part") if plan.turns
+              else agree(plan.document(built.choice), "part", exact=built.result))  # fmt: skip
     entry["agreement"] = {"holds": report.holds, "disagreements": report.disagreements,
                           "names_missing": report.names["missing"][:5],
                           "names_mismatched": report.names["mismatched"][:5],

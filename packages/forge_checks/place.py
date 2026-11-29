@@ -2209,6 +2209,15 @@ def _end_depth(item: Item, face: FlatFace, point: Vec, layout: _Layout) -> float
         return reach + _THROUGH_PAST
     if not isinstance(end, UpToFace):
         return None
+    return _up_to_at(item, point, n, layout)
+
+
+def _up_to_at(item: Item, point: Vec, n: Vec, layout: _Layout) -> float:
+    """How deep a cut up to a face goes from ``point`` along ``-n`` (``n`` out of its face), as the judge has it: to
+    that flat face's plane, square to the cut there, less its offset (item 2b's first step; from a curved face, each
+    copy from its own point, its fourth)."""
+    end = end_of(item)
+    assert isinstance(end, UpToFace)
     target = layout.copies.get(end.face.item)
     if target is None or len(target) != 1:
         raise PlaceError(item.id, f"it is cut up to a face of {end.face.item}, which isn't one item placed before it")
@@ -2217,7 +2226,8 @@ def _end_depth(item: Item, face: FlatFace, point: Vec, layout: _Layout) -> float
         raise PlaceError(item.id, f"{end.face.item}'s {end.face.face} isn't a flat face to cut up to")
     m = other.frame.n
     if abs(abs(sum(m[k] * n[k] for k in range(3))) - 1.0) > TOL:
-        raise PlaceError(item.id, f"{end.face.item}'s {end.face.face} face isn't parallel to the face it is cut into")
+        raise PlaceError(item.id, f"{end.face.item}'s {end.face.face} face isn't square to it where it goes in")
+    level = sum(point[k] * n[k] for k in range(3))
     depth = level - sum(other.frame.origin[k] * n[k] for k in range(3)) - (
         _length(end.offset) if end.offset is not None else 0.0
     )
@@ -2604,8 +2614,8 @@ def _ball_copies(item: Item, ball: RoundBall, host: tuple[str, int, str], layout
     for n, angle in enumerate(angles):
         index = first + n
         if entry.taken:
-            if isinstance(end_of(item), (ThroughNext, ThroughEverything)):
-                depth = 0.0  # found where it is (item 2b's third step), below
+            if isinstance(end_of(item), (ThroughNext, ThroughEverything, UpToFace)):
+                depth = 0.0  # found where it is (item 2b's third step; up to a face, its fourth), below
             elif _through(item):
                 if ball.standing or ball.dome:
                     raise PlaceError(item.id, "right through a whole ball only, standing on nothing, for now")
@@ -2623,6 +2633,10 @@ def _ball_copies(item: Item, ball: RoundBall, host: tuple[str, int, str], layout
                                                  layout))  # fmt: skip
         elif entry.taken and isinstance(end_of(item), ThroughEverything) and not layout.upright:
             copy = _with_depth(copy, _everything_at(copy.point, copy.direction, layout))
+        elif entry.taken and isinstance(end_of(item), UpToFace):
+            if layout.upright:
+                raise PlaceError(item.id, "on a ball on a turned item's face, nothing is cut up to a face, yet")
+            copy = _with_depth(copy, _up_to_at(item, copy.point, copy.direction, layout))
         made.append(copy)
     return made
 
@@ -2681,10 +2695,13 @@ def _cone_copies(item: Item, cone: RoundCone, host: tuple[str, int, str], layout
         index = first + n
         if entry.taken:
             here = cone.frame_at(turn(angle), along)
+            if layout.upright and isinstance(end_of(item), UpToFace):
+                raise PlaceError(item.id, "on a cone on a turned item's face, nothing is cut up to a face, yet")
             depth = (1.0 if layout.upright and isinstance(end_of(item), (ThroughNext, ThroughEverything))  # where moved
                      else _next_round(item, here.origin, here.n, layout.diameters[item.id] / 2, layout)
                      if isinstance(end_of(item), ThroughNext)
                      else _everything_at(here.origin, here.n, layout) if isinstance(end_of(item), ThroughEverything)
+                     else _up_to_at(item, here.origin, here.n, layout) if isinstance(end_of(item), UpToFace)
                      else _mm(item, "depth"))  # fmt: skip
             made.append(Copy(item.id, index, host, here.origin, here.n, None, span=(0.0, depth)))
             continue
@@ -2716,6 +2733,12 @@ def _round_hole(item: Item, side: RoundSide, host: tuple[str, int, str], index: 
                 direction: Vec, layout: _Layout) -> Copy:  # fmt: skip
     radius = layout.diameters[item.id] / 2
     end = end_of(item)
+    if isinstance(end, UpToFace):  # item 2b's fourth step: from its own point, to that face's plane
+        if not side.outward or side.half is not None or layout.upright:
+            raise PlaceError(item.id, "a hole goes up to a face from the outside of a rod's or a tube's side only, for "
+                             "now")  # fmt: skip
+        depth = _up_to_at(item, point, direction, layout)
+        return Copy(item.id, index, host, point, direction, None, span=(0.0, depth))
     if isinstance(end, (ThroughNext, ThroughEverything)):  # item 2b's third step: on the oracle's shape, or its boxes
         if not side.outward:
             raise PlaceError(item.id, "from inside a bore, nothing goes through the next face or through everything, "

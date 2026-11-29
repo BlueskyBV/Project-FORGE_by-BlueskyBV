@@ -416,7 +416,8 @@ class RoundASideOnABallOrACone(unittest.TestCase):
         up_to = {"up_to": {"item": "ball", "face": "surface"}, "from": {"assumed": "down to it"}}
         for make, words in (
             (lambda b: [_ball(b), {**_round_hole(b, "ball", "surface", **_round(b, 45.0, 30.0)), "depth": up_to}],
-             "from a flat face, for now, not on a ball's surface"),
+             # A hole goes up to a face from a ball's surface since 2b's fourth step, to the plane of a flat one.
+             "isn't a flat face: Forge cuts up to the plane of a flat face"),
             (lambda b: [_tube(b), {**_round_hole(b, "rod", "bore"), "depth": _next()}], "the inside of a bore"),
         ):  # fmt: skip
             with self.subTest(words):
