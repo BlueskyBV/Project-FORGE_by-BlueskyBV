@@ -209,7 +209,9 @@ class EveryFaceHasOneName(unittest.TestCase):
 
     def test_faces_that_can_t_be_used(self) -> None:
         cases = [
-            (EXAMPLES["sphere"], "surface", "unable"),
+            # Right through a dome standing on something (one standing on nothing: revision 28, step 4).
+            ([PLATE, item("c", "sphere", diameter=a(20), portion=pick("upper_half"), on=on("plate", "+z"))], "surface",
+             "unable"),
             (EXAMPLES["cone"], "side", "unable"),
             ([item("c", "sphere", diameter=a(20), portion=pick("whole"))], "-end", "fault"),
             ([item("c", "cone", base_diameter=a(20), top_diameter=a(0), length=a(10))], "+end", "fault"),
@@ -560,13 +562,14 @@ class OnARoundSide(unittest.TestCase):
         layout = layout_of(self.rod, hole("c", "side", 5, depth=a(40), place=radial))
         self.assertIn("40 mm deep in 29.7902 mm of material", issues(layout)[0][1])
 
-    def test_only_holes_are_cut_into_a_round_side(self) -> None:
+    def test_a_hexagonal_pocket_round_a_side_waits(self) -> None:
+        # A rectangular or round one is cut there (revision 28, step 4: test_v2_plan_roundpocket.py).
         pocket = item(
             "p",
             "pocket",
             on=on("c", "side"),
-            shape=pick("circle"),
-            diameter=a(4),
+            shape=pick("hexagon"),
+            across_flats=a(4),
             depth=a(1),
         )
         self.assertEqual(kinds(layout_of(self.collar, pocket)), ["unable"])

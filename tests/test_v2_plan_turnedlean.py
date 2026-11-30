@@ -16,8 +16,9 @@ own turned axis after the turn is turning after leaning along it unturned).
 - **Built and judged:** each passes its own spec's judge, the second
   kernel agreeing; turned a degree more, or leaned a degree more, it fails
   it.
-- **The generator draws it:** generated part 68 leans a block turned 138
-  degrees and puts things on it, where the solver places them.
+- **The generator draws it:** generated part 130 leans a post turned 60
+  degrees and puts things on it, where the solver places them (68 did, until
+  revision 28's step 4 drew a pocket there instead of a keyway).
 """
 
 from __future__ import annotations
@@ -191,11 +192,11 @@ class TheGeneratorDrawsIt(unittest.TestCase):
         from forge_eval.generator import generate
         from test_v2_plan_leanround import solved_like_drawn
 
-        case = generate(68)
+        case = generate(130)
         found = {f.id: f for f in case.plan}
         self.assertIsNotNone(found["i1"].turn)
         self.assertIsNotNone(found["i1"].tilt)
-        for f in ("i1", "i2", "i3"):
+        for f in ("i1", "i2", "i3", "i5"):
             with self.subTest(item=f):
                 solved_like_drawn(self, case, found[f])
 

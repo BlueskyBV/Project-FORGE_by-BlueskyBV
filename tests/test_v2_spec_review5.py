@@ -568,12 +568,12 @@ class WhatDiffersIsSaidRightly(unittest.TestCase):
         rod = thing(
             "rod", "cylinder", diameter=given(10), length=given(50), axis=chose("z")
         )
-        pocket = thing("p", "pocket", shape=chose("rectangle"), length=given(6), width=given(4), depth=given(2),
+        pocket = thing("p", "pocket", shape=chose("hexagon"), across_flats=given(4), depth=given(2),
                        on={"item": "rod", "face": "side"})  # fmt: skip
         unable = check_draft(PART, draft("part", [rod, pocket]))
         self.assertEqual(
             [p.kind for p in unable.problems], ["unable"]
-        )  # a pocket round a side isn't made yet
+        )  # a hexagonal pocket round a side isn't made yet (a rectangular or round one is: revision 28, step 4)
         with self.assertRaises(ValueError):
             differences(unable, unable)
 
