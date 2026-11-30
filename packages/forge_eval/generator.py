@@ -3054,6 +3054,7 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
         if not cut:
             lo, hi = bounds(replace(solid, low=0.0))
             part.kept.append((f"{f.id} on {host}'s surface", lo - GAP / 2, hi + GAP / 2, f.id))
+            _ball_far(f, copy_index, p, (out, east, south), ball, latitude, (h1, h2), reach, part)
         meridian, east_name = TURN_AXES[ball.up[1]]
         made.append(Copy(f.id, copy_index, ball.key, _t(p), _t(out), None if cut else (east_name, meridian)))
     ball.taken += [(a, latitude, spread) for a in angles]
@@ -3183,6 +3184,40 @@ def _foot_in_cone(f: Feature, solid: Prism, cone: _Cone, part: _Part) -> None:
     within = points[cone.inside(points, 1e-3)]
     if len(within) and not np.all(Truth({}, (*part.steps, *part.late)).inside(within)):
         raise DoesNotFitError(f"{f.id}'s foot would fill what is cut into {cone.key[0]}")
+
+
+def _ball_far(f: Feature, index: int, p: Array, ways: tuple[Array, Array, Array], ball: _Ball, latitude: float,
+              half: tuple[float, float], reach: float, part: _Part) -> None:  # fmt: skip
+    """The far face of a boss or a post on a ball's or a dome's surface (V2-stage4b-0c.md 3.5, revision 28, step 1):
+    named as with it standing at the ball's pole, oriented as it is moved down to its latitude and round its pole (its
+    pole's first axis south there, its second east, as the solver moves it); the material under it the least along its
+    axis, its own height and the ball's, which runs through the ball's centre: through a free ball to its far side
+    ``sqrt(r^2 - reach^2)`` past the centre, through a dome or a ball standing in what it stands on to the plane through
+    the centre square to its pole, ``reach cot(latitude)`` short of it on its side nearer the rim, where that is
+    first. Nothing goes right through it (the solver holds the material under it as the least over all of it)."""
+    out, east, south = ways
+    r = ball.radius
+    least = r + math.sqrt(max(r * r - reach * reach, 0.0))
+    if ball.dome or ball.standing:
+        c, sp = _cos_sin(latitude)
+        least = min(least, r - reach * c / sp)
+    frame = ball.frame
+    up = ball.up
+    name = "+end" if _draw(f.kind).round_foot else up
+    axes = _flat_axes(up)
+
+    def moved(axis: str) -> Vec:
+        e = _v(unit_of("+" + axis))
+        return _t(float(fv.matmul(e, frame.u)) * south + float(fv.matmul(e, frame.v)) * east
+                  + float(fv.matmul(e, frame.n)) * out + 0.0)  # fmt: skip
+
+    meridian, east_name = TURN_AXES[up[1]]
+    sizes = {east_name: half[0], meridian: half[1]}  # its length round the pole, its width along its meridian
+    shape = "disc" if _draw(f.kind).round_foot else "rect"
+    key = (f.id, index, name)
+    height = f.sizes["height"]
+    part.flats[key] = _Flat(key, p + height * out, out.copy(), axes, shape, (sizes[axes[0]], sizes[axes[1]]),
+                            height + least, None, oriented=(moved(axes[0]), moved(axes[1])))  # fmt: skip
 
 
 def _foot_in_ball(f: Feature, solid: Prism, ball: _Ball, part: _Part) -> None:

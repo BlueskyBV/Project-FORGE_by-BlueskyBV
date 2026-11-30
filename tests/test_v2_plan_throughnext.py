@@ -852,8 +852,9 @@ class TheGeneratorDrawsThroughEverythingThere(unittest.TestCase):
 
         found = set()
         # 85 is drawn otherwise since nut traps came, 29 since cones are first bodies, 16 since a cut through everything
-        # from a curved face comes out only where nothing is (generated part 5468).
-        for seed in (0, 31, 98, 209):
+        # from a curved face comes out only where nothing is (generated part 5468), 31 since what stands on a ball takes
+        # things (revision 28, step 1).
+        for seed in (0, 98, 196, 209):
             case = generate(seed)
             part = _build(case.plan, False)
             for f in case.plan:

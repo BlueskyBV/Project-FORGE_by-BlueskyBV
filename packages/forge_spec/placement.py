@@ -3923,6 +3923,15 @@ def _place_on_hosts(item: Item, placed_item: Item, on: On, hosts: list[tuple[int
                     at: str) -> list[Instance]:  # fmt: skip
     """Every copy of an item, on every copy of its host, numbered in order: placed on each as the item names the face's
     axes, and standing as placed (:func:`as_placed`)."""
+    end = end_of(item)
+    if (SOLVE[item.kind].cut and isinstance(end, ThroughAll) and not isinstance(end, ThroughNext)
+            and any(isinstance(face, FlatFace) for _, face in hosts) and _stands_on_a_ball(on.item, layout)):  # fmt: skip
+        # On a flat face of what stands on a ball's surface (revision 28, step 1), or of what stands on that, the
+        # material under its far face is held as the least over all of it: right through is a later step.
+        layout.issue("unable", at + pointer("depth"),
+                     f"{on.item} stands on a ball's surface, or on what stands there: Forge cuts into its flat faces to "
+                     "a depth, through the next face or through everything, or up to a face, for now")  # fmt: skip
+        return []
     copies: list[_Copy] = []
     motions: list[Rigid | None] = []
     rounded: list[bool] = []  # each copy's host face curved (round a side, on a ball or a cone)
@@ -4506,11 +4515,69 @@ def _host_face(inst: Instance, layout: Layout) -> Face | None:
 
 
 def _curved_footed(item: Item, layout: Layout, key: tuple[str, int], face: Face | None) -> None:
-    """A boss or a post standing on a ball's surface or a cone's side (item 3b's second and third steps): its faces
-    take nothing, for now."""
+    """A boss or a post standing on a ball's surface or a cone's side (item 3b's second and third steps). On a ball's
+    or a dome's surface its far face takes things (V2-stage4b-0c.md 3.5, revision 28, step 1): placed on as at the
+    ball's pole, then moved, the material under it the least along its axis over all of it, its own height and the
+    ball's (:func:`_on_ball_under`). Its other faces, and those of what stands on a cone's side, take nothing, for
+    now."""
     where = "a cone's side" if isinstance(face, ConeFace) else "a ball's surface"
+    up = face.up if isinstance(face, BallFace) else ""
+    far = SOLVE[item.kind].far_face(up) if isinstance(face, BallFace) else None
     for name in list(layout.faces.get(key, {})):
+        found = layout.faces[key][name]
+        if isinstance(face, BallFace) and name == far and isinstance(found, FlatFace):
+            layout.faces[key][name] = replace(found, depth_below=_on_ball_under(item, face, layout), depth_model=None,
+                                              over=None, less=None)  # fmt: skip
+            continue
+        if isinstance(face, BallFace) and _clear_sides(found, up):
+            continue  # its sides from its point out, clear of the ball where its foot follows the curve below them
         layout.close(key, name, "unable", f"{item.id} stands on {where}: its faces take nothing, for now")
+
+
+def _clear_sides(face: Face, up: str) -> bool:
+    """Whether a face is a side of what stands round a side or on a ball, from its point out along ``up`` (its box's,
+    or a boss's round side), wholly clear of what it stands on where its foot follows the curve below it (revision 28,
+    step 3)."""
+    return (isinstance(face, FlatFace) and up[1] in face.axes) or (
+        isinstance(face, SideFace) and face.outward and face.axis == up[1])
+
+
+def _on_ball_under(item: Item, face: BallFace, layout: Layout) -> float:
+    """The least material under the far face of a boss or a post standing on a ball's or a dome's surface, along its
+    axis (V2-stage4b-0c.md 3.5, revision 28, step 1): its own height ``h``, and the ball's along the line through each
+    point of it, its axis through the ball's centre ``R`` in. Through a free ball, the line ``rho`` off its axis leaves
+    its far side, ``sqrt(R^2 - rho^2)`` past the centre; through a dome, or a ball seated in what it stands on, the
+    plane through the centre square to its pole first, ``rho cot(latitude)`` short of the centre on its side nearer
+    the rim, or the far side: ``rho`` the farthest its outline reaches from its point, the least is ``h + R + min(-rho
+    cot(latitude), sqrt(R^2 - rho^2))``; at the pole, ``h + R``."""
+    entry = SOLVE[item.kind]
+    h = _size(item, entry.rises_by[0])
+    r = face.radius
+    rho = reach(_outline(item, layout, FACE_AXES[face.up]))
+    far_side = math.sqrt(max(r * r - rho * rho, 0.0))
+    if not (face.dome or face.standing):
+        return h + r + far_side
+    place = _place_of(item)
+    latitude = degrees(place.latitude) if place is not None and place.latitude is not None else 90.0
+    if latitude >= 90.0 - EPS:
+        return h + r
+    c, s = _turn(latitude)
+    return h + r + min(-rho * c / s, far_side)
+
+
+def _stands_on_a_ball(item_id: str, layout: Layout) -> bool:
+    """Whether an item stands on a ball's or a dome's surface, or on what stands there (revision 28, step 1)."""
+    seen: set[str] = set()
+    while item_id not in seen:
+        seen.add(item_id)
+        copies = layout.instances.get(item_id, [])
+        host = copies[0].host if copies else None
+        if host is None:
+            return False
+        if isinstance(_host_face(copies[0], layout), BallFace):
+            return True
+        item_id = host[0]
+    return False
 
 
 def _round_footed(item: Item, layout: Layout, key: tuple[str, int], up: str) -> None:
@@ -4524,7 +4591,7 @@ def _round_footed(item: Item, layout: Layout, key: tuple[str, int], up: str) -> 
     """
     far = SOLVE[item.kind].far_face(up)
     for name, face in list(layout.faces.get(key, {}).items()):
-        if name != far and not (isinstance(face, FlatFace) and up[1] in face.axes):
+        if name != far and not _clear_sides(face, up):  # a guard: none other (revision 28, step 3)
             layout.close(key, name, "unable",
                          f"{item.id} stands round a side: only its far face and its flat sides take anything, "
                          "for now")  # fmt: skip

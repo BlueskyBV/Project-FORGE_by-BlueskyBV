@@ -1806,6 +1806,12 @@ def _on_hosts(item: Item, on: On, layout: _Layout) -> tuple[Copy, ...]:
         raise PlaceError(
             item.id, f"a {layout.items[on.item].kind} has no face {on.face!r}"
         )
+    end = end_of(item)
+    flat = any(isinstance(layout.faces.get((on.item, c.index), {}).get(on.face), FlatFace) for c in hosts)
+    if _entry(item.kind).taken and isinstance(end, ThroughAll) and not isinstance(end, ThroughNext) and flat \
+            and _on_a_ball(on.item, layout):  # fmt: skip
+        raise PlaceError(item.id, f"{on.item} stands on a ball's surface, or on what stands there: into its flat faces "
+                         "to a depth, through the next face or through everything, or up to a face, for now")  # fmt: skip
     made: list[Copy] = []
     for host_copy in hosts:
         key = (on.item, host_copy.index)
@@ -3095,6 +3101,41 @@ def lengthened(item: Item, longer: float) -> Item:
 _lengthened = lengthened
 
 
+def _ball_under(item: Item, ball: RoundBall, layout: _Layout, axes: tuple[str, str]) -> float:
+    """The least material along its axis under the far face of a boss or a post on a ball's or a dome's surface
+    (V2-stage4b-0c.md 3.5, revision 28, step 1): its height, and the ball's along each line parallel to its axis, which
+    runs through the ball's centre. Through a free ball a line that far off it leaves by its far side; through a dome,
+    or a ball standing in what it stands on, by the plane through its centre square to its pole where it meets that
+    first: least on the line farthest off its axis, on its side nearer the plane."""
+    height = _mm(item, _entry(item.kind).rise)
+    r = ball.radius
+    off = _entry(item.kind).footprint(item, layout.diameters, axes).farthest((0.0, 0.0))
+    beyond = math.sqrt(max(r * r - off * off, 0.0))  # past the centre, to its far side
+    if not (ball.dome or ball.standing):
+        return height + r + beyond
+    place = _place(item)
+    latitude = _angle(place.latitude) if place is not None and place.latitude is not None else 90.0
+    if latitude >= 90.0 - TOL:
+        return height + r
+    c, s = turn(latitude)
+    return height + r + min(-off * c / s, beyond)
+
+
+def _on_a_ball(item_id: str, layout: _Layout) -> bool:
+    """Whether an item stands on a ball's or a dome's surface, or on what stands there (revision 28, step 1)."""
+    seen: set[str] = set()
+    while item_id not in seen:
+        seen.add(item_id)
+        copies = layout.copies.get(item_id, ())
+        host = copies[0].host if copies else None
+        if host is None:
+            return False
+        if isinstance(layout.faces.get(host[:2], {}).get(host[2]), RoundBall):
+            return True
+        item_id = host[0]
+    return False
+
+
 def _curve_sag(face: RoundBall | RoundCone, point: Vec, across: float, along: float) -> float:
     """How far a standing foot reaching ``across`` from its point is carried back into a ball or a cone: on a ball, to
     the ball's own curve under it; on a cone, twice as far as the side falls away under it, round it at its narrowest
@@ -3239,15 +3280,27 @@ def _body(item: Item, layout: _Layout, index: int, host: tuple[str, int, str] | 
         # the curve below them; its other faces take nothing, for now.
         far = entry.far(up)
         for name, found in list(layout.faces[key].items()):
-            if name != far and not (isinstance(found, FlatFace) and up[1] in found.axes):
+            if name != far and not (isinstance(found, FlatFace) and up[1] in found.axes) \
+                    and not (isinstance(found, RoundSide) and found.outward and found.axis == up[1]):  # fmt: skip
                 layout.close(
                     key,
                     name,
                     "it stands round a side: only its far face and its flat sides take anything, for now",
                 )
     if on_ball:
+        # On a ball's or a dome's surface, placed as at its pole: its far face takes things, the least material along
+        # its axis under all of it (V2-stage4b-0c.md 3.5, revision 28, step 1); its other faces, and those of what
+        # stands on a cone's side, take nothing, for now.
         where = "a cone's side" if isinstance(face, RoundCone) else "a ball's surface"
+        far = entry.far(up)
         for name in list(layout.faces[key]):
+            found = layout.faces[key][name]
+            if isinstance(face, RoundBall) and name == far and isinstance(found, FlatFace):
+                layout.faces[key][name] = replace(found, material=Solid(_ball_under(item, face, layout, axes)))
+                continue
+            if isinstance(face, RoundBall) and ((isinstance(found, FlatFace) and up[1] in found.axes)
+                                                or (isinstance(found, RoundSide) and found.outward and found.axis == up[1])):  # fmt: skip
+                continue  # its sides from its point out, clear of the ball where its foot follows the curve (step 3)
             layout.close(key, name, f"it stands on {where}: its faces take nothing, for now")
     if item.id in layout.shells:
         _hollow(item, layout, key, point, up, lo, hi, axes, isinstance(face, FlatFace) and face.turn != 0.0)

@@ -3212,6 +3212,71 @@ the order they are built, each designed when it is reached:
    reaching down to the plate asked about; generated part 68 placed where
    drawn).
 
+**3b's later steps, planned (revision 28, 30 November 2026).** What V2-gaps.md
+gives 4b.0c's item 3b, in the order it is built, the most asked for first,
+each designed when it is reached:
+
+1. **The far face of what stands on a ball's or a dome's surface**
+   (`_curved_footed`): a hole into a boss on a domed cover, a boss on it.
+2. **The far face of what stands on a cone's side** (`_curved_footed`).
+3. **The other faces of what stands round a side, on a ball or on a cone**
+   (`_round_footed`, `_curved_footed`): a boss's round side, a post's
+   sides.
+4. **More kinds on a round side, a ball and a cone** (`_side_instances`,
+   `_ball_instances`, `_cone_instances`): a pocket, a slot round it, a
+   keyway through the next face or everything; a hole into a tab's round
+   end through everything or up to a face; a hole right through a ball
+   that stands on something.
+5. **A torus** (a rounded edge's face), with 4b.0d1's certified
+   face-face intersections.
+
+1. *The far face of what stands on a ball's or a dome's surface (designed
+   and built 30 November 2026).* A boss or a post standing on a ball's or
+   a dome's surface has its far face, where its faces took nothing:
+   placed on as with it standing at the ball's pole, then moved down to
+   its latitude and round its pole with it, as what is on a turned item's
+   face is. The material under it is held as the least along its axis
+   over all of it, its own height and the ball's (the axis runs through
+   the ball's centre, ``R`` in): through a free ball, the line farthest
+   off its axis (its outline's reach ``rho``) leaves by its far side,
+   ``sqrt(R^2 - rho^2)`` past the centre; through a dome, or a ball seated
+   in what it stands on, by the plane through the centre square to its
+   pole, ``rho cot(latitude)`` short of the centre on its side nearer the
+   rim, where that is first: ``h + R + min(-rho cot(latitude),
+   sqrt(R^2 - rho^2))``, ``h + R`` at the pole (the solver's
+   `_on_ball_under`, the judge's `_ball_under`; what stands on a dome
+   standing on a face is held to the dome's, a deeper cut asked about). A
+   cut goes in to a depth, through the next face or through everything
+   (found where it is, as from any moved face), or up to a face; right
+   through a flat face of it, or of what stands on it, is UNABLE for now
+   (V2-gaps.md: the least over all of it is no through's way out), and the
+   judge refuses it too (`_on_a_ball`). The planner, the oracle and the compiler
+   already made and held what is on a moved face. The generator keeps
+   that far face (`_ball_far`): named as at the ball's pole, oriented
+   south and east as the solver moves it, its material the same least, no
+   way out through it; what it puts there goes on it as on a turned
+   item's face. Tests: `tests/test_v2_plan_ballfar.py` (a hole into the
+   far face of a boss on a dome at latitude 50 or at its pole, or through
+   everything, a boss on it; a post on a free ball at latitude -20: placed
+   alike, the least under each, built and judged, the second kernel
+   agreeing; deeper asked about, right through said and refused;
+   generated parts 31 and 148 placed where drawn).
+
+3. *The other faces of what stands round a side or on a ball, its first
+   part (designed and built 30 November 2026).* A boss's round side,
+   standing round a side or on a ball's surface, from its point out, is
+   clear of what it stands on where its foot follows the curve below it,
+   as a post's flat sides there are: it takes things as a round side does
+   (the solver's `_round_footed` and `_curved_footed`, `_clear_sides`; the
+   judge's `_body`), where it took nothing; on a ball, a post's flat sides
+   so too. `_round_footed`'s closing is a guard now: what stands round a
+   side has no other face. Tests: `tests/test_v2_plan_roundfooted.py` (a
+   hole into a boss's side round a rod at 0 and 30 degrees, low on it,
+   right through it: placed alike, built and judged, the second kernel
+   agreeing); `tests/test_v2_plan_ballfar.py` (into a boss's side and a
+   post's side on a ball, right through the boss's). The generator puts
+   nothing on them yet.
+
 **What bc5e066's exit pairs found.** Besides 2624 and 4338 (above), seven
 parts had a body at its own place that the solver asked about, filling a
 cut made before it, where the generator had kept it a millimetre clear:

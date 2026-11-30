@@ -10,7 +10,7 @@
   one through a tab's broad face: built by the build loop, every face
   accounted for both ways, every check its spec compiles to passing.
 - **The second kernel agrees** with the exact part.
-- **What isn't yet is said:** a boss's round side.
+- **A boss's round side too** takes things (revision 28, step 3).
 - **The generator draws it:** a post's sides round a rod, oriented as it is
   turned, a cut on one now and then, built as its own shape.
 """
@@ -68,11 +68,12 @@ class ItsBoxsSidesFromItsPointOut(unittest.TestCase):
                 self.assertEqual(compare_layouts(place(spec.spec), solve(spec.spec)), ())
 
 
-class WhatIsntYetIsSaid(unittest.TestCase):
-    def test_a_bosss_round_side(self) -> None:
+class ABosssRoundSideToo(unittest.TestCase):
+    def test_takes_things(self) -> None:
+        # Since revision 28's step 3 (test_v2_plan_roundfooted.py): from its point out, clear of the rod.
         report = _report(lambda b: [_rod(b), _round(b, 0.0), _hole(b, "side", 2.0)])
-        self.assertTrue(any("only its far face and its flat sides take anything" in p.message for p in report.problems),
-                        [p.message for p in report.problems])  # fmt: skip
+        self.assertFalse(any("only its far face and its flat sides take anything" in p.message for p in report.problems),
+                         [p.message for p in report.problems])  # fmt: skip
 
 
 @needs_occ
