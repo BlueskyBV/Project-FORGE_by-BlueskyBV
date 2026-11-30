@@ -629,6 +629,9 @@ class _Round:
     #: degrees round it and its axis, as it leans; its start and length where it is clear of its foot. Only a hole goes
     #: into it, from a stream of its own (:func:`_onto_leaning_side`).
     oriented: tuple[Vec, Vec, Vec] | None = None
+    #: A boss's side standing round a rod's side, from its point out, where it is clear of the rod (place.md, "Round a
+    #: side"; revision 28, step 3): only a hole goes into it, from a stream of its own (:func:`_onto_footed_round`).
+    footed: bool = False
 
     @property
     def leans(self) -> bool:
@@ -2708,6 +2711,10 @@ def _standing_round(f: Feature, side: _Round, index: int, part: _Part, strict: b
                 None,
                 oriented=oriented,
             )
+            if oriented is None:  # its round side, from its point out (revision 28, step 3), at a quarter turn
+                key = (f.id, copy_index, "side")
+                begins = p if up[0] == "+" else p + height * u  # its end with the lesser coordinate along its axis
+                part.rounds[key] = _Round(key, up[1], begins + 0.0, height, rounded, footed=True)
         else:
             far = (f.id, copy_index, up)
             half = {third: rounded, side.axis: wide}
@@ -6008,6 +6015,8 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
             continue
         if _onto_footed_side(random.Random(f"forge-eval footed sides {seed} {k}"), k, plan, part):
             continue  # blind or right through: through the next face or everything waits (generated part 2231)
+        if _onto_footed_round(random.Random(f"forge-eval footed rounds {seed} {k}"), k, plan, part):
+            continue
         if _onto_nut_trap(random.Random(f"forge-eval nut traps {seed} {k}"), k, plan, part):
             continue
         if _onto_outlined_pocket(random.Random(f"forge-eval outlined pockets {seed} {k}"), k, plan, part):
@@ -6018,7 +6027,7 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
             # turn nothing, or put nothing on such a face, stays as it was drawn.
             hosts = [key for key, face in part.flats.items()
                      if key[1] == 0 and not face.turned and not face.footed and face.shape != "frame" and face.takes] + [
-                key for key, side in part.rounds.items() if key[1] == 0 and not side.leans
+                key for key, side in part.rounds.items() if key[1] == 0 and not side.leans and not side.footed
             ]
             if not hosts:  # a dome open underneath: nothing takes anything
                 break
@@ -6712,6 +6721,25 @@ def _onto_footed_side(rng: random.Random, k: int, plan: list[Feature], part: _Pa
     return False
 
 
+def _onto_footed_round(rng: random.Random, k: int, plan: list[Feature], part: _Part) -> bool:
+    """Now and then, from a stream of its own, a hole into the round side of a boss standing round a rod's side
+    (place.md, "Round a side"; V2-stage4b-0c.md 3.5, revision 28, step 3), from its point out, where it is clear of
+    the rod: along its axis and at an angle round it, blind or right through it. Whether one was added to the plan."""
+    sides = [key for key, side in part.rounds.items() if key[1] == 0 and side.footed]
+    if not sides or rng.random() >= _ON_FOOTED_SIDE:
+        return False
+    key = rng.choice(sides)
+    for _ in range(10):
+        candidate = _side_hole(rng, k, key[0], part.rounds[key])
+        try:
+            render((*plan, candidate))
+        except DoesNotFitError:
+            continue
+        plan.append(candidate)
+        return True
+    return False
+
+
 #: How often, where the part has an open box's rim, something is cut into or stands on it (shell.md, "The rim"), from a
 #: stream of its own.
 _ON_RIM = 0.5
@@ -6854,7 +6882,7 @@ def _onto_keyway(rng: random.Random, k: int, plan: list[Feature], part: _Part, e
     (``pockets``), a pocket there instead (:func:`_onto_round_pocket`), or the keyway where none fits. Whether one was
     added."""
     sides = [key for key, side in part.rounds.items() if key[1] == 0 and key[2] == "side" and not side.leans
-             and side.half is None]  # fmt: skip
+             and side.half is None and not side.footed]  # fmt: skip
     if not sides or rng.random() >= _KEYWAY:
         return False
     key = rng.choice(sides)

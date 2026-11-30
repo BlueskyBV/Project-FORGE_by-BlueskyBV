@@ -10,6 +10,9 @@ foot follows the curve below it, as its flat sides are a post's.
   does (a boss's side round a side took nothing).
 - **Built and judged:** each passes its own spec's judge, the second
   kernel agreeing.
+- **The generator draws it:** a hole into a boss's side standing round a
+  rod's side at 0, 90 or 180 degrees, blind or right through, as its own
+  shape, where the solver places it (revision 28, step 4's sixth part).
 """
 
 from __future__ import annotations
@@ -120,6 +123,45 @@ class BuiltAndJudged(unittest.TestCase):
         assert made.result is not None
         report = agree(planned.document(made.choice), "part", exact=made.result)
         self.assertTrue(report.holds, (report.disagreements, report.notes))
+
+
+class TheGeneratorDrawsIt(unittest.TestCase):
+    def _plans(self) -> list[Any]:
+        from forge_eval.generator import Feature, Position
+
+        rod = Feature("body", "cylinder", {"diameter": 30.0, "length": 60.0})
+
+        def boss(angle: float) -> Any:
+            return Feature("i0", "boss", {"diameter": 12.0, "height": 10.0}, ("body", "side"), None, {}, None,
+                           {"z": Position("offset", 4.0)}, angle)  # fmt: skip
+
+        def hole(axis: str, angle: float, depth: float | None, at: float) -> Any:
+            return Feature("i1", "hole", {"diameter": 3.0}, ("i0", "side"), depth, {}, None,
+                           {axis: Position("offset", at)}, angle)  # fmt: skip
+
+        return [(rod, boss(0.0), hole("x", 90.0, 3.0, 0.0)), (rod, boss(90.0), hole("y", 30.0, None, 1.0)),
+                (rod, boss(180.0), hole("x", 200.0, 2.0, -1.0))]  # fmt: skip
+
+    def test_where_the_solver_places_it(self) -> None:
+        from forge_eval.generator import _build, render
+        from test_v2_plan_leanround import solved_like_drawn
+
+        for plan in self._plans():
+            with self.subTest(angle=plan[1].angle):
+                self.assertTrue(_build(plan[:2], True).rounds[("i0", 0, "side")].footed)
+                solved_like_drawn(self, render(plan), plan[2])
+
+    @needs_occ
+    def test_its_own_shape(self) -> None:
+        from forge_eval.generator import render
+        from v2_exit4 import _built, _graded, _spec
+
+        for plan in self._plans():
+            with self.subTest(angle=plan[1].angle):
+                case = render(plan)
+                _, built = _built(_spec(case.items))
+                self.assertIsNone(built.gap, built.refusals)
+                self.assertEqual(_graded(built.result.shape, case.truth, 0), [])
 
 
 if __name__ == "__main__":

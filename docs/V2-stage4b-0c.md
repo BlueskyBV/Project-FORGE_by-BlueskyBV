@@ -3299,7 +3299,11 @@ each designed when it is reached:
    right through it: placed alike, built and judged, the second kernel
    agreeing); `tests/test_v2_plan_ballfar.py` (into a boss's side and a
    post's side on a ball, right through the boss's). The generator puts
-   nothing on them yet.
+   nothing on them yet. (Revision 28, step 4's sixth part: now and then,
+   from a stream of its own, a hole into a boss's round side round a rod's
+   side, at a quarter turn round the rod, from its point out, blind or
+   right through it, `_onto_footed_round`; on what stands on a ball or a
+   cone, nothing yet.)
 
 4. *More on a round side, its first part: a round-ended tab's end
    (designed and built 30 November 2026).* A hole into a tab's round end
