@@ -81,7 +81,7 @@ __all__ = [
 
 #: Changes whenever what the writer is told changes, so a recorded answer is
 #: never replayed against instructions it wasn't written for.
-GUIDE_VERSION = 40
+GUIDE_VERSION = 41
 
 #: The worked example the writer is shown: a brief written for it (not from
 #: the corpus or a blind set), and a draft the checks pass with no problem,
@@ -799,7 +799,8 @@ at one that isn't 0, 90, 180 or 270 deg its faces and axes are named as at \
 the one of those at or below it, turned with the side about its axis, and \
 what goes on its far face is placed along that face's own "u" and "v"; its \
 flat sides, from its point out, take things too (a lug's cross hole), \
-placed along their own "u" and "v". A slot goes round a rod's, a boss's or \
+placed along their own "u" and "v", and so does a boss's round side there, \
+from its point out, as a round side. A slot goes round a rod's, a boss's or \
 a tube's side as a keyway: "along" the side's axis, its outline on the \
 plane touching the side along the line through its point ("width" round \
 the side, "length" along it), square to that plane to its "depth" from it, \
@@ -809,14 +810,24 @@ a ball's or a dome's "surface" ("schema_version": "1.6"), a hole, a boss or \
 a post is placed by "latitude" (from its equator towards its pole, which is \
 the way it stands; 90 deg is the pole) and "angle" round the pole, as round \
 a side; a circle of them goes round the pole; a hole there has a depth (right \
-through only a whole ball standing on nothing), and its faces take nothing yet. \
+through only a whole ball standing on nothing). A boss's or a post's far \
+face there takes things, named as with it at the pole and placed along its \
+own "u" and "v": the material under it is its own height and the ball's \
+along its axis, the least of it over all of it (on a dome, less towards its \
+rim); a cut into it goes to a depth, through the next face or through \
+everything, not right through. Its sides, from its point out, take things \
+as round a side. \
 On a cone's "side", a hole, a boss or a post is placed as round a round \
 side, by its position along the cone's axis and an "angle" round it, square \
 to the side (its normal leans towards the narrower end by the half angle); \
-a hole there has a depth (not through), and its faces take nothing yet. \
+a hole there has a depth (not through). A boss's or a post's far face \
+there takes things as on a ball, the material under it its own height \
+alone; its sides likewise. \
 A round-ended tab's far end (named by the way the tab sticks out) is a round \
 side over its half: a hole, a boss or a post goes on it within a quarter \
-turn of its tip (an "arc" of them, not a "circle"), a hole there with a depth. \
+turn of its tip (an "arc" of them, not a "circle"), a hole there with a \
+depth, through the next face or through everything, or up to a face; a \
+turned tab's too, placed as with it upright, turned with it. \
 "concentric": {{"item": ..., "from": ...}} puts it on the axis \
 of a round item (a hole down a boss). A pocket may be a "hexagon" \
 ("schema_version": "1.9"), "across_flats" between two opposite flats (a nut \
@@ -831,14 +842,17 @@ letters in the face's plane, from the face's first axis towards its second, \
 about its own point ("schema_version": "1.2" or later); its edges are then not along \
 the face's axes, so a position measured "to": "edge" is to its turned \
 outline's farthest point along that axis. A turned block's, post's, \
-rib's or square tab's far face (its top, or a tab's end) takes items, \
-placed along its own axes, "u" and "v", turned with it ("schema_version": \
+rib's or square tab's far face (its top, or a tab's end), and a turned \
+extrusion's far end, takes items, placed along its own axes, "u" and "v", turned with it ("schema_version": \
 "1.4"); there an item that isn't round turns with it. A turned block's or post's sides take \
 items too, each named as with it upright (its "+x" side the end its length \
 runs out to along the face's first axis), placed along the side's own "u" \
 and "v" as with it upright, then turned with it; the face it is joined by \
 is none. A shell hollows a turned block as with it upright, its inside \
-faces turned with it; a turned item's other faces take nothing yet. A turned item's \
+faces turned with it. A round item on a turned face is the same turned: \
+its far face turned with it, its side (a cone's, a ball's surface) placed \
+on as unturned, an "angle" round it from its own turned axes, and \
+hollowed, its hollow as unturned. A turned item's \
 edges, and those of what is on its faces, are rounded and chamfered as with \
 it upright (a turned post's "vertical" edges are its own four, turned with \
 it); a leaning item's as below.
@@ -861,8 +875,10 @@ on its far face: a bore up through a knob's neck into the knob is cut into \
 the neck's far end, the knob made first and the neck standing on it (so a \
 stepped shaft's deep centre hole is cut from the end of the step made last). \
 "up_to" goes square \
-to a flat face for now (a turned or leaning item's too, square to it where \
-it is): not leaning, round a side, on a surface or a tab's end. A hole may \
+to a flat face (a turned or leaning item's too, square to it where it is), \
+from a flat face, round a rod's side from outside, on a ball's or a \
+dome's surface or a cone's side, or into a tab's round end, each copy \
+from its own point; not leaning, nor a keyway, for now. A hole may \
 also go "through_next" from a round side's outside, a \
 ball's or a dome's surface, a cone's side or a round tab's end, along its \
 axis: right across a rod, through a tube's wall into its bore, out of a \
@@ -885,12 +901,14 @@ height or depth is along it; its foot on the face is its section by the \
 face (a round one's an ellipse), which is what fits, overlaps and is \
 measured "to": "edge". It needs the same material under all of its face. \
 Its far face (a boss's or a cylinder's "+end", a post's or a block's top, \
-named as with it upright), unless it is turned too, takes a \
+named as with it upright and unturned, where "turn" turns it too), takes a \
 hole, a pocket, a slot or what stands, placed along that face's own "u" \
 and "v" as on it upright, then leaned with it; the material under it is \
 the item's own back along its axis to its face, less on the side it leans \
-to, and nothing goes right through it yet; hollowed, its wall is under \
-it, and a cut right through comes out in the hollow. A leaning post's or \
+to; a cut right through it, square to it, goes on through the face it \
+leans on (where that has the same material under all of it) and out of \
+that face's far side, and so through what stands on it; hollowed, its wall \
+is under it, and a cut right through comes out in the hollow. A leaning post's or \
 block's \
 sides (its four faces along its height, named as with it upright) take a \
 hole, a pocket or a slot cut square into them, blind or right through, or \
@@ -901,13 +919,16 @@ tan(tilt)), placed along that side's own "u" and "v" (its middle and its \
 edges are that rectangle's), then leaned with it; a leaning boss's or \
 cylinder's round side ("side") likewise takes a hole along its radius, \
 placed along its axis and at an "angle" round it on the side less the \
-band its radius times tan(tilt) high; nothing leans on a side, or stands \
-round a round one, yet. A shell hollows a leaning block as with it \
+band its radius times tan(tilt) high, and a boss, a post, a tab or a rib \
+stands round it at any angle, as round any side, then leaned with it; a \
+hole, a boss or a post leans on a leaning box's side as on that side \
+upright, then leaned with the box; what reaches down to the face it leans \
+on is asked about. A shell hollows a leaning block as with it \
 upright, its floor raised clear of the face it leans on (its "floor" or \
 "thickness" where it is thinnest), then leaned with it: its walls are \
 the material under its far face and sides, and its inside faces \
 ("inner +x", ...) take things as its sides do, its inside floor as its far \
-face does; a leaning cylinder isn't hollowed yet. \
+face does; a leaning cylinder so, its floor its near end. \
 Its other faces take nothing yet; its far end's edges ("top") and a \
 box's along its lean ("vertical") are rounded as with it upright, not yet \
 its joint; a leaning rod is threaded along its lean from its far end, \

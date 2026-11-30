@@ -259,13 +259,25 @@ class ATurnedItemsFarFaceTakesThings(unittest.TestCase):
         self.assertEqual((floor.turn, floor.half, floor.depth_below, floor.less), (30.0, (15.0, 8.0), 5.0, None))
         _close(self, _origin(report, "hole"), (6 * C30, 6 * S30, 5.0))
 
-    def test_an_outline_that_doesnt_turn_waits(self) -> None:
+    def test_an_outline_turns_with_it(self) -> None:
+        # An extrusion turns with it since revision 26's item 7 (test_v2_plan_turnedextrusion.py): its far end turned
+        # so, the middle of the box round its outline (2, 1) turned about its point.
         extrusion = {"id": "ridge", "kind": "extrusion", "words": cite(B, "post"), "on": {"item": "post", "face": "+z"},
                      "length": assumed("out", 3.0),
                      "profile": {"start": [0, 0], "segments": [{"line_to": [4, 0]}, {"line_to": [4, 2]},
                                                               {"line_to": [0, 2]}, {"line_to": [0, 0]}],
                                  "unit": "mm", "from": {"assumed": "drawn"}}}  # fmt: skip
         report = _report(_post(), extrusion)
+        self.assertEqual(_placing(report), [])
+        end = report.layout.faces[("ridge", 0)]["+end"]
+        self.assertEqual(end.turn, 30.0)
+        _close(self, end.centre, (2 * C30 - 1 * S30, 2 * S30 + 1 * C30, 8.0 + 10.0 + 3.0))
+
+    def test_a_region_waits(self) -> None:
+        region = {"id": "ridge", "kind": "region", "words": cite(B, "post"), "on": {"item": "post", "face": "+z"},
+                  "length": assumed("long", 4.0), "width": assumed("wide", 2.0), "height": assumed("out", 3.0),
+                  "describe": {"text": "a grip", "from": {"assumed": "so"}}}  # fmt: skip
+        report = _report(_post(), region)
         self.assertIn("unable", [p.kind for p in report.problems if p.at.startswith("/items/2")] or
                       [i.kind for i in report.layout.issues if i.at.startswith("/items/2")])  # fmt: skip
 
