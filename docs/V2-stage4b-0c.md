@@ -3262,20 +3262,59 @@ each designed when it is reached:
    agreeing; deeper asked about, right through said and refused;
    generated parts 31 and 148 placed where drawn).
 
-3. *The other faces of what stands round a side or on a ball, its first
-   part (designed and built 30 November 2026).* A boss's round side,
+2. *The far face of what stands on a cone's side (designed and built 30
+   November 2026).* A boss or a post standing on a cone's side has its far
+   face, placed on as at the frame axis at or below its angle, standing
+   out along the radius there, then leaned with the slope and turned
+   round the axis with it, as it is placed: the material under it held as
+   its own height alone, a deeper cut asked about (what of the cone is
+   under it along its axis, a chord that leaves by the cone's far side or
+   an end, is 4b.1's depth by geometry; held so, nothing is ever cut deeper
+   than there is material for). Right through a flat face of it, or of
+   what stands on it, is UNABLE, as on a ball (the solver's
+   `_curved_footed`, given the way it stands as placed, and
+   `_stands_on_a_ball`; the judge's `_body` and `_on_a_ball`). Its sides
+   take things as step 3's do. The generator keeps that far face
+   (`_cone_far`), named as at the frame axis and oriented as the solver
+   moves it, its own height under it, no way out through it: of seeds 0
+   to 499, 29, 97, 98, 99, 261, 374, 465 and 479 change, each passing the
+   exit harness. Tests: `tests/test_v2_plan_conefar.py` (a hole into a
+   boss's far face at 0 and 40 degrees round, into a post's at 200, into
+   the boss's side and the post's: placed alike, built and judged, the
+   second kernel agreeing; deeper than its height asked about, right
+   through said and refused; generated parts 99 and 261 placed where
+   drawn).
+
+3. *The other faces of what stands round a side, on a ball or on a cone,
+   its first part (designed and built 30 November 2026).* A boss's round side,
    standing round a side or on a ball's surface, from its point out, is
    clear of what it stands on where its foot follows the curve below it,
    as a post's flat sides there are: it takes things as a round side does
    (the solver's `_round_footed` and `_curved_footed`, `_clear_sides`; the
-   judge's `_body`), where it took nothing; on a ball, a post's flat sides
-   so too. `_round_footed`'s closing is a guard now: what stands round a
-   side has no other face. Tests: `tests/test_v2_plan_roundfooted.py` (a
+   judge's `_body`), where it took nothing; on a ball or a cone, a post's
+   flat sides so too. `_round_footed`'s and `_curved_footed`'s closings are
+   guards now: what stands round a side, on a ball or on a cone has no
+   other face. Tests: `tests/test_v2_plan_roundfooted.py` (a
    hole into a boss's side round a rod at 0 and 30 degrees, low on it,
    right through it: placed alike, built and judged, the second kernel
    agreeing); `tests/test_v2_plan_ballfar.py` (into a boss's side and a
    post's side on a ball, right through the boss's). The generator puts
    nothing on them yet.
+
+4. *More on a round side, its first part: a round-ended tab's end
+   (designed and built 30 November 2026).* A hole into a tab's round end
+   goes through everything, or up to a face, found where it is as from any
+   round side (the solver's `_side_instances`, the judge's `_round_hole`),
+   where each was UNABLE; right through it still waits (V2-gaps.md: it
+   comes out of the tab's side, or down through its foot into what it
+   stands on). A turned tab's round end, half a rod, is placed on as with
+   the tab upright, then turned with it, as its flat faces are (the
+   solver's `_standing_turned`, the judge's `_turned_copy`), where it took
+   nothing. Tests: `tests/test_v2_plan_tabendmore.py` (through everything
+   at 30 degrees round and at its tip, up to the plate's top less 2; a
+   turned tab's end, a hole into it, a boss at its tip, a hole through
+   everything there: placed alike, as deep, built and judged, the second
+   kernel agreeing, turned a degree more caught).
 
 **What bc5e066's exit pairs found.** Besides 2624 and 4338 (above), seven
 parts had a body at its own place that the solver asked about, filling a

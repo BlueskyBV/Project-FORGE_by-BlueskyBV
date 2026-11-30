@@ -1810,8 +1810,9 @@ def _on_hosts(item: Item, on: On, layout: _Layout) -> tuple[Copy, ...]:
     flat = any(isinstance(layout.faces.get((on.item, c.index), {}).get(on.face), FlatFace) for c in hosts)
     if _entry(item.kind).taken and isinstance(end, ThroughAll) and not isinstance(end, ThroughNext) and flat \
             and _on_a_ball(on.item, layout):  # fmt: skip
-        raise PlaceError(item.id, f"{on.item} stands on a ball's surface, or on what stands there: into its flat faces "
-                         "to a depth, through the next face or through everything, or up to a face, for now")  # fmt: skip
+        raise PlaceError(item.id, f"{on.item} stands on a ball's surface or a cone's side, or on what stands there: "
+                         "into its flat faces to a depth, through the next face or through everything, or up to a "
+                         "face, for now")  # fmt: skip
     made: list[Copy] = []
     for host_copy in hosts:
         key = (on.item, host_copy.index)
@@ -2335,7 +2336,9 @@ def _turned_copy(item: Item, copy: Copy, face: FlatFace, at: Point, degrees: flo
                       and getattr(own, "half", None) is None)  # fmt: skip
         box_face = not round_ and isinstance(own, FlatFace) and (hollowed or (name != far and not name.startswith("inner ")))
         inside = round_ and hollowed and isinstance(own, FlatFace) and name.startswith("inner ")
-        if motion is not None and own is not None and (round_side or box_face or inside):
+        # A turned round-ended tab's end, half a rod (revision 28, step 4): placed on as upright, then turned.
+        tab_end = not round_ and isinstance(own, RoundSide) and own.half is not None and own.local is None
+        if motion is not None and own is not None and (round_side or box_face or inside or tab_end):
             faces[name] = replace(own, local=motion)
         else:
             layout.close(key, name, "it is turned in its face: only a turned box's faces, or a round item's far face, "
@@ -2738,7 +2741,8 @@ def _round_copies(item: Item, side: RoundSide, host: tuple[str, int, str], layou
             f"on a round side, a position along its axis {axis} only, not {others[0]}",
         )
     if side.half is not None and entry.taken and _through(item) and not isinstance(end_of(item), ThroughNext):
-        raise PlaceError(item.id, "a hole into a tab's round end is blind, or through the next face, for now")
+        raise PlaceError(item.id, "a hole into a tab's round end goes to a depth, through the next face or through "
+                         "everything, or up to a face, for now")  # fmt: skip
     start = _angle(place.angle) if place and place.angle is not None else (0.0 if side.half is None else side.middle)
     angles = [start]
     steps = [0.0]  # a row's copies along the side, from its centre (place.md, "On a round side")
@@ -2982,11 +2986,8 @@ def _round_hole(item: Item, side: RoundSide, host: tuple[str, int, str], index: 
         0.0 if side.outward else -side.radius
     )  # inside a bore, it starts at the side's axis
     if isinstance(end, UpToFace):  # item 2b's fourth step: from its own point, to that face's plane, from either side
-        if side.half is not None:
-            raise PlaceError(item.id, "a hole goes up to a face round a rod's or a tube's side, or inside its bore, "
-                             "only, for now")  # fmt: skip
-        # Round the side of what stands on a turned or leaning item's face: found where it is moved to (revision 26,
-        # item 7).
+        # Into a tab's round end too (revision 28, step 4). Round the side of what stands on a turned or leaning item's
+        # face: found where it is moved to (revision 26, item 7).
         depth = 1.0 if layout.upright else _up_to_at(item, point, direction, layout)
         return Copy(item.id, index, host, point, direction, None, span=(begins, depth))
     if isinstance(end, (ThroughNext, ThroughEverything)):  # item 2b's third step: on the oracle's shape, or its boxes
@@ -3122,7 +3123,8 @@ def _ball_under(item: Item, ball: RoundBall, layout: _Layout, axes: tuple[str, s
 
 
 def _on_a_ball(item_id: str, layout: _Layout) -> bool:
-    """Whether an item stands on a ball's or a dome's surface, or on what stands there (revision 28, step 1)."""
+    """Whether an item stands on a ball's or a dome's surface or a cone's side, or on what stands there (revision 28,
+    steps 1 and 2)."""
     seen: set[str] = set()
     while item_id not in seen:
         seen.add(item_id)
@@ -3130,7 +3132,7 @@ def _on_a_ball(item_id: str, layout: _Layout) -> bool:
         host = copies[0].host if copies else None
         if host is None:
             return False
-        if isinstance(layout.faces.get(host[:2], {}).get(host[2]), RoundBall):
+        if isinstance(layout.faces.get(host[:2], {}).get(host[2]), (RoundBall, RoundCone)):
             return True
         item_id = host[0]
     return False
@@ -3295,12 +3297,15 @@ def _body(item: Item, layout: _Layout, index: int, host: tuple[str, int, str] | 
         far = entry.far(up)
         for name in list(layout.faces[key]):
             found = layout.faces[key][name]
-            if isinstance(face, RoundBall) and name == far and isinstance(found, FlatFace):
-                layout.faces[key][name] = replace(found, material=Solid(_ball_under(item, face, layout, axes)))
+            if name == far and isinstance(found, FlatFace):
+                # On a cone's side, its own height alone (step 2): what of the cone is under it, a later step's.
+                held = (_ball_under(item, face, layout, axes) if isinstance(face, RoundBall)
+                        else _mm(item, _entry(item.kind).rise))  # fmt: skip
+                layout.faces[key][name] = replace(found, material=Solid(held))
                 continue
-            if isinstance(face, RoundBall) and ((isinstance(found, FlatFace) and up[1] in found.axes)
-                                                or (isinstance(found, RoundSide) and found.outward and found.axis == up[1])):  # fmt: skip
-                continue  # its sides from its point out, clear of the ball where its foot follows the curve (step 3)
+            if (isinstance(found, FlatFace) and up[1] in found.axes) \
+                    or (isinstance(found, RoundSide) and found.outward and found.axis == up[1]):  # fmt: skip
+                continue  # its sides from its point out, clear of what it stands on where its foot follows the curve
             layout.close(key, name, f"it stands on {where}: its faces take nothing, for now")
     if item.id in layout.shells:
         _hollow(item, layout, key, point, up, lo, hi, axes, isinstance(face, FlatFace) and face.turn != 0.0)

@@ -678,6 +678,9 @@ def _standing_turned(item: Item, inst: Instance, up: str, layout: Layout, at: st
         elif motion is not None and isinstance(found, FlatFace) and (hollowed or not name.startswith("inner ")):
             # Its other faces are its own, turned with it (1b's third move, step 2): placed on as upright, then turned.
             faces[name] = _moved(found, motion)
+        elif motion is not None and isinstance(found, SideFace) and found.half is not None and found.local is None:
+            # A turned round-ended tab's end (half a rod: revision 28, step 4): placed on as upright, then turned.
+            faces[name] = replace(found, local=motion)
         else:  # a guard: every face a turned or leaning item has is one of the above (revision 27, item 10)
             layout.close(key, name, "unable", _TURNED_FACES.format(item.id))
     if top is not None:
@@ -2115,10 +2118,12 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
         layout.issue("fault", at + pointer("place", others[0]),
                      f"on a round side, position along {axis} and an angle only")  # fmt: skip
         return []
-    if face.half is not None and entry.cut and ((_is_through(item) and not isinstance(end_of(item), ThroughNext))
-                                                or isinstance(end_of(item), UpToFace)):  # fmt: skip
+    if face.half is not None and entry.cut and isinstance(end_of(item), ThroughAll) \
+            and not isinstance(end_of(item), ThroughNext):  # fmt: skip
+        # Through everything and up to a face are found where it is, as from any round side (revision 28, step 4).
         layout.issue("unable", at + pointer("depth"),
-                     f"Forge cuts a blind hole into a tab's round end, or one through the next face, for now: give the hole into {host[0]} a depth")  # fmt: skip
+                     f"Forge cuts a hole into a tab's round end to a depth, through the next face or through "
+                     f"everything, or up to a face, for now: give the hole into {host[0]} a depth")  # fmt: skip
         return []
     if place and place.angle is not None:
         angles = [degrees(place.angle)]
@@ -3926,11 +3931,13 @@ def _place_on_hosts(item: Item, placed_item: Item, on: On, hosts: list[tuple[int
     end = end_of(item)
     if (SOLVE[item.kind].cut and isinstance(end, ThroughAll) and not isinstance(end, ThroughNext)
             and any(isinstance(face, FlatFace) for _, face in hosts) and _stands_on_a_ball(on.item, layout)):  # fmt: skip
-        # On a flat face of what stands on a ball's surface (revision 28, step 1), or of what stands on that, the
-        # material under its far face is held as the least over all of it: right through is a later step.
+        # On a flat face of what stands on a ball's surface or a cone's side (revision 28, steps 1 and 2), or of what
+        # stands on that, the material under its far face is held as the least over all of it: right through is a later
+        # step.
         layout.issue("unable", at + pointer("depth"),
-                     f"{on.item} stands on a ball's surface, or on what stands there: Forge cuts into its flat faces to "
-                     "a depth, through the next face or through everything, or up to a face, for now")  # fmt: skip
+                     f"{on.item} stands on a ball's surface or a cone's side, or on what stands there: Forge cuts into "
+                     "its flat faces to a depth, through the next face or through everything, or up to a face, for "
+                     "now")  # fmt: skip
         return []
     copies: list[_Copy] = []
     motions: list[Rigid | None] = []
@@ -4069,7 +4076,7 @@ def _place_on_hosts(item: Item, placed_item: Item, on: On, hosts: list[tuple[int
         if isinstance(_host_face(inst, layout), SideFace):
             _round_footed(item, layout, (item.id, placed.index), up)
         elif isinstance(_host_face(inst, layout), (BallFace, ConeFace)):
-            _curved_footed(item, layout, (item.id, placed.index), _host_face(inst, layout))
+            _curved_footed(item, layout, (item.id, placed.index), _host_face(inst, layout), up)
         if motion is not None:
             _moved_faces((item.id, placed.index), motion, layout, item)
             if not _clear_of_the_lean(item, on, placed, motion, layout, at):
@@ -4514,24 +4521,28 @@ def _host_face(inst: Instance, layout: Layout) -> Face | None:
     return layout.faces.get((item_id, index), {}).get(name)
 
 
-def _curved_footed(item: Item, layout: Layout, key: tuple[str, int], face: Face | None) -> None:
+def _curved_footed(item: Item, layout: Layout, key: tuple[str, int], face: Face | None, up: str) -> None:
     """A boss or a post standing on a ball's surface or a cone's side (item 3b's second and third steps). On a ball's
     or a dome's surface its far face takes things (V2-stage4b-0c.md 3.5, revision 28, step 1): placed on as at the
     ball's pole, then moved, the material under it the least along its axis over all of it, its own height and the
     ball's (:func:`_on_ball_under`). Its other faces, and those of what stands on a cone's side, take nothing, for
     now."""
     where = "a cone's side" if isinstance(face, ConeFace) else "a ball's surface"
-    up = face.up if isinstance(face, BallFace) else ""
-    far = SOLVE[item.kind].far_face(up) if isinstance(face, BallFace) else None
+    up = up if isinstance(face, (BallFace, ConeFace)) else ""  # as it stands placed on, before it is moved
+    far = SOLVE[item.kind].far_face(up) if up else None
     for name in list(layout.faces.get(key, {})):
         found = layout.faces[key][name]
-        if isinstance(face, BallFace) and name == far and isinstance(found, FlatFace):
-            layout.faces[key][name] = replace(found, depth_below=_on_ball_under(item, face, layout), depth_model=None,
-                                              over=None, less=None)  # fmt: skip
+        if up and name == far and isinstance(found, FlatFace):
+            # On a cone's side, its own height alone (revision 28, step 2): what of the cone is under it is a later
+            # step's depth by geometry.
+            under = (_on_ball_under(item, face, layout) if isinstance(face, BallFace)
+                     else _size(item, SOLVE[item.kind].rises_by[0]))  # fmt: skip
+            layout.faces[key][name] = replace(found, depth_below=under, depth_model=None, over=None, less=None)
             continue
-        if isinstance(face, BallFace) and _clear_sides(found, up):
-            continue  # its sides from its point out, clear of the ball where its foot follows the curve below them
+        if up and _clear_sides(found, up):
+            continue  # its sides from its point out, clear of what it stands on where its foot follows the curve
         layout.close(key, name, "unable", f"{item.id} stands on {where}: its faces take nothing, for now")
+
 
 
 def _clear_sides(face: Face, up: str) -> bool:
@@ -4566,7 +4577,8 @@ def _on_ball_under(item: Item, face: BallFace, layout: Layout) -> float:
 
 
 def _stands_on_a_ball(item_id: str, layout: Layout) -> bool:
-    """Whether an item stands on a ball's or a dome's surface, or on what stands there (revision 28, step 1)."""
+    """Whether an item stands on a ball's or a dome's surface or a cone's side, or on what stands there (revision 28,
+    steps 1 and 2)."""
     seen: set[str] = set()
     while item_id not in seen:
         seen.add(item_id)
@@ -4574,7 +4586,7 @@ def _stands_on_a_ball(item_id: str, layout: Layout) -> bool:
         host = copies[0].host if copies else None
         if host is None:
             return False
-        if isinstance(_host_face(copies[0], layout), BallFace):
+        if isinstance(_host_face(copies[0], layout), (BallFace, ConeFace)):
             return True
         item_id = host[0]
     return False

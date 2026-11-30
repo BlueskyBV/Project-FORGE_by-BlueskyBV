@@ -3161,9 +3161,39 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
         c, si = _cos_sin(below)
         up = _named(c * cone.frame.u + si * cone.frame.v)
         axes = (next(x for x in "xyz" if x not in (up[1], cone.axis)), cone.axis)
+        if not cut:
+            _cone_far(f, copy_index, p, (normal, around, slant), cone, below, axes, (h1, h2), part)
         made.append(Copy(f.id, copy_index, cone.key, _t(p), _t(normal), None if cut else axes))
     cone.taken += [(a, spread, along, reach_along + carry * abs(ls)) for a in angles]
     return made
+
+
+def _cone_far(f: Feature, index: int, p: Array, ways: tuple[Array, Array, Array], cone: _Cone, below: float,
+              axes: tuple[str, str], half: tuple[float, float], part: _Part) -> None:  # fmt: skip
+    """The far face of a boss or a post on a cone's side (V2-stage4b-0c.md 3.5, revision 28, step 2): named as with it
+    standing out along the radius at the frame axis at or below its angle, oriented as it is leaned with the slope and
+    turned round the axis (its way out there its normal, its way round there its way round, the cone's axis its way up
+    the slope, as the solver moves it); the material under it its own height alone, as the solver holds it. Nothing
+    goes right through it."""
+    normal, around, slant = ways
+    c, si = _cos_sin(below)
+    radial = c * cone.frame.u + si * cone.frame.v + 0.0
+    round_way = -si * cone.frame.u + c * cone.frame.v + 0.0
+    up = _named(radial)
+    name = "+end" if _draw(f.kind).round_foot else up
+    faces = _flat_axes(up)
+
+    def moved(axis: str) -> Vec:
+        e = _v(unit_of("+" + axis))
+        return _t(float(fv.matmul(e, radial)) * normal + float(fv.matmul(e, round_way)) * around
+                  + float(fv.matmul(e, cone.frame.n)) * slant + 0.0)  # fmt: skip
+
+    sizes = {axes[0]: half[0], axes[1]: half[1]}  # its length round the cone, its width along it
+    height = f.sizes["height"]
+    key = (f.id, index, name)
+    shape = "disc" if _draw(f.kind).round_foot else "rect"
+    part.flats[key] = _Flat(key, p + height * normal, normal.copy(), faces, shape, (sizes[faces[0]], sizes[faces[1]]),
+                            height, None, oriented=(moved(faces[0]), moved(faces[1])))  # fmt: skip
 
 
 def _foot_in_cone(f: Feature, solid: Prism, cone: _Cone, part: _Part) -> None:

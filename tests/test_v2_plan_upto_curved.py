@@ -5,8 +5,9 @@ and up to a face").
   surface, a hole goes up to the plane of a flat face square to it where it
   is, as from a flat face: each copy its own depth from its own point. A
   copy not square to the face is asked about; one deeper than the material
-  under it, as a blind one is; a keyway, a tab's round end and what stands
-  on a turned item's face don't, for now.
+  under it, as a blind one is; a keyway doesn't, for now (a tab's round
+  end does since revision 28's step 4, and what stands on a turned item's
+  face since revision 26's item 7).
 - **Built and judged**: a hole down from a dome's top to 2 mm above the
   block it stands on, its tool not carried past its floor; made 1 mm
   deeper, it fails.
@@ -186,8 +187,9 @@ class TheGenerator(unittest.TestCase):
         self.assertEqual((hole.angle or 0.0) % 90.0, 0.0)  # squared to a quarter turn
         report = check_draft(number_words(case.brief), read_answer(draft_of(case.items)))
         self.assertEqual([p.message for p in report.problems if p.kind != "note"], [])
-        # On a ball, only a hole drawn at its pole (moved there, it crowds what is round the pole: 2624, 4338).
-        self.assertEqual([(f.latitude, f.end) for f in generate(2624).plan if f.id == "i3"], [(14.5, None)])
+        # On a ball, only a hole drawn at its pole (moved there, it crowds what is round the pole: 2624, 4338; 2624's
+        # is drawn otherwise since what stands on a ball takes things, revision 28).
+        self.assertEqual([(f.latitude, f.end) for f in generate(4338).plan if f.id == "i5"], [(16.0, None)])
 
     @needs_occ
     def test_its_part_graded_and_judged(self) -> None:
