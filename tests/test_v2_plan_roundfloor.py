@@ -1,0 +1,234 @@
+"""V2: a pocket's floor round a side takes things (V2-stage4b-0c.md 3.5, revision 28, step 4; pocket.md, "Round a
+side").
+
+A shaft 20 across, or a tube 30 across with a 20 mm bore, 60 long: a pocket 8 round its side and 12 along it, 10 mm up
+from its middle; into its floor a hole 3 across: right through the shaft from a pocket 2 deep at 90 degrees round (out
+of its far side, 8 + 10 in), 5 deep from one at 30; right through the tube's wall into its bore from one 1.5 deep at 45
+(``13.5 - sqrt(10^2 - 1.5^2)``); out through the wall from a pocket 6 round and 10 along out of the bore, 1.5 deep at
+200, a hole 2 across (``15 - 11.5``); a boss 4 across standing on the floor of one 10 round and 14 along at 60, and a
+pocket 4 by 6 cut into the floor of one at 120. The floor's material is read along each line square to it through the
+side's section (``R - d + sqrt(R^2 - s^2)``, ``s`` round the side from its middle; over a tube's bore ``R - d -
+sqrt(r^2 - s^2)``), the floor made at the side's frame's first axis's angle and turned with the side to its own.
+
+- **Placed:** the solver and the judge each put each copy, as deep, where
+  the other does (it took nothing); deeper than the material under it
+  asked about; a tube's floor over its bore and past it round the side
+  still takes nothing.
+- **Built and judged:** each passes its own spec's judge, the second
+  kernel agreeing; a millimetre short of through, it fails it.
+- **The generator draws it:** a hole into a pocket's floor round a rod's
+  side or a tube's, blind or right through, as its own shape, where the
+  solver places it.
+"""
+
+from __future__ import annotations
+
+import copy
+import math
+import sys
+import unittest
+from pathlib import Path
+from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from forge_roles.spec_writer import read_answer
+from forge_spec import number_words
+from forge_spec.checks import check_draft
+from v2_drafts import assumed, draft
+from v2_occ import needs_occ
+
+BRIEF = number_words("A shaft or a tube with a pocket in its side and a hole in the pocket's floor.")
+THROUGH = {"through": True, "from": {"assumed": "through"}}
+MIDDLE = {"centred": {"assumed": "middle"}}
+
+
+def _a(value: float, unit: str = "mm") -> dict[str, Any]:
+    return assumed("so", value, unit)
+
+
+def _shaft(kind: str = "cylinder") -> dict[str, Any]:
+    found = {"id": "shaft", "kind": kind, "words": [0], "length": _a(60)}
+    if kind == "tube":
+        found.update(outer_diameter=_a(30), inner_diameter=_a(20))
+    else:
+        found["diameter"] = _a(20)
+    return found
+
+
+def _pocket(angle: float, depth: float = 2.0, face: str = "side", length: float = 8.0, width: float = 12.0
+            ) -> dict[str, Any]:  # fmt: skip
+    return {"id": "p", "kind": "pocket", "words": [0], "on": {"item": "shaft", "face": face},
+            "shape": {"choose": "rectangle", "from": {"assumed": "so"}}, "length": _a(length), "width": _a(width),
+            "depth": _a(depth), "place": {"angle": _a(angle, "deg"), "z": {"offset": _a(10)}}}  # fmt: skip
+
+
+def _on_floor(kind: str, depth: dict[str, Any] | None = None, **sizes: float) -> dict[str, Any]:
+    found: dict[str, Any] = {"id": "h", "kind": kind, "words": [0], "on": {"item": "p", "face": "bottom"},
+                             "place": {"u": MIDDLE, "v": MIDDLE}, **{k: _a(v) for k, v in sizes.items()}}  # fmt: skip
+    if depth is not None:
+        found["depth"] = depth
+    if kind == "pocket":
+        found["shape"] = {"choose": "rectangle", "from": {"assumed": "so"}}
+    return found
+
+
+#: Each part, and how deep the hole in the floor goes from its point (None: it isn't a hole).
+CASES: dict[str, tuple[list[dict[str, Any]], float | None]] = {
+    "right through the shaft at 90": ([_shaft(), _pocket(90.0), _on_floor("hole", THROUGH, diameter=3)], 18.0),
+    "5 deep at 30": ([_shaft(), _pocket(30.0), _on_floor("hole", _a(5), diameter=3)], 5.0),
+    "into the tube's bore at 45": ([_shaft("tube"), _pocket(45.0, 1.5), _on_floor("hole", THROUGH, diameter=3)],
+                                   13.5 - math.sqrt(100.0 - 2.25)),
+    "out of the bore at 200": ([_shaft("tube"), _pocket(200.0, 1.5, "bore", 6.0, 10.0),
+                                _on_floor("hole", THROUGH, diameter=2)], 3.5),
+    "a boss on the floor at 60": ([_shaft(), _pocket(60.0, 2.5, length=10.0, width=14.0),
+                                   _on_floor("boss", diameter=4, height=1.5)], None),
+    "a pocket in the floor at 120": ([_shaft(), _pocket(120.0, length=10.0, width=14.0),
+                                      _on_floor("pocket", _a(1.5), length=4, width=6)], None),
+}
+
+
+def _report(items: list[dict[str, Any]]) -> Any:
+    found = draft(items[0]["id"], copy.deepcopy(items))
+    found["schema_version"] = "1.16"
+    return check_draft(BRIEF, read_answer(found), strict=False)
+
+
+class Placed(unittest.TestCase):
+    def test_where_each_program_has_it(self) -> None:
+        from forge_checks.place import compare_layouts, place
+        from forge_spec.placement import solve
+
+        for name, (items, deep) in CASES.items():
+            with self.subTest(name):
+                report = _report(items)
+                self.assertEqual([p.message for p in report.problems], [])
+                judged = place(report.spec)
+                self.assertEqual(compare_layouts(judged, solve(report.spec)), ())
+                if deep is not None:
+                    (span,) = [c.span for c in judged.copies["h"]]
+                    assert span is not None
+                    self.assertAlmostEqual(span[1], deep, places=9)
+
+    def test_the_floor_where_it_is(self) -> None:
+        # At 90 degrees round the shaft along z, 2 deep: 8 from the axis at +y, 10 up from its middle at 30, facing +y.
+        report = _report(CASES["right through the shaft at 90"][0])
+        floor = report.layout.faces[("p", 0)]["bottom"]
+        self.assertEqual(floor.centre, (0.0, 8.0, 40.0))
+        assert floor.local is not None
+        self.assertEqual(tuple(round(x, 12) + 0.0 for x in floor.local.vector((1.0, 0.0, 0.0))), (0.0, 1.0, 0.0))
+
+    def test_deeper_than_the_material_is_asked(self) -> None:
+        # 8 from the axis at its middle, 1.5 round from it at the hole's edge: 8 + sqrt(100 - 2.25) under it.
+        under = 8.0 + math.sqrt(100.0 - 2.25)
+        report = _report([_shaft(), _pocket(30.0), _on_floor("hole", _a(18), diameter=3)])
+        self.assertTrue(any(f"18 mm deep in {under:g} mm of material" in p.message for p in report.problems),
+                        [p.message for p in report.problems])  # fmt: skip
+
+    def test_over_a_bore_and_past_it_takes_nothing(self) -> None:
+        # 22 round the tube's side, 4.9 deep: 10.1 from the axis, out past the bore's 10 round it.
+        report = _report([_shaft("tube"), _pocket(45.0, 4.9, length=22.0), _on_floor("hole", _a(1), diameter=2)])
+        self.assertTrue(any(p.kind == "unable" and "is over shaft's bore and past it" in p.message
+                            for p in report.problems), [p.message for p in report.problems])  # fmt: skip
+
+
+def _confirmed(items: list[dict[str, Any]]) -> Any:
+    from forge_spec.lock import lock
+
+    report = _report(items)
+    assert not report.problems, [p.message for p in report.problems]
+    return lock(report, BRIEF, by="draft", strict=False)
+
+
+@needs_occ
+class BuiltAndJudged(unittest.TestCase):
+    def test_each_passes(self) -> None:
+        from forge_checks.classes import Verdict
+        from forge_plan import plan
+        from test_v2_plan_build import judged_plan
+
+        for name, (items, _) in CASES.items():
+            with self.subTest(name):
+                confirmed = _confirmed(items)
+                built, accounting, failed = judged_plan(confirmed.spec, plan(confirmed))
+                self.assertIsNone(built.gap, built.refusals)
+                self.assertIs(accounting.verdict, Verdict.PASS, accounting.misses[:3])
+                self.assertEqual(failed, [])
+
+    def test_the_second_kernel_agrees(self) -> None:
+        from forge_occ.agreement import agree
+        from forge_occ.planned import build_plan
+        from forge_plan import plan
+
+        for name in ("right through the shaft at 90", "into the tube's bore at 45", "a boss on the floor at 60"):
+            with self.subTest(name):
+                planned = plan(_confirmed(CASES[name][0]))
+                made = build_plan(planned)
+                assert made.result is not None
+                report = agree(planned.document(made.choice), "part", exact=made.result)
+                self.assertTrue(report.holds, (report.disagreements, report.notes))
+
+    def test_a_millimetre_short_fails(self) -> None:
+        from unittest import mock
+
+        import forge_plan.items.plan.hole as plan_hole
+        from forge_checks.classes import Verdict
+        from forge_plan import plan
+        from test_v2_plan_build import judged_plan
+
+        real = plan_hole._cut_depth
+
+        def short(*args: Any) -> float:  # built a millimetre short of where it should end
+            return float(real(*args)) - 1.0
+
+        for name in ("right through the shaft at 90", "5 deep at 30", "into the tube's bore at 45"):
+            with self.subTest(name), mock.patch.object(plan_hole, "_cut_depth", short):
+                confirmed = _confirmed(CASES[name][0])
+                built, accounting, failed = judged_plan(confirmed.spec, plan(confirmed))
+                self.assertIsNone(built.gap)
+                self.assertTrue(accounting.verdict is Verdict.FAIL or failed, failed)
+
+
+class TheGeneratorDrawsIt(unittest.TestCase):
+    def _plans(self) -> list[Any]:
+        from forge_eval.generator import Feature, Position
+
+        rod = Feature("body", "cylinder", {"diameter": 24.0, "length": 50.0})
+        tube = Feature("body", "tube", {"outer_diameter": 30.0, "inner_diameter": 20.0, "length": 50.0})
+
+        def pocket(angle: float, depth: float = 2.5, shape: str = "rectangle") -> Any:
+            sizes = {"length": 8.0, "width": 12.0} if shape == "rectangle" else {"diameter": 9.0}
+            return Feature("i0", "pocket", sizes, ("body", "side"), depth, {"shape": shape}, None,
+                           {"z": Position("offset", 6.0)}, angle)  # fmt: skip
+
+        def hole(depth: float | None, u: float = 0.0, v: float = 0.0) -> Any:
+            place = {"y": Position("offset", u) if u else Position("centred"),
+                     "z": Position("offset", v) if v else Position("none")}  # fmt: skip
+            return Feature("i1", "hole", {"diameter": 3.0}, ("i0", "bottom"), depth, place=place, own_axes=("y", "z"))
+
+        return [(rod, pocket(40.0), hole(None)), (rod, pocket(200.0), hole(4.0, 1.0, 2.0)),
+                (tube, pocket(120.0, 2.0), hole(None, 0.5, -1.0)), (rod, pocket(0.0, 2.0, "circle"), hole(5.0))]  # fmt: skip
+
+    def test_where_the_solver_places_it(self) -> None:
+        from forge_eval.generator import render
+        from test_v2_plan_leanround import solved_like_drawn
+
+        for plan in self._plans():
+            with self.subTest(angle=plan[1].angle):
+                solved_like_drawn(self, render(plan), plan[-1])
+
+    @needs_occ
+    def test_its_own_shape(self) -> None:
+        from forge_eval.generator import render
+        from v2_exit4 import _built, _graded, _spec
+
+        for plan in self._plans():
+            with self.subTest(angle=plan[1].angle):
+                case = render(plan)
+                _, built = _built(_spec(case.items))
+                self.assertIsNone(built.gap, built.refusals)
+                self.assertEqual(_graded(built.result.shape, case.truth, 0), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

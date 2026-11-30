@@ -26,6 +26,7 @@ from forge_eval.generator import (
     _Part,
     _q,
     _Round,
+    _RoundFloor,
     _t,
 )
 from forge_eval.items.draw.protocol import DrawKind
@@ -88,7 +89,7 @@ class Slot(DrawKind):
 
 
 def round_floored(f: Feature, side: _Round, index: int, part: _Part, strict: bool, long: float, wide: float,
-                  corner: float, outline: Outline2 | None = None) -> list[Copy]:  # fmt: skip
+                  corner: float, outline: Outline2 | None = None, floored: bool = False) -> list[Copy]:  # fmt: skip
     """A flat-floored cut round a rod's side, a keyway or a pocket (slot.md, pocket.md, "Round a side"): its outline
     on the plane touching the side along the line through its point, ``long`` half along the side's axis and ``wide``
     half round it, its corners rounded to ``corner``; square to that plane, at an angle round it (a circle of them,
@@ -96,7 +97,8 @@ def round_floored(f: Feature, side: _Round, index: int, part: _Part, strict: boo
     rod's, across it), or, from a solid rod's side, through everything (revision 28, step 4: as far as all made before
     it reaches behind its mouth, and on past it). ``outline``: one of its own (a hexagonal pocket's, a pocket of a drawn
     outline: revision 28, step 4) the box round which is that, its first axis round the side the way the side's frame's
-    ``u`` goes there (the axis across its way out), its second along the axis, pushed so; blind or right through."""
+    ``u`` goes there (the axis across its way out), its second along the axis, pushed so; blind or right through.
+    ``floored``: a pocket's, whose floor, blind, takes a hole (``_Part.floors``: revision 28, step 4)."""
     everything = f.end is not None and f.end.face is None and not f.end.next
     if outline is not None and everything:
         raise DoesNotFitError(f"{f.id}: round a side, a {f.kind} of an outline of its own is blind or right through")
@@ -185,6 +187,11 @@ def round_floored(f: Feature, side: _Round, index: int, part: _Part, strict: boo
             Prism(_t(p), _t(w), _t(across), _t(radial), (long, wide), corner, -depth, 0.0) if outline is None
             else Pushed(_t(p), _t(np.cross(w, radial)), _t(w), _t(radial), outline, -depth, 0.0))  # fmt: skip
         part.steps.append(Step(f.id, copy_index, False, solid, (REACH if f.depth is None else 0.0, REACH)))
+        if floored and f.depth is not None and outline is None and side.half is None \
+                and (side.bore <= 0.0 or (wide < side.bore - GAP and math.isinf(side.bored[0]))):  # fmt: skip
+            # Its floor, which takes a hole (revision 28, step 4): on a solid rod, or over a tube's bore all across.
+            key = (f.id, copy_index, "bottom")
+            part.floors[key] = _RoundFloor(key, side, p, radial, f.depth, (wide, long), corner, a, along)
     side.taken += [(along, a, reach, deep) for a in angles]
     return made
 

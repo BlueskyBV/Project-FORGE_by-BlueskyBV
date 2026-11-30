@@ -748,6 +748,54 @@ class _Ball:
 
 
 @dataclass
+class _RoundFloor:
+    """A pocket's floor round a rod's side (pocket.md, "Round a side"; V2-stage4b-0c.md 3.5, revision 28, step 4): its
+    pocket's point on the side, its way out there and its depth from the plane touching the side along the line through
+    it; its outline's half sizes round the side and along its axis, and its corners' radius; the pocket's place round
+    the side (its angle) and along it (from its start), as the side keeps what is cut into it (``_Round.taken``). Its
+    axes, as the solver names them, are the side's frame's second reference axis and the side's axis (the floor made at
+    the frame's first axis's angle, then turned with the side). The material under a point of it, ``s`` round the side
+    from its middle: from a solid rod's, ``R - depth + sqrt(R^2 - s^2)``; over a tube's bore, ``R - depth - sqrt(r^2 -
+    s^2)``."""
+
+    key: tuple[str, int, str]
+    side: _Round
+    point: Array
+    radial: Array
+    depth: float
+    half: tuple[float, float]
+    corner: float
+    angle: float
+    along: float
+    #: What is cut into it: each hole's place on it (round the side and along its axis) and radius.
+    taken: list[tuple[float, float, float]] = field(default_factory=list)
+
+    @property
+    def round_way(self) -> Array:
+        """Its first axis on the part: round the side, the side's axis across its way out."""
+        return np.asarray(np.cross(self.side.frame.n, self.radial), dtype=np.float64)
+
+    def under(self, s: float) -> float:
+        """The material under the line ``s`` round the side from its middle."""
+        r, bore = self.side.radius, self.side.bore
+        a = abs(s)
+        if bore > 0.0:
+            return r - self.depth - math.sqrt(max(bore * bore - a * a, 0.0))
+        return r - self.depth + math.sqrt(max(r * r - a * a, 0.0))
+
+    def least(self, s: float, radius: float) -> float:
+        """The least material under a hole ``radius`` round at ``s``: over a bore, nearest its middle; else farthest."""
+        near, far = (0.0 if abs(s) <= radius else abs(s) - radius), abs(s) + radius
+        return self.under(near if self.side.bore > 0.0 else far)
+
+    def most(self, s: float, radius: float) -> float:
+        """How far a hole ``radius`` round at ``s`` right through goes: out all across it (into the bore, or out of the
+        rod's far side)."""
+        near, far = (0.0 if abs(s) <= radius else abs(s) - radius), abs(s) + radius
+        return self.under(far if self.side.bore > 0.0 else near)
+
+
+@dataclass
 class _Cone:
     """A cone's tapered side (item 3b's third step; cone.md): its axis (by name), the centre of its end at the smaller
     coordinate along it, its length and its radius there and at its other end. A point on it is at an angle round its
@@ -891,6 +939,8 @@ class _Part:
     #: How deep each cut through the next face goes from a flat face, its first copy's: every copy's is the same, as
     #: the preview records one (forge_occ.resolve; item 2b's second step).
     outs: dict[str, float] = field(default_factory=dict)
+    #: Pockets' floors round a rod's side (pocket.md, "Round a side"; revision 28, step 4), by the floor's key.
+    floors: dict[tuple[str, int, str], _RoundFloor] = field(default_factory=dict)
     #: Each cut through everything's way (item 2b): the box round its mouth carried along its axis as far as it goes,
     #: which nothing made after it that adds to the part reaches into (the solver asks about a body made after one
     #: that stands in its way: forge_spec.placement._check_closed). A cut through the next face's, a little past
@@ -3060,10 +3110,9 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
     if strict:
         if latitude - spread < ball.lowest + 2 * margin or latitude > 90.0:
             raise DoesNotFitError(f"{f.id} runs past where the ball's surface ends")
-        if through and ball.standing and (not ball.dome or ball.host is None or not ball.host.uniform
-                                          or ball.host.turned):  # fmt: skip
-            raise DoesNotFitError(f"{f.id}: right through a dome standing on a level face, or a ball or a dome "
-                                  "standing on nothing")  # fmt: skip
+        if through and ball.standing and (ball.host is None or not ball.host.uniform or ball.host.turned):
+            raise DoesNotFitError(f"{f.id}: right through a dome or a ball standing on a level face, or standing on "
+                                  "nothing")  # fmt: skip
         if cut and f.depth is not None:
             least = r + math.sqrt(r * r - reach * reach)
             if ball.dome:
@@ -3090,10 +3139,12 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
     c_l, s_l = _cos_sin(latitude)
     through_depth = r + h1 * c_l / s_l if ball.dome and s_l > 1e-9 else 2 * r
     if through and ball.standing and ball.host is not None:
-        # Standing on a level face, on through it from the dome's centre there, as a leaning cut right through it is
-        # (revision 28, step 4): until its whole circle is past the face's material, (T + r cos) / sin.
+        # Standing on a level face, on through it from the centre there, as a leaning cut right through it is
+        # (revision 28, step 4): until its whole circle is past the face's material, (T + r cos) / sin. A whole ball's
+        # lower half is all in it: one is drawn only on a face thicker than its radius (draw/sphere.py), so this is
+        # further than the ball's own R past its centre.
         through_depth = r + (ball.host.material + h1 * c_l) / s_l
-    if through and ball.dome and strict:  # not where something is on its flat face, which it comes out of
+    if through and (ball.dome or ball.standing) and strict:  # not where something is on the face it comes out of
         for a in angles:
             out = ball.ways(a, latitude)[0]
             crossed = _crossings(part, ball.centre + r * out, out, h1, through_depth)
@@ -3116,7 +3167,8 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
         if cut:
             depth = (alls[k] if alls is not None else through_depth if through
                      else found[0] if found is not None else float(f.depth or 0.0))  # fmt: skip
-            if through and ball.dome:  # where it comes out of its flat face (or what it stands on), it is taken there
+            if through and (ball.dome or ball.standing):  # where it comes out of its flat face, or what it stands
+                # on, it is taken there
                 _taken_where_it_crosses(part, p, out, h1, depth)
             solid = Prism(_t(p), _t(east), _t(south), _t(out), (h1, h2), h1, -depth, 0.0)
             past = through or everything or (found is not None and found[1])  # out into air past its far end
@@ -3143,6 +3195,68 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
         made.append(Copy(f.id, copy_index, ball.key, _t(p), _t(out), None if cut else (east_name, meridian)))
     ball.taken += [(a, latitude, spread) for a in angles]
     return made
+
+
+def _on_round_floor(f: Feature, floor: _RoundFloor, index: int, part: _Part, strict: bool) -> list[Copy]:
+    """A hole into a pocket's floor round a rod's side (pocket.md, "Round a side"; V2-stage4b-0c.md 3.5, revision 28,
+    step 4): square to the floor, placed along its own axes from its middle (round the side, then along its axis);
+    blind, no deeper than the material under it (:meth:`_RoundFloor.least`), or right through, round the side at its
+    middle (:meth:`_RoundFloor.most`): out of a solid rod's far side, or into a tube's bore, all across. Kept clear of
+    the rest round the side as a hole into the side there is."""
+    entry = _draw(f.kind)
+    if not (entry.cut_out and entry.on_curved) or f.pattern is not None or f.end is not None or f.turn is not None \
+            or f.tilt is not None or f.recess is not None or f.second is not None or f.start is not None:  # fmt: skip
+        raise DoesNotFitError(f"{f.id}: into a pocket's floor round a side, a plain hole, here")
+    side = floor.side
+    names = (TURN_AXES[side.axis][1], side.axis)
+    if set(f.place) - set(names):
+        raise DoesNotFitError(f"{f.id}: on a pocket's floor round a side, placed along its own axes")
+
+    def offset(name: str) -> float:
+        pos = f.place.get(name, Position("none"))
+        if pos.mode in ("none", "centred"):
+            return 0.0
+        if pos.mode != "offset":
+            raise DoesNotFitError(f"{f.id}: on a pocket's floor round a side, centred or offset from its middle")
+        return pos.distance
+
+    u, v = offset(names[0]), offset(names[1])
+    r = f.sizes["diameter"] / 2
+    through = f.depth is None
+    if strict:
+        keep = r + GAP  # within the floor, its corners rounded, by the gap
+        h1, h2, c = floor.half[0] - keep, floor.half[1] - keep, max(floor.corner - keep, 0.0)
+        if abs(u) > h1 or abs(v) > h2 or fs.hypot(max(abs(u) - (h1 - c), 0.0), max(abs(v) - (h2 - c), 0.0)) > c:
+            raise DoesNotFitError(f"{f.id} runs off {floor.key[0]}'s floor")
+        if through and side.bore <= 0.0 and abs(u) > 1e-9:
+            raise DoesNotFitError(f"{f.id}: right through a rod from a pocket's floor, at its middle round the side")
+        if f.depth is not None and f.depth > floor.least(u, r) - GAP:
+            raise DoesNotFitError(f"{f.id} is deeper than the material under {floor.key[0]}'s floor")
+        if any(fs.hypot(u - u2, v - v2) < r + r2 + GAP for u2, v2, r2 in floor.taken):
+            raise DoesNotFitError(f"{f.id} meets another hole in {floor.key[0]}'s floor")
+    depth = floor.most(u, r) if through else float(f.depth or 0.0)
+    here = (floor.along + v, floor.angle, r, None if through and side.bore <= 0.0 else floor.depth + depth)
+    if strict:
+        for other in side.taken:
+            if abs(other[0] - floor.along) <= 1e-9 and abs(other[1] - floor.angle) <= 1e-9:
+                continue  # its own pocket
+            if not _holes_apart(here, other, side.radius):
+                raise DoesNotFitError(f"{f.id} meets something else round {side.key[0]}'s side")
+    w = side.frame.n
+    across = floor.round_way
+    p = floor.point - floor.depth * floor.radial + u * across + v * w
+    solid = Prism(_t(p), _t(across), _t(w), _t(floor.radial), (r, r), r, -depth, 0.0)
+    if strict:
+        beside = {side.key[0], floor.key[0], *(c.host[0] for c in part.copies.get(side.key[0], []) if c.host is not None)}
+        lo, hi = bounds(solid)
+        for earlier in (*part.steps, *part.late):
+            its_lo, its_hi = bounds(earlier.solid)
+            if earlier.item not in beside and np.all(lo <= its_hi) and np.all(its_lo <= hi):
+                raise DoesNotFitError(f"{f.id} cuts into {earlier.item}")
+    part.steps.append(Step(f.id, index, False, solid, (REACH if through else 0.0, REACH)))
+    floor.taken.append((u, v, r))
+    side.taken.append(here)
+    return [Copy(f.id, index, floor.key, _t(p), _t(floor.radial), None)]
 
 
 def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> list[Copy]:
@@ -6056,6 +6170,8 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
         spells = random.Random(f"forge-eval own axes {seed} {k}")
         angling = random.Random(f"forge-eval round angles {seed} {k}")
         outlined = not new and profiles.random() < _PROFILED
+        if _onto_round_floor(random.Random(f"forge-eval round floors {seed} {k}"), k, plan, part):
+            continue  # a hole into a pocket's floor round a rod's side (revision 28, step 4)
         if _onto_turned(onto, k, plan, part, len(plan) < size, random.Random(f"forge-eval profiles turned {seed} {k}")):
             # Through the next face now and then (item 2b's third step), from a stream of its own.
             _next_now_and_then(random.Random(f"forge-eval through next round {seed} {k}"), len(plan) - 1, plan, part)
@@ -6719,6 +6835,43 @@ def _onto_end_flat(rng: random.Random, k: int, plan: list[Feature], key: tuple[s
         else:
             candidate = Feature(f"i{k}", "pocket", {"length": wide, "width": long}, key[::2], depth,
                                 {"shape": "rectangle"}, None, {}, angle)  # fmt: skip
+        try:
+            render((*plan, candidate))
+        except DoesNotFitError:
+            continue
+        plan.append(candidate)
+        return True
+    return False
+
+
+#: How often, where the part has a pocket's floor round a rod's side, a hole is drawn into it, from a stream of its own
+#: (revision 28, step 4); and how often that goes right through.
+_ON_ROUND_FLOOR, _ROUND_FLOOR_THROUGH = 0.5, 0.4
+
+
+def _onto_round_floor(rng: random.Random, k: int, plan: list[Feature], part: _Part) -> bool:
+    """Now and then, from a stream of its own, a hole into a pocket's floor round a rod's side (pocket.md, "Round a
+    side"; V2-stage4b-0c.md 3.5, revision 28, step 4): placed along the floor's own axes, u round the side and v along
+    its axis, from its middle; blind, or right through (out of a solid rod's far side, or into a tube's bore). Whether
+    one was added to the plan."""
+    floors = [key for key in part.floors if key[1] == 0]
+    if not floors or rng.random() >= _ON_ROUND_FLOOR:
+        return False
+    key = rng.choice(floors)
+    floor = part.floors[key]
+    names = (TURN_AXES[floor.side.axis][1], floor.side.axis)
+    h1, h2 = floor.half
+    for _ in range(10):
+        r = _q(rng.uniform(0.5, max(0.6, min(h1, h2) - GAP) / 1.5), 0.25)
+        through = rng.random() < _ROUND_FLOOR_THROUGH
+        u = 0.0 if through or rng.random() < 0.5 else _q(rng.uniform(-(h1 - r), h1 - r) / 1.5)
+        v = 0.0 if rng.random() < 0.5 else _q(rng.uniform(-(h2 - r), h2 - r) / 1.5)
+        least = floor.least(u, r)
+        depth = None if through else _q(rng.uniform(0.5, max(0.6, least - 1.0)))
+        place = {names[0]: Position("offset", u) if u else Position("centred"),
+                 names[1]: Position("offset", v) if v else Position("none")}  # fmt: skip
+        candidate = Feature(f"i{k}", "hole", {"diameter": 2 * r}, (key[0], "bottom"), depth, place=place,
+                            own_axes=names)  # fmt: skip
         try:
             render((*plan, candidate))
         except DoesNotFitError:

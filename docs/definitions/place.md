@@ -409,10 +409,13 @@ pole**:
   leaning cut right through it goes (tilted from the face's normal by
   `90 - latitude`), until its whole circle is past it: `R + (T + r
   cos(latitude)) / sin(latitude)` on a slab `T` thick, where the material
-  under all it crosses is the same (revision 28, step 4). Coming out under
-  what stands on that face, or on the far face of what it stands on, is
-  asked about. Right through a whole ball standing on a face waits, for now.
-  Otherwise it has a depth no more than the material under it, or goes
+  under all it crosses is the same (revision 28, step 4). Through a whole
+  ball standing on a flat face, alike, its lower half in that face (or out
+  of its far side, a face thinner than its radius: sphere.md), the hole's
+  axis through the centre a radius on in the ball and every other line of
+  it less: `R + max(R, (T + r cos(latitude)) / sin(latitude))`. Coming out
+  under what stands on that face, or on the far face of what it stands on,
+  is asked about. Otherwise it has a depth no more than the material under it, or goes
   through the next face, through everything, or up to a flat face square to
   it (sizes.md).
 - Only holes, bosses and posts go on a ball's surface, for now, and not on

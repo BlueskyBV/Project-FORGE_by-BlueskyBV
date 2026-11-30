@@ -20,6 +20,7 @@ from forge_checks.place import (
     _mm,
     _mm_or,
     _pocket_floor,
+    round_floor,
     round_floored,
     section_of,
 )
@@ -40,8 +41,10 @@ class Pocket(PlaceKind):
 
     def round_copy(self, item: Item, side: RoundSide, host: tuple[str, int, str], index: int, point: Vec,
                    direction: Vec, up: str | None, axes: tuple[str, str] | None, layout: _Layout) -> Copy:  # fmt: skip
-        return round_floored(item, side, host, index, point, direction, layout,
-                             self.round_mouth(item, layout, side.axis))  # fmt: skip
+        mouth = self.round_mouth(item, layout, side.axis)
+        copy = round_floored(item, side, host, index, point, direction, layout, mouth)
+        round_floor(item, side, host, copy, mouth, layout)  # its floor (revision 28, step 4)
+        return copy
 
     def round_mouth(self, item: Item, layout: _Layout, axis: str) -> Outline:
         """Its length round the side, its width along its axis; a round one's diameter; a hexagon's two corners round

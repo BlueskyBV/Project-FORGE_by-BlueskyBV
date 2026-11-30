@@ -69,6 +69,7 @@ from .frames import Rigid
 from .geometry import (
     _REFERENCE,
     EPS,
+    Across,
     BallFace,
     ConeFace,
     FlatFace,
@@ -79,6 +80,7 @@ from .geometry import (
     Slant,
     Source,
     Vec,
+    _across_run,
     _parts_overlap,
     _point_in_parts,
     add_material,
@@ -2524,11 +2526,6 @@ def _ball_instances(item: Item, face: BallFace, host: tuple[str, int, str], layo
                        f"{item.id}, {spread:g}\u00b0 round the ball from its point at latitude {latitude:g}\u00b0, "
                        f"runs {where}", [*sizes, *([place.latitude] if place is not None else [])])  # fmt: skip
         return []
-    if severs and face.seated and not isinstance(end_of(item), (ThroughNext, ThroughEverything)):
-        layout.issue("unable", at + pointer("depth"),
-                     "Forge cuts right through a dome, or a ball standing on nothing, only, for now: go through the "
-                     f"next face, or through everything, or give the hole into {host[0]} a depth")  # fmt: skip
-        return []
     # Right through a dome standing on nothing (revision 28, step 4): along its axis, through the dome's centre on its
     # flat face, until it is out of that face all across, ``R + r cot(latitude)`` in (its foot clear of the rim keeps
     # its far side in the flat face: ``r <= R sin(latitude)``).
@@ -2547,9 +2544,9 @@ def _ball_instances(item: Item, face: BallFace, host: tuple[str, int, str], layo
             motion = Rigid.turn_about(frame.origin, frame.n, *_turn(angle)).after(down)
         motions.append(motion)
     standing_through: list[float] | None = None
-    if through_dome is not None and face.standing:
-        # Standing on a face, right through it and on through what it stands on, from the dome's centre on that face
-        # as a leaning cut right through it is (revision 28, step 4).
+    if severs and face.standing and not isinstance(end_of(item), (ThroughNext, ThroughEverything)):
+        # Standing on a face, right through it and on through what it stands on, from its centre on that face as a
+        # leaning cut right through it is; a whole ball's lower half, in it, as far again (revision 28, step 4).
         standing_through = _through_standing_dome(item, face, host, [(pole.origin, pole.n) if m is None
                                                                      else (m.point(pole.origin), m.vector(pole.n))
                                                                      for m in motions], far, layout, at)  # fmt: skip
@@ -2578,20 +2575,22 @@ def _ball_instances(item: Item, face: BallFace, host: tuple[str, int, str], layo
 
 def _through_standing_dome(item: Item, face: BallFace, host: tuple[str, int, str], copies: Sequence[tuple[Vec, Vec]],
                            radius: float, layout: Layout, at: str) -> list[float] | None:  # fmt: skip
-    """How far a hole right through a dome standing on a flat face goes, each copy from its point and way out
-    (revision 28, step 4; place.md, "On a ball's surface"): along its axis to the dome's centre, on the face it stands
+    """How far a hole right through a dome, or a whole ball, standing on a flat face goes, each copy from its point and
+    way out (revision 28, step 4; place.md, "On a ball's surface"): along its axis to its centre, on the face it stands
     on (its radius), and on through that face's material as a leaning cut right through it is from there
     (:func:`~forge_spec.lean.through_in`), its tilt from the face's normal the copy's ``90 - latitude``; square to it,
-    the material under its circle there. None where it can't go (said): the dome moved with what it stands on, or
-    standing on a face that isn't flat, or the material under all it crosses not the same (it would come out on more
-    than one face, or into a hollow and on)."""
+    the material under its circle there. A whole ball's lower half is in that material, but out of the far side of a
+    face thinner than its radius (sphere.md): its axis, through the centre, is in the ball a radius on from there, and
+    every other line of it less, so it goes on the more of the two. None where it can't go (said): moved with what it
+    stands on, or standing on a face that isn't flat, or the material under all it crosses not the same (it would come
+    out on more than one face, or into a hollow and on)."""
     stands = layout.instances.get(host[0], [])
     base = _host_face(stands[host[1]], layout) if host[1] < len(stands) else None
     if face.local is not None or not isinstance(base, FlatFace) or base.local is not None:
         layout.issue("unable", at + pointer("depth"),
                      f"{item.id} goes right through {host[0]}, which stands on a face that isn't flat, or is moved with "
-                     "what it stands on: Forge cuts right through a dome standing on a flat face of the part's own, for "
-                     "now; give it a depth, or go through the next face or through everything")  # fmt: skip
+                     "what it stands on: Forge cuts right through a dome or a ball standing on a flat face of the "
+                     "part's own, for now; give it a depth, or go through the next face or through everything")  # fmt: skip
         return None
     frame = base.frame
     big_n = frame.n
@@ -2613,10 +2612,10 @@ def _through_standing_dome(item: Item, face: BallFace, host: tuple[str, int, str
         if on is None:
             layout.issue("unable", at + pointer("depth"),
                          f"{item.id}, right through {host[0]} and on through what it stands on, would come out on more "
-                         "than one face, or into a hollow and on: Forge cuts right through a dome standing on a face "
-                         "where the material under all it crosses is the same, for now")  # fmt: skip
+                         "than one face, or into a hollow and on: Forge cuts right through a dome or a ball standing on "
+                         "a face where the material under all it crosses is the same, for now")  # fmt: skip
             return None
-        found.append(face.radius + on)
+        found.append(face.radius + (max(on, face.radius) if face.seated else on))
     return found
 
 
@@ -3478,9 +3477,9 @@ def _check_dome_exit(item: Item, cut: Instance, ball: BallFace, standing: Mappin
     centre, its axis running through that centre at its latitude: as far round it as ``r / sin(latitude)`` (the
     ellipse it comes out in, its longer axis down the slope). Not under what stands on that face there: asked about,
     as on any face across (:func:`_check_exits`)."""
-    if not ball.dome or cut.host is None:
+    if cut.host is None or not (ball.dome or ball.seated):
         return
-    if ball.standing:
+    if ball.standing:  # a dome or a ball standing on a face: out of what it stands on (revision 28, step 4)
         _check_standing_dome_exit(item, cut, standing, layout, position)
         return
     host, index, _ = cut.host
@@ -3549,9 +3548,10 @@ def _check_cone_exit(item: Item, cut: Instance, cone: ConeFace, standing: Mappin
 
 def _check_standing_dome_exit(item: Item, cut: Instance, standing: Mapping[tuple[str, int, str], list[Instance]],
                               layout: Layout, position: int) -> None:  # fmt: skip
-    """Right through a dome standing on a flat face and on through what it stands on (revision 28, step 4), a hole
-    comes out of that's face across, where its axis does, within ``r / sin(latitude)`` of it (its circle drawn out
-    along its lean). Not under what stands there: asked about, as on any face across (:func:`_check_exits`)."""
+    """Right through a dome or a ball standing on a flat face and on through what it stands on (revision 28, step 4),
+    a hole comes out of that's face across, where its axis does, within ``r / sin(latitude)`` of it (its circle drawn
+    out along its lean; a ball's lower half out of a face thinner than its radius there too). Not under what stands
+    there: asked about, as on any face across (:func:`_check_exits`)."""
     assert cut.host is not None
     stands = layout.instances.get(cut.host[0], [])
     dome = stands[cut.host[1]] if cut.host[1] < len(stands) else None
@@ -4705,13 +4705,57 @@ def _nothing_more(item: Item, placed: Instance, face: Face, host: tuple[str, int
 
 def _side_numbered(item: Item, placed: Instance, face: Face, host: tuple[str, int, str], copy: _Copy, layout: Layout,
                    at: str) -> None:  # fmt: skip
-    """A pocket's floor round a side (pocket.md, "Round a side"): flat, the material under it all but the same along
-    the side's axis, falling away round it; it takes nothing, for now."""
-    if not SOLVE[item.kind].cut:
-        return  # what stands round a side has its faces (_round_footed)
+    """A pocket's floor round a side (pocket.md, "Round a side"; V2-stage4b-0c.md 3.5, revision 28, step 4): flat, its
+    depth in from the plane touching the side along the line through its point, the material under it read along each
+    line square to it through the side's section (:class:`~forge_spec.geometry.Across`), the same all along the axis,
+    falling away round it. Made as with its point at the side's frame's first axis's angle (out of a bore, half a turn
+    round), where its outline's first axis round the side is a frame axis's way, then turned with the side about its
+    axis by the rest, as a turned item's faces are moved. Into a round-ended tab's end or a hollowed body's side, or
+    into a tube's from outside where its floor is some over the bore and some past it, it takes nothing, for now."""
+    if not SOLVE[item.kind].cut or not KINDS[item.kind].faces:
+        return  # what stands round a side has its faces (_round_footed); no other cut has any
+    assert isinstance(face, SideFace)
     key = (item.id, placed.index)
-    for name in KINDS[item.kind].faces:
-        layout.close(key, name, "unable", f"{item.id}'s {name}, cut into a round side, takes nothing, for now")
+    moved = layout.faces.get((host[0], host[1]), {}).get(host[2])
+    if face.half is not None or host[0] in layout.shells or (
+            isinstance(end_of(item), UpToFace) and moved is not None and moved.local is not None):  # fmt: skip
+        # Up to a face round the side of what stands on a turned or leaning item's face, its depth is found where it
+        # is moved to, after this.
+        where = ("a round-ended tab's end" if face.half is not None else "a hollowed body's side"
+                 if host[0] in layout.shells else "a moved side, up to a face")  # fmt: skip
+        for name in KINDS[item.kind].faces:
+            layout.close(key, name, "unable", f"{item.id}'s {name}, cut into {where}, takes nothing, for now")
+        return
+    frame = face.frame
+    a, n = frame.n, placed.normal
+    out = n if face.outward else (-n[0], -n[1], -n[2])  # the way out of the axis at its point
+    angle = math.degrees(fs.atan2(sum(out[k] * frame.v[k] for k in range(3)),
+                                  sum(out[k] * frame.u[k] for k in range(3))))  # fmt: skip
+    base = 0.0 if face.outward else 180.0  # where its outline's first axis, a x n, is the frame's second axis's way
+    along = sum((placed.origin[k] - frame.origin[k]) * a[k] for k in range(3)) - face.length / 2
+    upright = face.frame_at(_turn(base), along)
+    if face.outward:
+        inner = 0.0 if face.wall >= 2 * face.radius - EPS else face.radius - face.wall
+        model = Across(0.0, face.radius, inner, True)
+    else:
+        model = Across(0.0, face.radius + face.wall, face.radius, False)
+    u, _ = face.reference
+    v = next(x for x in "xyz" if x not in (u, face.axis))
+    plane = FlatFace("plane", upright.origin, "+" + u, (v, face.axis), "rect", (face.radius, face.length / 2),
+                     depth_below=model.at(0.0), depth_model=model, depth_sources=face.depth_sources)  # fmt: skip
+    material = model.least(*_across_run(_outline(item, layout, plane.axes), 0.0, 0.0))
+    SOLVE[item.kind].floor(item, replace(placed, origin=upright.origin, normal=upright.n), plane, material, key, layout)
+    floor = layout.faces.get(key, {}).get("bottom")
+    if not isinstance(floor, FlatFace):
+        return  # through, or as deep as the material: it has none (said)
+    middle = plane.frame.on(floor.centre)[0]
+    if model.crosses(middle - floor.half[0], middle + floor.half[0]):
+        layout.close(key, "bottom", "unable",
+                     f"{item.id}'s bottom is over {host[0]}'s bore and past it, round the side: what is cut into it "
+                     "would come out into the bore and through the far wall at once; it takes nothing, for now")  # fmt: skip
+        return
+    if abs(math.remainder(angle - base, 360.0)) > EPS:
+        layout.faces[key]["bottom"] = _moved(floor, Rigid.turn_about(frame.origin, a, *_turn(angle - base)))
 
 
 def _ball_copies(item: Item, face: Face, host: tuple[str, int, str], host_count: int, layout: Layout, at: str,

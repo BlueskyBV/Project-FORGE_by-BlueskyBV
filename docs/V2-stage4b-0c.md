@@ -3596,6 +3596,70 @@ each designed when it is reached:
    ``outline``): blind or right through. Tests:
    `tests/test_v2_plan_roundoutlined.py`.
 
+16. *More on a ball: right through a whole ball standing on a face
+   (designed and built 30 November 2026).* A hole right through a whole
+   ball standing on a flat face goes as through a dome standing there
+   (part 12), where it was UNABLE: along its axis to the ball's centre, on
+   that face, and on through that face's material as a leaning cut right
+   through it goes. The ball's lower half is in that material, or out of
+   its far side where the face is thinner than its radius (sphere.md): the
+   hole's axis, through the centre, is in the ball a radius on from there,
+   every other line of it less, so it goes the more of the two, `R +
+   max(R, (T + r cos(latitude)) / sin(latitude))` through a slab `T` thick
+   (the solver's and the judge's `_through_standing_dome`); 30 into a ball
+   30 across on a block 10 thick at its pole, out of the ball's lower half
+   below the block. Coming out under what stands on the far face of what
+   it stands on is asked about, as of a dome. The planner already carried
+   a standing ball's tool past where the solver found it out all across.
+   The generator draws a whole ball only on a face thicker than its radius;
+   where it drew a blind hole alone on one, it now and then sends it right
+   through, out across that face's far face, as through a dome standing
+   there (`_right_through_now_and_then`): of seeds 0 to 499 none change
+   (650 is one that does, passing the exit harness). Tests: `tests/test_v2_plan_ballthrough.py`
+   (on a block 10 thick at its pole and latitude 60, out of the ball below
+   it; at 40, out of the block past it; on one 25 thick at latitude 50 and
+   three at 60: placed alike, as deep, built and judged, the second kernel
+   agreeing, a millimetre short caught; out of the block's underside under
+   a boss asked, beside it not; the generator's own shape, placed where
+   drawn).
+
+17. *More on a round side: a pocket's floor (designed and built 30 November
+   2026).* A pocket's floor round a side is a face of its own, where it
+   took nothing: flat, its depth in from the plane touching the side along
+   the line through its point; made as with that point at the side's
+   frame's first axis's angle (out of a bore, half a turn round), where the
+   outline's first axis round the side, the side's axis across its way
+   out, is the frame's second axis's way, then turned with the side about
+   its axis to its own angle, as a turned item's faces are moved (the
+   solver's `_side_numbered`, by the pocket's own `floor` on that plane;
+   the judge's `round_floor`, by `_pocket_floor`). What goes on it is
+   placed along its own `u` and `v`, as on a turned item's face. The
+   material under the plane is read along each line square to it through
+   the side's section (`Across`, the solver's and the judge's own): from a
+   solid rod's, `R + sqrt(R^2 - s^2)`, `s` round the side from its point;
+   over a tube's bore, `R - sqrt(r^2 - s^2)`; out of a bore,
+   `sqrt(R^2 - s^2) - r`; the floor's is that less its depth (a `Less` of
+   it), the least under an outline at its farthest round the side (over a
+   bore, its nearest), the most at its nearest (its farthest). Into a
+   round-ended tab's end or a hollowed body's side, up to a face round the
+   side of what stands on a turned or leaning item's face (its depth found
+   where it is moved to, after), or into a tube's from outside where the
+   floor is over the bore and past it round the side
+   (what is cut into it would come out into the bore and through the far
+   wall at once), it takes nothing, for now. The planner, the oracle and
+   the compiler already made and held what is on a moved face (its sizes
+   and place by face accounting, as on a turned item's). The generator
+   keeps a blind rectangular or round pocket's floor round a rod's side, or
+   a tube's over its bore (`_RoundFloor`), and now and then, from a stream
+   of its own, puts a hole into it (`_onto_round_floor`): blind, or right
+   through at its middle round the side. Of seeds 0 to 499, 21, 67, 95,
+   140, 248, 289, 402 and 485 change, each passing the exit harness. Tests: `tests/test_v2_plan_roundfloor.py`
+   (right through the shaft from a floor at 90, 5 deep at 30, into a tube's
+   bore at 45, out of the bore at 200, a boss on a floor, a pocket in one:
+   placed alike, as deep, built and judged, the second kernel agreeing, a
+   millimetre short caught; deeper than the material asked about; over a
+   bore and past it said; the generator's own shape, placed where drawn).
+
 **What bc5e066's exit pairs found.** Besides 2624 and 4338 (above), seven
 parts had a body at its own place that the solver asked about, filling a
 cut made before it, where the generator had kept it a millimetre clear:

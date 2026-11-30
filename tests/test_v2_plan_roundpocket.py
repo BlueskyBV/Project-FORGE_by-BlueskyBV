@@ -10,9 +10,9 @@ goes in square to that plane, its floor flat, as a keyway does.
 
 - **Placed:** the solver and the judge each put each copy, as deep, where
   the other does (a pocket went into flat faces only; a hexagonal one or
-  one of its own outline there: test_v2_plan_roundoutlined.py); its floor
-  there takes nothing, for now; deeper than the material under it is
-  asked about.
+  one of its own outline there: test_v2_plan_roundoutlined.py; what goes
+  on its floor: test_v2_plan_roundfloor.py); deeper than the material
+  under it is asked about.
 - **Built and judged:** each passes its own spec's judge, its sizes, its
   corners, its depth and where it is each checked, the second kernel
   agreeing; turned five degrees round the side, or half a millimetre
@@ -145,13 +145,6 @@ class Placed(unittest.TestCase):
         # At 90 degrees round the shaft along z, its point on the side at +y, 10 mm up from its middle at 30.
         (copy_,) = _plain(CASES["a pocket"][0]).layout.instances["p"]
         self.assertEqual((copy_.origin, copy_.normal), ((0.0, 10.0, 40.0), (0.0, 1.0, 0.0)))
-
-    def test_its_floor_takes_nothing(self) -> None:
-        hole = {"id": "h", "kind": "hole", "words": [0], "diameter": _a(2), "depth": _a(1), "on": {"item": "p", "face": "bottom"},
-                "place": {"u": MIDDLE, "v": MIDDLE}}  # fmt: skip
-        report = _plain([_shaft(), _pocket(_a(2.0)), hole])
-        self.assertTrue(any(p.kind == "unable" and "takes nothing, for now" in p.message for p in report.problems),
-                        [p.message for p in report.problems])  # fmt: skip
 
     def test_deeper_than_the_material_is_asked(self) -> None:
         # Into the tube's 5 mm wall from the plane touching it, 8 round it: the bore comes first at its middle.

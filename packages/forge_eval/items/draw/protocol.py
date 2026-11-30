@@ -38,6 +38,7 @@ from forge_eval.generator import (
     _on_exit,
     _on_flat,
     _on_round,
+    _on_round_floor,
     _overhanging,
     _Part,
     _pressed_sides,
@@ -274,6 +275,8 @@ class DrawKind:
                 made += _on_cone(f, part.cones[key], len(made), part, strict)
             elif key in part.ends:
                 made += _on_round(f, part.ends[key], len(made), part, strict)
+            elif key in part.floors:  # a pocket's floor round a rod's side (revision 28, step 4)
+                made += _on_round_floor(f, part.floors[key], len(made), part, strict)
             else:
                 raise DoesNotFitError(
                     f"{f.id}: {host} has no face {face_name} that takes things"

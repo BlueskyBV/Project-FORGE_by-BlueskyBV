@@ -678,7 +678,8 @@ class _Compiler:
                       "fails a part turned otherwise", "every check")  # fmt: skip
 
     def _moved(self, item: Item) -> None:
-        """An item on a turned item's face (place.md, "A turned item's faces"), or a body turned at its own place
+        """An item on a turned item's face (place.md, "A turned item's faces"), or on a pocket's floor round a side at
+        an angle (pocket.md, "Round a side": made at the frame axis's, then turned), or a body turned at its own place
         (schema 1.13): made upright, then moved, its every leaf is held by its faces, as the oracle builds them; its
         sizes are feature sizes where it is. So too a body with a second direction (schema 1.14): its sizes run on
         behind its face, its far end there out of the part or buried, and where it is out, its faces say it; and one
@@ -691,7 +692,7 @@ class _Compiler:
                  if item.get("second") is not None and unturned
                  else "it starts off its face (schema 1.16)" if item.get("start") is not None and unturned
                  else "it is turned at its own place" if item.get("at") is not None
-                 else "it is on a turned item's face")  # fmt: skip
+                 else "it is on a turned item's face, or a pocket's floor round a side")  # fmt: skip
         for name in leaves(item):
             self.skip(item, name, f"{where}: its sizes, where it is and its turn are held by where its faces are, as "
                       "the oracle builds them", "face accounting")  # fmt: skip

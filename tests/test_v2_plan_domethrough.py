@@ -5,13 +5,12 @@ it; a circle of three 3 across at latitude 60. Right through, a hole there goes 
 dome's centre on its flat face, until it is out of that face all across: ``R + r cot(latitude)`` in (25 at the pole).
 Standing on a block 10 thick, it goes on through the block from the dome's centre, as a leaning cut right through it
 is, until its whole circle is past the block's underside: ``R + (T + r cos(latitude)) / sin(latitude)`` (35 at the
-pole). Right through a whole ball standing on something is still UNABLE (through the next face or through everything
-is how).
+pole). Right through a whole ball standing on something: test_v2_plan_ballthrough.py.
 
 - **Placed:** the solver and the judge each put each copy, as deep, where
   the other does (each was UNABLE); coming out of the flat face, or the
   block's underside, under a boss standing there is asked about, beside it
-  not; a whole ball standing on something said and refused.
+  not.
 - **Built and judged:** each passes its own spec's judge, the second
   kernel agreeing; a millimetre short of through, it fails it.
 - **The generator draws it:** right through a dome at its pole and at a
@@ -109,17 +108,6 @@ class Placed(unittest.TestCase):
                     assert c.span is not None
                     self.assertAlmostEqual(c.span[1], deep, places=9)
                 self.assertEqual(compare_layouts(judged, solve(report.spec)), ())
-
-    def test_a_whole_ball_standing_on_something_waits(self) -> None:
-        from forge_checks.place import PlaceError, place
-
-        ball = {**STANDING, "portion": {"choose": "whole", "from": {"assumed": "so"}}, "diameter": _a(30)}
-        report = _report([BLOCK, ball, _hole(50.0)])
-        self.assertTrue(any(p.kind == "unable" and "a ball standing on nothing, only" in p.message
-                            for p in report.problems), [p.message for p in report.problems])  # fmt: skip
-        assert report.spec is not None
-        with self.assertRaisesRegex(PlaceError, "a ball standing on nothing, only"):
-            place(report.spec)
 
     def test_coming_out_under_what_stands_on_its_flat_face_is_asked(self) -> None:
         for off, asked in ((0.0, True), (20.0, False)):

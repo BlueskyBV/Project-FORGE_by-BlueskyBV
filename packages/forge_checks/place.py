@@ -497,7 +497,73 @@ class Slant:
         return found
 
 
-Material = Solid | Taper | Dome | Turned | Over | Less | Slant
+@dataclass(frozen=True)
+class Across:
+    """The plane a pocket round a side is measured from (pocket.md, "Round a side"; V2-stage4b-0c.md 3.5, revision 28,
+    step 4), the judge's way: it touches the side along the line through the pocket's point, which is its first
+    axis's 0; along each line square to it, ``s`` off that line round the side, the material from it is to where the
+    line leaves the side's section (its outside ``outer`` round, its bore ``inner``, 0 a solid rod's), as far beyond
+    the side's axis as ``sqrt(outer^2 - s^2)``, or to the bore, ``sqrt(inner^2 - s^2)`` short of it, where the line
+    crosses it; out of a bore (not ``inward``), from the bore's radius out to its outside. A pocket's floor is so much
+    less (:class:`Less`). ``line`` is where that line through its point is along the face's first axis (in its plane's
+    coordinates, from the part's origin)."""
+
+    line: float
+    outer: float
+    inner: float
+    inward: bool
+
+    def at(self, s: float) -> float:
+        """The material under the line at ``s`` along the face's first axis."""
+        a = abs(s - self.line)
+        beyond = math.sqrt(max(self.outer * self.outer - a * a, 0.0))
+        if not self.inward:
+            return beyond - self.inner
+        return self.outer - math.sqrt(self.inner * self.inner - a * a) if a < self.inner else self.outer + beyond
+
+    def least(self, low: float, high: float) -> float:
+        """The least under the lines from ``low`` to ``high`` along the face's first axis: over a tube's bore, nearest
+        the line through the point; else farthest from it."""
+        near, far = _run_off(low - self.line, high - self.line)
+        return self.at(self.line + (near if self.inward and near < self.inner else far))
+
+    def most(self, low: float, high: float) -> float:
+        """The most under them: over a tube's bore, farthest from that line; else nearest it (past a bore, nearest
+        past it)."""
+        near, far = _run_off(low - self.line, high - self.line)
+        if self.inward and self.inner > 0.0:
+            return self.at(self.line + (far if far < self.inner else max(near, self.inner)))
+        return self.at(self.line + near)
+
+    def crosses(self, low: float, high: float) -> bool:
+        """Whether the lines from ``low`` to ``high`` are some over a tube's bore and some past it."""
+        near, far = _run_off(low - self.line, high - self.line)
+        return self.inward and near < self.inner - TOL and far > self.inner + TOL
+
+
+def _run_off(low: float, high: float) -> tuple[float, float]:
+    """The nearest and the farthest of the run from ``low`` to ``high`` from 0."""
+    return (0.0 if low <= 0.0 <= high else min(abs(low), abs(high))), max(abs(low), abs(high))
+
+
+def _first_run(outline: Outline) -> tuple[float, float]:
+    """How far an outline reaches along its face's first axis, each way: from its sides, and each arc's farthest point
+    that way where its sweep passes it."""
+    low, high = math.inf, -math.inf
+    for side in outline.pieces():
+        if isinstance(side, Arc):
+            points = side.ends()
+            for angle in (0.0, math.pi):
+                if side.holds(angle):
+                    points.append(side.at(angle))
+        else:
+            points = [side.a, side.b]
+        for p in points:
+            low, high = min(low, p[0]), max(high, p[0])
+    return low, high
+
+
+Material = Solid | Taper | Dome | Turned | Over | Less | Slant | Across
 
 
 def _on_host(material: Over | Less, p: Point) -> Point:
@@ -552,6 +618,8 @@ def material_at(material: Material, p: Point) -> float:
         return material.at(fs.dist(p, material.centre))
     if isinstance(material, Slant):
         return material.at(p)
+    if isinstance(material, Across):
+        return material.at(p[0])
     if isinstance(material, Less):
         return material_at(material.base, _on_host(material, p)) - material.depth
     if all(o.contains(p) for o in material.over):
@@ -576,6 +644,9 @@ def most(material: Material, mouth: Sequence[Outline]) -> float:
         return material.range(near, max(far, near))[1]
     if isinstance(material, Slant):  # least far along its lean, over the first outline: the region is within it
         return max(material.depth + material.tan * material.reach(mouth[0], -1.0), 0.0)
+    if isinstance(material, Across):  # over the run along its first axis every outline covers
+        runs = [_first_run(m) for m in mouth]
+        return material.most(max(lo for lo, _ in runs), min(hi for _, hi in runs))
     if isinstance(material, Less):
         return most(material.base, [_host_outline(material, o) for o in mouth]) - material.depth
     found = most(material.own, mouth)
@@ -598,6 +669,8 @@ def least(material: Material, mouth: Outline) -> float:
         )[0]
     if isinstance(material, Slant):
         return max(material.depth - material.tan * material.reach(mouth, 1.0), 0.0)
+    if isinstance(material, Across):
+        return material.least(*_first_run(mouth))
     if isinstance(material, Less):
         return least(material.base, _host_outline(material, mouth)) - material.depth
     if all(mouth.within(o) for o in material.over):
@@ -2725,6 +2798,45 @@ def _pocket_floor(item: Item, face: FlatFace, index: int, point: Vec, mouth: Out
     )
 
 
+def round_floor(item: Item, side: RoundSide, host: tuple[str, int, str], copy: Copy, mouth: Outline,
+                layout: _Layout) -> None:  # fmt: skip
+    """A pocket's floor round a side (pocket.md, "Round a side"; V2-stage4b-0c.md 3.5, revision 28, step 4), the
+    judge's way: made as a pocket's floor on a flat face is (:func:`_pocket_floor`), on the plane touching the side
+    along the line through its point as with that point at the side's frame's first axis's angle (out of a bore, half
+    a turn round), the material under that plane read across the side's section (:class:`Across`); then turned with
+    the side about its axis to its own angle. Into a round-ended tab's end or a hollowed body's side, or over a tube's
+    bore and past it round the side, it has none it takes anything on (not yet)."""
+    key = (item.id, copy.index)
+    if side.half is not None or host[0] in layout.shells or (layout.upright and isinstance(end_of(item), UpToFace)):
+        # Up to a face round the side of what stands on a turned or leaning item's face: as deep as found where it is
+        # moved to, after this.
+        layout.close(key, "bottom", "cut into a round-ended tab's end or a hollowed body's side, or up to a face round "
+                     "a moved side: not yet")  # fmt: skip
+        return
+    assert copy.span is not None
+    frame = side.frame
+    a = frame.n
+    out = copy.direction if side.outward else (-copy.direction[0], -copy.direction[1], -copy.direction[2])
+    angle = math.degrees(fs.atan2(sum(out[k] * frame.v[k] for k in range(3)), sum(out[k] * frame.u[k] for k in range(3))))
+    base = 0.0 if side.outward else 180.0
+    point = side.frame_at(turn(base), frame.level(copy.point) - frame.level(side.start) - side.length / 2).origin
+    u, v = TURN_AXES[side.axis]
+    at = FaceFrame.of_names(point, v, side.axis, "+" + u).plane(point)  # its point, in that plane's coordinates
+    material = (Across(at[0], side.radius, side.other, True) if side.outward
+                else Across(at[0], side.other, side.radius, False))  # fmt: skip
+    plane = FlatFace("plane", point, "+" + u, (v, side.axis), Outline.rect(side.radius, side.length, at), material)
+    mouth = mouth.moved(*at)
+    _pocket_floor(item, plane, copy.index, point, mouth, copy.span[1], layout)
+    floor = layout.faces.get(key, {}).get("bottom")
+    if not isinstance(floor, FlatFace):
+        return
+    if material.crosses(*_first_run(mouth)):
+        layout.close(key, "bottom", "over a tube's bore and past it round the side: not yet")
+        return
+    if abs(math.remainder(angle - base, 360.0)) > TOL:
+        layout.faces[key]["bottom"] = replace(floor, local=Motion.about(frame.origin, a, turn(angle - base)))
+
+
 def _side_through(item: Item, side: RoundSide, radius: float) -> float:
     """How deep a hole through a round side goes, from its point (hole.md)."""
     if side.outward and side.other == 0.0:
@@ -2901,8 +3013,6 @@ def _ball_copies(item: Item, ball: RoundBall, host: tuple[str, int, str], layout
             if isinstance(end_of(item), (ThroughNext, ThroughEverything, UpToFace)):
                 depth = 0.0  # found where it is (item 2b's third step; up to a face, its fourth), below
             elif _through(item):
-                if ball.standing and not ball.dome:
-                    raise PlaceError(item.id, "right through a dome, or a ball standing on nothing, only, for now")
                 depth = ball.material
                 if ball.dome:  # through its centre on its flat face, until out of that face all across (revision 28)
                     c_l, s_l = turn(latitude)
@@ -2923,7 +3033,8 @@ def _ball_copies(item: Item, ball: RoundBall, host: tuple[str, int, str], layout
         elif entry.taken and isinstance(end_of(item), UpToFace):  # upright: found where it is moved to
             copy = _with_depth(copy, 1.0 if layout.upright else _up_to_at(item, copy.point, copy.direction, layout))
         elif entry.taken and _through(item) and not isinstance(end_of(item), ThroughNext) and ball.standing:
-            # Right through a dome standing on a face, and on through that face's material (revision 28, step 4).
+            # Right through a dome or a ball standing on a face, and on through that face's material (revision 28,
+            # step 4).
             copy = _with_depth(copy, _through_standing_dome(item, ball, host, copy, reach, layout))
         made.append(copy)
     return made
@@ -2931,19 +3042,20 @@ def _ball_copies(item: Item, ball: RoundBall, host: tuple[str, int, str], layout
 
 def _through_standing_dome(item: Item, ball: RoundBall, host: tuple[str, int, str], copy: Copy, radius: float,
                            layout: _Layout) -> float:  # fmt: skip
-    """How far a hole right through a dome standing on a flat face goes from its point (revision 28, step 4), the
-    judge's way: its radius to the dome's centre, on that face, then on through that face's material as a leaning cut
-    right through it goes from there (:func:`_leaning_through`), tilted from the face's normal as the hole's axis is;
-    square to it, the material under its circle there, the same all under it. A PlaceError where the dome is moved
-    with what it stands on, or stands on a face that isn't flat, or the material under all it crosses isn't the same
-    (not yet)."""
+    """How far a hole right through a dome or a whole ball standing on a flat face goes from its point (revision 28,
+    step 4), the judge's way: its radius to its centre, on that face, then on through that face's material as a
+    leaning cut right through it goes from there (:func:`_leaning_through`), tilted from the face's normal as the
+    hole's axis is; square to it, the material under its circle there, the same all under it. A whole ball's lower
+    half is in that material, or out of its far side (sphere.md): no line of the hole is in it further than its axis,
+    through the centre, a radius on, so the hole goes the more of the two. A PlaceError where it is moved with what it
+    stands on, or stands on a face that isn't flat, or the material under all it crosses isn't the same (not yet)."""
     stands = layout.copies.get(host[0], ())
     dome = stands[host[1]] if host[1] < len(stands) else None
     base_key = dome.host if dome is not None else None
     base = layout.faces.get((base_key[0], base_key[1]), {}).get(base_key[2]) if base_key is not None else None
     if ball.local is not None or not isinstance(base, FlatFace) or base.local is not None:
-        raise PlaceError(item.id, "right through a dome standing on a face that isn't flat, or moved with what it stands "
-                         "on: not yet")  # fmt: skip
+        raise PlaceError(item.id, "right through a dome or a ball standing on a face that isn't flat, or moved with "
+                         "what it stands on: not yet")  # fmt: skip
     frame, n = base.frame, copy.direction
     meets = frame.plane(ball.frame.origin)
     square = n[0] * frame.n[0] + n[1] * frame.n[1] + n[2] * frame.n[2]
@@ -2953,14 +3065,16 @@ def _through_standing_dome(item: Item, ball: RoundBall, host: tuple[str, int, st
     if size <= TOL:  # at its pole: square to the face
         mouth = Outline.disc(radius, meets)
         if thick is None and base.most_under([mouth]) - base.least_under(mouth) > TOL:
-            raise PlaceError(item.id, "right through a dome standing where the material under it isn't the same: not yet")
-        return ball.radius + (thick if thick is not None else base.least_under(mouth))
-    u, v = frame.u, frame.v
-    way = ((tipped[0] * u[0] + tipped[1] * u[1] + tipped[2] * u[2]) / size,
-           (tipped[0] * v[0] + tipped[1] * v[1] + tipped[2] * v[2]) / size)  # fmt: skip
-    lean = _Lean(square, size, way, True)
-    on = (thick + radius * lean.s) / lean.c if thick is not None else _leaning_through(item, base, meets, lean, radius)
-    return ball.radius + on
+            raise PlaceError(item.id, "right through a dome or a ball standing where the material under it isn't the "
+                             "same: not yet")  # fmt: skip
+        on = thick if thick is not None else base.least_under(mouth)
+    else:
+        u, v = frame.u, frame.v
+        way = ((tipped[0] * u[0] + tipped[1] * u[1] + tipped[2] * u[2]) / size,
+               (tipped[0] * v[0] + tipped[1] * v[1] + tipped[2] * v[2]) / size)  # fmt: skip
+        lean = _Lean(square, size, way, True)
+        on = (thick + radius * lean.s) / lean.c if thick is not None else _leaning_through(item, base, meets, lean, radius)
+    return ball.radius + (on if ball.dome else max(on, ball.radius))
 
 
 def _cone_copies(item: Item, cone: RoundCone, host: tuple[str, int, str], layout: _Layout,

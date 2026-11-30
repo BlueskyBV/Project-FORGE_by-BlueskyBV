@@ -65,7 +65,23 @@ across its way out: place.md, "On a round side"), its second along the
 side's axis; a hexagon's two corners round the side. Its depth's least
 under it is at its outline's farthest reach round the side.
 
-Not yet: its floor round a side takes nothing.
+Its floor round a side is a face of its own, `bottom` (revision 28, step 4):
+flat, its `depth` in from that plane, named as with its point at the side's
+frame's first axis's angle (out of a bore, half a turn round), where its
+first axis round the side is a frame axis's way, then turned with the side
+about its axis to its own angle, as a turned item's faces are (place.md, "A
+turned item's faces": what goes on it is placed along its own `u`, round
+the side, and `v`, along its axis). The material under a point of it is
+read along the line through it square to it, through the side's section:
+from a solid rod's floor `d` deep, `s` round the side from its point,
+`R − d + √(R² − s²)`; over a tube's bore, `R − d − √(r² − s²)`, to the
+bore; out of a bore, `√(R² − s²) − (r + d)`, to the outside. A cut into it
+fits in the least of that under its outline, and right through goes as
+far as the most. Not yet: into a round-ended tab's end or a hollowed
+body's side, up to a face round the side of what stands on a turned or
+leaning item's face, or into a tube's from outside where it is over the bore and
+past it round the side (what is cut into it would come out into the bore
+and through the far wall at once), its floor takes nothing.
 
 ## Fields
 

@@ -42,6 +42,7 @@ from .outline import Arc, Line, Shape, boundary_within, meet, turned_depth
 
 __all__ = [
     "EPS",
+    "Across",
     "BallFace",
     "ConeFace",
     "DepthModel",
@@ -150,7 +151,66 @@ class Slant:
     tan: float
 
 
-DepthModel = Taper | Dome | Turned | Slant
+@dataclass(frozen=True)
+class Across:
+    """The material under the plane a flat-floored cut round a side is measured from (V2-stage4b-0c.md 3.5, revision
+    28, step 4; pocket.md, "Round a side"): the plane touching the side along the line through its point, each line
+    square to it read from it in, a pocket's floor there (a :class:`Less` of it) so much nearer. A line ``s`` off the
+    side's axis round it (along the face's first axis: ``offset`` at its centre) crosses the side's section, its
+    outside ``outer`` round and its bore ``inner`` (0, a solid rod's): into it from outside (``inward``), on until it
+    leaves it, ``outer + sqrt(outer^2 - s^2)``, or reaches the bore, ``outer - sqrt(inner^2 - s^2)``, where it
+    crosses it; out of a bore, until it leaves the outside, ``sqrt(outer^2 - s^2) - inner``. From the plane, not the
+    side: under its edges a pocket's floor is in the side (it is deeper than the side falls away there)."""
+
+    offset: float
+    outer: float
+    inner: float = 0.0
+    inward: bool = True
+
+    def at(self, s: float) -> float:
+        """The material under the line ``s`` off the axis round the side."""
+        a = abs(s)
+        far = math.sqrt(max(self.outer * self.outer - a * a, 0.0))
+        if not self.inward:
+            return far - self.inner
+        if a < self.inner:
+            return self.outer - math.sqrt(self.inner * self.inner - a * a)
+        return self.outer + far
+
+    def crosses(self, low: float, high: float) -> bool:
+        """Whether the lines from ``low`` to ``high`` off the axis (the face's first coordinates) are some over the bore,
+        some past it: into a tube from outside, the bore's edge between them."""
+        near, far = _near_far(self.offset + low, self.offset + high)
+        return self.inward and near < self.inner - EPS and far > self.inner + EPS
+
+    def least(self, low: float, high: float) -> float:
+        """The least material under the lines from ``low`` to ``high`` (the face's first coordinates): over a tube's
+        bore, where nearest the axis (the bore nearest there); else where farthest (the side falls away)."""
+        near, far = _near_far(self.offset + low, self.offset + high)
+        return self.at(near if self.inward and near < self.inner else far)
+
+    def most(self, low: float, high: float) -> float:
+        """The most material under the lines from ``low`` to ``high``: where farthest from the axis over a tube's bore;
+        else where nearest (past a tube's bore, the nearest past it)."""
+        near, far = _near_far(self.offset + low, self.offset + high)
+        if self.inward and self.inner > 0.0:
+            return self.at(far) if far < self.inner else self.at(max(near, self.inner))
+        return self.at(near)
+
+
+def _near_far(low: float, high: float) -> tuple[float, float]:
+    """The nearest and the farthest of the run from ``low`` to ``high`` from 0."""
+    near = 0.0 if low <= 0.0 <= high else min(abs(low), abs(high))
+    return near, max(abs(low), abs(high))
+
+
+def _across_run(footprint: Footprint, p1: float, p2: float) -> tuple[float, float]:
+    """How far a footprint at (p1, p2) reaches along a face's first axis, each way: its least and its most first
+    coordinate."""
+    return -_support(footprint, (-1.0, 0.0), p1, p2), _support(footprint, (1.0, 0.0), p1, p2)
+
+
+DepthModel = Taper | Dome | Turned | Slant | Across
 
 
 @dataclass(frozen=True)
@@ -1309,7 +1369,7 @@ def _depth_at(face: FlatFace, rho: float) -> float:
         return turned_depth(model.shape, model.top, rho, rho, model.extra)[0]
     if isinstance(model, Dome):
         return min(model.cap, math.sqrt(max(model.radius * model.radius - rho * rho, 0.0)))
-    assert not isinstance(model, Slant), "a slant's material isn't by distance from the centre"
+    assert not isinstance(model, (Slant, Across)), "a slant's or a side's material isn't by distance from the centre"
     if rho <= model.flat:
         return face.depth_below
     if rho >= model.edge:
@@ -1329,6 +1389,8 @@ def _depth_range(face: FlatFace, near: float, far: float) -> tuple[float, float]
         return turned_depth(model.shape, model.top, near, far, model.extra)
     if isinstance(model, Slant):  # bounds over the ring, whichever way it leans (the walks above read it exactly)
         return max(face.depth_below - model.tan * far, 0.0), face.depth_below + model.tan * far
+    if isinstance(model, Across):  # bounds over the ring (the walks above read it exactly)
+        return model.least(-far, far), model.most(-far, far)
     return _depth_at(face, far), _depth_at(face, near)
 
 
@@ -1476,6 +1538,9 @@ def least_material_under(
         if isinstance(face.depth_model, Slant):  # a leaning item's far face: its own material, over nothing else
             found = _slanted(face, face.depth_model, footprint, p1, p2, 1.0)
             break
+        if isinstance(face.depth_model, Across):  # the plane a cut round a side is measured from (revision 28)
+            found = face.depth_model.least(*_across_run(footprint, p1, p2))
+            break
         far, near = far_near(footprint, p1, p2)
         over = face.over
         if over is not None and face.turn != over.host.turn:
@@ -1572,6 +1637,9 @@ def most_material_under(
             continue
         if isinstance(face.depth_model, Slant):  # a leaning item's far face: its own material, over nothing else
             found = _slanted(face, face.depth_model, footprint, p1, p2, -1.0)
+            break
+        if isinstance(face.depth_model, Across):  # the plane a cut round a side is measured from (revision 28)
+            found = face.depth_model.most(*_across_run(footprint, p1, p2))
             break
         far, near = far_near(footprint, p1, p2)
         found = _depth_range(face, near, far)[1]
