@@ -1428,6 +1428,17 @@ def _leaning_foot(item: Item, found: Outline, lean: _Lean) -> Outline:
     return Outline.profile([Segment(corners[k], corners[(k + 1) % len(corners)]) for k in range(len(corners))])
 
 
+def _unturned_lean(item: Item, lean: _Lean) -> _Lean:
+    """An item's lean as with it unturned in its face: its way along the face's own axes (turned in its face, it leans
+    along its own turned axis: V2-stage4b-0c.md 3.5, revision 27, item 9)."""
+    own = _turn_of(item)
+    if own is None:
+        return lean
+    c, s = own
+    w1, w2 = lean.way
+    return replace(lean, way=(round(c * w1 + s * w2) + 0.0, round(c * w2 - s * w1) + 0.0))
+
+
 def _turn_of(item: Item) -> Point | None:
     """The cosine and sine of an item's ``place.turn`` in its face's plane; None if it has none."""
     place = _place(item)
@@ -2026,21 +2037,28 @@ def _leaning_copy(item: Item, copy: Copy, face: FlatFace, lean: _Lean, layout: _
     if far is not None and far not in layout.faces.get(key, {}) and "+end" in KINDS[item.kind].faces:
         far = "+end"  # a round body's far end, standing on a flat face (its far face round a side is as it stands)
     upright = layout.faces.get(key, {}).get(far) if far is not None else None
-    place = _place(item)
     hollow = layout.hollows.get(key) if item.id in layout.shells else None
-    keeps = (place is None or place.turn is None) and (item.id not in layout.shells or hollow is not None)
+    keeps = item.id not in layout.shells or hollow is not None
     if not (isinstance(upright, FlatFace) and upright.axes == face.axes and keeps):
         upright = None
     motion = None
     if keeps and (upright is not None or hollow is not None):
         axis = (n[1] * w[2] - n[2] * w[1], n[2] * w[0] - n[0] * w[2], n[0] * w[1] - n[1] * w[0])
         motion = Motion.about(copy.point, axis, (lean.c, lean.s))
+        own = _turn_of(item)
+        if own is not None:
+            # Turned in its face too (V2-stage4b-0c.md 3.5, revision 27, item 9): its faces placed on as with it
+            # upright and unturned, turned, then leaned along its turned axis.
+            e1, e2 = unit("+" + face.axes[0]), unit("+" + face.axes[1])
+            square = (e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0])
+            motion = motion.after(Motion.about(copy.point, square, own))
+    upright_lean = _unturned_lean(item, lean)  # as its faces are placed on, upright and unturned
     floor = None  # the material under its hollow's inside floor at its middle, back along its axis to its face
     # Its floor: a box's face it stands on; a cylinder's end opposite its far one (revision 26, item 3).
     floor_end = {"+end": "-end", "-end": "+end"}.get(far or "", opposite(up) if up is not None else "")
     if hollow is not None and up is not None and copy.lo is not None and copy.hi is not None:
         k = _INDEX[face.axes[0] if lean.first else face.axes[1]]
-        sign = 1.0 if lean.way[0] + lean.way[1] > 0 else -1.0
+        sign = 1.0 if upright_lean.way[0] + upright_lean.way[1] > 0 else -1.0
         towards = ("+" if sign > 0 else "-") + "xyz"[k]
         wall = hollow.walls.get("side", 0.0) if _entry(item.kind).axial else hollow.walls.get(towards, 0.0)
         far_side = max((copy.hi[k] - copy.lo[k]) / 2 - wall, 0.0)
@@ -2052,7 +2070,7 @@ def _leaning_copy(item: Item, copy: Copy, face: FlatFace, lean: _Lean, layout: _
                 and name not in layout.closed.get(key, {}):  # fmt: skip
             # Inside its hollow (step 5.5): as upright, leaned so; under its floor, its own back along its axis.
             if name == f"inner {floor_end}" and floor is not None:
-                found = replace(found, material=Slant(found.outline.centre, lean.way, lean.s / lean.c, floor))
+                found = replace(found, material=Slant(found.outline.centre, upright_lean.way, lean.s / lean.c, floor))
             layout.faces[key][name] = replace(found, local=motion)
         elif motion is not None and hollow is not None and isinstance(found, RoundSide) and not found.outward \
                 and name.startswith("inner ") and name not in layout.closed.get(key, {}):  # fmt: skip
@@ -2065,7 +2083,7 @@ def _leaning_copy(item: Item, copy: Copy, face: FlatFace, lean: _Lean, layout: _
             assert isinstance(upright, FlatFace)
             height = _mm(item, _entry(item.kind).rise)
             layout.faces[key][name] = replace(upright, local=motion,
-                                              material=Slant(upright.outline.centre, lean.way, lean.s / lean.c, height))  # fmt: skip
+                                              material=Slant(upright.outline.centre, upright_lean.way, lean.s / lean.c, height))  # fmt: skip
         elif motion is not None and up is not None and isinstance(found, FlatFace) and up[1] in found.axes \
                 and name != opposite(up) and name not in layout.closed.get(key, {}):  # fmt: skip
             # A side (V2-stage4b-0c.md 3.3, a leaning item's sides): its upright side where it is clear of its foot,
@@ -2282,7 +2300,7 @@ def _turned_copy(item: Item, copy: Copy, face: FlatFace, at: Point, degrees: flo
                     faces[name] = replace(found, turn=face.turn)
             return replace(copy, turn=by)
         kept = _turned_floor(item, faces, face, degrees, layout)
-    elif far is not None and isinstance(faces.get(far), FlatFace) and item.id not in layout.shells:
+    elif far is not None and isinstance(faces.get(far), FlatFace) and (round_ or item.id not in layout.shells):
         if not round_ and foot.shape == "profile":
             # An outline's end (an extrusion's): the middle of the box round its outline turned with it about its
             # point (V2-stage4b-0c.md 3.5, revision 26, item 7).
@@ -2298,7 +2316,8 @@ def _turned_copy(item: Item, copy: Copy, face: FlatFace, at: Point, degrees: flo
         # A turned box's other faces are its own, turned with it: kept as they are upright, moved by its turn; hollowed
         # (step 5.1), its hollow made as it stands upright, its far face and its inside faces turned so too. A round
         # one's side (a tube's bore too) is where it was, placed on so, its angles round it from its turned axes
-        # (V2-stage4b-0c.md 3.5, revision 26, item 2).
+        # (V2-stage4b-0c.md 3.5, revision 26, item 2); hollowed (item 8), its hollow as unturned, which is the same,
+        # its inside faces placed on so and moved, its far face over the hollow its wall, turned with it.
         e1, e2 = unit("+" + face.axes[0]), unit("+" + face.axes[1])
         square = (e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0])
         motion = Motion.about(copy.point, square, by)
@@ -2306,9 +2325,11 @@ def _turned_copy(item: Item, copy: Copy, face: FlatFace, at: Point, degrees: flo
         if (kept is not None and name == kept.name) or name in layout.closed.get(key, {}):
             continue
         own = faces.get(name)
-        round_side = round_ and isinstance(own, RoundSide) and own.local is None and own.half is None and not hollowed
+        round_side = (round_ and isinstance(own, (RoundSide, RoundCone, RoundBall)) and own.local is None
+                      and getattr(own, "half", None) is None)  # fmt: skip
         box_face = not round_ and isinstance(own, FlatFace) and (hollowed or (name != far and not name.startswith("inner ")))
-        if motion is not None and own is not None and (round_side or box_face):
+        inside = round_ and hollowed and isinstance(own, FlatFace) and name.startswith("inner ")
+        if motion is not None and own is not None and (round_side or box_face or inside):
             faces[name] = replace(own, local=motion)
         else:
             layout.close(key, name, "it is turned in its face: only a turned box's faces, or a round item's far face, "
@@ -3229,7 +3250,7 @@ def _body(item: Item, layout: _Layout, index: int, host: tuple[str, int, str] | 
         for name in list(layout.faces[key]):
             layout.close(key, name, f"it stands on {where}: its faces take nothing, for now")
     if item.id in layout.shells:
-        _hollow(item, layout, key, point, up, lo, hi, axes)
+        _hollow(item, layout, key, point, up, lo, hi, axes, isinstance(face, FlatFace) and face.turn != 0.0)
     for name in KINDS[kind].faces:
         if (
             name.startswith("inner ")
@@ -3308,11 +3329,13 @@ def _hollow(
     lo: Vec,
     hi: Vec,
     axes: tuple[str, str] | None = None,
+    turned_face: bool = False,
 ) -> None:
     """Hollow one copy of a body: its walls as the material under its faces, its open faces
     closed, its inside faces, and the hollow. A leaning block's (V2-stage4b-0c.md 3.3, step 5.5) as it stands upright,
     its floor raised by as much as the face it leans on rises under the hollow's far side along its lean (its half
-    size along it less its wall there, times its tilt's tan): the floor its thickness where it is thinnest."""
+    size along it less its wall there, times its tilt's tan): the floor its thickness where it is thinnest. On a
+    turned face (``turned_face``), it is turned with that face, as turned in its own."""
     shell = layout.shells[item.id]
     thickness = _mm(shell, "thickness")
     floor = _mm(shell, "floor") if shell.get("floor") is not None else None
@@ -3325,8 +3348,10 @@ def _hollow(
         raise PlaceError(shell.id, f"a shell of a {kind} can leave open {sorted(allowed) or 'nothing'}, "
                          f"not {sorted(open_faces - allowed)}")  # fmt: skip
     rims: dict[str, Face] = {}
-    # A turned or leaning one's, or one's on a turned item's face (placed upright, then moved): not yet.
-    square = _turn_of(item) is None and not isinstance(item.get("tilt"), Value) and layout.motion is None
+    # A turned or leaning one's (turned with a turned face it stands on too, as the solver has it), or one's on a turned
+    # item's face (placed upright, then moved): not yet.
+    square = (_turn_of(item) is None and not turned_face and not isinstance(item.get("tilt"), Value)
+              and layout.motion is None)  # fmt: skip
     for name in sorted(open_faces):
         # The rim it leaves of an open face (shell.md, "The rim"): a ring round a cylinder's mouth, a frame round a
         # block's.
@@ -3338,9 +3363,10 @@ def _hollow(
         layout.close(key, name, f"{shell.id} leaves it open")
     lean = _lean(item, axes) if axes is not None else None
     if lean is not None and axes is not None:
-        if (not entry.turnable(item) and not entry.axial) or _turn_of(item) is not None:
-            raise PlaceError(shell.id, f"Forge hollows a leaning block or cylinder, not yet a leaning {kind} that is "
-                             "turned in its face")  # fmt: skip
+        if not entry.turnable(item) and not entry.axial:
+            raise PlaceError(shell.id, f"Forge hollows a leaning block or cylinder, not yet a leaning {kind}")
+        # As it stands upright and unturned, its lean along its own axis (V2-stage4b-0c.md 3.5, revision 27, item 9).
+        lean = _unturned_lean(item, lean)
         k = _INDEX[axes[0] if lean.first else axes[1]]
         towards = ("+" if lean.way[0] + lean.way[1] > 0 else "-") + "xyz"[k]
         walls = _walls(DIRECTIONS, shell, open_faces, floor, thickness)

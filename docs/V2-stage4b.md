@@ -254,8 +254,16 @@ kind modules on the same foundation, never as a rebuild of it.
   and where an item starts (a pin sunk into a plate, a hole's mouth out of
   its face, 1.16): 2b's fourth step done; and the material along a
   direction (an item leaning on a face without the same material under all
-  of it, V2-stage4b-0c.md, revision 25). Next, the rows V2-gaps.md gives
-  4b.0c's 1b step 5 that waited for 2b.
+  of it, V2-stage4b-0c.md, revision 25). The rows V2-gaps.md gives 4b.0c's
+  1b step 5 that waited for 2b are done (revision 26's seven items:
+  through a leaning item's far face, what stands round and leans on a
+  leaning item's sides, a turned pocket's floor on any face, an extrusion
+  and a revolution on a turned face, up to a face from a moved side), and
+  what was left of it (revision 27's items 8 to 10: a cone's side, a ball's
+  surface and a hollow on a round item turned with its face, what is on
+  an item turned and leaning, the last closings kept as guards); leaning
+  past 75 degrees (its item 11) is a bound for the owner to confirm, or
+  build. Next, 3b's later steps.
 - **4b.0d, the rest, in four parts, old against new after each:** d1 the
   oracle and the reader (items 4, 5, 9, 24, the continuity check kind, and
   the oracle's certified face-face intersections with convex, concave and

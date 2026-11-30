@@ -222,8 +222,7 @@ class WhatIsntYetIsSaid(unittest.TestCase):
              True),
             # Its side runs 17.09 mm from where it is clear of its foot: half of that down, and the hole's own 1.5.
             (lambda b: [_leaning(b), _round(b, z={"offset": assumed("down", -8.0)})], "past", False),
-            (lambda b: [_leaning(b, "post", place={"turn": assumed("turned", 30.0, "deg")}), _hole(b, "+y")],
-             "in a later move", True),
+            # A turned one's sides take things since revision 27's item 9 (test_v2_plan_turnedlean.py).
         ):  # fmt: skip
             with self.subTest(words):
                 report = _report(make)

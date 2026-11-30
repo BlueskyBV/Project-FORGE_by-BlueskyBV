@@ -20,8 +20,9 @@
 - **A wrong lean is caught:** its hollow leaned half a degree more fails the
   judge.
 - **The second kernel agrees** with the exact part.
-- **What isn't yet is said:** a leaning cylinder hollowed, and a block
-  turned and leaning.
+- **A turned one too:** a block turned in its face and leaning, hollowed
+  as it stands upright and unturned (revision 27, item 9), every program's
+  layout agreeing.
 - **The generator draws it:** a leaning block hollowed, sealed or open, its
   floor thicker, as its own shape, its faces as the solver has them.
 """
@@ -142,25 +143,25 @@ class WhatGoesOnIt(unittest.TestCase):
                 self.assertEqual(_report(make).problems, ())
 
 
-class WhatIsntYetIsSaid(unittest.TestCase):
-    def test_each(self) -> None:
-        from forge_checks.place import PlaceError, place
+class ATurnedOneToo(unittest.TestCase):
+    def test_placed_alike(self) -> None:
+        from forge_checks.place import compare_layouts, place
         from forge_spec.checks import check_draft
+        from forge_spec.placement import solve
         from forge_spec.words import number_words
         from test_v2_plan_faceaxes import _TEXT, _plate
         from v2_drafts import draft
 
-        # A leaning cylinder is hollowed now (V2-stage4b-0c.md 3.5, revision 26, item 3: test_v2_plan_leancyl); a block
-        # turned in its face and leaning isn't yet.
+        # A leaning cylinder is hollowed since revision 26's item 3 (test_v2_plan_leancyl), a block turned in its face
+        # and leaning since revision 27's item 9 (test_v2_plan_turnedlean): as it stands upright and unturned, then
+        # turned and leaned.
         turned = {"place": {"turn": assumed("turned", 30.0, "deg")}}
-        for make in (lambda b: [_block(b, 25.0, "-y", sizes=(20.0, 10.0, 12.0), **turned), _shell(b)],):  # fmt: skip
-            report = _report(make)
-            self.assertTrue(any("Forge hollows a leaning block" in p.message for p in report.problems),
-                            [p.message for p in report.problems])  # fmt: skip
-            brief = number_words(_TEXT)
-            found = check_draft(brief, draft("plate", [_plate(brief), *make(brief)]), strict=False)
-            with self.assertRaises(PlaceError):
-                place(found.spec)
+        make = lambda b: [_block(b, 25.0, "-y", sizes=(20.0, 10.0, 12.0), **turned), _shell(b)]  # noqa: E731
+        self.assertEqual([p.message for p in _report(make).problems], [])
+        brief = number_words(_TEXT)
+        found = check_draft(brief, draft("plate", [_plate(brief), *make(brief)]), strict=False)
+        assert found.spec is not None
+        self.assertEqual(compare_layouts(place(found.spec), solve(found.spec)), ())
 
 
 @needs_occ

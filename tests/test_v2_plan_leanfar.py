@@ -7,9 +7,9 @@
 - **The material under it is its own,** from each point back along its
   axis to the face it leans on: least on the side it leans towards, and
   under a pocket's floor there, less the pocket's depth. A blind
-  cut deeper than that, a turned leaning item's far face and a hollowed one
-  are said (one right through is made since revision 26's item 5:
-  test_v2_plan_leanthrough.py).
+  cut deeper than that is said (one right through is made since revision
+  26's item 5: test_v2_plan_leanthrough.py; a turned leaning item's far
+  face takes things since revision 27's item 9: test_v2_plan_turnedlean.py).
 - **What is built is what was placed.** Each part built by the build loop,
   every face accounted for both ways, every check its spec compiles to
   passing.
@@ -168,14 +168,12 @@ class TheMaterialUnderItIsItsOwn(unittest.TestCase):
         self.assertTrue(any(f"in {15 - 3 * math.tan(math.radians(20)):g} mm of material" in p.message
                             for p in report.problems), [p.message for p in report.problems])  # fmt: skip
 
-    def test_what_isnt_yet_is_said(self) -> None:
-        # Right through it is made since revision 26's item 5 (test_v2_plan_leanthrough.py).
+    def test_a_turned_ones_too(self) -> None:
+        # Right through it is made since revision 26's item 5 (test_v2_plan_leanthrough.py); a turned one's far face
+        # takes things since revision 27's item 9 (test_v2_plan_turnedlean.py).
         turned = {"place": {"turn": assumed("turned", 30.0, "deg")}}
-        for make, words in ((lambda b: [_leaning(b, "post", **turned), _hole(b, "+z")], "in a later move"),):
-            with self.subTest(words):
-                report = _report(make)
-                self.assertTrue(any(p.kind in ("unable", "fault") and words in p.message for p in report.problems),
-                                [(p.kind, p.message) for p in report.problems])  # fmt: skip
+        report = _report(lambda b: [_leaning(b, "post", **turned), _hole(b, "+z")])
+        self.assertEqual([p.message for p in report.problems], [])
 
 
 @needs_occ

@@ -1,17 +1,23 @@
-"""V2: a revolution, a cylinder, a tube or a cone standing on a turned item's face, or on a leaning item's (V2-stage4b-0c.md
-3.5, revision 26, item 7; place.md, "A turned item's far face").
+"""V2: a revolution, a cylinder, a tube, a cone or a dome standing on a turned item's face, or on a leaning item's, and
+hollowed there (V2-stage4b-0c.md 3.5, revision 26, item 7; revision 27, item 8; place.md, "A turned item's far face").
 
 A block 40 by 30 and 20 tall turned 30 degrees on a plate 8 thick: a knob (a revolution, its half outline a flange 8
 across its foot and a stem 5 across it, 10 tall) stands on its top 6 mm along its u, or on its +x side, or on a post
-leaning 20 degrees; a cylinder, a tube or a cone so on its top. A hole 3 across goes into the far end of each, or
-right through it, the block and the plate. A revolution is round about its point: however it is turned, it is the
-same, and its far end turned with its face, as a boss's and a cylinder's are.
+leaning 20 degrees; a cylinder, a tube, a cone or a dome so on its top. A hole 2 across goes into the far end of each,
+or right through it, the block and the plate; round a cone's side, into a dome's surface. A cylinder 14 across and
+10 long hollowed there, walls 2 thick, open at its end (a boss on its floor inside, a hole right through its wall) or
+sealed (a hole into its end); a box so, open at its top. A revolution is round about its point: however it is
+turned, it is the same, and its far end turned with its face, as a boss's and a cylinder's are; a cone's side and a
+dome's surface are where they were, moved by its turn.
 
-- **Placed:** the solver and the judge each put each copy, and the hole in
-  its far end, where the other does (the solver took a revolution's outline
-  as one that doesn't turn, and said it turns one in a later step; the
-  judge closed a cylinder's, a tube's, a cone's or a revolution's far end
-  there, reading its far face as the one its face's normal names).
+- **Placed:** the solver and the judge each put each copy, and what is on
+  it, where the other does (the solver took a revolution's outline as one
+  that doesn't turn, and said it turns one in a later step; the judge
+  closed a cylinder's, a tube's, a cone's or a revolution's far end there,
+  reading its far face as the one its face's normal names; a cone's side,
+  a dome's surface and hollowing a round item there were UNABLE; the judge
+  made the rim of a box hollowed there, open at its top, which the solver
+  closes).
 - **Said:** a region there (its shape designed later) is still a later
   step; the judge refuses it too.
 - **Built and judged:** each passes its own spec's judge, the second
@@ -74,6 +80,31 @@ def _hole(depth: dict[str, Any], u: float = 1.0) -> dict[str, Any]:
             "place": {"u": {"offset": _a(u)}, "v": MIDDLE}}  # fmt: skip
 
 
+def _round_hole(face: str, place: dict[str, Any], depth: dict[str, Any] | None = None) -> dict[str, Any]:
+    return {"id": "h", "kind": "hole", "words": [0], "diameter": _a(2), "depth": depth or _a(2), "on": {"item": "r", "face": face},
+            "place": place}  # fmt: skip
+
+
+def _shell(open_faces: list[str]) -> dict[str, Any]:
+    return {"id": "s", "kind": "shell", "words": [0], "of": "r", "thickness": _a(2),
+            "open": {"faces": open_faces, "from": {"assumed": "so"}}}  # fmt: skip
+
+
+def _on_floor() -> dict[str, Any]:
+    return {"id": "h", "kind": "boss", "words": [0], "diameter": _a(2), "height": _a(2), "on": {"item": "r", "face": "inner -end"},
+            "place": {"u": {"offset": _a(2)}, "v": MIDDLE}}  # fmt: skip
+
+
+DOME = {"id": "r", "kind": "sphere", "words": [0], "diameter": _a(14), "portion": {"choose": "upper_half", "from": {"assumed": "so"}},
+        "on": {"item": "k", "face": "+z"}, "place": ALONG}  # fmt: skip
+HOLLOWED = {"id": "r", "kind": "cylinder", "words": [0], "diameter": _a(14), "length": _a(10), "on": {"item": "k", "face": "+z"},
+            "place": ALONG}  # fmt: skip
+ON_DOME = {"latitude": _a(45, "deg"), "angle": _a(30, "deg")}
+ROUND = {"angle": _a(40, "deg"), "z": MIDDLE}
+BOX = {"id": "r", "kind": "block", "words": [0], "length": _a(16), "width": _a(12), "height": _a(10),
+       "on": {"item": "k", "face": "+z"}, "place": {"u": MIDDLE, "v": MIDDLE}}  # fmt: skip
+
+
 def _part(*items: dict[str, Any]) -> dict[str, Any]:
     found = draft("p", [copy.deepcopy(PLATE), *copy.deepcopy(list(items))])
     found["schema_version"] = "1.16"
@@ -90,6 +121,13 @@ CASES: dict[str, dict[str, Any]] = {
     "a cylinder on a turned block's top": _part(TURNED, _standing("cylinder"), _hole(_a(6))),
     "a tube on a turned block's top": _part(TURNED, _standing("tube"), _hole(_a(6), 5.0)),
     "a cone on a turned block's top": _part(TURNED, _standing("cone"), _hole(_a(6))),
+    "a hole round a cone's side there": _part(TURNED, _standing("cone"), _round_hole("side", {"angle": _a(30, "deg"), "z": MIDDLE})),
+    "a hole into a dome's surface there": _part(TURNED, DOME, _round_hole("surface", ON_DOME)),
+    "a cylinder hollowed there, open at its end": _part(TURNED, HOLLOWED, _shell(["+end"])),
+    "so, a boss on its floor inside": _part(TURNED, HOLLOWED, _shell(["+end"]), _on_floor()),
+    "so, a hole right through its wall": _part(TURNED, HOLLOWED, _shell(["+end"]), _round_hole("side", ROUND, THROUGH)),
+    "sealed, a hole into its end": _part(TURNED, HOLLOWED, _shell([]), _hole(_a(1))),
+    "a box hollowed there, open at its top": _part(TURNED, BOX, _shell(["+z"])),
 }
 
 
@@ -108,7 +146,7 @@ class Placed(unittest.TestCase):
                 self.assertEqual([p.message for p in report.problems], [])
                 assert report.spec is not None
                 self.assertEqual(compare_layouts(place(report.spec), solve(report.spec)), ())
-                self.assertEqual(len(report.layout.instances["h"]), 1)
+                self.assertEqual(len(report.layout.instances.get("h", ())), sum(i["id"] == "h" for i in d["items"]))
 
 
 class Said(unittest.TestCase):
@@ -152,7 +190,7 @@ class BuiltAndJudged(unittest.TestCase):
         from forge_occ.planned import build_plan
         from forge_plan import plan
 
-        for name in ("so, a hole right through", "a knob on a leaning post's top"):
+        for name in ("so, a hole right through", "a knob on a leaning post's top", "a hole round a cone's side there"):
             with self.subTest(name):
                 planned = plan(_confirmed(CASES[name]))
                 made = build_plan(planned)

@@ -468,22 +468,22 @@ def _standing(item: Item, inst: Instance, up: str, layout: Layout, at: str, host
     top_face = faces.get(far)
     hollowed = item.id in layout.shells and entry.body
     turn = _turn_value(item)
+    motion: Rigid | None = None
     if turn is not None and isinstance(host_face, FlatFace):
         # Round, turned in its face or on a turned face: the same turned, its far face turned with it. Its round side
-        # (a tube's bore too) is where it was: placed on as unturned, then moved by its turn about its axis, its angles
-        # round it so from its own turned axes (V2-stage4b-0c.md 3.5, revision 26, item 2), as the side of what stands
-        # on a turned item's face is. Its others take nothing yet.
+        # (a tube's bore too), a cone's side and a ball's surface are where they were: placed on as unturned, then moved
+        # by its turn about its axis, its angles round it so from its own turned axes (V2-stage4b-0c.md 3.5, revision
+        # 26, items 2 and 8), as the side of what stands on a turned item's face is. Its others take nothing yet.
         top_face = _turned_far(faces, far, item, turn)
         motion = _turned_motion(inst, (a1, a2), turn)
-        for name in [n for n in KINDS[kind].faces if n != far and n in faces]:
+        foot = "-end" if entry.round or entry.profiled else joined  # joined to its face: closed below
+        for name in [n for n in KINDS[kind].faces if n not in (far, foot) and n in faces]:
             found = faces[name]
-            if isinstance(found, SideFace) and found.local is None and found.half is None:
+            if (isinstance(found, (SideFace, ConeFace, BallFace)) and found.local is None
+                    and getattr(found, "half", None) is None):  # fmt: skip
                 faces[name] = replace(found, local=motion)
-            else:
+            else:  # a guard: a round item has no other face (V2-stage4b-0c.md 3.5, revision 27, item 10)
                 layout.close(key, name, "unable", _TURNED_FACES.format(item.id))
-        if hollowed:
-            layout.issue("unable", at, f"Forge doesn't hollow a turned or leaning {item.kind} yet")
-            hollowed = False
     if isinstance(top_face, FlatFace) and host_face is not None and (not hollowed or _left_open(item, far, layout)):
         # A hollowed body's far face has its wall alone; left open, its rim the wall all the way down, and the host.
         sources = top_face.depth_sources + host_depth
@@ -508,8 +508,18 @@ def _standing(item: Item, inst: Instance, up: str, layout: Layout, at: str, host
             )
         else:  # a boss is always joined by its foot: its kind has no such face
             faces.pop(face, None)
-    if item.id in layout.shells and entry.body and turn is None:
+    if item.id in layout.shells and entry.body and (turn is None or motion is not None):
         _hollow(item, key, lo, hi, up, layout, fields if entry.shell_fields else {})
+        if motion is not None:
+            # Round, turned with its face (V2-stage4b-0c.md 3.5, revision 26, item 8): hollowed as it stands unturned,
+            # which is the same hollow, its inside faces then placed on as unturned and moved by its turn about its axis,
+            # as its round side is; its far face over the hollow its wall, turned with it; the rim of an open end
+            # takes nothing, as a turned box's doesn't.
+            for name, found in list(faces.items()):
+                if name.startswith("inner ") and isinstance(found, FlatFace):
+                    faces[name] = _moved(found, motion)
+                elif name.startswith("inner ") and isinstance(found, (SideFace, ConeFace)) and found.local is None:
+                    faces[name] = replace(found, local=motion)
     for name in KINDS[kind].faces:
         if (
             name.startswith("inner ")
@@ -591,9 +601,15 @@ def _standing_turned(item: Item, inst: Instance, up: str, layout: Layout, at: st
     # A leaning cylinder hollowed so too (V2-stage4b-0c.md 3.5, revision 26, item 3): its floor its end opposite its
     # far one.
     leaned = (_leaning_motion(inst, lean, up) if lean is not None and inst.direction is not None
-              and _turn_value(item) is None
               and (not shelled or SOLVE[item.kind].turnable(item, layout, (a1, a2)) is not None
                    or SOLVE[item.kind].axial) else None)  # fmt: skip
+    own_turn = _turn_value(item) if lean is not None else None
+    if leaned is not None and lean is not None and own_turn is not None:
+        # Turned in its face and leaning (V2-stage4b-0c.md 3.5, revision 27, item 9): placed on as with it upright and
+        # unturned, its lean then along its own axis unturned, then leaned so and turned; leaning along its turned
+        # axis after the turn is the same motion.
+        lean = _unturned(lean, own_turn)
+        leaned = _turned_motion(inst, (a1, a2), own_turn).after(_leaning_motion(inst, lean, up))
     joined = _opposite(up)
     floor_end = _OTHER_END.get(far, joined)  # its hollow's floor: a cylinder's near end, a box's face it stands on
     if hollowed:  # step 5.1: its hollow made as it stands upright (its faces so), all of it then turned below
@@ -609,8 +625,8 @@ def _standing_turned(item: Item, inst: Instance, up: str, layout: Layout, at: st
         # its outline the same in its own turned axes (V2-stage4b-0c.md 3.5, revision 26, item 7).
         top = replace(top, centre=motion.point(top.centre))
         faces[far] = top
-    if SOLVE[item.kind].profiled:
-        joined = "-end"  # an outline pushed or turned is joined to its face by its -end
+    if SOLVE[item.kind].profiled or SOLVE[item.kind].round:
+        joined = "-end"  # an outline pushed or turned, or a rod, is joined to its face by its -end
     for name in KINDS[item.kind].faces:
         found = faces.get(name)
         if (top is not None and name == far) or name in layout.closed.get(key, {}):
@@ -657,18 +673,17 @@ def _standing_turned(item: Item, inst: Instance, up: str, layout: Layout, at: st
                 start = (found.start[0] + lift[0] * step, found.start[1] + lift[1] * step,
                          found.start[2] + lift[2] * step)  # fmt: skip
                 faces[name] = replace(found, start=start, length=found.length - rise, local=leaned)
-        elif motion is not None and name == joined and inst.host is not None:
+        elif (motion is not None or leaned is not None) and name == joined and inst.host is not None:
             layout.close(key, name, "fault", f"{item.id}'s {name} face is joined to {inst.host[0]}")
         elif motion is not None and isinstance(found, FlatFace) and (hollowed or not name.startswith("inner ")):
             # Its other faces are its own, turned with it (1b's third move, step 2): placed on as upright, then turned.
             faces[name] = _moved(found, motion)
-        else:
+        else:  # a guard: every face a turned or leaning item has is one of the above (revision 27, item 10)
             layout.close(key, name, "unable", _TURNED_FACES.format(item.id))
     if top is not None:
         _far_material(item, inst, top, host_face, layout)
-    if item.id in layout.shells and not hollowed:
-        layout.issue("unable", at, f"Forge hollows a leaning block or cylinder, not yet a leaning {item.kind} that is "
-                     "turned in its face")  # fmt: skip
+    if item.id in layout.shells and not hollowed:  # a guard: only a block or a cylinder is hollowed leaning
+        layout.issue("unable", at, f"Forge hollows a leaning block or cylinder, not yet a leaning {item.kind}")
     return Instance(inst.item, inst.index, inst.origin, _dir(up), inst.host, inst.face_axes,
                     (low[0], low[1], low[2]), (high[0], high[1], high[2]), inst.direction)  # fmt: skip
 
@@ -730,6 +745,13 @@ def _clear_of_foot(face: FlatFace, up: str, axes: tuple[str, str], lean: Lean, l
     lift = _dir(up)
     return replace(face, centre=(face.centre[0] + lift[0] * rise / 2, face.centre[1] + lift[1] * rise / 2,
                                  face.centre[2] + lift[2] * rise / 2), half=half)  # fmt: skip
+
+
+def _unturned(lean: Lean, turn: Value) -> Lean:
+    """A lean along an item's own axis turned in its face, as with the item unturned: its way along the face's axes."""
+    c, s = _turn(degrees(turn))
+    w1, w2 = lean.way
+    return replace(lean, way=(round(c * w1 + s * w2) + 0.0, round(c * w2 - s * w1) + 0.0))
 
 
 def _leaning_motion(inst: Instance, lean: Lean, up: str) -> Rigid:

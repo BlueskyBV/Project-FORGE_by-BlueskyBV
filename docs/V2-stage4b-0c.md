@@ -3139,6 +3139,79 @@ built, each designed (and its decisions written here) when it is reached:
    273 and 365 placed where drawn). Item 7's first half is done; a region,
    whose shape is designed at stage 5, waits for it there (V2-gaps.md).
 
+**1b's step 5, what is left after the seven, planned (revision 27, 30
+November 2026).** The rows V2-gaps.md still gives 4b.0c's 1b step 5, in
+the order they are built, each designed when it is reached:
+
+8. **A round item turned with its face, the rest** (`_standing`): a cone's
+   side and a ball's surface, and a round item hollowed there.
+9. **An item turned in its face and leaning** (`_standing_turned`): its
+   far face and its sides, and hollowing it.
+10. **A turned cut's other faces** (`_turned_floor`), **a turned round
+    item's other faces** (`_standing`) and **a turned or leaning item's**
+    (`_standing_turned`): a cut has no face but a pocket's floor, a round
+    item none but its far face, its side and its joined end, and a turned
+    or leaning box none but its far face, its sides, its inside faces and
+    its joined face, so none of the three closings is reached once item 9
+    is built (a leaning item's joined face closed as joined, not as a
+    later step): each is kept as a guard. Done with items 8 and 9.
+11. **Leaning past 75 degrees** (`_leaning_faults`): the foot drawn out by
+    1 / cos(tilt) (four times as long at 75 degrees, eleven at 85): a design
+    bound to be confirmed by the owner (V2-gaps.md, section 9), or built.
+
+8. *A round item turned with its face, the rest (designed and built 30
+   November 2026).* A cone standing on a turned item's face has its side,
+   and a dome or a ball its surface, where they were: placed on as
+   unturned, then moved by its turn about its axis (`ConeFace.local`,
+   `BallFace.local`), as its round side is (item 2), its angles round it
+   from its own turned axes, where they were UNABLE (the solver's
+   `_standing`, the judge's `_turned_copy`). A cylinder or a cone standing
+   there is hollowed as it stands unturned, which is the same hollow, its
+   inside faces then placed on so and moved, its far face over the hollow
+   its wall, turned with it; the rim an open end leaves takes nothing, as a
+   turned box's doesn't, where hollowing it was UNABLE. Found on the way:
+   the judge made the rim of a box standing on a turned item's far face,
+   hollowed open at its top, which the solver closes as a turned box's (it
+   took the box as unturned, its own turn none: `_hollow` takes the face's
+   turn too now). The planner, the oracle and the compiler already made
+   and held each so. The generator puts nothing on a cone's side or a
+   ball's surface that stands on a turned face, and hollows no standing
+   cylinder. Tests: `tests/test_v2_plan_turnedfarends.py` (a hole round a
+   cone's side, into a dome's surface; a cylinder hollowed open at its
+   end, a boss on its floor inside, a hole through its wall; sealed, a hole
+   into its end; a box hollowed open at its top: placed alike, built and
+   judged, the second kernel agreeing).
+
+9. *An item turned in its face and leaning (designed and built 30 November
+   2026).* A post or a block turned in its face and leaning (it leans along
+   its own turned axis) has its far face and its sides, where none of its
+   faces took anything: each placed on as with it upright and unturned, its
+   lean then along one of its face's axes, then turned and leaned with it,
+   as a leaning item's are (one motion: leaning along its own turned axis
+   after the turn is turning after leaning along it unturned). The
+   material under its far face is its own back along its axis, its slant
+   read in that face's own (unturned) axes; what stands on its sides is
+   kept clear of the face it leans on; a block so is hollowed as upright
+   and unturned, its floor raised along its unturned lean, then moved (the
+   solver's `_standing_turned` and `_unturned`, the judge's `_leaning_copy`
+   and `_hollow`, `_unturned_lean`). The planner already made such an item
+   upright and unturned and moved it (`leaning_standing`), and moves what
+   is on it with it; the oracle and the compiler hold it so. A leaning
+   item's joined face is closed as joined (a fault), where it was closed
+   as a later step. The generator, which already turned and leaned a post
+   or a block now and then, keeps its far face and its sides now, named as
+   upright and unturned and oriented as turned then leaned
+   (`_leaning_far`, `_leaning_sides`, `_unturned_way`), so what it puts on
+   a leaning item's far face and sides goes on one turned too. Tests:
+   `tests/test_v2_plan_turnedlean.py` (a hole into a turned leaning post's
+   top, right through it off its middle, into its side; turned 150 and -70
+   degrees; a block on its top, a hole down through both; a block turned
+   250 degrees hollowed, a boss on its floor, one on its side: placed
+   alike, its top where the turn then the lean take it, built and judged,
+   the second kernel agreeing, turned or leaned a degree more caught;
+   reaching down to the plate asked about; generated part 68 placed where
+   drawn).
+
 **What bc5e066's exit pairs found.** Besides 2624 and 4338 (above), seven
 parts had a body at its own place that the solver asked about, filling a
 cut made before it, where the generator had kept it a millimetre clear:

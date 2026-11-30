@@ -1175,11 +1175,13 @@ def _on_flat_leaning(f: Feature, face: _Flat, index: int, part: _Part, strict: b
                 ends += [p + height * u + s1 * along * tilted + s2 * across * side for s1 in (-1, 1) for s2 in (-1, 1)]
                 _leaning_side_clear(f, face, ends, part)
             # Leaning on a turned item's face, its faces take nothing yet, as the solver has them (generated part 5332:
-            # a hole in the far face of a block leaning on a turned block's side).
-            if f.turn is None and not face.turned:
+            # a hole in the far face of a block leaning on a turned block's side). Turned in its face too, they are
+            # its faces as upright and unturned, turned, then leaned (V2-stage4b-0c.md 3.5, revision 27, item 9).
+            if not face.turned:
                 _leaning_far(f, copy_index, p, n, u, w, tilted, side, height, along, across, lean, face, part)
                 if not _draw(f.kind).leans_round:
-                    _leaning_sides(f, copy_index, p, n, u, w, tilted, side, height, along, across, lean, part)
+                    _leaning_sides(f, copy_index, p, n, u, w, tilted, side, height, along, across, lean, part,
+                                   face)  # fmt: skip
                 else:
                     _leaning_round_side(f, copy_index, p, n, u, w, tilted, side, height, along, lean, part)
     if strict and not cut:
@@ -1205,7 +1207,7 @@ def _leaning_far(f: Feature, index: int, p: Array, n: Array, u: Array, w: Array,
     :class:`_Flat`'s ``slant``). A cut right through it goes on through the face it leans on (its ``leant``), where
     that has the same material under all of it, and comes out of that face's far face (:func:`_through_leaning`)."""
     name = "+end" if _draw(f.kind).leans_round else _named(n)
-    a1, a2 = face.frame.u, face.frame.v
+    a1, a2 = _turned_frame(f, face.frame.u, face.frame.v)  # turned in its face, its own axes turned so
 
     def leaned(a: Array) -> Vec:
         return _t(float(fv.matmul(a, w)) * tilted + float(fv.matmul(a, side)) * side + 0.0)
@@ -1216,8 +1218,19 @@ def _leaning_far(f: Feature, index: int, p: Array, n: Array, u: Array, w: Array,
         shape, half = "rect", (along, across) if lean.along_first else (across, along)
     key = (f.id, index, name)
     part.flats[key] = _Flat(key, p + height * u, u.copy(), face.axes, shape, half, height, None,
-                            oriented=(leaned(a1), leaned(a2)), slant=(lean.way, lean.tan),
+                            oriented=(leaned(a1), leaned(a2)), slant=(_unturned_way(f, lean), lean.tan),
                             leant=(face.key, lean.c, lean.s) if face.uniform else None)  # fmt: skip
+
+
+def _unturned_way(f: Feature, lean: _Lean) -> tuple[float, float]:
+    """The way an item leans, along its face's axes, as with it unturned (turned in its face, it leans along its own
+    turned axis: its far face's own coordinates are as with it upright and unturned)."""
+    turn = _turn_of(f)
+    if turn is None:
+        return lean.way
+    c, s = turn
+    w1, w2 = lean.way
+    return (round(c * w1 + s * w2) + 0.0, round(c * w2 - s * w1) + 0.0)
 
 
 def _through_leaning(f: Feature, face: _Flat, p: Array, n: Array, foot: _Foot, part: _Part, strict: bool) -> float:
@@ -1276,7 +1289,7 @@ def _through_leaning(f: Feature, face: _Flat, p: Array, n: Array, foot: _Foot, p
 
 
 def _leaning_sides(f: Feature, index: int, p: Array, n: Array, u: Array, w: Array, tilted: Array, side: Array,
-                   height: float, along: float, across: float, lean: _Lean, part: _Part) -> None:  # fmt: skip
+                   height: float, along: float, across: float, lean: _Lean, part: _Part, face: _Flat) -> None:  # fmt: skip
     """A leaning box's sides (V2-stage4b-0c.md 3.3, a leaning item's sides): each its upright side less the band along
     its foot as high as its foot rises on the low side (its half size along its lean times its tilt's tan), above
     which its cross-section is wholly clear of the face it leans on; named as with it upright and oriented as it leans,
@@ -1284,12 +1297,25 @@ def _leaning_sides(f: Feature, index: int, p: Array, n: Array, u: Array, w: Arra
     rise = along * lean.tan
     if height <= rise:
         return  # its foot reaches all the way up its sides: they take nothing
+    turn = _turn_of(f)
+    e1, e2 = face.frame.u, face.frame.v
 
     def leaned(a: Array) -> Array:
+        if turn is not None:  # turned in its face first, from its first axis towards its second (revision 27, item 9)
+            c, s = turn
+            a1, a2 = float(fv.matmul(a, e1)), float(fv.matmul(a, e2))
+            a = a + (c * a1 - s * a2 - a1) * e1 + (s * a1 + c * a2 - a2) * e2 + 0.0
         return float(fv.matmul(a, w)) * tilted + float(fv.matmul(a, side)) * side + float(fv.matmul(a, n)) * u + 0.0
 
-    extent = {_named(w)[1]: 2.0 * along, _named(side)[1]: 2.0 * across, _named(n)[1]: height - rise}
-    for upright, half in ((w, along), (side, across)):
+    # As upright and unturned, its lean along one of its face's axes, its sides named so.
+    if turn is None:
+        w0, side0 = w, side
+    else:
+        w1, w2 = _unturned_way(f, lean)
+        w0 = w1 * e1 + w2 * e2 + 0.0
+        side0 = np.asarray(np.cross(n, w0), dtype=np.float64) + 0.0
+    extent = {_named(w0)[1]: 2.0 * along, _named(side0)[1]: 2.0 * across, _named(n)[1]: height - rise}
+    for upright, half in ((w0, along), (side0, across)):
         for sign in (1.0, -1.0):
             d = sign * upright + 0.0
             name, other = _named(d), _named(-d)
