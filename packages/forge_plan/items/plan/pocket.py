@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from forge_spec.draft import Item
-from forge_spec.geometry import Face, FlatFace, Part, disc, rounded_rect
+from forge_spec.geometry import Face, FlatFace, Part, SideFace, disc, rounded_rect
 from forge_spec.placement import Instance
 from forge_spec.schema import DIRECTIONS
 
@@ -25,7 +25,18 @@ from forge_plan.items.plan._tools import (
     _mm_or,
     _span_box,
 )
-from forge_plan.write import Box, Chain, Ref, length, neg, role_of, unit
+from forge_plan.write import (
+    DATUMS,
+    PLANE_AXES,
+    Box,
+    Chain,
+    Ref,
+    axis_of,
+    length,
+    neg,
+    role_of,
+    unit,
+)
 
 if TYPE_CHECKING:
     from forge_spec.geometry import Part
@@ -89,17 +100,62 @@ def _pocket(
     return tool
 
 
+def _round_pocket(chain: Chain, item: Item, copy: Instance, face: SideFace, mouth: float, far: float) -> str:
+    """A pocket round a side (pocket.md, "Round a side"): its outline on the plane touching the side along the line
+    through its point, its length round the side and its width along its axis, or a circle, in square to that plane
+    (:func:`~forge_plan.items.plan.slot.round_floored`)."""
+    from forge_plan.items.plan.slot import keyway_frame, round_depth, round_floored
+
+    halves = ENTRY.round_halves(item)
+    depth = round_depth(item, copy, face, halves[0])
+    if _choice(item, "shape") == "circle":
+        op, params = "profile_circle", {"diameter": length(2 * halves[0])}
+    else:
+        out, _, _ = keyway_frame(face, copy)
+        along_first = PLANE_AXES[DATUMS[axis_of(out)][0]][0] == face.axis  # its width along the side's axis
+        long, wide = 2 * halves[0], 2 * halves[1]
+        size = (wide, long) if along_first else (long, wide)
+        r = _mm_or(item, "corner_radius", 0.0)
+        params = {"width": length(size[0]), "height": length(size[1])}
+        if r >= min(halves) - 1e-9 and r > 0.0:  # rounded all across both ways, or across its narrower: as on a face
+            if abs(halves[0] - halves[1]) <= 1e-9:
+                op, params = "profile_circle", {"diameter": length(long)}
+            else:
+                op, params = "profile_slot", {"length": length(max(size)), "width": length(min(size)),
+                                              "rotation": {"magnitude": 0.0 if size[0] >= size[1] else 90.0, "unit": "deg"}}  # fmt: skip
+        elif r > 0.0:
+            op, params = "profile_rectangle", {**params, "corner_radius": length(r)}
+        else:
+            op = "profile_rectangle"
+    return round_floored(chain, item, copy, face, depth, op, params, halves, mouth, far, "bottom")
+
+
 class Pocket(CutPlan):
     key = "pocket"
 
     floored = True
     floor_name = "bottom"
+    flat_round = True
 
     def cut_tool(self, chain: Chain, ctx: Context, item: Item, copy: Instance, face: Face,
                  mouth: float, far: float) -> list[str]:  # fmt: skip
+        if isinstance(face, SideFace):
+            return [_round_pocket(chain, item, copy, face, mouth, far)]
         if not isinstance(face, FlatFace):
-            raise PlanError(f"a {item.kind} goes into flat faces only", item=item.id)
+            raise PlanError(f"a {item.kind} goes into flat faces and round sides only", item=item.id)
         return [_pocket(chain, item, copy, face, mouth, far)]
+
+    def into_round_side(self, ctx: Context, item: Item) -> bool:
+        """Its definition's tool touches the side along the line through its point: carried first (5.2)."""
+        return any(isinstance(face := ctx.face(copy), SideFace) and face.outward
+                   for copy in ctx.layout.instances.get(item.id, []))  # fmt: skip
+
+    def round_halves(self, item: Item) -> tuple[float, float]:
+        """Its length round the side and its width along its axis, halved; a round one's radius."""
+        if _choice(item, "shape") == "circle":
+            r = _mm(item, "diameter") / 2
+            return r, r
+        return _mm(item, "length") / 2, _mm(item, "width") / 2
 
     def outline_of(
         self, item: Item, face: FlatFace

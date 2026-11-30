@@ -26,7 +26,32 @@ Its outline on the face is centred where `place` puts it:
 
 The outline goes in from the face, at right angles to it, to its depth, and
 takes away every point of the part inside it. A blind pocket's floor is flat
-and parallel to the face. A pocket is cut into flat faces only, for now.
+and parallel to the face.
+
+## Round a side
+
+A rectangular or round pocket is also cut into a rod's, a boss's or a
+tube's round side from outside (V2-stage4b-0c.md 3.5, revision 28, step 4),
+as a keyway is ([slot.md](slot.md), "Round a side"): `place` puts its point
+by its position along the side's axis and its `angle` round it, and its
+outline lies in the plane that touches the side along the line through that
+point, centred there: `length` round the side and `width` along its axis,
+its corners rounded to `corner_radius`; or a circle of `diameter`. It goes
+in square to that plane, towards the axis, to its `depth` from that plane,
+with a flat floor, and takes away every point of the part inside it: its
+walls run down from where they leave the side to its floor. Its depth must
+fit in the material under it, the least under its outline (into a solid
+rod, the far side comes first at its edges farthest round it,
+`R + √(R² − (length/2)²)` in; into a tube's wall, the bore at its middle);
+`through` it goes on until it is out of the part all across its outline (a
+window in a tube's wall; through a solid rod, out of its far side), and
+`through_next`, `through_all` and `up_to` a flat face square to it are as a
+keyway's. Copies go round the side in a circle, or along it in a row, as
+holes do. Round the side of what stands on a turned or leaning item's
+face, it is cut as on that item upright, then moved with it.
+
+Not yet: a hexagonal pocket or one of its own outline round a side, or one
+out of a bore or into a tab's round end; and its floor there takes nothing.
 
 ## Fields
 
@@ -123,7 +148,7 @@ and its rim isn't rounded or chamfered.
 - `bottom`: its flat floor, facing out of the pocket the way the face it is
   cut into faces. A pocket that goes through, or as deep as the material, has
   none; nor, for now, does one that covers a ring's central opening, whose
-  floor has the bore through it.
+  floor has the bore through it, or one round a side.
 
 ## Edges
 
@@ -138,4 +163,8 @@ its two sides there, and along its first from the middle of its two corners
 there, each where its two sides meet. A pocket of its own outline: its
 depth from the face round its mouth to its floor, or right through, open
 round a point well within it; its outline, and where it is, held by face
-accounting, as an extrusion's outline is.
+accounting, as an extrusion's outline is. Round a side: its length
+between its two walls facing round the side (or from one rounded end's
+fitted axis to the other's), its width so along the side's axis, each
+corner's radius, its depth from the side's fitted axis to its floor, and
+its angle round the side from the middle of its walls, as a keyway's.

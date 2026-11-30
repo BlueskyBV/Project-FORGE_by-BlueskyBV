@@ -1845,10 +1845,11 @@ def _on_hosts(item: Item, on: On, layout: _Layout) -> tuple[Copy, ...]:
                 # Through the next face (item 2b's third step): where it comes out, along its axis where it is moved.
                 moved = _with_depth(moved, _next_moved(item, upright, copy.point, motion, layout))
             elif isinstance(end_of(item), ThroughNext) and _entry(item.kind).taken and item.id not in layout.diameters:
-                # A keyway round the side of what stands on one (revision 28, step 4): so, its side's axis moved too.
+                # A keyway or a pocket round the side of what stands on one (revision 28, step 4): so, its side's axis
+                # moved too.
                 assert isinstance(upright, RoundSide)
-                moved = _with_depth(moved, _next_keyway(item, motion.vector(upright.frame.n), moved.point,
-                                                        moved.direction, layout))  # fmt: skip
+                moved = _with_depth(moved, _next_floored(item, _round_mouth(item, layout), motion.vector(upright.frame.n),
+                                                         moved.point, moved.direction, layout))  # fmt: skip
             elif isinstance(end_of(item), ThroughNext) and _entry(item.kind).taken:
                 # Round the side of what stands on one: from where it is moved to, round its mouth.
                 moved = _with_depth(moved, _next_round(item, moved.point, moved.direction,
@@ -2543,26 +2544,31 @@ def _made_so_far(layout: _Layout) -> Placed:
                   diameters=dict(layout.diameters), hollows=dict(layout.hollows))  # fmt: skip
 
 
-def _next_keyway(item: Item, axis: Vec, point: Vec, direction: Vec, layout: _Layout) -> float:
-    """How deep a keyway through the next face goes from its point (revision 28, step 4), as :func:`_next_round` finds
-    a hole's: its mouth its outline on the plane touching the side along the line through its point (``axis`` the
-    side's, where it is), its width round the side and its length along it, asked round its rim and within it."""
+def _next_floored(item: Item, mouth: Outline, axis: Vec, point: Vec, direction: Vec, layout: _Layout) -> float:
+    """How deep a keyway or a pocket through the next face goes from its point round a side (revision 28, step 4), as
+    :func:`_next_round` finds a hole's: its outline ``mouth`` on the plane touching the side along the line through
+    its point, its first axis round the side, its second along its axis (``axis``, where it is), asked round its rim
+    and within it."""
     import numpy as np
 
     from forge_checks.oracle import oracle
     from forge_checks.outlines import _at
 
-    width, length = _mm(item, "width"), _mm(item, "length")
-    r = width / 2 if _choice(item, "ends") == "round" else 0.0
-    mouth = Outline.rect(width / 2, length / 2, corners=(r, r, r, r))
     across = [_at(side, k / 32) for side in mouth.pieces() for k in range(32)]
-    across += [(width / 2 * a, length / 2 * b) for a in (-0.6, -0.3, 0.0, 0.3, 0.6) for b in (-0.6, -0.3, 0.0, 0.3, 0.6)]
+    (h1, h2) = mouth.half
+    across += [(h1 * a, h2 * b) for a in (-0.6, -0.3, 0.0, 0.3, 0.6) for b in (-0.6, -0.3, 0.0, 0.3, 0.6)
+               if mouth.contains((h1 * a, h2 * b))]  # fmt: skip
     n = np.asarray(direction, dtype=np.float64)
     along = np.asarray(axis, dtype=np.float64)
     round_ = np.cross(along, n)
     p = np.asarray(point, dtype=np.float64)
     base = np.array([p + u * round_ + v * along for u, v in across], dtype=np.float64)
     return _comes_out(item, base, n, oracle(layout.spec, _made_so_far(layout)), layout)
+
+
+def _round_mouth(item: Item, layout: _Layout) -> Outline:
+    """A keyway's or a pocket's outline round a side (:func:`round_floored`): as its kind places it."""
+    return _entry(item.kind).round_mouth(item, layout)
 
 
 def _next_round(item: Item, point: Vec, direction: Vec, radius: float, layout: _Layout) -> float:
@@ -2739,7 +2745,7 @@ def _round_copies(item: Item, side: RoundSide, host: tuple[str, int, str], layou
     if not entry.goes_round_side:
         raise PlaceError(
             item.id,
-            f"only holes, bosses, posts, tabs and ribs go on a round side, not a {item.kind}",
+            f"only holes, keyways, pockets, bosses, posts, tabs and ribs go on a round side, not a {item.kind}",
         )
     place = _place(item)
     if place is not None and place.turn is not None:
@@ -3025,27 +3031,28 @@ def _round_hole(item: Item, side: RoundSide, host: tuple[str, int, str], index: 
     return Copy(item.id, index, host, point, direction, None, span=(begins, depth))
 
 
-def _round_slot(item: Item, side: RoundSide, host: tuple[str, int, str], index: int, point: Vec,
-                direction: Vec, layout: _Layout) -> Copy:  # fmt: skip
-    """A keyway (slot.md, "Round a side"): its outline in the plane touching the side along the line through its point,
-    its length along the side's axis and its width round it, in square to that plane to its depth from it, or right
-    through (out of a solid rod's far side; into a tube's bore, until it is in it all across). Through the next face,
-    through everything or up to a face (revision 28, step 4): found where it is, as a hole's round a side is (round the
-    side of what stands on a turned or leaning item's face, placed upright, where it is moved to: :func:`_on_hosts`)."""
+def round_floored(item: Item, side: RoundSide, host: tuple[str, int, str], index: int, point: Vec, direction: Vec,
+                  layout: _Layout, mouth: Outline) -> Copy:  # fmt: skip
+    """A flat-floored cut round a side, a keyway or a pocket (slot.md, pocket.md, "Round a side"): its outline
+    ``mouth`` in the plane touching the side along the line through its point, its first axis round the side and its
+    second along its axis, in square to that plane to its depth from it, or right through (out of a solid rod's far
+    side; into a tube's bore, until it is in it all across). Through the next face, through everything or up to a face
+    (revision 28, step 4): found where it is, as a hole's round a side is (round the side of what stands on a turned or
+    leaning item's face, placed upright, where it is moved to: :func:`_on_hosts`)."""
     if not side.outward or side.half is not None:
-        raise PlaceError(item.id, "a slot goes into the side of a rod, a boss or a tube from outside, not out of a bore "
-                         "or into a tab's round end, for now")  # fmt: skip
+        raise PlaceError(item.id, f"a {item.kind} goes into the side of a rod, a boss or a tube from outside, not out "
+                         "of a bore or into a tab's round end, for now")  # fmt: skip
     end = end_of(item)
     if isinstance(end, (ThroughNext, ThroughEverything, UpToFace)) and layout.upright:
         depth = (end.reaches or 1.0) if isinstance(end, ThroughNext) else 1.0
     elif isinstance(end, UpToFace):
         depth = _up_to_at(item, point, direction, layout)
     elif isinstance(end, ThroughNext):
-        depth = _next_keyway(item, side.placed_frame.n, point, direction, layout)
+        depth = _next_floored(item, mouth, side.placed_frame.n, point, direction, layout)
     elif isinstance(end, ThroughEverything):
         depth = _everything_at(point, direction, layout)
     else:
-        depth = _side_through(item, side, _mm(item, "width") / 2) if _through(item) else _mm(item, "depth")
+        depth = _side_through(item, side, mouth.half[0]) if _through(item) else _mm(item, "depth")
     return Copy(item.id, index, host, point, direction, None, span=(0.0, depth))
 
 

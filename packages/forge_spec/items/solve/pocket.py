@@ -38,6 +38,11 @@ if TYPE_CHECKING:
 class Pocket(SolveKind):
     key = "pocket"
 
+    @property
+    def on_round_side(self) -> bool:
+        """Round a side, its outline on the plane touching it, in square to that plane (pocket.md, "Round a side")."""
+        return True
+
     def outline_fields(
         self, item: Item, axes: tuple[str, str] | None = None, k: int | None = None
     ) -> tuple[str, ...]:

@@ -16,9 +16,9 @@ from forge_checks.place import (
     _choice,
     _Layout,
     _mm,
-    _round_slot,
     _sized,
     in_axes,
+    round_floored,
 )
 
 
@@ -42,7 +42,13 @@ class Slot(PlaceKind):
 
     def round_copy(self, item: Item, side: RoundSide, host: tuple[str, int, str], index: int, point: Vec,
                    direction: Vec, up: str | None, axes: tuple[str, str] | None, layout: _Layout) -> Copy:  # fmt: skip
-        return _round_slot(item, side, host, index, point, direction, layout)
+        return round_floored(item, side, host, index, point, direction, layout, self.round_mouth(item, layout))
+
+    def round_mouth(self, item: Item, layout: _Layout) -> Outline:
+        """A keyway's (slot.md, "Round a side"): its width round the side, its length along its axis."""
+        width, length = _mm(item, "width"), _mm(item, "length")
+        r = width / 2 if _choice(item, "ends") == "round" else 0.0
+        return Outline.rect(width / 2, length / 2, corners=(r, r, r, r))
 
     def footprint(
         self, item: Item, diameters: Mapping[str, float], axes: tuple[str, str]

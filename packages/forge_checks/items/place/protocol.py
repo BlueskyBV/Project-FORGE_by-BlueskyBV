@@ -158,6 +158,12 @@ class PlaceKind:
         assert axes is not None and up is not None
         return _standing(item, side, host, index, point, up, axes, layout)
 
+    def round_mouth(self, item: Item, layout: _Layout) -> Outline:
+        """A flat-floored cut's outline round a side (a keyway's, a pocket's: slot.md, pocket.md, "Round a side"), on
+        the plane touching the side along the line through its point: its first axis round the side, its second along
+        its axis."""
+        raise PlaceError(item.id, f"a {item.kind} has no outline round a side")
+
     def body(self, item: Item, layout: _Layout, key: tuple[str, int], host: tuple[str, int, str] | None,
              point: Vec, up: str, axes: tuple[str, str], under: tuple[tuple[Outline, ...], Material] | None,
              faces: dict[str, Face]) -> tuple[Vec, Vec]:  # fmt: skip

@@ -312,7 +312,9 @@ an angle round it.
   of a hollowed cylinder's wall. A hole goes in against that direction; a
   standing feature stands out along it. A slot (a keyway, slot.md, "Round a
   side") goes in against it too, its outline on the plane touching the side
-  along the line through its point, along the side's axis, at any angle.
+  along the line through its point, along the side's axis, at any angle; a
+  rectangular or round pocket so too (pocket.md, "Round a side"), its length
+  round the side and its width along its axis.
 - A standing feature round a side has its length running round the side
   (along the third frame axis, the one that is neither the side's axis nor
   its own direction) and its width along the side's axis. It stands at any
@@ -330,10 +332,12 @@ an angle round it.
   curve below them; each has the item's size across it under it, and a
   cut right through comes out on the side across. Positions on a side are
   along its own axes, from its edges and its middle, its edge towards the
-  rod at its point's level. A boss's round side takes nothing yet.
-- Only holes, bosses, posts, tabs and ribs go on a round side, for now, and
-  only one at a place, a `circle` or `arc` of them round it, or a `row` of
-  them along its axis: no other pattern, and nothing `concentric`.
+  rod at its point's level. A boss's round side, from its point out, takes
+  things as a round side does (revision 28, step 3).
+- Only holes, keyways, pockets, bosses, posts, tabs and ribs go on a round
+  side, for now, and only one at a place, a `circle` or `arc` of them round
+  it, or a `row` of them along its axis: no other pattern, and nothing
+  `concentric`.
 
 ### On a round-ended tab's end
 

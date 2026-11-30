@@ -7,6 +7,7 @@ slot's branches here (V2-stage4b-0b.md, 7).
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from forge_numeric import scalar as fs
@@ -100,37 +101,25 @@ def keyway_frame(face: SideFace, copy: Instance) -> tuple[Vec, Vec, Rigid]:
     return quarter, back.point(copy.origin), Rigid.turn_about(frame.origin, a, dc, ds)
 
 
-def _keyway(chain: Chain, item: Item, copy: Instance, face: SideFace, mouth: float, far: float) -> str:
-    """A slot round a side (slot.md, "Round a side"): its outline on the plane touching the side along the line through
-    its point, its length along the side's axis, in square to that plane to its depth, or right through as far as a
-    hole as wide would go, or as deep as the solver found it goes (through the next face, through everything or up to
-    a face). Made upright, as at the quarter turn round the side at or below it (its way out a frame
-    axis's), then turned with the side about its axis by the rest."""
+def round_floored(chain: Chain, item: Item, copy: Instance, face: SideFace, depth: float, op: str,
+                  params: Mapping[str, object], halves: tuple[float, float], mouth: float, far: float,
+                  floor_name: str) -> str:  # fmt: skip
+    """A flat-floored cut round a side, a keyway or a pocket (slot.md, pocket.md, "Round a side"): its outline (``op``,
+    ``params``, about its point on the plane it is drawn on, upright) on the plane touching the side along the line
+    through its point, ``halves`` its half sizes round the side and along its axis, in square to that plane to
+    ``depth``. Made upright, as at the quarter turn round the side at or below it (its way out a frame axis's), then
+    turned with the side about its axis by the rest; its walls named ``wall``, its floor ``floor_name``."""
     k = copy.index
-    long, wide = _mm(item, "length"), _mm(item, "width")
     out, w, turn = keyway_frame(face, copy)
     axes = PLANE_AXES[DATUMS[axis_of(out)][0]]
-    first = _choice(item, "along") == axes[0]
-    # Through the next face, through everything or up to a face (revision 28, step 4): as deep as the solver found it
-    # goes from its point; right through, as far as a hole as wide would go.
-    if copy.depth is not None:
-        depth = copy.depth
-    else:
-        depth = face.most_material_under((disc(wide / 2),)) if isinstance(end_of(item), ThroughAll) else _mm(item, "depth")
-    if _choice(item, "ends") == "round":
-        op, params = "profile_slot", {"length": length(long), "width": length(wide),
-                                      "rotation": {"magnitude": 0.0 if first else 90.0, "unit": "deg"}}  # fmt: skip
-    else:
-        size = (long, wide) if first else (wide, long)
-        op, params = "profile_rectangle", {"width": length(size[0]), "height": length(size[1])}
     i = next(j for j in range(3) if abs(out[j]) > 0.5)
     made, _, floor = _extrude_along(chain, item, k, ("+" if out[i] > 0 else "-") + "xyz"[i], axes, w, depth, op,
                                     params, mouth, far)  # fmt: skip
     chain.name(item.id, k, "wall", Ref(made, "side"))
-    chain.name(item.id, k, "floor", Ref(made, floor))
+    chain.name(item.id, k, floor_name, Ref(made, floor))
     along_axis = face.frame.n
     across = _cross(along_axis, out)
-    corners = [turn.point(add(add(add(w, along_axis, sa * long / 2), across, sc * wide / 2), out, -t))
+    corners = [turn.point(add(add(add(w, across, sc * halves[0]), along_axis, sa * halves[1]), out, -t))
                for sa in (-1.0, 1.0) for sc in (-1.0, 1.0) for t in (0.0, depth)]  # fmt: skip
     chain.cut_box(Box(*box_round(corners), item.id, k))
     if turn.is_identity:
@@ -140,9 +129,38 @@ def _keyway(chain: Chain, item: Item, copy: Instance, face: SideFace, mouth: flo
     return chain.step(f"{made}.about", "transform", transform_params(turn), item=item.id, inputs=(made,))
 
 
+def round_depth(item: Item, copy: Instance, face: SideFace, half_round: float) -> float:
+    """How deep a flat-floored cut round a side goes from its point: as deep as the solver found it goes (through the
+    next face, through everything or up to a face: revision 28, step 4); right through, as far as a hole as wide round
+    the side would go; else its depth."""
+    if copy.depth is not None:
+        return copy.depth
+    return face.most_material_under((disc(half_round),)) if isinstance(end_of(item), ThroughAll) else _mm(item, "depth")
+
+
+def _keyway(chain: Chain, item: Item, copy: Instance, face: SideFace, mouth: float, far: float) -> str:
+    """A slot round a side (slot.md, "Round a side"): its outline on the plane touching the side along the line through
+    its point, its length along the side's axis, in square to that plane to its depth, or right through as far as a
+    hole as wide would go, or as deep as the solver found it goes (through the next face, through everything or up to
+    a face). Made upright, as at the quarter turn round the side at or below it (its way out a frame
+    axis's), then turned with the side about its axis by the rest."""
+    long, wide = _mm(item, "length"), _mm(item, "width")
+    out, _, _ = keyway_frame(face, copy)
+    axes = PLANE_AXES[DATUMS[axis_of(out)][0]]
+    first = _choice(item, "along") == axes[0]
+    depth = round_depth(item, copy, face, wide / 2)
+    if _choice(item, "ends") == "round":
+        op, params = "profile_slot", {"length": length(long), "width": length(wide),
+                                      "rotation": {"magnitude": 0.0 if first else 90.0, "unit": "deg"}}  # fmt: skip
+    else:
+        size = (long, wide) if first else (wide, long)
+        op, params = "profile_rectangle", {"width": length(size[0]), "height": length(size[1])}
+    return round_floored(chain, item, copy, face, depth, op, params, (wide / 2, long / 2), mouth, far, "floor")
+
+
 class Slot(CutPlan):
     key = "slot"
-    keyway = True
+    flat_round = True
 
     def cut_tool(self, chain: Chain, ctx: Context, item: Item, copy: Instance, face: Face,
                  mouth: float, far: float) -> list[str]:  # fmt: skip
@@ -156,6 +174,9 @@ class Slot(CutPlan):
         """A keyway's definition's tool touches the side along the line through its point: carried first (5.2)."""
         return any(isinstance(face := ctx.face(copy), SideFace) and face.outward
                    for copy in ctx.layout.instances.get(item.id, []))  # fmt: skip
+
+    def round_halves(self, item: Item) -> tuple[float, float]:
+        return _mm(item, "width") / 2, _mm(item, "length") / 2
 
     def outline_of(
         self, item: Item, face: FlatFace

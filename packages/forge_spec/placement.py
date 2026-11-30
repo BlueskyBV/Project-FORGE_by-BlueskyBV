@@ -2056,21 +2056,26 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
     entry = SOLVE[item.kind]
     if not entry.on_round_side:
         layout.issue("unable", at + pointer("on"),
-                     f"on a round side, Forge cuts round holes and keyways and stands bosses, posts, tabs and ribs; "
-                     f"not a {item.kind}, for now (a round leg or peg there is a post, a square lug a tab)")  # fmt: skip
+                     f"on a round side, Forge cuts round holes, keyways and pockets and stands bosses, posts, tabs and "
+                     f"ribs; not a {item.kind}, for now (a round leg or peg there is a post, a square lug a tab)")  # fmt: skip
         return []
     # A slot round a side (slot.md, "Round a side"): a keyway, along the side's axis, square to the plane touching it;
-    # to a depth, right through, through the next face, through everything or up to a face (revision 28, step 4). Round
-    # the side of what stands on a turned or leaning item's face, as on that face upright (its face is so here).
-    keyway = entry.cut and not entry.round_foot
-    if keyway:
+    # to a depth, right through, through the next face, through everything or up to a face (revision 28, step 4). A
+    # pocket so too, its length round the side and its width along it (pocket.md, "Round a side"). Round the side of
+    # what stands on a turned or leaning item's face, as on that face upright (its face is so here).
+    flat = entry.cut and not entry.round_foot  # its floor flat: a keyway's or a pocket's
+    if flat:
         why = None
+        runs = _choice_of(item, "along")
         if not face.outward or face.half is not None:
-            why = ("round a side, Forge cuts a slot into the side of a rod, a boss or a tube from outside, not out of "
-                   "a bore or into a tab's round end, for now")  # fmt: skip
-        elif _choice_of(item, "along") != axis:
+            why = (f"round a side, Forge cuts a {item.kind} into the side of a rod, a boss or a tube from outside, not "
+                   "out of a bore or into a tab's round end, for now")  # fmt: skip
+        elif runs is not None and runs != axis:
             why = (f"round a side, Forge cuts a slot along the side's axis ({axis}), a keyway, for now, not along "
-                   f"{_choice_of(item, 'along')}")  # fmt: skip
+                   f"{runs}")  # fmt: skip
+        elif entry.shape(item, layout, (face.reference[0], axis)) is not None:
+            why = (f"round a side, Forge cuts a rectangular or round {item.kind}, for now, not one of an outline of its "
+                   "own")  # fmt: skip
         if why is not None:
             layout.issue("unable", at, why)
             return []
@@ -2207,7 +2212,7 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
                                  f"{around} (around) or {axis} (along the axis)")  # fmt: skip
                     return []
             across_size, along_size = bbox(_outline(item, layout, face_axes))
-        elif keyway:  # its width round the side, its length along it
+        elif flat:  # a keyway's width round the side, its length along it; a pocket's length round it, its width along
             across_size, along_size = bbox(_outline(item, layout, (reference[0], axis)))
         else:
             across_size = along_size = reach(_outline(item, layout, (axis, axis)))
@@ -2271,8 +2276,8 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
             up_to = max(depths)
     if entry.cut:
         # Round a side, only how far the mouth reaches counts: any axes give it; on a round-ended tab's end, where. A
-        # keyway's, how far it reaches round the side: along the axis the side is the same all the way.
-        if keyway:
+        # keyway's or a pocket's, how far it reaches round the side: along the axis the side is the same all the way.
+        if flat:
             _check_depth(item, _outline(item, layout, (reference[0], axis)),
                          lambda mouth: side_material(face, bbox(mouth)[0]), layout, at, face.depth_sources,
                          up_to=up_to, most_of=lambda mouth: side_most_material(face, bbox(mouth)[0]))  # fmt: skip
@@ -2291,7 +2296,7 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
                            f"{item.id} (\u00d8{2 * hole:g} mm) is as wide as the bore of {host[0]} "
                            f"(\u00d8{2 * bore:g} mm): through one wall only, or right across through both?",
                            [item.get("diameter"), *layout.values_of(face.radius_sources)])  # fmt: skip
-        if keyway and one_or_both and 0 < bore <= across_size + EPS:
+        if flat and one_or_both and 0 < bore <= across_size + EPS:
             layout.problem("question", at + pointer("depth"),
                            f"{item.id} ({2 * across_size:g} mm wide) is as wide as the bore of {host[0]} "
                            f"(\u00d8{2 * bore:g} mm): through one wall only, or right across through both?",
@@ -4496,6 +4501,17 @@ def _nothing_more(item: Item, placed: Instance, face: Face, host: tuple[str, int
     return None
 
 
+def _side_numbered(item: Item, placed: Instance, face: Face, host: tuple[str, int, str], copy: _Copy, layout: Layout,
+                   at: str) -> None:  # fmt: skip
+    """A pocket's floor round a side (pocket.md, "Round a side"): flat, the material under it all but the same along
+    the side's axis, falling away round it; it takes nothing, for now."""
+    if not SOLVE[item.kind].cut:
+        return  # what stands round a side has its faces (_round_footed)
+    key = (item.id, placed.index)
+    for name in KINDS[item.kind].faces:
+        layout.close(key, name, "unable", f"{item.id}'s {name}, cut into a round side, takes nothing, for now")
+
+
 def _ball_copies(item: Item, face: Face, host: tuple[str, int, str], host_count: int, layout: Layout, at: str,
                  first: int) -> list[_Copy]:  # fmt: skip
     assert isinstance(face, BallFace)
@@ -4511,7 +4527,7 @@ def _cone_copies(item: Item, face: Face, host: tuple[str, int, str], host_count:
 #: Each kind of face an item can be put on, by its class.
 _HOSTS: Mapping[type, _Host] = {
     FlatFace: _Host(_flat_copies, _flat_numbered),
-    SideFace: _Host(_side_copies, _nothing_more),
+    SideFace: _Host(_side_copies, _side_numbered),
     BallFace: _Host(_ball_copies, _nothing_more),
     ConeFace: _Host(_cone_copies, _nothing_more),
 }

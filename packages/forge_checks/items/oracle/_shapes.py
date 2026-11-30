@@ -617,6 +617,18 @@ def rod_node(
     return Prism(frame, Disc(radius), 0.0, height)
 
 
+def round_side_prism(copy: Copy, side: RoundSide, outline: Shape2D) -> Node:
+    """A flat-floored cut round a side, a keyway or a pocket (slot.md, pocket.md, "Round a side"): its outline on the
+    plane touching the side along the line through its point, its first axis round the side and its second along its
+    axis, from that plane in square to it to its depth."""
+    assert copy.span is not None
+    start, depth = copy.span
+    a = side.placed_frame.n
+    w = (-copy.direction[0] + 0.0, -copy.direction[1] + 0.0, -copy.direction[2] + 0.0)
+    u = (a[1] * w[2] - a[2] * w[1], a[2] * w[0] - a[0] * w[2], a[0] * w[1] - a[1] * w[0])
+    return Prism(Frame(copy.point, u, a, w), outline, start, depth)
+
+
 def flat_cut_node(
     entry: OracleKind, item: Item, copy: Copy, face: Face
 ) -> Node:

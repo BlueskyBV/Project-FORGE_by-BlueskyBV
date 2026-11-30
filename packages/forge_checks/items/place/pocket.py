@@ -10,20 +10,44 @@ from forge_spec.draft import Item
 from forge_checks.items.place.protocol import PlaceKind
 from forge_checks.outlines import TOL, Outline, Segment
 from forge_checks.place import (
+    Copy,
     FlatFace,
     PlaceError,
+    RoundSide,
     Vec,
     _choice,
     _Layout,
     _mm,
     _mm_or,
     _pocket_floor,
+    round_floored,
     section_of,
 )
 
 
 class Pocket(PlaceKind):
     key = "pocket"
+
+    @property
+    def goes_round_side(self) -> bool:
+        """Round a side, its outline on the plane touching it (pocket.md, "Round a side")."""
+        return True
+
+    def round_frame(self, item: Item, direction: Vec, axis: str, layout: _Layout
+                    ) -> tuple[str | None, tuple[str, str] | None, float]:  # fmt: skip
+        return None, None, self.round_mouth(item, layout).half[1]
+
+    def round_copy(self, item: Item, side: RoundSide, host: tuple[str, int, str], index: int, point: Vec,
+                   direction: Vec, up: str | None, axes: tuple[str, str] | None, layout: _Layout) -> Copy:  # fmt: skip
+        return round_floored(item, side, host, index, point, direction, layout, self.round_mouth(item, layout))
+
+    def round_mouth(self, item: Item, layout: _Layout) -> Outline:
+        """Its length round the side, its width along its axis; a round one's diameter (pocket.md, "Round a side")."""
+        if _choice(item, "shape") == "circle":
+            return Outline.disc(_mm(item, "diameter") / 2)
+        if _choice(item, "shape") != "rectangle":
+            raise PlaceError(item.id, "round a side, a pocket is rectangular or round, for now")
+        return self.footprint(item, layout.diameters, ("", ""))
 
     def turnable(self, item: Item) -> bool:
         return _choice(item, "shape") != "circle"  # a round one turns into itself

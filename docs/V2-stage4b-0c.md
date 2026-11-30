@@ -3349,6 +3349,35 @@ each designed when it is reached:
    material asked; the generator's drawn as its own shape, where the solver
    places it).
 
+6. *More on a round side, its third part: a pocket (designed and built 30
+   November 2026).* A rectangular or round pocket is cut into a rod's, a
+   boss's or a tube's side from outside, as a keyway is: its outline on the
+   plane touching the side along the line through its point, its length
+   round the side and its width along its axis (the side's own frame there:
+   `u` round it, `v` along it), its corners rounded, or a circle; square to
+   that plane to its depth, right through (a window in a tube's wall),
+   through the next face, through everything or up to a face, each as a
+   keyway's (the solver's `_side_instances`, its flat-floored branch; the
+   judge's `round_floored`, each kind giving its outline round a side,
+   `round_mouth`; the oracle's `round_side_prism`; the planner's
+   `round_floored` and `round_depth`, made upright at the quarter turn round
+   the side at or below it, then turned; the compiler's `_round_checks`,
+   its length between its two walls facing round the side or from one
+   rounded end's fitted axis to the other's, its width so along the axis,
+   each corner, its depth to its floor, its angle from the middle of its
+   walls, its place along the axis from its ends). A hexagonal one or one
+   of its own outline there is UNABLE, and its floor takes nothing
+   (`_side_numbered`: the material under it falls away round the side).
+   The generator now and then, from a stream of its own, cuts one into a
+   rod's side (`_onto_round_pocket`; its draw shares the keyway's,
+   `round_floored`): rectangular or round, now and then a circle of them,
+   blind, right through or through everything. Tests:
+   `tests/test_v2_plan_roundpocket.py` (ten parts: placed alike, as deep,
+   built and judged, every field checked, the second kernel agreeing,
+   turned five degrees or half a millimetre shallower caught; its own
+   outline, its floor and deeper than the material said; the generator's
+   own shape, placed where drawn).
+
 **What bc5e066's exit pairs found.** Besides 2624 and 4338 (above), seven
 parts had a body at its own place that the solver asked about, filling a
 cut made before it, where the generator had kept it a millimetre clear:

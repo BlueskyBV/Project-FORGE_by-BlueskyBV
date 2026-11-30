@@ -15,11 +15,13 @@ from forge_eval.generator import (
     Feature,
     _Flat,
     _moved,
+    _Part,
     _q,
+    _Round,
     outline_of,
 )
 from forge_eval.items.draw.protocol import DrawKind
-from forge_eval.truth import Outline2
+from forge_eval.truth import Copy, Outline2
 
 
 class Pocket(DrawKind):
@@ -105,6 +107,20 @@ class Pocket(DrawKind):
 
     def round_mouth(self, target: Feature) -> bool:
         return target.choices.get("shape") == "circle"
+
+    def on_round(self, f: Feature, side: _Round, index: int, part: _Part, strict: bool) -> list[Copy]:
+        """A pocket round a rod's side (pocket.md, "Round a side"): its length round it, its width along its axis, its
+        corners rounded; or round (:func:`~forge_eval.items.draw.slot.round_floored`)."""
+        from forge_eval.items.draw.slot import round_floored
+
+        shape = f.choices.get("shape")
+        if f.turn is not None or shape not in ("rectangle", "circle"):
+            raise DoesNotFitError(f"{f.id}: round a side, a rectangular or round pocket, unturned")
+        if shape == "circle":
+            r = f.sizes["diameter"] / 2
+            return round_floored(f, side, index, part, strict, r, r, r)
+        long, wide = f.sizes["width"] / 2, f.sizes["length"] / 2
+        return round_floored(f, side, index, part, strict, long, wide, f.sizes.get("corner_radius", 0.0))
 
 
 ENTRY = Pocket()

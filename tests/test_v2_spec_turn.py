@@ -209,11 +209,13 @@ class WhatTurnsAndWhere(unittest.TestCase):
         c, s_ = math.cos(math.radians(60)), math.sin(math.radians(60))
         self.assertAlmostEqual(copy_.hi[0] - copy_.lo[0], 2 * (1.5 * c + 4.5 * s_), places=9)
         self.assertAlmostEqual(copy_.hi[2] - copy_.lo[2], 12.0, places=9)
-        # The post's far face takes things, turned with it, and its sides; the round-ended tab's far end is curved, its
-        # sides take things.
+        # The post's far face takes things, turned with it, and its sides; the round-ended tab's far end, half a rod,
+        # takes things as with the tab upright, then turned with it (revision 28, step 4), and its sides.
         self.assertEqual(sorted(report.layout.faces.get(("post", 0), {})), ["+x", "+y", "+z", "-x", "-y"])
         self.assertEqual(report.layout.faces[("post", 0)]["+z"].turn, 30.0)
-        self.assertNotIn("+z", report.layout.faces.get(("tab", 0), {}))
+        end = report.layout.faces[("tab", 0)]["+z"]
+        self.assertEqual((end.half, end.radius), ("+z", 4.5))
+        assert end.local is not None
 
     def test_letters_placed_by_their_line_fitted_by_their_ink(self) -> None:
         from forge_spec.font import text_width

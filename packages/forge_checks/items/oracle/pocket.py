@@ -21,9 +21,10 @@ from forge_checks.items.oracle._shapes import (
     copy_axes,
     flat_cut_chains,
     flat_cut_node,
+    round_side_prism,
 )
 from forge_checks.items.oracle.protocol import OracleKind
-from forge_checks.place import Copy, Face, FlatFace, Placed
+from forge_checks.place import Copy, Face, FlatFace, Placed, RoundSide
 from forge_checks.shapes import Disc, Halfspace, Polygon, Prism, RoundRect, Shape2D
 
 
@@ -34,6 +35,8 @@ class Pocket(OracleKind):
         self, item: Item, copy: Copy, face: Face | None, placed: Placed
     ) -> Node:
         assert face is not None
+        if isinstance(face, RoundSide):  # pocket.md, "Round a side"
+            return round_side_prism(copy, face, self.outline(item, ("", "")))
         if _choice(item, "shape") == "profile":
             return _profile_node(item, copy, face)
         return flat_cut_node(self, item, copy, face)

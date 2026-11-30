@@ -5989,7 +5989,8 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
         if _onto_rim(random.Random(f"forge-eval box rims {seed} {k}"), k, plan, part, len(plan) < size):
             continue
         if _onto_keyway(random.Random(f"forge-eval keyways {seed} {k}"), k, plan, part,
-                        random.Random(f"forge-eval keyway ends {seed} {k}")):  # fmt: skip
+                        random.Random(f"forge-eval keyway ends {seed} {k}"),
+                        random.Random(f"forge-eval round pockets {seed} {k}")):  # fmt: skip
             continue
         if _onto_bore(random.Random(f"forge-eval bores {seed} {k}"), k, plan, part):
             continue
@@ -6833,15 +6834,20 @@ def _onto_outlined_pocket(rng: random.Random, k: int, plan: list[Feature], part:
 _KEYWAY, _KEYWAY_EVERYTHING = 0.15, 0.3
 
 
-def _onto_keyway(rng: random.Random, k: int, plan: list[Feature], part: _Part, ends: random.Random | None = None) -> bool:
+def _onto_keyway(rng: random.Random, k: int, plan: list[Feature], part: _Part, ends: random.Random | None = None,
+                 pockets: random.Random | None = None) -> bool:  # fmt: skip
     """Now and then, from a stream of its own, a keyway along a rod's side (slot.md, "Round a side"): a slot along its
     axis, at an angle round it (now and then a circle of them), blind or right through; one through, now and then,
-    from a stream of its own (``ends``), through everything (revision 28, step 4). Whether one was added."""
+    from a stream of its own (``ends``), through everything (revision 28, step 4); now and then, from another
+    (``pockets``), a pocket there instead (:func:`_onto_round_pocket`), or the keyway where none fits. Whether one was
+    added."""
     sides = [key for key, side in part.rounds.items() if key[1] == 0 and key[2] == "side" and not side.leans
              and side.half is None]  # fmt: skip
     if not sides or rng.random() >= _KEYWAY:
         return False
     key = rng.choice(sides)
+    if pockets is not None and pockets.random() < _ROUND_POCKET and _onto_round_pocket(pockets, k, plan, part, key):
+        return True
     side = part.rounds[key]
     for _ in range(10):
         wide = _q(rng.uniform(1.5, max(1.6, min(side.radius / 1.5, 8.0))))
@@ -6852,6 +6858,47 @@ def _onto_keyway(rng: random.Random, k: int, plan: list[Feature], part: _Part, e
         end = End() if depth is None and ends is not None and ends.random() < _KEYWAY_EVERYTHING else None
         candidate = Feature(f"i{k}", "slot", {"length": long, "width": wide}, (key[0], "side"), depth,
                             {"along": side.axis, "ends": "round" if rng.random() < 0.7 else "square"}, None,
+                            {side.axis: _position(rng, side.axis, side.length * 0.25, False)},
+                            _q(rng.uniform(0, 359), 0.5), pattern, end=end)  # fmt: skip
+        try:
+            render((*plan, candidate))
+        except DoesNotFitError:
+            continue
+        plan.append(candidate)
+        return True
+    return False
+
+
+#: How often, where a keyway would be cut (:func:`_onto_keyway`), a pocket is cut into the rod's side instead
+#: (pocket.md, "Round a side"), from a stream of its own; and how often one is round, how often right through, how
+#: often through everything.
+_ROUND_POCKET, _ROUND_POCKET_CIRCLE, _ROUND_POCKET_THROUGH, _ROUND_POCKET_EVERYTHING = 0.4, 0.3, 0.25, 0.1
+
+
+def _onto_round_pocket(rng: random.Random, k: int, plan: list[Feature], part: _Part, key: tuple[str, int, str]) -> bool:
+    """A pocket into a rod's side (pocket.md, "Round a side"; V2-stage4b-0c.md 3.5, revision 28, step 4), drawn from
+    ``rng``: rectangular (its length round the side, its width along its axis, its corners now and then rounded) or
+    round, at an angle round it (now and then a circle of them), blind, right through (a window in a tube's wall) or,
+    from a solid rod, through everything. Whether one was added."""
+    side = part.rounds[key]
+    for _ in range(10):
+        roll = rng.random()
+        sizes: dict[str, float] = {}
+        if rng.random() < _ROUND_POCKET_CIRCLE:
+            shape = "circle"
+            sizes["diameter"] = _q(rng.uniform(1.5, max(1.6, min(side.radius, 12.0))))
+        else:
+            shape = "rectangle"
+            sizes["length"] = _q(rng.uniform(1.5, max(1.6, min(side.radius, 12.0))))
+            sizes["width"] = _q(rng.uniform(1.5, max(1.6, min(side.length / 2, 20.0))))
+            if rng.random() < 0.4:
+                sizes["corner_radius"] = _q(rng.uniform(0.2, max(0.3, min(sizes["length"], sizes["width"]) / 2)))
+        through = roll < _ROUND_POCKET_THROUGH + _ROUND_POCKET_EVERYTHING
+        depth = None if through else _q(rng.uniform(0.3, max(0.4, 0.4 * side.radius)))
+        end = End() if roll < _ROUND_POCKET_EVERYTHING else None
+        pattern = Pattern("circle", {}, {"count": rng.choice([2, 3, 4])}) if depth is not None and rng.random() < 0.2 \
+            else None
+        candidate = Feature(f"i{k}", "pocket", sizes, (key[0], "side"), depth, {"shape": shape}, None,
                             {side.axis: _position(rng, side.axis, side.length * 0.25, False)},
                             _q(rng.uniform(0, 359), 0.5), pattern, end=end)  # fmt: skip
         try:

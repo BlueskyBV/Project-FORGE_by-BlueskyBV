@@ -60,8 +60,9 @@ class PlanKind:
     bottom_edges = False
     #: It goes into a round side (a hole).
     goes_round_side = False
-    #: It is cut into a round side square to the plane touching it, along its axis (a slot: a keyway; slot.md).
-    keyway = False
+    #: It is cut into a round side square to the plane touching it, its floor flat (a slot, a keyway, along its axis; a
+    #: pocket: slot.md, pocket.md, "Round a side").
+    flat_round = False
 
     @property
     def planned(self) -> bool:
@@ -86,6 +87,10 @@ class PlanKind:
     def into_round_side(self, ctx: Context, item: Item) -> bool:
         """Whether it goes into a round side from outside, its definition's tool touching the side along a line (5.2)."""
         return False
+
+    def round_halves(self, item: Item) -> tuple[float, float]:
+        """A flat-floored cut's half sizes round a side (:attr:`flat_round`): round it, and along its axis."""
+        raise PlanError(f"a {item.kind} isn't cut round a side square to the plane touching it", item=item.id)
 
     def body_tool(
         self, chain: Chain, ctx: Context, item: Item, copy: Instance, dome_cut: bool
