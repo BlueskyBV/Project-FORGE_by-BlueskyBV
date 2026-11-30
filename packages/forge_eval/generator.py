@@ -678,6 +678,8 @@ class _Ball:
     #: What is on it: each copy's angle round its pole and latitude (degrees), and how far round the ball its foot
     #: reaches from its point (degrees).
     taken: list[tuple[float, float, float]] = field(default_factory=list)
+    #: Standing on a face: that face.
+    host: _Flat | None = None
 
     @functools.cached_property
     def frame(self) -> _FaceFrame:
@@ -3016,8 +3018,10 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
     if strict:
         if latitude - spread < ball.lowest + 2 * margin or latitude > 90.0:
             raise DoesNotFitError(f"{f.id} runs past where the ball's surface ends")
-        if through and ball.standing:
-            raise DoesNotFitError(f"{f.id}: right through a ball or a dome standing on nothing only")
+        if through and ball.standing and (not ball.dome or ball.host is None or not ball.host.uniform
+                                          or ball.host.turned):  # fmt: skip
+            raise DoesNotFitError(f"{f.id}: right through a dome standing on a level face, or a ball or a dome "
+                                  "standing on nothing")  # fmt: skip
         if cut and f.depth is not None:
             least = r + math.sqrt(r * r - reach * reach)
             if ball.dome:
@@ -3043,12 +3047,25 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
     # that face all across, r + h1 cot(latitude) in; a whole ball's, across it.
     c_l, s_l = _cos_sin(latitude)
     through_depth = r + h1 * c_l / s_l if ball.dome and s_l > 1e-9 else 2 * r
+    if through and ball.standing and ball.host is not None:
+        # Standing on a level face, on through it from the dome's centre there, as a leaning cut right through it is
+        # (revision 28, step 4): until its whole circle is past the face's material, (T + r cos) / sin.
+        through_depth = r + (ball.host.material + h1 * c_l) / s_l
     if through and ball.dome and strict:  # not where something is on its flat face, which it comes out of
         for a in angles:
             out = ball.ways(a, latitude)[0]
-            for g, foot in _crossings(part, ball.centre + r * out, out, h1, through_depth):
+            crossed = _crossings(part, ball.centre + r * out, out, h1, through_depth)
+            for g, foot in crossed:
+                if ball.host is not None and g.key == ball.host.key:
+                    continue  # where it stands: within its own foot there
                 if any(not foot.clear_of(other, GAP) for other in g.taken):
                     raise DoesNotFitError(f"{f.id} right through comes out where something is on {g.key[0]}")
+            if ball.standing and ball.host is not None:  # out of what it stands on's far face, all on it
+                far = part.flats.get(ball.host.exit) if ball.host.exit is not None else None
+                there = [foot for g, foot in crossed if g is far]
+                if far is None or not there or not far.holds(there[0]):
+                    raise DoesNotFitError(f"{f.id} right through would come out of what {ball.key[0]} stands on "
+                                          "other than across it")  # fmt: skip
     made = []
     for k, a in enumerate(angles):
         out, east, south = ball.ways(a, latitude)
@@ -3057,7 +3074,7 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
         if cut:
             depth = (alls[k] if alls is not None else through_depth if through
                      else found[0] if found is not None else float(f.depth or 0.0))  # fmt: skip
-            if through and ball.dome:  # where it comes out of its flat face, it is taken there
+            if through and ball.dome:  # where it comes out of its flat face (or what it stands on), it is taken there
                 _taken_where_it_crosses(part, p, out, h1, depth)
             solid = Prism(_t(p), _t(east), _t(south), _t(out), (h1, h2), h1, -depth, 0.0)
             past = through or everything or (found is not None and found[1])  # out into air past its far end
@@ -6009,6 +6026,9 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
             _everything_now_and_then(random.Random(f"forge-eval through everything round {seed} {k}"), len(plan) - 1,
                                      plan, part)  # fmt: skip
             _curved_up_to_now_and_then(random.Random(f"forge-eval up to round {seed} {k}"), len(plan) - 1, plan)
+            # Right through a dome now and then (revision 28, step 4), from a stream of its own.
+            _right_through_now_and_then(random.Random(f"forge-eval through domes {seed} {k}"), len(plan) - 1, plan,
+                                       _THROUGH_DOME)  # fmt: skip
             continue
         if _onto_cone(random.Random(f"forge-eval on cones {seed} {k}"), k, plan, part, len(plan) < size):
             _next_now_and_then(random.Random(f"forge-eval through next round {seed} {k}"), len(plan) - 1, plan, part)
@@ -6016,7 +6036,7 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
                                      plan, part)  # fmt: skip
             _curved_up_to_now_and_then(random.Random(f"forge-eval up to round {seed} {k}"), len(plan) - 1, plan)
             # Right through it now and then (revision 28, step 4), from a stream of its own.
-            _through_cone_now_and_then(random.Random(f"forge-eval through cones {seed} {k}"), len(plan) - 1, plan)
+            _right_through_now_and_then(random.Random(f"forge-eval through cones {seed} {k}"), len(plan) - 1, plan)
             continue
         if _onto_end(random.Random(f"forge-eval on round ends {seed} {k}"), k, plan, part, len(plan) < size):
             continue
@@ -6519,17 +6539,18 @@ def _ball_item(rng: random.Random, k: int, host: str, ball: _Ball, standing_ok: 
 #: How often the generator puts a hole, a boss or a post on a cone's side, where there is one (item 3b's third step).
 _ON_CONE = 0.6
 #: How often a blind hole just drawn there, one copy, not ended so already, goes right through the cone instead
-#: (revision 28, step 4).
-_THROUGH_CONE = 0.3
+#: (revision 28, step 4); and so on a dome's surface, right through it (and on through what it stands on).
+_THROUGH_CONE, _THROUGH_DOME = 0.3, 0.3
 
 
-def _through_cone_now_and_then(rng: random.Random, at: int, plan: list[Feature]) -> None:
-    """Now and then a blind hole just drawn on a cone's side, one copy, not ended by a condition already, goes right
-    through the cone (revision 28, step 4), from a stream of its own (a seed that sends none so stays as it was drawn):
-    out of it all across, by its far side or an end, a cone that is the first body. Where that doesn't fit, it is as
-    drawn."""
+def _right_through_now_and_then(rng: random.Random, at: int, plan: list[Feature], often: float = _THROUGH_CONE) -> None:
+    """Now and then (``often``) a blind hole just drawn on a cone's side, one copy, not ended by a condition already,
+    goes right through the cone (revision 28, step 4), from a stream of its own (a seed that sends none so stays as it
+    was drawn): out of it all across, by its far side or an end, a cone that is the first body. On a dome's surface so
+    too, right through it, out of its flat face or on through the level face it stands on. Where that doesn't fit, it
+    is as drawn."""
     f = plan[at]
-    if rng.random() >= _THROUGH_CONE or not _draw(f.kind).cut_out or f.depth is None or f.end is not None \
+    if rng.random() >= often or not _draw(f.kind).cut_out or f.depth is None or f.end is not None \
             or f.pattern is not None:  # fmt: skip
         return
     trial = [*plan]

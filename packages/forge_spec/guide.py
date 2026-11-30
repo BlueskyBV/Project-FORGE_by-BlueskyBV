@@ -81,7 +81,7 @@ __all__ = [
 
 #: Changes whenever what the writer is told changes, so a recorded answer is
 #: never replayed against instructions it wasn't written for.
-GUIDE_VERSION = 46
+GUIDE_VERSION = 47
 
 #: The worked example the writer is shown: a brief written for it (not from
 #: the corpus or a blind set), and a draft the checks pass with no problem,
@@ -817,8 +817,9 @@ a ball's or a dome's "surface" ("schema_version": "1.6"), a hole, a boss or \
 a post is placed by "latitude" (from its equator towards its pole, which is \
 the way it stands; 90 deg is the pole) and "angle" round the pole, as round \
 a side; a circle of them goes round the pole; a hole there has a depth (right \
-through only a ball or a dome standing on nothing: through a dome, out of its \
-flat face round its centre). A boss's or a post's far \
+through a ball standing on nothing, or a dome: out of its flat face round its \
+centre, or on through the flat face it stands on, as a leaning cut right \
+through goes). A boss's or a post's far \
 face there takes things, named as with it at the pole and placed along its \
 own "u" and "v": the material under it is its own height and the ball's \
 along its axis, the least of it over all of it (on a dome, less towards its \
@@ -891,9 +892,9 @@ from its own point; not leaning, for now. A hole may \
 also go "through_next" from a round side's outside, a \
 ball's or a dome's surface, a cone's side or a round tab's end, along its \
 axis: right across a rod, through a tube's wall into its bore, out of a \
-dome's flat face (where "through" there can't say how far: a ball or a \
-dome standing on something, a cone through the end it stands on, a tab's \
-end); and "through_all" from the \
+dome's flat face (where "through" there can't say how far: a whole ball \
+standing on something, a cone through the end it stands on, a tab's end); \
+and "through_all" from the \
 same (round a rod and on past what is beside it); and any \
 cut through the next face or through everything on a turned item's face \
 or a leaning item's far face or side (out through a leaning boss and the \

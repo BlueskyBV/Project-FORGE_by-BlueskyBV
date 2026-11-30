@@ -392,13 +392,19 @@ pole**:
 - A `circle` or an `arc` of copies goes round the pole at its latitude.
 - What it covers must stay on the surface: above a dome's rim, above a
   standing ball's equator (below it is what it stands on). A hole goes right
-  through a ball or a dome standing on nothing only, for now: through a
-  whole ball, across it; through a dome, along its axis through the dome's
-  centre on its flat face, until it is out of that face all across,
-  `R + r cot(latitude)` in (revision 28, step 4; coming out under what
-  stands on that face is asked about). Otherwise it has a depth no more
-  than the material under it, or goes through the next face, through
-  everything, or up to a flat face square to it (sizes.md).
+  through a ball standing on nothing, across it; through a dome, along its
+  axis through the dome's centre on its flat face, until it is out of that
+  face all across, `R + r cot(latitude)` in; through a dome standing on a
+  flat face, on through that face's material from the dome's centre, as a
+  leaning cut right through it goes (tilted from the face's normal by
+  `90 - latitude`), until its whole circle is past it: `R + (T + r
+  cos(latitude)) / sin(latitude)` on a slab `T` thick, where the material
+  under all it crosses is the same (revision 28, step 4). Coming out under
+  what stands on that face, or on the far face of what it stands on, is
+  asked about. Right through a whole ball standing on a face waits, for now.
+  Otherwise it has a depth no more than the material under it, or goes
+  through the next face, through everything, or up to a flat face square to
+  it (sizes.md).
 - Only holes, bosses and posts go on a ball's surface, for now, and not on
   a hollowed ball's.
 

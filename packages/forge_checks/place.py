@@ -2900,8 +2900,8 @@ def _ball_copies(item: Item, ball: RoundBall, host: tuple[str, int, str], layout
             if isinstance(end_of(item), (ThroughNext, ThroughEverything, UpToFace)):
                 depth = 0.0  # found where it is (item 2b's third step; up to a face, its fourth), below
             elif _through(item):
-                if ball.standing:
-                    raise PlaceError(item.id, "right through a ball or a dome standing on nothing only, for now")
+                if ball.standing and not ball.dome:
+                    raise PlaceError(item.id, "right through a dome, or a ball standing on nothing, only, for now")
                 depth = ball.material
                 if ball.dome:  # through its centre on its flat face, until out of that face all across (revision 28)
                     c_l, s_l = turn(latitude)
@@ -2921,8 +2921,45 @@ def _ball_copies(item: Item, ball: RoundBall, host: tuple[str, int, str], layout
             copy = _with_depth(copy, _everything_at(copy.point, copy.direction, layout))
         elif entry.taken and isinstance(end_of(item), UpToFace):  # upright: found where it is moved to
             copy = _with_depth(copy, 1.0 if layout.upright else _up_to_at(item, copy.point, copy.direction, layout))
+        elif entry.taken and _through(item) and not isinstance(end_of(item), ThroughNext) and ball.standing:
+            # Right through a dome standing on a face, and on through that face's material (revision 28, step 4).
+            copy = _with_depth(copy, _through_standing_dome(item, ball, host, copy, reach, layout))
         made.append(copy)
     return made
+
+
+def _through_standing_dome(item: Item, ball: RoundBall, host: tuple[str, int, str], copy: Copy, radius: float,
+                           layout: _Layout) -> float:  # fmt: skip
+    """How far a hole right through a dome standing on a flat face goes from its point (revision 28, step 4), the
+    judge's way: its radius to the dome's centre, on that face, then on through that face's material as a leaning cut
+    right through it goes from there (:func:`_leaning_through`), tilted from the face's normal as the hole's axis is;
+    square to it, the material under its circle there, the same all under it. A PlaceError where the dome is moved
+    with what it stands on, or stands on a face that isn't flat, or the material under all it crosses isn't the same
+    (not yet)."""
+    stands = layout.copies.get(host[0], ())
+    dome = stands[host[1]] if host[1] < len(stands) else None
+    base_key = dome.host if dome is not None else None
+    base = layout.faces.get((base_key[0], base_key[1]), {}).get(base_key[2]) if base_key is not None else None
+    if ball.local is not None or not isinstance(base, FlatFace) or base.local is not None:
+        raise PlaceError(item.id, "right through a dome standing on a face that isn't flat, or moved with what it stands "
+                         "on: not yet")  # fmt: skip
+    frame, n = base.frame, copy.direction
+    meets = frame.plane(ball.frame.origin)
+    square = n[0] * frame.n[0] + n[1] * frame.n[1] + n[2] * frame.n[2]
+    tipped = _add(n, frame.n, -square)
+    size = fs.hypot(fs.hypot(tipped[0], tipped[1]), tipped[2])
+    thick = base.same_under
+    if size <= TOL:  # at its pole: square to the face
+        mouth = Outline.disc(radius, meets)
+        if thick is None and base.most_under([mouth]) - base.least_under(mouth) > TOL:
+            raise PlaceError(item.id, "right through a dome standing where the material under it isn't the same: not yet")
+        return ball.radius + (thick if thick is not None else base.least_under(mouth))
+    u, v = frame.u, frame.v
+    way = ((tipped[0] * u[0] + tipped[1] * u[1] + tipped[2] * u[2]) / size,
+           (tipped[0] * v[0] + tipped[1] * v[1] + tipped[2] * v[2]) / size)  # fmt: skip
+    lean = _Lean(square, size, way, True)
+    on = (thick + radius * lean.s) / lean.c if thick is not None else _leaning_through(item, base, meets, lean, radius)
+    return ball.radius + on
 
 
 def _cone_copies(item: Item, cone: RoundCone, host: tuple[str, int, str], layout: _Layout,

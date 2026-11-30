@@ -91,7 +91,7 @@ class Sphere(DrawKind):
         if np.array_equal(n, _v(unit_of(up))):  # its curved surface takes things where it stands along an axis
             key = (f.id, copy_index, "surface")
             part.balls[key] = _Ball(key, p.copy(), up, f.sizes["diameter"] / 2, f.choices["portion"] == "upper_half",
-                                    True)  # fmt: skip
+                                    True, host=face)  # fmt: skip
 
     def draw_new(
         self, rng: random.Random, face: _Flat, top: float, choices: dict[str, str]

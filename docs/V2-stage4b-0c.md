@@ -3410,10 +3410,10 @@ each designed when it is reached:
    builds it as deep as the solver found it). Coming out of the flat face
    under what stands there is asked about (`_check_dome_exit`, the ellipse
    it comes out in held to the disc `r / sin(latitude)` round the centre).
-   Right through a ball or a dome standing on something still waits
-   (V2-gaps.md: through it and on through what it stands on, as through a
-   leaning item's far face, at a slant, out of that item's far side or one
-   of its sides). The generator draws it now and then, where it would draw
+   Right through a dome standing on something waited (V2-gaps.md: through
+   it and on through what it stands on, as through a leaning item's far
+   face, at a slant, out of that item's far side or one of its sides): part
+   12 below. The generator draws it now and then, where it would draw
    one on a dome (not where something is on its flat face where it comes
    out, which it takes there). Tests: `tests/test_v2_plan_domethrough.py`
    (at its pole, at latitude 50, a circle of three: placed alike, as deep,
@@ -3463,7 +3463,7 @@ each designed when it is reached:
    (`side_air_boxes`). The generator, where it has drawn a blind hole alone
    on the side of a cone that is the first body, now and then sends it
    right through instead, from a stream of its own
-   (`_through_cone_now_and_then`): out of its far side or an end, as deep
+   (`_right_through_now_and_then`): out of its far side or an end, as deep
    as the most of its lines up the slope, found by thirds. Tests:
    `tests/test_v2_plan_conethrough.py` (at the middle of a cone that is the
    first body, under its middle out of its free foot too, a circle of
@@ -3503,6 +3503,33 @@ each designed when it is reached:
    kernel agreeing, turned five degrees or half a millimetre shallower
    caught; too shallow asked, of a keyway and a pocket too; the
    generator's own shape, placed where drawn).
+
+12. *More on a ball: right through a dome standing on a flat face
+   (designed and built 30 November 2026).* A hole right through a dome
+   standing on a flat face goes along its axis to the dome's centre, on
+   that face (its radius), and on through that face's material from there
+   as a leaning cut right through it goes, tilted from the face's normal by
+   `90 - latitude` (the solver's `_through_standing_dome`, by
+   `through_in`; the judge's, by `_leaning_through`, or `(T + r cos) /
+   sin` where the same material is under all the face; square to it at the
+   pole), where it was UNABLE: `R + (T + r cos(latitude)) / sin(latitude)`
+   through a slab `T` thick. Where the dome stands on a face that isn't
+   flat, or is moved with what it stands on, or the material under all it
+   crosses isn't the same, it is UNABLE, for now; coming out under what
+   stands on the far face of what it stands on is asked about
+   (`_check_standing_dome_exit`). Right through a whole ball standing on a
+   face (its lower half in what it stands on) still waits. The planner
+   carries its tool past where it is out all across. The generator, where it
+   drew a blind hole alone on a dome's surface, now and then sends it right
+   through, from a stream of its own (`_right_through_now_and_then`, as a
+   cone's): out of a free dome's flat face, or on through the level face a
+   dome stands on, out across that face's far face (`_Ball.host`). Tests:
+   `tests/test_v2_plan_domethrough.py` (standing on a block, at its pole, at
+   latitude 50, a circle of three: placed alike, as deep, built and judged,
+   the second kernel agreeing, a millimetre short caught; out of the block's
+   underside under a boss asked, beside it not; a whole ball standing said
+   and refused; the generator's own shape through one standing on a block,
+   placed where drawn).
 
 **What bc5e066's exit pairs found.** Besides 2624 and 4338 (above), seven
 parts had a body at its own place that the solver asked about, filling a

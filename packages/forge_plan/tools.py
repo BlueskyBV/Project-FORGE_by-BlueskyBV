@@ -357,8 +357,10 @@ def side_air_boxes(
         mouth = _bounds_of_cylinder(add(w, d, -CARRY), d, widest, CARRY)
         if copy.depth is not None and _comes_out(item):  # out of the part all across there (2b's third step)
             return mouth, _bounds_of_cylinder(add(w, d, copy.depth), d, radius, CARRY)
-        if _through(item) and isinstance(face, ConeFace) and copy.depth is not None:
-            # Right through a cone's side (revision 28, step 4): out of it all across there, as the solver found it.
+        if _through(item) and copy.depth is not None and (isinstance(face, ConeFace)
+                                                          or (isinstance(face, BallFace) and face.standing)):
+            # Right through a cone's side, or a dome standing on a face and on through that (revision 28, step 4):
+            # out of it all across there, as the solver found it.
             return mouth, _bounds_of_cylinder(add(w, d, copy.depth), d, radius, CARRY)
         if not _through(item) or not isinstance(face, BallFace) or face.dome:
             return mouth, None
