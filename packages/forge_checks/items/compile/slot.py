@@ -188,7 +188,7 @@ class Slot(CompileKind):
                  _near_wall(c, copy, -across, width / 2, a, straight, near, zone))  # fmt: skip
         if not all(c.seen(w) for w in walls):
             return None
-        return Middle(*walls), width, max(side.radius - near / 2, width / 2)
+        return Middle(*walls), width, max((side.radius - near / 2 if side.outward else side.radius + near / 2), width / 2)
 
 
 def _near_wall(c: CompileContext, copy: Copy, way: np.ndarray, at: float, across: np.ndarray, half: float,

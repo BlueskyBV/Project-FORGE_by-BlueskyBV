@@ -2067,9 +2067,9 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
     if flat:
         why = None
         runs = _choice_of(item, "along")
-        if not face.outward or face.half is not None:
-            why = (f"round a side, Forge cuts a {item.kind} into the side of a rod, a boss or a tube from outside, not "
-                   "out of a bore or into a tab's round end, for now")  # fmt: skip
+        if face.half is not None:
+            why = (f"round a side, Forge cuts a {item.kind} into the side of a rod, a boss or a tube, or out of a bore, "
+                   "not into a tab's round end, for now")  # fmt: skip
         elif runs is not None and runs != axis:
             why = (f"round a side, Forge cuts a slot along the side's axis ({axis}), a keyway, for now, not along "
                    f"{runs}")  # fmt: skip
@@ -2296,7 +2296,7 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
                            f"{item.id} (\u00d8{2 * hole:g} mm) is as wide as the bore of {host[0]} "
                            f"(\u00d8{2 * bore:g} mm): through one wall only, or right across through both?",
                            [item.get("diameter"), *layout.values_of(face.radius_sources)])  # fmt: skip
-        if flat and one_or_both and 0 < bore <= across_size + EPS:
+        if flat and face.outward and one_or_both and 0 < bore <= across_size + EPS:
             layout.problem("question", at + pointer("depth"),
                            f"{item.id} ({2 * across_size:g} mm wide) is as wide as the bore of {host[0]} "
                            f"(\u00d8{2 * bore:g} mm): through one wall only, or right across through both?",

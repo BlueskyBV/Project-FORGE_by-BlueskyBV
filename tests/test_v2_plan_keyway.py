@@ -17,9 +17,10 @@
 - **A wrong keyway is caught:** one cut half a millimetre shallower, or
   turned five degrees round the side, fails the judge.
 - **The second kernel agrees** with the exact part.
-- **What isn't yet is said:** a slot round a side running round it, one
-  from inside a bore, on a tab's round end (through the next face, through
-  everything and up to a face: test_v2_plan_keywaydepths.py).
+- **What isn't yet is said:** a slot round a side running round it (one
+  through the next face, through everything and up to a face:
+  test_v2_plan_keywaydepths.py; one out of a bore:
+  test_v2_plan_borekeyway.py).
 - **The generator draws it:** a keyway into a rod's side, blind or right
   through, as its own shape.
 """
@@ -153,7 +154,6 @@ class WhatIsntYetIsSaid(unittest.TestCase):
 
         for make, words in (
             (lambda b: [_shaft(b), _keyway(b, along="x")], "along the side's axis (z)"),
-            (lambda b: [_shaft(b, "tube"), _keyway(b, face="bore")], "from outside"),
         ):  # fmt: skip
             with self.subTest(words):
                 report = _report(make)

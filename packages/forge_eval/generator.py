@@ -2494,6 +2494,8 @@ def _on_bore(f: Feature, key: tuple[str, int, str], side: _Round, index: int, pa
     before it that it would cut into, besides its tube and what that stands on, it keeps clear of, and what is made
     after keeps clear of the bore's air its tool runs through from the axis."""
     entry = _draw(f.kind)
+    if entry.flat_round:  # a keyway or a pocket out of a bore (revision 28, step 4)
+        return entry.on_bore(f, key, side, index, part, strict)
     if not (entry.cut_out and entry.on_curved) or f.recess is not None or f.tilt is not None or f.outline is not None:
         raise DoesNotFitError(f"{f.id}: inside a bore, a plain hole")
     if f.pattern is not None and not _pattern_draw(f.pattern.kind).round_whole:
@@ -6011,7 +6013,8 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
                         random.Random(f"forge-eval keyway ends {seed} {k}"),
                         random.Random(f"forge-eval round pockets {seed} {k}")):  # fmt: skip
             continue
-        if _onto_bore(random.Random(f"forge-eval bores {seed} {k}"), k, plan, part):
+        if _onto_bore(random.Random(f"forge-eval bores {seed} {k}"), k, plan, part,
+                      random.Random(f"forge-eval bore keyways {seed} {k}")):  # fmt: skip
             continue
         if _onto_footed_side(random.Random(f"forge-eval footed sides {seed} {k}"), k, plan, part):
             continue  # blind or right through: through the next face or everything waits (generated part 2231)
@@ -7229,7 +7232,45 @@ _BORE = 0.2
 _BORE_ENDS = (("blind", 0.3), ("through", 0.2), ("next", 0.15), ("everything", 0.15), ("up to", 0.2))
 
 
-def _onto_bore(rng: random.Random, k: int, plan: list[Feature], part: _Part) -> bool:
+#: How often, where a hole would be cut out of a bore (:func:`_onto_bore`), a keyway or a pocket is cut there instead
+#: (slot.md, pocket.md, "Round a side"), from a stream of its own; and how often a pocket, how often right through.
+_BORE_KEYWAY, _BORE_POCKET, _BORE_THROUGH = 0.4, 0.3, 0.25
+
+
+def _onto_bore_keyway(rng: random.Random, k: int, plan: list[Feature], key: tuple[str, int, str], side: _Round) -> bool:
+    """A keyway along a bore's axis, or a pocket, cut out of it (an inside keyway: revision 28, step 4), drawn from
+    ``rng``: at an angle round it (now and then a circle of them, blind), along it from its ends; blind or out through
+    the wall. Whether one was added."""
+    wall = side.radius - side.bore
+    for _ in range(10):
+        wide = _q(rng.uniform(1.5, max(1.6, min(side.bore / 1.5, 8.0))))
+        long = _q(wide + rng.uniform(1.0, max(1.2, side.length / 2)))
+        through = rng.random() < _BORE_THROUGH
+        depth = None if through else _q(rng.uniform(0.5, max(0.6, wall - 2 * GAP)))
+        pattern = Pattern("circle", {}, {"count": rng.choice([2, 3, 4])}) if depth is not None and rng.random() < 0.2 \
+            else None
+        place = {side.axis: _position(rng, side.axis, side.length * 0.25, False)}
+        angle = _q(rng.uniform(0, 359), 0.5)
+        if rng.random() < _BORE_POCKET:
+            sizes = {"length": wide, "width": long}
+            if rng.random() < 0.4:
+                sizes["corner_radius"] = _q(rng.uniform(0.2, max(0.3, wide / 2)))
+            candidate = Feature(f"i{k}", "pocket", sizes, (key[0], "bore"), depth, {"shape": "rectangle"}, None, place,
+                                angle, pattern)  # fmt: skip
+        else:
+            candidate = Feature(f"i{k}", "slot", {"length": long, "width": wide}, (key[0], "bore"), depth,
+                                {"along": side.axis, "ends": "round" if rng.random() < 0.5 else "square"}, None, place,
+                                angle, pattern)  # fmt: skip
+        try:
+            render((*plan, candidate))
+        except DoesNotFitError:
+            continue
+        plan.append(candidate)
+        return True
+    return False
+
+
+def _onto_bore(rng: random.Random, k: int, plan: list[Feature], part: _Part, keyways: random.Random | None = None) -> bool:
     """Now and then, from a stream of its own, a hole from inside a tube's bore (hole.md, "On a round side"; item 2b's
     fourth step): at an angle round it (now and then a circle of them), along it from its ends; blind, out through the
     wall, through the next face, through everything, or (squared to a quarter turn, blind, then) up to a flat face
@@ -7241,6 +7282,10 @@ def _onto_bore(rng: random.Random, k: int, plan: list[Feature], part: _Part) -> 
     key = rng.choice(bores)
     side = part.bores[key]
     wall = side.radius - side.bore
+    # Now and then, from a stream of its own, a keyway or a pocket out of the bore instead (revision 28, step 4), or the
+    # hole where none fits.
+    if keyways is not None and keyways.random() < _BORE_KEYWAY and _onto_bore_keyway(keyways, k, plan, key, side):
+        return True
     for _ in range(10):
         r = _q(rng.uniform(0.75, max(0.8, min(side.bore / 3, side.length / 6, 4.0))))
         roll, how = rng.random(), _BORE_ENDS[-1][0]

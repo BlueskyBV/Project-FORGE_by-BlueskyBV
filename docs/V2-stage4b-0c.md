@@ -3422,6 +3422,26 @@ each designed when it is reached:
    flat face asked, beside it not; the generator's own shape, placed where
    drawn).
 
+9. *More on a round side: a keyway or a pocket out of a bore (designed and
+   built 30 November 2026).* A keyway or a pocket is cut out of a tube's
+   bore, or a hollowed cylinder's hollow, from inside (an inside keyway, a
+   hub's keyseat), where it was UNABLE: its outline on the plane touching
+   the bore along the line through its point, out square to that plane,
+   away from the axis, its depth from the bore's surface there; cut from
+   the bore's axis, through its air, as a hole from inside is (the judge's
+   span from `-r`, `round_floored`; the planner's tool from the axis); held
+   to the least of the wall under it, at its outline's edges round the bore
+   (`side_material` from inside); right through, out of the wall, its tool
+   carried past the plane touching the outside (`_keyway_air_boxes`);
+   through the next face, through everything and up to a face as from
+   outside. A cut moved with what it is on keeps where it starts
+   (`_with_depth`: a hole from inside a bore on a turned item's face started
+   at the bore's surface). The generator, where it would cut a hole out of
+   a bore, now and then cuts a keyway or a pocket there instead, from a
+   stream of its own (`_onto_bore_keyway`, `bore_floored`): blind or out
+   through the wall, a circle of them. Tests:
+   `tests/test_v2_plan_borekeyway.py`.
+
 **What bc5e066's exit pairs found.** Besides 2624 and 4338 (above), seven
 parts had a body at its own place that the solver asked about, filling a
 cut made before it, where the generator had kept it a millimetre clear:

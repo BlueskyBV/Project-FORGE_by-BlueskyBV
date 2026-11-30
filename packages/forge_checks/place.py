@@ -3005,9 +3005,11 @@ def _cone_copies(item: Item, cone: RoundCone, host: tuple[str, int, str], layout
 
 
 def _with_depth(copy: Copy, depth: float) -> Copy:
-    """A cut's copy (and its upright one, where it was placed upright and moved) as deep as ``depth``."""
-    local = copy.local if copy.local is None else replace(copy.local, span=(0.0, depth))
-    return replace(copy, span=(0.0, depth), local=local)
+    """A cut's copy (and its upright one, where it was placed upright and moved) as deep as ``depth``, from where it
+    starts (out of a bore, its axis)."""
+    begins = copy.span[0] if copy.span is not None else 0.0
+    local = copy.local if copy.local is None else replace(copy.local, span=(begins, depth))
+    return replace(copy, span=(begins, depth), local=local)
 
 
 def _round_hole(item: Item, side: RoundSide, host: tuple[str, int, str], index: int, point: Vec,
@@ -3042,10 +3044,13 @@ def round_floored(item: Item, side: RoundSide, host: tuple[str, int, str], index
     side; into a tube's bore, until it is in it all across). Through the next face, through everything or up to a face
     (revision 28, step 4): found where it is, as a hole's round a side is (round the side of what stands on a turned or
     leaning item's face, placed upright, where it is moved to: :func:`_on_hosts`)."""
-    if not side.outward or side.half is not None:
-        raise PlaceError(item.id, f"a {item.kind} goes into the side of a rod, a boss or a tube from outside, not out "
-                         "of a bore or into a tab's round end, for now")  # fmt: skip
+    if side.half is not None:
+        raise PlaceError(item.id, f"a {item.kind} goes into the side of a rod, a boss or a tube, or out of a bore, not "
+                         "into a tab's round end, for now")  # fmt: skip
     end = end_of(item)
+    # Out of a bore (an inside keyway: revision 28, step 4), it is cut from the bore's axis, through its air, out past
+    # where its outline leaves the bore's surface, as a hole from inside is.
+    begins = 0.0 if side.outward else -side.radius
     if isinstance(end, (ThroughNext, ThroughEverything, UpToFace)) and layout.upright:
         depth = (end.reaches or 1.0) if isinstance(end, ThroughNext) else 1.0
     elif isinstance(end, UpToFace):
@@ -3056,7 +3061,7 @@ def round_floored(item: Item, side: RoundSide, host: tuple[str, int, str], index
         depth = _everything_at(point, direction, layout)
     else:
         depth = _side_through(item, side, mouth.half[0]) if _through(item) else _mm(item, "depth")
-    return Copy(item.id, index, host, point, direction, None, span=(0.0, depth))
+    return Copy(item.id, index, host, point, direction, None, span=(begins, depth))
 
 
 # ----------------------------------------------------------------------

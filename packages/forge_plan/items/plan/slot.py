@@ -113,14 +113,17 @@ def round_floored(chain: Chain, item: Item, copy: Instance, face: SideFace, dept
     out, w, turn = keyway_frame(face, copy)
     axes = PLANE_AXES[DATUMS[axis_of(out)][0]]
     i = next(j for j in range(3) if abs(out[j]) > 0.5)
+    # Out of a bore (an inside keyway: revision 28, step 4), from the bore's axis, through its air, as a hole from
+    # inside is: past where its outline leaves the bore's surface either side.
+    begins = 0.0 if face.outward else face.radius
     made, _, floor = _extrude_along(chain, item, k, ("+" if out[i] > 0 else "-") + "xyz"[i], axes, w, depth, op,
-                                    params, mouth, far)  # fmt: skip
+                                    params, mouth + begins, far)  # fmt: skip
     chain.name(item.id, k, "wall", Ref(made, "side"))
     chain.name(item.id, k, floor_name, Ref(made, floor))
     along_axis = face.frame.n
     across = _cross(along_axis, out)
     corners = [turn.point(add(add(add(w, across, sc * halves[0]), along_axis, sa * halves[1]), out, -t))
-               for sa in (-1.0, 1.0) for sc in (-1.0, 1.0) for t in (0.0, depth)]  # fmt: skip
+               for sa in (-1.0, 1.0) for sc in (-1.0, 1.0) for t in (-begins, depth)]  # fmt: skip
     chain.cut_box(Box(*box_round(corners), item.id, k))
     if turn.is_identity:
         return made

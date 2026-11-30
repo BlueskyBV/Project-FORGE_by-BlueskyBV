@@ -51,9 +51,17 @@ plane less the offset, held to the material under it as a blind one is.
 Round the side of what stands on a turned or leaning item's face, it is cut
 as on that item upright, then moved with it.
 
-Not yet: one running round the side, or from inside a bore, or on a
-round-ended tab's end. Its `top` edge, where its walls and ends meet the
-side, is rounded or chamfered as any edge is.
+A keyway is also cut out of a tube's bore, or a hollowed cylinder's
+hollow, from inside (an inside keyway, a hub's keyseat: revision 28, step
+4): its outline on the plane touching the bore along the line through its
+point, out square to that plane, away from the axis, from the bore's air,
+its depth from the bore's surface there; no deeper than the least of the
+wall under it, at its long edges (`√(R² − (width/2)²) − r`, `R` the
+outside's radius, `r` the bore's); `through`, out through the wall.
+
+Not yet: one running round the side, or on a round-ended tab's end. Its
+`top` edge, where its walls and ends meet the side, is rounded or
+chamfered as any edge is.
 
 ## Fields
 

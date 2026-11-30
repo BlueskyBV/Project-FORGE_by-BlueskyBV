@@ -224,6 +224,15 @@ class DrawKind:
         """Holes round a rod's side: at an angle round its axis (a circle of them), along it from its ends; a boss or a post standing round it (:func:`_standing_round`)."""
         raise DoesNotFitError("round a side, only holes, bosses and posts here")
 
+    #: Cut into a round side square to the plane touching it, its floor flat: a keyway, a pocket (slot.md, pocket.md,
+    #: "Round a side"), out of a bore too (:meth:`on_bore`).
+    flat_round = False
+
+    def on_bore(self, f: Feature, key: tuple[str, int, str], side: Any, index: int, part: Any,
+                strict: bool) -> list[Any]:  # fmt: skip
+        """A keyway or a pocket out of a bore (revision 28, step 4)."""
+        raise DoesNotFitError(f"{f.id}: out of a bore, a hole, a keyway or a pocket")
+
     def standing_round(
         self, f: Feature, side: Any, index: int, part: Any, strict: bool
     ) -> list[Any]:

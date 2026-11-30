@@ -81,7 +81,7 @@ __all__ = [
 
 #: Changes whenever what the writer is told changes, so a recorded answer is
 #: never replayed against instructions it wasn't written for.
-GUIDE_VERSION = 44
+GUIDE_VERSION = 45
 
 #: The worked example the writer is shown: a brief written for it (not from
 #: the corpus or a blind set), and a draft the checks pass with no problem,
@@ -806,9 +806,10 @@ plane touching the side along the line through its point ("width" round \
 the side, "length" along it), square to that plane to its "depth" from it, \
 or "through" (a tube's wall into its bore, a solid rod across it), \
 "through_next", "through_all" or "up_to" a flat face square to it, as a \
-hole there; at any "angle", a circle of them too. A rectangular or round \
-pocket goes round it so too, its "length" round the side and its "width" \
-along it (its floor there takes nothing, for now). On \
+hole there; at any "angle", a circle of them too; out of a tube's "bore" \
+too (a hub's keyseat), its depth from the bore's surface. A rectangular or \
+round pocket goes round it so too, its "length" round the side and its \
+"width" along it (its floor there takes nothing, for now). On \
 a ball's or a dome's "surface" ("schema_version": "1.6"), a hole, a boss or \
 a post is placed by "latitude" (from its equator towards its pole, which is \
 the way it stands; 90 deg is the pole) and "angle" round the pole, as round \

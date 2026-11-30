@@ -26,6 +26,7 @@ from forge_eval.truth import Copy, Outline2
 
 class Pocket(DrawKind):
     key = "pocket"
+    flat_round = True
     turnable = True
     round_rim = True
     flat_weight = 2
@@ -121,6 +122,16 @@ class Pocket(DrawKind):
             return round_floored(f, side, index, part, strict, r, r, r)
         long, wide = f.sizes["width"] / 2, f.sizes["length"] / 2
         return round_floored(f, side, index, part, strict, long, wide, f.sizes.get("corner_radius", 0.0))
+
+    def on_bore(self, f: Feature, key: tuple[str, int, str], side: _Round, index: int, part: _Part,
+                strict: bool) -> list[Copy]:  # fmt: skip
+        """A rectangular pocket out of a bore (:func:`~forge_eval.items.draw.slot.bore_floored`)."""
+        from forge_eval.items.draw.slot import bore_floored
+
+        if f.choices.get("shape") != "rectangle":
+            raise DoesNotFitError(f"{f.id}: out of a bore, a rectangular pocket, here")
+        long, wide = f.sizes["width"] / 2, f.sizes["length"] / 2
+        return bore_floored(f, key, side, index, part, strict, long, wide, f.sizes.get("corner_radius", 0.0))
 
 
 ENTRY = Pocket()

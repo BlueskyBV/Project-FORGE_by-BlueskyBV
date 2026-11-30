@@ -226,7 +226,7 @@ class Pocket(CompileKind):
         a, round_ = _round_ways(c, copy)
         (h1, h2), corner = _round_halves(item), _corner(item)
         near = min(copy.span[1], side.radius)
-        reach = max(side.radius - near / 2, h1)
+        reach = max((side.radius - near / 2 if side.outward else side.radius + near / 2), h1)
         zone = _zone(c, item, copy, h1)
         if zone is None or zone > near - PAST_RIM:
             return None

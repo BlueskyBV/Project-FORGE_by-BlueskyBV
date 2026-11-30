@@ -29,11 +29,12 @@ from forge_eval.generator import (
     _t,
 )
 from forge_eval.items.draw.protocol import DrawKind
-from forge_eval.truth import Copy, Prism, Step
+from forge_eval.truth import Copy, Prism, Step, bounds
 
 
 class Slot(DrawKind):
     key = "slot"
+    flat_round = True
     turnable = True
     flat_weight = 1
     flat_rank = 2
@@ -74,6 +75,15 @@ class Slot(DrawKind):
             raise DoesNotFitError(f"{f.id}: a keyway runs along a rod's side")
         long, wide = f.sizes["length"] / 2, f.sizes["width"] / 2
         return round_floored(f, side, index, part, strict, long, wide, wide if f.choices["ends"] == "round" else 0.0)
+
+    def on_bore(self, f: Feature, key: tuple[str, int, str], side: _Round, index: int, part: _Part,
+                strict: bool) -> list[Copy]:  # fmt: skip
+        """A keyway out of a bore, along its axis (an inside keyway: :func:`bore_floored`)."""
+        if f.choices.get("along") != side.axis:
+            raise DoesNotFitError(f"{f.id}: a keyway runs along a bore")
+        long, wide = f.sizes["length"] / 2, f.sizes["width"] / 2
+        return bore_floored(f, key, side, index, part, strict, long, wide,
+                            wide if f.choices["ends"] == "round" else 0.0)  # fmt: skip
 
 
 def round_floored(f: Feature, side: _Round, index: int, part: _Part, strict: bool, long: float, wide: float,
@@ -147,6 +157,78 @@ def round_floored(f: Feature, side: _Round, index: int, part: _Part, strict: boo
                                                             corner, -depth, 0.0),
                                (REACH if f.depth is None else 0.0, REACH)))  # fmt: skip
     side.taken += [(along, a, reach, deep) for a in angles]
+    return made
+
+
+def bore_floored(f: Feature, key: tuple[str, int, str], side: _Round, index: int, part: _Part, strict: bool,
+                 long: float, wide: float, corner: float) -> list[Copy]:  # fmt: skip
+    """A keyway or a pocket out of a tube's bore (slot.md, pocket.md, "Round a side"; revision 28, step 4): its outline
+    on the plane touching the bore along the line through its point, ``long`` half along its axis and ``wide`` half
+    round it, its corners rounded to ``corner``; out square to that plane from the bore's air, at an angle round it (a
+    circle of them, blind), along it from its ends; blind (no deeper than the least of the wall under it, at its
+    outline's edges round it) or out through the wall. Kept, in the wall, as a hole from inside is
+    (:func:`~forge_eval.generator._on_bore`)."""
+    if f.end is not None or side.half is not None or side.leans:
+        raise DoesNotFitError(f"{f.id}: out of a bore, a {f.kind} is blind or out through the wall")
+    if f.pattern is not None and (f.pattern.kind != "circle" or f.depth is None):
+        raise DoesNotFitError(f"{f.id}: out of a bore, a {f.kind} goes round it in a circle, blind")
+    if set(f.place) - {side.axis} or f.turn is not None:
+        raise DoesNotFitError(f"{f.id}: out of a bore, placed along its axis and at an angle round it")
+    bore, outer = side.bore, side.radius
+    if bore <= 0.0:
+        raise DoesNotFitError(f"{f.id}: {key[0]} has no bore")
+    wall = outer - bore
+    least = math.sqrt(max(outer * outer - wide * wide, 0.0)) - bore
+    through = f.depth is None
+    start = f.angle if f.angle is not None else 0.0
+    n = f.pattern.counts["count"] if f.pattern is not None else 1
+    angles = [start + k * 360.0 / n for k in range(n)]
+    along = _along(f.place.get(side.axis, Position("none")), side, long)
+    reach = fs.hypot(long, wide)
+    if strict:
+        if along - long < GAP + side.margin[0] or along + long > side.length - GAP - side.margin[1]:
+            raise DoesNotFitError(f"{f.id} runs past the bore's end, or onto a rounding of its rim")
+        if along - long < side.bored[0] + GAP or along + long > side.bored[1] - GAP:
+            raise DoesNotFitError(f"{f.id} would run onto an end's wall inside")
+        if wide > bore / 2:
+            raise DoesNotFitError(f"{f.id} is too wide for the bore, here")
+        if f.depth is not None and f.depth > least - GAP:
+            raise DoesNotFitError(f"{f.id} is deeper than the tube's wall under it")
+        mine = [(along, a, reach, wall) for a in angles]
+        for k, here in enumerate(mine):
+            for other in side.taken + mine[:k]:
+                if not _holes_apart(here, other, outer):
+                    raise DoesNotFitError(f"{f.id} meets another hole, or what stands, round the side")
+        if through and any(lo < along + long + GAP and hi > along - long - GAP for lo, hi in side.standing):
+            raise DoesNotFitError(f"{f.id} would come out under what stands round the side")
+    w = side.frame.n
+    zero, quarter = side.frame.u, side.frame.v
+    host = key[0]
+    beside = {host, *(c.host[0] for c in part.copies.get(host, []) if c.host is not None)}
+    sag = bore - math.sqrt(max(bore * bore - wide * wide, 0.0))
+    made = []
+    for k, a in enumerate(angles):
+        radial = fs.cos(math.radians(a)) * zero + fs.sin(math.radians(a)) * quarter
+        p = side.start + along * w + bore * radial
+        out = -radial
+        across = np.asarray(np.cross(out, w), dtype=np.float64)
+        depth = wall if through else float(f.depth or 0.0)
+        # From just past where the bore's curve leaves its outline, in the bore's air, out to its depth; carried on into
+        # the air past it where it comes out.
+        solid = Prism(_t(p), _t(w), _t(across), _t(out), (long, wide), corner, -depth, sag + REACH)
+        if strict:
+            lo, hi = bounds(solid)
+            for earlier in (*part.steps, *part.late):
+                its_lo, its_hi = bounds(earlier.solid)
+                if earlier.item not in beside and np.all(lo <= its_hi + GAP) and np.all(its_lo <= hi + GAP):
+                    raise DoesNotFitError(f"{f.id} cuts into {earlier.item}")
+        copy_index = index + k
+        part.steps.append(Step(f.id, copy_index, False, solid, (REACH if through else 0.0, 0.0)))
+        air = bounds(Prism(_t(p), _t(w), _t(across), _t(out), (long, wide), corner, 0.0, bore))
+        part.kept.append((f"{f.id} inside {host}'s bore", np.asarray(air[0]) - GAP / 2, np.asarray(air[1]) + GAP / 2,
+                          f.id))  # fmt: skip
+        made.append(Copy(f.id, copy_index, key, _t(p), _t(out), None))
+    side.taken += [(along, a, reach, wall) for a in angles]
     return made
 
 
