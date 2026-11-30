@@ -130,14 +130,20 @@ class DrawKind:
     #: down), else half a turn (each other outline is the same turned half a turn).
     turnable = False
     turns_all_round = False
+    #: Turned, its own outline turned about its point is what it covers and how far it reaches (an extrusion's: its
+    #: footprint, its extent and its foot are of that outline turned), not the box round its footprint turned.
+    turns_its_outline = False
     #: It leans from square to its flat face (tilt): a hole, a boss, a post, a block, a cylinder.
     leans = False
     #: Leaning, its cross-section is round (a boss's, a cylinder's); and the schema version it leans in (a body's, 1.5).
     leans_round = False
     leans_since: tuple[int, int] = (1, 3)
     #: A cut the generator puts on a turned item's far face, turned with it (place.md, "A turned item's far face"): a
-    #: hole, a slot, a pocket. What stands there stands as a box or a rod does.
+    #: hole, a slot, a pocket. What stands there stands as a box or a rod does, or is spun about its axis.
     cuts_turned_faces = False
+    #: Its outline spun about its axis (a revolution): round about its point, the same turned, so it stands on a turned
+    #: item's far face too, its far end turned with it (V2-stage4b-0c.md 3.5, revision 26, item 7).
+    spun = False
 
     # ------------------------------------------------------------------
     # Its own
@@ -360,12 +366,15 @@ class DrawKind:
             Step(f.id, index, True, Turned(_t(base), _t(n), _sunk(shape, REACH)))
         )
         ends = _turned_ends(name, values)
-        if "+end" in ends:
+        if "+end" in ends and (not face.turned or face.oriented is None):
+            # On a turned item's far face, its far end turned with it (place.md, "A turned item's far face"); on a
+            # turned item's side, the generator keeps none of its faces, as of a box or a rod there.
             height, inner, outer, least, through = ends["+end"]
             far = (f.id, index, "+end")
             part.flats[far] = _Flat(far, base + height * n, n.copy(), _flat_axes(up), "ring" if inner > 0 else "disc",
                                     (outer, outer), least + under if through else least,
-                                    _exit_over(face, under) if through else None, inner=inner)  # fmt: skip
+                                    _exit_over(face, under) if through else None, inner=inner,
+                                    turn=face.turn)  # fmt: skip
 
     def pin_sizes(self, rng: random.Random, across: float, length: float, wide: float) -> dict[str, float]:
         """A pin's sizes (generator._onto_pin): ``across`` (a rod's diameter; a post's length, its width up to

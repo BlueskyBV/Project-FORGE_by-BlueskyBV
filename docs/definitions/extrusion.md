@@ -59,7 +59,11 @@ The face of an earlier item it stands on: a body's, or a feature's (a boss's top
 ### `place`
 
 Where on that face it stands ([place.md](place.md)). The first body has
-none.
+none. A `turn` turns its outline in the face's plane about its point
+(place.md, "Turned in the face"): its far end is its outline turned with
+it, the middle of the box round it turned so about its point, and its
+axes turned with it; so too on a turned item's face, with that face's
+turn.
 
 ### `at`
 

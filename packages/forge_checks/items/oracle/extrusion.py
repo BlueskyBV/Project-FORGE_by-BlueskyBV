@@ -9,13 +9,13 @@ from forge_spec.draft import Item
 from forge_checks.csg import Inter, Node
 from forge_checks.items.oracle._shapes import (
     Array,
-    _axis,
     _frame,
     _mm,
     _standing_prism,
     _together,
     _vec,
     convex_pieces_of,
+    copy_axes,
 )
 from forge_checks.items.oracle.protocol import OracleKind
 from forge_checks.place import Copy, Face, Placed
@@ -42,7 +42,7 @@ def _extrusion_node(item: Item, copy: Copy, face: Face | None) -> Node:
     assert copy.axes is not None
     pieces = convex_pieces_of(item)
     length = _mm(item.get("length"))
-    first, second = _axis(copy.axes[0]), _axis(copy.axes[1])
+    first, second = copy_axes(copy)  # its face's, turned with it in its face's plane where it is
     u = np.asarray(copy.direction, dtype=float)
     frame = _frame(copy.point, first, second)
     t0, t1 = sorted((0.0, float(fv.matmul(np.asarray(frame.w), u)) * length))

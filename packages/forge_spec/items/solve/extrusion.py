@@ -65,5 +65,8 @@ class Extrusion(SolveKind):
     def footing(self, item: Item) -> Shape | None:
         return _profile_shape(item)
 
+    def turned_shape(self, item: Item, layout: Layout, axes: tuple[str, str]) -> Shape | None:
+        return _profile_shape(item)
+
 
 ENTRY = Extrusion()

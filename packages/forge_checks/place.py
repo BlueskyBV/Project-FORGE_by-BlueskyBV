@@ -1438,8 +1438,8 @@ def _turn_of(item: Item) -> Point | None:
     if not _entry(item.kind).turnable(item):
         raise PlaceError(
             item.id,
-            "a turn turns a slot, a pocket that isn't round, a rib, a tab, a block, a post or a line of letters in "
-            "its face's plane",
+            "a turn turns a slot, a pocket that isn't round, a rib, a tab, a block, a post, an extrusion or a line of "
+            "letters in its face's plane",
         )
     return turn(_angle(place.turn))
 
@@ -2272,6 +2272,8 @@ def _turned_copy(item: Item, copy: Copy, face: FlatFace, at: Point, degrees: flo
         raise PlaceError(item.id, "it is on a turned face, and its outline, which isn't round, doesn't turn yet")
     up = direction_of(copy.direction)
     far = _entry(item.kind).far(up) if up is not None and copy.lo is not None else None
+    if far is not None and far not in faces and "+end" in KINDS[item.kind].faces:
+        far = "+end"  # a round body's far end, standing on a flat face (as leaning: _leaning_copy)
     kept: FlatFace | None = None
     if entry.taken:
         if round_:  # a round cut is the same turned: its floor is along its face's axes
@@ -2281,6 +2283,14 @@ def _turned_copy(item: Item, copy: Copy, face: FlatFace, at: Point, degrees: flo
             return replace(copy, turn=by)
         kept = _turned_floor(item, faces, face, degrees, layout)
     elif far is not None and isinstance(faces.get(far), FlatFace) and item.id not in layout.shells:
+        if not round_ and foot.shape == "profile":
+            # An outline's end (an extrusion's): the middle of the box round its outline turned with it about its
+            # point (V2-stage4b-0c.md 3.5, revision 26, item 7).
+            e1, e2 = unit("+" + face.axes[0]), unit("+" + face.axes[1])
+            square = (e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0])
+            end = faces[far]
+            assert isinstance(end, FlatFace)
+            faces[far] = replace(end, centre=Motion.about(copy.point, square, by).point(end.centre))
         kept = _turned_far(item, faces[far], face, at, degrees, round_)  # type: ignore[arg-type]
     motion = None
     hollowed = item.id in layout.shells
@@ -3607,12 +3617,25 @@ _SHAPES = {"rect": "rect", "disc": "disc", "ring": "annulus", "profile": "profil
 
 
 def _profile_gap(face: FlatFace, other: object) -> float:
-    """How far apart a face's outline of sides and the solver's are: the most their signed distances differ, at a grid over its box and at its sides' ends."""
+    """How far apart a face's outline of sides and the solver's are: the most their signed distances differ, at a grid over its box and at its sides' ends.
+
+    On a turned or leaning item's face, placed upright and moved (an
+    extrusion's end, standing on its side), the solver's centre is where it
+    is moved to, and this face's outline where it is upright: the solver's
+    centre is read from this face's moved centre, along its moved axes, and
+    put that far from its upright one.
+    """
     profile, centre = getattr(other, "profile", None), getattr(other, "centre", None)
     if profile is None or centre is None:
         return math.inf
-    o1, o2 = face.frame.plane(centre)
     (c1, c2), (h1, h2) = face.outline.centre, face.outline.half
+    if face.local is None:
+        o1, o2 = face.frame.plane(centre)
+    else:
+        moved = face.placed_frame
+        (m1, m2), (s1, s2) = moved.plane(moved.origin), moved.plane(centre)
+        u1, u2 = face.frame.plane(face.centre)
+        o1, o2 = u1 + s1 - m1, u2 + s2 - m2
     points = [p for q in face.outline.pieces() for p in q.ends()]
     points += [
         (c1 + h1 * (i / 4 - 1) * 1.1, c2 + h2 * (j / 4 - 1) * 1.1)

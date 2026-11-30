@@ -40,6 +40,10 @@ class Extrusion(PlaceKind):
         "all": (("side", "side"), ("+end", "side"), ("-end", "side")),
     }
 
+    def turnable(self, item: Item) -> bool:
+        """Its outline turns about its point, as an outline of lines does (V2-stage4b-0c.md 3.5, revision 26, item 7)."""
+        return True
+
     def footprint(
         self, item: Item, diameters: Mapping[str, float], axes: tuple[str, str]
     ) -> Outline:

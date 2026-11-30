@@ -454,7 +454,7 @@ class _Flat:
         """What a copy of ``f`` centred at ``at`` covers on the face: its outline; letters, their ink's box (it
         reaches past the line's); a cone wider at its top than its base, its top's circle; turned, the box round its
         turned outline (what is clear of that is clear of it)."""
-        if f.turn is not None:
+        if f.turn is not None and not _draw(f.kind).turns_its_outline:
             return _Foot(at, _turned_half(f, self.axes, _draw(f.kind).foot_of(f, self, (0.0, 0.0))), 0.0)
         return _draw(f.kind).foot_of(f, self, at)
 
@@ -1397,7 +1397,7 @@ def _turns_with(f: Feature, face: _Flat) -> bool:
     entry = _draw(f.kind)
     if entry.cut_out:
         return entry.cuts_turned_faces
-    return type(entry).stand_flat is DrawKind.stand_flat
+    return type(entry).stand_flat is DrawKind.stand_flat or entry.spun or entry.turns_its_outline
 
 
 def _turned_sides(part: _Part, item: str, index: int, p: Array, up: str, axes: tuple[str, str],
@@ -1423,9 +1423,28 @@ def _turned_sides(part: _Part, item: str, index: int, p: Array, up: str, axes: t
 
 
 def _profile_box(f: Feature) -> tuple[tuple[float, float], tuple[float, float]]:
-    """The box round an extrusion's outline or a revolution's half outline: its least and greatest coordinates."""
+    """The box round an extrusion's outline or a revolution's half outline: its least and greatest coordinates; an
+    extrusion turned in its face's plane, round its outline turned so about its point (V2-stage4b-0c.md 3.5, revision
+    26, item 7)."""
     assert f.outline is not None
-    return outline_of(f.outline[0], dict(f.outline[1])).box()
+    return _turned_profile(f).box()
+
+
+def _turned_profile(f: Feature) -> Outline2:
+    """An extrusion's outline in its face's coordinates about its point: turned by its ``place.turn`` where it has one
+    (its corners and its arcs' centres turned, each arc turning the way it did)."""
+    assert f.outline is not None
+    shape = outline_of(f.outline[0], dict(f.outline[1]))
+    turn = _turn_of(f)
+    if turn is None:
+        return shape
+    c, s = turn
+
+    def at(q: tuple[float, float]) -> tuple[float, float]:
+        return (c * q[0] - s * q[1] + 0.0, s * q[0] + c * q[1] + 0.0)
+
+    return Outline2(at(shape.start), tuple((at(to), None if centre is None else at(centre), clockwise)
+                                           for to, centre, clockwise in shape.sides))  # fmt: skip
 
 
 def _extent(
@@ -1435,7 +1454,7 @@ def _extent(
     if f.tilt is not None:
         h1, h2 = _leaning_foot(f, axes)
         return (-h1, h1), (-h2, h2)
-    if f.turn is not None:
+    if f.turn is not None and not _draw(f.kind).turns_its_outline:
         h1, h2 = _turned_half(f, axes)
         return (-h1, h1), (-h2, h2)
     return _draw(f.kind).extent(f, axes)
@@ -1974,9 +1993,10 @@ def _on_flat(
         raise DoesNotFitError(f"{f.id}: the generator turns a slot, a pocket, a rib, a tab, a block, a post or letters on a flat face")
     if face.turned and not _turns_with(f, face):
         raise DoesNotFitError(f"{f.id}: on a turned face, the generator puts a hole, a slot, a pocket, a boss, a "
-                              "cylinder, a block, a post or a rib")  # fmt: skip
+                              "cylinder, a block, a post, a rib, an extrusion or a revolution")  # fmt: skip
     half, corner = _footprint(f, face.axes)
-    if f.turn is not None:  # what it covers, as the generator keeps it: the box round its turned outline
+    if f.turn is not None and not _draw(f.kind).turns_its_outline:
+        # what it covers, as the generator keeps it: the box round its turned outline
         half, corner = _turned_half(f, face.axes), 0.0
     spots = _flat_spots(f, face)
     feet = [face.foot(f, at) for at in spots]
@@ -5838,7 +5858,7 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
         spells = random.Random(f"forge-eval own axes {seed} {k}")
         angling = random.Random(f"forge-eval round angles {seed} {k}")
         outlined = not new and profiles.random() < _PROFILED
-        if _onto_turned(onto, k, plan, part, len(plan) < size):
+        if _onto_turned(onto, k, plan, part, len(plan) < size, random.Random(f"forge-eval profiles turned {seed} {k}")):
             # Through the next face now and then (item 2b's third step), from a stream of its own.
             _next_now_and_then(random.Random(f"forge-eval through next round {seed} {k}"), len(plan) - 1, plan, part)
             _everything_now_and_then(random.Random(f"forge-eval through everything round {seed} {k}"), len(plan) - 1,
@@ -6300,6 +6320,9 @@ def _hollowed_now_and_then(seed: int, k: int, body: Feature, plan: list[Feature]
 # ----------------------------------------------------------------------
 #: How often the generator puts an item on a turned item's far face, where there is one, and turns it there too.
 _ON_TURNED = 0.7
+#: How often what it puts there is an extrusion or a revolution standing on it (revision 26, item 7), from a stream
+#: of its own.
+_PROFILED_ON_TURNED = 0.3
 #: How often the generator names an item's face's axes by the face's own, u and v, where it may (any flat face).
 _SPELLED = 0.04
 
@@ -6431,9 +6454,12 @@ def _onto_end(rng: random.Random, k: int, plan: list[Feature], part: _Part, stan
     return False
 
 
-def _onto_turned(rng: random.Random, k: int, plan: list[Feature], part: _Part, standing_ok: bool) -> bool:
+def _onto_turned(rng: random.Random, k: int, plan: list[Feature], part: _Part, standing_ok: bool,
+                 profiled: random.Random) -> bool:  # fmt: skip
     """Now and then, from a stream of its own, an item on a turned item's far face (place.md, "A turned item's far
-    face"): placed along the face's own axes, u and v, turned with it, and now and then turned or leaning there too.
+    face"): placed along the face's own axes, u and v, turned with it, and now and then turned or leaning there too;
+    now and then, from ``profiled``, an extrusion or a revolution standing there, turned with it, an extrusion now and
+    then turned there too (V2-stage4b-0c.md 3.5, revision 26, item 7; where none fits, as it would be without it).
     Whether one was added to the plan."""
     faces = [key for key, face in part.flats.items() if key[1] == 0 and face.turned and face.slant is None
              and not face.leans and not face.footed]  # fmt: skip
@@ -6442,6 +6468,18 @@ def _onto_turned(rng: random.Random, k: int, plan: list[Feature], part: _Part, s
     key = rng.choice(faces)
     face = part.flats[key]
     standing_ok = standing_ok and _hosts_standing(part, key[0])
+    if standing_ok and profiled.random() < _PROFILED_ON_TURNED:
+        for _ in range(5):
+            drawn = replace(_standing_profiled(profiled, k, key[0], face), own_axes=face.axes)
+            for found in (_turned_now_and_then(profiled, drawn, face), drawn):
+                if found is None:
+                    continue
+                try:
+                    render((*plan, found))
+                except DoesNotFitError:
+                    continue
+                plan.append(found)
+                return True
     for _ in range(10):
         candidate = replace(_feature(rng, k, key[0], face, standing_ok), own_axes=face.axes)
         for more in (_leaned_now_and_then(rng, candidate, face), _turned_now_and_then(rng, candidate, face), None):

@@ -604,6 +604,13 @@ def _standing_turned(item: Item, inst: Instance, up: str, layout: Layout, at: st
         hollowed = True
     top = _turned_far(faces, far, item, turn) if turn is not None and far in faces and not hollowed else None
     motion = _turned_motion(inst, (a1, a2), turn) if turn is not None else None
+    if top is not None and motion is not None and top.drawn_about is not None:
+        # An outline's end (an extrusion's): the middle of the box round its outline turned with it about its point,
+        # its outline the same in its own turned axes (V2-stage4b-0c.md 3.5, revision 26, item 7).
+        top = replace(top, centre=motion.point(top.centre))
+        faces[far] = top
+    if SOLVE[item.kind].profiled:
+        joined = "-end"  # an outline pushed or turned is joined to its face by its -end
     for name in KINDS[item.kind].faces:
         found = faces.get(name)
         if (top is not None and name == far) or name in layout.closed.get(key, {}):
@@ -768,9 +775,14 @@ def _far_material(item: Item, inst: Instance, top: FlatFace, host_face: Face | N
         return
     own = degrees(_turn_value(item)) - host_face.turn  # type: ignore[arg-type]
     sizes = SOLVE[item.kind].turnable(item, layout, host_face.part_axes)
-    assert sizes is not None
-    h1, h2, r = sizes
-    foot = Shape.rect((0.0, 0.0), (h1, h2), (r, r, r, r)).turned(*_turn(own))
+    if sizes is not None:
+        h1, h2, r = sizes
+        unturned = Shape.rect((0.0, 0.0), (h1, h2), (r, r, r, r))
+    else:  # an extrusion's outline, about its point
+        swept = SOLVE[item.kind].turned_shape(item, layout, host_face.part_axes)
+        assert swept is not None
+        unturned = swept
+    foot = unturned.turned(*_turn(own))
     if not host_face.holds(foot, host_face.frame.on(inst.origin)):
         _far_over(top, host_face, layout, key)
         return
@@ -1317,7 +1329,7 @@ def _flat_instances(item: Item, face: FlatFace, host: tuple[str, int, str], host
         layout.issue("fault", at + pointer("place", "angle"),
                      "an angle places an item round a round side; on a flat face, place it along the face's axes")  # fmt: skip
         return []
-    if (face.turn != 0.0 and SOLVE[item.kind].turnable(item, layout, face.axes) is None and not _round(item, layout, face)
+    if (face.turn != 0.0 and not _turns(item, layout, face.axes) and not _round(item, layout, face)
             and SOLVE[item.kind].shape(item, layout, face.axes) is None):  # fmt: skip
         layout.issue("unable", at + pointer("on", "face"),
                      f"face {face.name} of {host[0]} is turned with it, and so is what is placed on it: Forge turns a "
@@ -1367,10 +1379,21 @@ def _flat_instances(item: Item, face: FlatFace, host: tuple[str, int, str], host
     return out
 
 
-def _round(item: Item, layout: Layout, face: FlatFace) -> bool:
-    """Whether an item's outline on a face is round about its point, the same however it is turned."""
+def _turns(item: Item, layout: Layout, axes: tuple[str, str]) -> bool:
+    """Whether a turn turns an item in its face's plane: as a rounded rectangle (a box, a slot, a pocket), or as an
+    outline of its own that it is placed by only turned (an extrusion's: V2-stage4b-0c.md 3.5, revision 26, item 7)."""
     entry = SOLVE[item.kind]
-    parts = () if entry.profiled else entry.outline(item, layout, face.axes)
+    return entry.turnable(item, layout, axes) is not None or entry.turned_shape(item, layout, axes) is not None
+
+
+def _round(item: Item, layout: Layout, face: FlatFace) -> bool:
+    """Whether an item's outline on a face is round about its point, the same however it is turned: a revolution
+    standing on it is, turned about the line out of the face through its point (V2-stage4b-0c.md 3.5, revision 26,
+    item 7); an extrusion isn't."""
+    entry = SOLVE[item.kind]
+    if entry.profiled:
+        return entry.spun
+    parts = entry.outline(item, layout, face.axes)
     return bool(parts) and all(p.disc and p.centre == (0.0, 0.0) for p in parts)
 
 
@@ -1390,6 +1413,9 @@ def turned_outline(item: Item, layout: Layout, axes: tuple[str, str]) -> Shape |
         return own if place is None or place.turn is None else own.turned(*_turn(degrees(place.turn)))
     if place is None or place.turn is None:
         return None
+    swept = SOLVE[item.kind].turned_shape(item, layout, axes)
+    if swept is not None:  # an extrusion's outline, about its point
+        return swept.turned(*_turn(degrees(place.turn)))
     sizes = SOLVE[item.kind].turnable(item, layout, axes)
     if sizes is None:
         return None
@@ -1458,12 +1484,12 @@ def _turned_copies(item: Item, place: Place | None, face: FlatFace, host: tuple[
         if lean is None:
             return []
     here = at + pointer("place", "turn")
-    if (lean is None and SOLVE[item.kind].turnable(item, layout, face.axes) is None
+    if (lean is None and not _turns(item, layout, face.axes)
             and SOLVE[item.kind].shape(item, layout, face.axes) is None):  # fmt: skip
         parts = SOLVE[item.kind].outline(item, layout, face.axes)
         what = f"a {item.kind}" + (" with a round outline" if len(parts) == 1 and parts[0].disc else "")
         layout.issue("fault", here,
-                     f"Forge turns a slot, a pocket that isn't round, a rib, a tab, a block, a post or a line of letters in a face's plane, not {what}")  # fmt: skip
+                     f"Forge turns a slot, a pocket that isn't round, a rib, a tab, a block, a post, an extrusion or a line of letters in a face's plane, not {what}")  # fmt: skip
         return []
     if place is not None and place.concentric:
         layout.issue(

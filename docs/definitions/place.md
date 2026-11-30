@@ -62,7 +62,8 @@ copies are placed as an unturned item's would be, each turned about its own
 point.
 
 What turns: a slot, a rectangular or hexagonal pocket or one of its own
-outline (about its point), a rib, a tab, a block, a post and a line of
+outline (about its point), a rib, a tab, a block, a post, an extrusion
+(its outline about its point, its far end turned with it) and a line of
 letters (up the face's second axis turned; they
 read along their up across outward, as unturned letters do). A hexagon
 turned 60° is the same hexagon. A round footprint turns into
@@ -85,12 +86,14 @@ itself, a turn is the face's and the item's own together: turns in one
 plane add. What is placed on such a face is placed along its own axes, `u`
 and `v`, from its own edges and centre, and is turned with it: an item
 turned there turns by its own turn from the face's first axis, so by both
-from the part's. A round item (a hole, a boss, a round pocket, a cylinder)
-is the same turned, its own faces turned with it: its far face turned so,
-and its round side (a tube's bore too) where it was, an angle round it
-measured from its own turned axes (V2-stage4b-0c.md 3.5, revision 26); an item whose outline
-isn't round and doesn't turn (an extrusion, a revolution, a region) waits
-for a later step there.
+from the part's. A round item (a hole, a boss, a round pocket, a cylinder,
+a tube, a cone, a revolution: its half outline turned about its axis) is
+the same turned, its own faces turned with it: its far face (a cylinder's,
+a tube's, a cone's or a revolution's `+end`) turned so, and its round side
+(a tube's bore too) where it was, an angle round it measured from its own
+turned axes (V2-stage4b-0c.md 3.5, revision 26); an extrusion is turned
+with it as it turns in its face; a region, whose shape is designed later,
+waits for a later step there.
 
 Under it is the turned item's own height of material and, where its turned
 outline lies wholly on a host with the same material under all of it

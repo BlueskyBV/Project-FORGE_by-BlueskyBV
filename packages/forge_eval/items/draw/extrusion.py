@@ -7,6 +7,8 @@ extrusion's branches here (V2-stage4b-0b.md, 7).
 
 from __future__ import annotations
 
+from forge_numeric import vector as fv
+
 from forge_eval.generator import (
     REACH,
     Array,
@@ -24,6 +26,7 @@ from forge_eval.generator import (
     _profile_box,
     _standing_profile,
     _t,
+    _turned_frame,
     _widest,
     outline_of,
 )
@@ -34,6 +37,9 @@ from forge_eval.truth import Pushed, Step
 class Extrusion(DrawKind):
     key = "extrusion"
     hosts_standing = True
+    turnable = True
+    turns_all_round = True
+    turns_its_outline = True
 
     def footprint(
         self, f: Feature, axes: tuple[str, str]
@@ -77,17 +83,32 @@ class Extrusion(DrawKind):
         name, values = f.outline[0], dict(f.outline[1])
         shape = outline_of(name, values)
         up = _named(n)
-        e1, e2 = face.frame.u, face.frame.v
         length = f.sizes["length"]
-        part.steps.append(Step(f.id, index, True, Pushed(_t(base), _t(e1), _t(e2), _t(n), shape, 0.0, length),
-                               (REACH, 0.0)))  # fmt: skip
-        point = face.frame.plane(base)
-        moved = _moved(shape, point[0], point[1])
-        (l1, l2), (h1, h2) = moved.box()
-        middle = _point(face, ((l1 + h1) / 2, (l2 + h2) / 2)) + length * n
+        if f.turn is None:
+            e1, e2 = face.frame.u, face.frame.v
+            part.steps.append(Step(f.id, index, True, Pushed(_t(base), _t(e1), _t(e2), _t(n), shape, 0.0, length),
+                                   (REACH, 0.0)))  # fmt: skip
+            point = face.frame.plane(base)
+            moved = _moved(shape, point[0], point[1])
+            (l1, l2), (h1, h2) = moved.box()
+            middle = _point(face, ((l1 + h1) / 2, (l2 + h2) / 2)) + length * n
+        else:
+            # Turned in its face's plane (V2-stage4b-0c.md 3.5, revision 26, item 7): its outline along its own turned
+            # axes from its point; its far end that outline in those axes, turned with it.
+            e1, e2 = _turned_frame(f, face.frame.u, face.frame.v)
+            part.steps.append(Step(f.id, index, True, Pushed(_t(base), _t(e1), _t(e2), _t(n), shape, 0.0, length),
+                                   (REACH, 0.0)))  # fmt: skip
+            point = (float(fv.matmul(base, e1)), float(fv.matmul(base, e2)))
+            moved = _moved(shape, point[0], point[1])
+            (l1, l2), (h1, h2) = shape.box()
+            middle = base + ((l1 + h1) / 2) * e1 + ((l2 + h2) / 2) * e2 + length * n
+            (l1, l2), (h1, h2) = moved.box()
+        if face.oriented is not None:
+            return  # on a turned item's side, the generator keeps none of its faces, as of a box or a rod there
         far = (f.id, index, "+end")
         part.flats[far] = _Flat(far, middle, n.copy(), _flat_axes(up), "profile", ((h1 - l1) / 2, (h2 - l2) / 2),
-                                length + under, _exit_over(face, under), outline=moved, widest=_widest(moved))  # fmt: skip
+                                length + under, _exit_over(face, under), outline=moved, widest=_widest(moved),
+                                turn=face.turn + (f.turn or 0.0))  # fmt: skip
         return
 
     def faces_of(self, f: Feature) -> tuple[str, ...]:

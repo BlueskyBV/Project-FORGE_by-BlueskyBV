@@ -58,9 +58,10 @@ class Extrusion(CompileKind):
                     continue
             k1, k2 = ("xyz".index(a) for a in top.axes)
             (c1, c2), point = top.outline.centre, copy.point
-            reach = fs.hypot(
-                abs(c1 - point[k1]) + half[0], abs(c2 - point[k2]) + half[1]
-            )
+            # Its point in its far end's own coordinates: turned in its face's plane, its turned axes' (V2-stage4b-0c.md
+            # 3.5, revision 26, item 7).
+            p1, p2 = top.frame.plane(point) if top.turn != 0.0 else (point[k1], point[k2])
+            reach = fs.hypot(abs(c1 - p1) + half[0], abs(c2 - p2) + half[1])
             c._height(item, "length", copy, top_plane, bottom, length, reach)
         c._axis(item)
         c._standing_fields(item)

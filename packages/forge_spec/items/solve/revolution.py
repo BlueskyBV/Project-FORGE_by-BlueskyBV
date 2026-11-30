@@ -31,6 +31,7 @@ class Revolution(SolveKind):
 
     profiled = True
     axial = True
+    spun = True
 
     def stand(self, item: Item, base: Vec, up: str, axes: tuple[str, str], key: tuple[str, int], layout: Layout,
               host: str | None, joined: str) -> tuple[Vec, Vec, str, dict[str, str]]:  # fmt: skip

@@ -3081,6 +3081,64 @@ built, each designed (and its decisions written here) when it is reached:
    other program had it so: it reads where the face is now
    (`_up_to_at`'s `placed_frame`). Tests: `tests/test_v2_plan_uptomoved.py`.
 
+   *Its first half's first part, a revolution (designed and built 30
+   November 2026).* A revolution is its half outline turned about its
+   axis: round about its point, the same however it is turned, as a boss
+   is. The solver took it as an outline that doesn't turn (`_round` read
+   its parts, which a profiled body has none of) and said it turns one in
+   a later step; it reads a profiled kind's own word now (`SolveKind.spun`:
+   a revolution's, not an extrusion's). And the judge closed the far end of
+   a cylinder, a tube, a cone or a revolution standing on a turned item's
+   face, which every other program kept: it took its far face as the one
+   its face's normal names (`PlaceKind.far`, which only a boss's entry
+   overrides), which such a body hasn't; it takes its `+end` there, as it
+   already did leaning (`_turned_copy`, as `_leaning_copy`). The planner,
+   the oracle and the compiler already made and held each so. The
+   generator stands a revolution on a turned item's far face now and then
+   (`_onto_turned`, from its own stream, "forge-eval revolutions turned").
+   Tests: `tests/test_v2_plan_turnedfarends.py` (a knob on a turned block's
+   top or side, or on a leaning post's top, a hole into its far end or
+   right through; a cylinder, a tube or a cone so: placed alike, built and
+   judged, the second kernel agreeing).
+
+   *Its first half's second part, an extrusion (designed and built 30
+   November 2026).* An extrusion turns in its face's plane as an outline of
+   lines does, about its point (`place.turn`, where a turn on one was a
+   fault), and stands on a turned item's face turned with it, where it was
+   UNABLE: its outline turned is what it is placed, fitted and held apart
+   by, and what is under its far face is read on (the solver's
+   `SolveKind.turned_shape`, read by `turned_outline` and `_far_material`;
+   the judge's `Extrusion.turnable`, its footprint an outline of lines,
+   which `_turned` already turns). Its far end is its outline in its own
+   turned axes, the middle of the box round it turned about its point with
+   it (the solver's `_standing_turned`, the judge's `_turned_copy`); its
+   `-end` is joined to its face, and its side takes nothing, as upright.
+   The planner draws its outline turned (`_extrusion`, the solver's own
+   outline as a turned box's is) and finds its edges along its turned axes;
+   the oracle makes its arcs along them too (`copy_axes`, as its
+   polygons' prisms already were); the compiler reads how far its far end
+   reaches from its point in that end's own turned coordinates. Where it is
+   held, as every turned item's place is, is by its faces. The generator
+   turns one now and then (`DrawKind.turns_its_outline`: its extent, its
+   foot and its box its outline's turned, `_turned_profile`), from the
+   turns' stream as it turns a box, and stands an extrusion or a revolution
+   on a turned item's far face now and then, turned there too now and then
+   (`_onto_turned`, "forge-eval profiles turned"). The guide says an
+   extrusion turns, and that a profile pushed out of a turned item's far
+   face no longer waits (GUIDE_VERSION 40). Found on the way: the
+   judge compared an outline's end on a turned item's side (an extrusion
+   standing there, placed upright and moved, which every program already
+   made alike) with the solver's from where it is upright against where it
+   is moved to, and called them 11.7 mm apart (`_profile_gap` reads both
+   where it is moved to now). Tests: `tests/test_v2_plan_turnedextrusion.py`
+   (an L turned 30 degrees, a hole into its far end or right through, a
+   boss there; a D turned -50 degrees; an L on a turned block's top or
+   side, and turned 20 degrees more there: placed alike, its far end where
+   its turn takes it, built and judged, the second kernel agreeing, a
+   degree more caught; turned off its face asked about; generated parts
+   273 and 365 placed where drawn). Item 7's first half is done; a region,
+   whose shape is designed at stage 5, waits for it there (V2-gaps.md).
+
 **What bc5e066's exit pairs found.** Besides 2624 and 4338 (above), seven
 parts had a body at its own place that the solver asked about, filling a
 cut made before it, where the generator had kept it a millimetre clear:

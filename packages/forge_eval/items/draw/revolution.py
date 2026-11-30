@@ -23,6 +23,7 @@ from forge_eval.items.draw.protocol import DrawKind
 class Revolution(DrawKind):
     key = "revolution"
     hosts_standing = True
+    spun = True
 
     def footprint(
         self, f: Feature, axes: tuple[str, str]

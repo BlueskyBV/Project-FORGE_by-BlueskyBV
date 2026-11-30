@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from forge_numeric import scalar as fs
 from forge_spec.draft import Item
+from forge_spec.outline import Shape
 from forge_spec.placement import Instance
 
 from forge_plan.errors import PlanError
@@ -28,7 +29,13 @@ from forge_plan.items.plan._edges import (
     circle_where,
 )
 from forge_plan.items.plan._families import BodyPlan
-from forge_plan.items.plan._tools import _id, outline_points
+from forge_plan.items.plan._tools import (
+    _id,
+    outline_points,
+    shape_points,
+    turn_of,
+    turned_on,
+)
 from forge_plan.write import (
     DATUMS,
     PLANE_AXES,
@@ -50,8 +57,10 @@ if TYPE_CHECKING:
     from forge_plan.write import Chain
 
 
-def _extrusion(chain: Chain, item: Item, copy: Instance) -> str:
-    """An extrusion (4.3): its outline drawn on the plane of its -end, from its point along the face's axes, pushed ``length`` along its axis."""
+def _extrusion(chain: Chain, item: Item, copy: Instance, turned: Shape | None = None) -> str:
+    """An extrusion (4.3): its outline drawn on the plane of its -end, from its point along the face's axes (``turned``,
+    its outline turned in its face's plane about its point, as the solver has it: V2-stage4b-0c.md 3.5, revision 26,
+    item 7), pushed ``length`` along its axis."""
     k, o, u = copy.index, copy.origin, copy.normal
     axis = axis_of(u)
     base, sign = DATUMS[axis]
@@ -62,7 +71,8 @@ def _extrusion(chain: Chain, item: Item, copy: Instance) -> str:
             item=item.id,
         )
     plane = chain.datum(_id(item.id, k, "plane"), axis, along(o, axis), item=item.id)
-    points = outline_points(_profile(item), (along(o, a1), along(o, a2)))
+    at = (along(o, a1), along(o, a2))
+    points = outline_points(_profile(item), at) if turned is None else shape_points(turned, at)
     outline = chain.profile(_id(item.id, k, "outline"), "profile_outline", plane,
                             {"points": {"points": points, "unit": "mm"}}, item=item.id)  # fmt: skip
     mode = "normal" if u["xyz".index(axis)] == sign else "reverse"
@@ -89,10 +99,14 @@ def _extrusion_edges(chain: Chain, queries: Queries, target: Item, copy: Instanc
     key = (target.id, copy.index)
     names = chain.names_of(target.id, copy.index)
     o, u = copy.origin, copy.normal
-    # Its outline's axes: the face's it stands on, or (the first body) its -end plane's.
-    a1, a2 = (
+    # Its outline's axes: the face's it stands on, or (the first body) its -end plane's; turned in its face's plane,
+    # turned so (V2-stage4b-0c.md 3.5, revision 26, item 7).
+    e1, e2 = (
         unit("+" + a) for a in (copy.face_axes or PLANE_AXES[DATUMS[axis_of(u)][0]])
     )
+    c, s = turn_of(target) or (1.0, 0.0)
+    a1 = e1 if s == 0.0 and c == 1.0 else tuple(c * e1[i] + s * e2[i] + 0.0 for i in range(3))
+    a2 = e2 if s == 0.0 and c == 1.0 else tuple(c * e2[i] - s * e1[i] + 0.0 for i in range(3))
     length = _mm(target, "length")
     sides = _sides(_profile(target))
 
@@ -146,7 +160,8 @@ class Extrusion(BodyPlan):
     def body_tool(
         self, chain: Chain, ctx: Context, item: Item, copy: Instance, dome_cut: bool
     ) -> str:
-        return _extrusion(chain, item, copy)
+        face = ctx.face(copy) if copy.host is not None else None
+        return _extrusion(chain, item, copy, turned_on(ctx.layout, item, face) if face is not None else None)
 
     def own_edges(self, chain: Chain, queries: Queries, target: Item, copy: Instance, which: str,
                   open_faces: set[str], part: str | None) -> frozenset[frozenset[str]]:  # fmt: skip

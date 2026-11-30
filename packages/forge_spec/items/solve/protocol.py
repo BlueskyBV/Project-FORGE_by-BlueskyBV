@@ -37,6 +37,8 @@ class SolveKind:
     round = False
     #: It has an axis to choose (``axis``): a first body's points along it, a standing one's along its face's normal.
     axial = False
+    #: Its outline spun about its axis (a revolution): round about its point, the same however it is turned.
+    spun = False
 
     @property
     def hollowable(self) -> bool:
@@ -148,6 +150,13 @@ class SolveKind:
     ) -> tuple[float, float, float] | None:
         """Its outline on a flat face as a rounded rectangle about its point, before any turn: its half sizes along the
         face's two axes and its corners' radius; None for a kind ``place.turn`` doesn't turn (1b's first move)."""
+        return None
+
+    def turned_shape(self, item: Item, layout: Layout, axes: tuple[str, str]) -> Shape | None:
+        """Its outline on a flat face about its point, where a turn turns it as that outline and, unturned, it is
+        placed by its reach (an extrusion's: V2-stage4b-0c.md 3.5, revision 26, item 7): turned, it is placed, held
+        apart and its far face's material held by that outline turned (:func:`~forge_spec.placement.turned_outline`),
+        as a turned box is by its rectangle; None for any other kind."""
         return None
 
     def shape(self, item: Item, layout: Layout, axes: tuple[str, str]) -> Shape | None:
