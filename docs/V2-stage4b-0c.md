@@ -3660,6 +3660,68 @@ each designed when it is reached:
    millimetre short caught; deeper than the material asked about; over a
    bore and past it said; the generator's own shape, placed where drawn).
 
+18. *More on a cone: right through its side and on through the end it
+   stands on (designed and built 30 November 2026).* A hole right through a
+   cone's side whose tool reaches past the end the cone stands on goes on
+   through that end and what it stands on, where it was UNABLE, where all
+   of it leaves the cone so: the ellipse its circle crosses that end's
+   plane in (`r / cos` along its lean from where its axis does, `cos` its
+   tilt's from the face's normal) within the end's circle. Then along its
+   axis to that plane, and on through the face's material as a leaning cut
+   right through it goes from where its axis meets it (the solver's
+   `_through_standing_cone`, by `through_in`; the judge's, by
+   `_leaning_through`, or `(T + r sin) / cos` where the same material is
+   under all the face): 45.70 into a cone 24 across at its foot, 8 at its
+   top and 25 long on a plate 8 thick, 3 across at 160 degrees 8 mm under
+   its middle, `4.5 / sin + (8 + 1.5 cos) / sin` (`sin` its half angle's).
+   Some of it out of the far side and some on through that end, or on into
+   a face that isn't flat or is moved, or where the material under all it
+   crosses isn't the same, it is UNABLE, for now; out of what it stands
+   on's far face under what stands there is asked about, as of a dome
+   standing there (`_check_standing_dome_exit`). The planner already
+   carried a cone's tool past where the solver found it out all across. The
+   generator, where it would send a hole on a cone's side right through
+   (`_right_through_now_and_then`), now does so on a cone standing on a
+   level face too, where all of it goes on through its foot and that face,
+   out across that's far face (`_on_through_foot`; `_Cone.host`): of seeds
+   0 to 499, 392 changes, passing the exit harness. Tests:
+   `tests/test_v2_plan_conethrough.py` (on through its foot at 160 and at
+   30, and through a cone hanging under the plate: placed alike, as deep,
+   by hand, built and judged, the second kernel agreeing, a millimetre
+   short caught; some each way said and refused; out of the plate's
+   underside under a boss asked, beside it not; the generator's own shape
+   through a cone standing on a block, placed where drawn, some each way
+   not drawn).
+
+19. *More on a round side: right through a tab's round end, on down the tab
+   (designed and built 30 November 2026).* A hole, a keyway or a pocket
+   right through a round-ended tab's end that reaches the tab's foot first
+   (near its tip) goes on down the tab, through its foot and what the tab
+   stands on, where it was UNABLE, where all of it reaches the foot within
+   the tab: its axis meets the foot's plane `behind |tan a|` off the tab's
+   middle (`a` its angle off the half's middle), its edges `r / cos a`
+   either way along its lean from there, within the end's radius. Then
+   along its axis to that plane, `(behind + R cos a) / cos a`, and on
+   through the face's material as a leaning cut right through it goes from
+   where its axis meets it, `(T + r sin a) / cos a` through a slab `T`
+   thick (the solver's `_through_tab_foot`, by `through_in`, a keyway's or
+   a pocket's half size along the tab's thickness ``across`` its lean; the
+   judge's `_tab_down`, by `_leaning_through`): 22 into a tab 14 long and
+   12 wide on a plate 8 thick, at its tip. Some of it out of the tab's side
+   and some down it, or on into a face that isn't flat or is moved, or
+   where the material under all it crosses isn't the same, it is UNABLE,
+   for now. The planner already carried a tab's end's tool past where the
+   solver found it out all across. The generator, where it sends a hole,
+   a keyway or a pocket right through a tab's round end, now goes on down
+   the tab where the solver would (`_Round.down_the_tab`), all of it into
+   the foot by the gap, out across the far face of the level face the tab
+   stands on (`_Round.host`, `_out_of_tab_foot`): of seeds 0 to 499, 209
+   (a pocket), 271, 307 and 436 change, each passing the exit harness. Tests:
+   `tests/test_v2_plan_tabendmore.py` (a hole at 30 and at its tip, a
+   keyway at its tip, a pocket at 20, on down the tab: placed alike, as
+   deep, by hand, built and judged; some each way said and refused; the
+   generator's own shape on down the tab, placed where drawn).
+
 **What bc5e066's exit pairs found.** Besides 2624 and 4338 (above), seven
 parts had a body at its own place that the solver asked about, filling a
 cut made before it, where the generator had kept it a millimetre clear:

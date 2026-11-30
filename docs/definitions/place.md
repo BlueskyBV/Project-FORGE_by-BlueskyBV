@@ -364,9 +364,17 @@ that way (a tab standing on +z: its `+z` end).
   through** (revision 28, step 4), it goes past the end's axis and on until
   it is out of the tab's far flat side all across: in the tab's section
   across its thickness, the farther of its edges' lines, `R + R / sin(a) +
-  r cot(a)` at `a` from its tip. Where it would run on down the tab and
-  through its foot, or past its side down into what it stands on (near its
-  tip), it waits, for now.
+  r cot(a)` at `a` from its tip. Where it would reach the tab's foot
+  first (near its tip), it goes on down the tab, through its foot and what
+  the tab stands on, where all of it reaches the foot within the tab
+  (`behind |tan(a)|` off its middle where its axis does, `r / cos(a)`
+  either way along its lean, within the end's radius): along its axis to
+  the foot's plane, `(behind + R cos(a)) / cos(a)`, then on through the
+  flat face's material as a leaning cut right through it goes, `(T + r
+  sin(a)) / cos(a)` through a slab `T` thick (revision 28, step 4); a
+  keyway or a pocket so too, `r` its half size round the end. Some of it
+  out of the tab's side and some down it waits, for now; out of what the
+  tab stands on under what stands there is asked about.
 - Holes, keyways and pockets (slot.md, pocket.md, "Round a side"), bosses
   and posts go on it, for now; a turned tab's end takes them as with the tab
   upright, turned with it.
@@ -460,10 +468,17 @@ along the cone's axis and an angle round it.
   all along its slope) and leaves by the far side or an end, a straight
   function of where up the slope it starts, so the most of those is at an
   edge of the hole or where the far side and an end change over: that is
-  its depth. It comes out of the cone's far side, or a free end; on
-  through the end the cone stands on, into what it stands on, waits, for
-  now (through the next face or through everything is how), and out of a
-  free end under what stands there is asked about.
+  its depth. It comes out of the cone's far side, or a free end; or on
+  through the end the cone stands on, where all of it leaves the cone so
+  (the ellipse its circle crosses that end's plane in, `r / cos` along its
+  lean from where its axis does, `cos` its tilt's from the face's normal,
+  within the end's circle): along its axis to that plane, then on through
+  the flat face's material as a leaning cut right through it goes, `(T +
+  r sin) / cos` through a slab `T` thick (revision 28, step 4). Some of it
+  out of the far side and some on through that end waits, for now
+  (through the next face or through everything is how). Out of a free end
+  under what stands there, or out of what it stands on under what stands
+  there, is asked about.
 - Only holes, bosses and posts go on a cone's side, for now.
 
 ## Concentric

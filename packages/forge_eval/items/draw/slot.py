@@ -23,6 +23,7 @@ from forge_eval.generator import (
     _everything_round,
     _Flat,
     _holes_apart,
+    _out_of_tab_foot,
     _Part,
     _q,
     _Round,
@@ -161,6 +162,8 @@ def round_floored(f: Feature, side: _Round, index: int, part: _Part, strict: boo
             if f.depth is None:  # out of its side into air: clear of all else made but the tab and what it stands on
                 radial = fs.cos(math.radians(angles[0])) * zero + fs.sin(math.radians(angles[0])) * quarter
                 p0 = side.frame_at(radial, along).origin
+                if side.down_the_tab(angles[0], wide):  # on down the tab and through what it stands on (revision 28)
+                    _out_of_tab_foot(f, side, p0, radial, fs.hypot(long, wide), float(deep or 0.0), part)
                 tool = Prism(_t(p0), _t(w), _t(np.cross(radial, w)), _t(radial), (long, wide), corner,
                              -(float(deep or 0.0) + REACH), 0.0)  # fmt: skip
                 lo, hi = bounds(tool)

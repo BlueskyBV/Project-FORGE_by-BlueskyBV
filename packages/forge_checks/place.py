@@ -3124,13 +3124,11 @@ def _cone_copies(item: Item, cone: RoundCone, host: tuple[str, int, str], layout
     along = _anchor(item, positions.get(axis), cone.length / 2, (-reach_along, reach_along))
     if abs(along) + reach_along > cone.length / 2 + TOL:
         raise PlaceError(item.id, f"{along:g} mm along the cone from its middle, it runs past the side's end")
-    through = 0.0
+    through, into_base = 0.0, False
     if right_through:  # out of the cone all across, by its far side or a free end (revision 28, step 4)
         through, (low, high) = _cone_through(cone, along, reach)
-        if (cone.joined == "start" and low < TOL) or (cone.joined == "end" and high > cone.length - TOL):
-            raise PlaceError(item.id, "right through a cone's side, it would go on through the end the cone stands "
-                             "on, into what it stands on; Forge cuts right through only out of its far side or a free "
-                             "end, for now")  # fmt: skip
+        # Or on through the end it stands on, and through what it stands on (its eighteenth part).
+        into_base = (cone.joined == "start" and low < TOL) or (cone.joined == "end" and high > cone.length - TOL)
     made = []
     for n, angle in enumerate(angles):
         index = first + n
@@ -3141,6 +3139,7 @@ def _cone_copies(item: Item, cone: RoundCone, host: tuple[str, int, str], layout
                      if isinstance(end_of(item), ThroughNext)
                      else _everything_at(here.origin, here.n, layout) if isinstance(end_of(item), ThroughEverything)
                      else _up_to_at(item, here.origin, here.n, layout) if isinstance(end_of(item), UpToFace)
+                     else _through_standing_cone(item, cone, host, here.origin, here.n, reach, layout) if into_base
                      else through if right_through
                      else _mm(item, "depth"))  # fmt: skip
             made.append(Copy(item.id, index, host, here.origin, here.n, None, span=(0.0, depth)))
@@ -3161,6 +3160,53 @@ def _cone_copies(item: Item, cone: RoundCone, host: tuple[str, int, str], layout
             motion = turned if motion is None else turned.after(motion)
         made.append(copy if motion is None else _moved_copy(copy, motion, layout))
     return made
+
+
+def _through_standing_cone(item: Item, cone: RoundCone, host: tuple[str, int, str], point: Vec, normal: Vec,
+                           radius: float, layout: _Layout) -> float:  # fmt: skip
+    """How far a hole right through a cone's side goes on through the end it stands on and what it stands on, from its
+    point (revision 28, step 4), the judge's way: along its axis to where that meets the face it stands on, then on
+    through that face's material as a leaning cut right through it goes from there (:func:`_leaning_through`; ``(T +
+    r sin) / cos`` where the same is under all the face), its tilt from the face's normal its axis's. Every line of it
+    goes so: the ellipse its circle crosses that face's plane in, ``r / cos`` along its lean from where its axis does,
+    within the end's circle. A PlaceError where some of it would come out of the cone's far side and some go on so,
+    or the cone is moved with what it stands on, or stands on a face that isn't flat, or the material under all it
+    crosses isn't the same (not yet)."""
+    stands = layout.copies.get(host[0], ())
+    standing = stands[host[1]] if host[1] < len(stands) else None
+    base_key = standing.host if standing is not None else None
+    base = layout.faces.get((base_key[0], base_key[1]), {}).get(base_key[2]) if base_key is not None else None
+    if cone.local is not None or not isinstance(base, FlatFace) or base.local is not None:
+        raise PlaceError(item.id, "right through a cone's side and on through the end it stands on, into a face that "
+                         "isn't flat, or moved with what it stands on: not yet")  # fmt: skip
+    frame = base.frame
+    big_n = frame.n
+    square = normal[0] * big_n[0] + normal[1] * big_n[1] + normal[2] * big_n[2]
+    t = ((point[0] - base.centre[0]) * big_n[0] + (point[1] - base.centre[1]) * big_n[1]
+         + (point[2] - base.centre[2]) * big_n[2]) / square if square > TOL else -1.0  # fmt: skip
+    meets = _add(point, normal, -t)
+    axis = cone.frame.n
+    centre = cone.start if cone.joined == "start" else _add(cone.start, axis, cone.length)
+    end_radius = cone.start_radius if cone.joined == "start" else cone.end_radius
+    off = _add(meets, centre, -1.0)
+    if t <= 0.0 or fs.hypot(fs.hypot(off[0], off[1]), off[2]) + radius / square > end_radius - TOL:
+        raise PlaceError(item.id, "right through a cone's side, some of it would come out of its far side and some go "
+                         "on through the end it stands on: not yet")  # fmt: skip
+    tipped = _add(normal, big_n, -square)
+    size = fs.hypot(fs.hypot(tipped[0], tipped[1]), tipped[2])
+    thick = base.same_under
+    at = frame.plane(meets)
+    if size <= TOL:  # along its axis: square to the face
+        mouth = Outline.disc(radius, at)
+        if thick is None and base.most_under([mouth]) - base.least_under(mouth) > TOL:
+            raise PlaceError(item.id, "right through a cone's side and on where the material under it isn't the same: "
+                             "not yet")  # fmt: skip
+        return t + (thick if thick is not None else base.least_under(mouth))
+    u, v = frame.u, frame.v
+    way = ((tipped[0] * u[0] + tipped[1] * u[1] + tipped[2] * u[2]) / size,
+           (tipped[0] * v[0] + tipped[1] * v[1] + tipped[2] * v[2]) / size)  # fmt: skip
+    lean = _Lean(square, size, way, True)
+    return t + ((thick + radius * lean.s) / lean.c if thick is not None else _leaning_through(item, base, at, lean, radius))
 
 
 def _cone_through(cone: RoundCone, along: float, radius: float) -> tuple[float, tuple[float, float]]:
@@ -3230,35 +3276,80 @@ def _round_hole(item: Item, side: RoundSide, host: tuple[str, int, str], index: 
         else:
             depth = _everything_at(point, direction, layout)
     elif side.half is not None and _through(item):  # right through a tab's round end (revision 28, step 4)
-        depth = _tab_through(item, side, direction, radius)
+        depth = _tab_through(item, side, direction, radius, (host, point, layout))
     else:
         depth = _side_through(item, side, radius) if _through(item) else _mm(item, "depth")
     return Copy(item.id, index, host, point, direction, None, span=(begins, depth))
 
 
-def _tab_through(item: Item, side: RoundSide, direction: Vec, radius: float) -> float:
+def _tab_through(item: Item, side: RoundSide, direction: Vec, radius: float,
+                 where: tuple[tuple[str, int, str], Vec, _Layout], across: float | None = None) -> float:  # fmt: skip
     """How far a hole right through a round-ended tab's end goes from its point (revision 28, step 4), the judge's
     way: in the tab's section across its thickness (the half-disc of its end, and the strip as wide behind it down to
     its foot), the lines through its edges, past the end's axis, until each is out of the far flat side, ``x = -+R``;
-    the farther. A PlaceError where either would reach the foot first (down the tab, into what it stands on)."""
+    the farther. Where either would reach the foot first, on down the tab, through its foot and what it stands on
+    (:func:`_tab_down`; ``where``: the tab's copy and face it is on, its point, the layout; ``across``: a keyway's or a
+    pocket's half size along the tab's thickness)."""
     frame = side.frame
     middle = side.middle
     (cm, sm), (ca, sa) = turn(middle), turn(middle + 90.0)
     along = _add(_scale(frame.u, cm), frame.v, sm)  # the way the half faces
-    across = _add(_scale(frame.u, ca), frame.v, sa)
+    across_ = _add(_scale(frame.u, ca), frame.v, sa)
     c = direction[0] * along[0] + direction[1] * along[1] + direction[2] * along[2]
-    s = direction[0] * across[0] + direction[1] * across[1] + direction[2] * across[2]
-    if abs(s) <= TOL:
-        raise PlaceError(item.id, "right through a tab's round end at its tip, down the tab into what it stands on: "
-                         "not yet")  # fmt: skip
+    s = direction[0] * across_[0] + direction[1] * across_[1] + direction[2] * across_[2]
+    if abs(s) <= TOL:  # at its tip: straight down the tab
+        return _tab_down(item, side, c, s, radius, across, where, direction)
     starts = [(side.radius * s + edge * c, side.radius * c - edge * s) for edge in (-radius, radius)]  # in: (-s, -c)
     depth = max((x0 + math.copysign(side.radius, s)) / s for x0, _ in starts)
-    # Each line, out of the far side by then, still above the foot's plane: neither through the foot nor past the side
-    # down into what the tab stands on.
+    # Each line, out of the far side by then, still above the foot's plane: else it goes on down the tab, through its
+    # foot and into what the tab stands on.
     if any(y0 - depth * c <= -side.behind + TOL for _, y0 in starts):
-        raise PlaceError(item.id, "right through a tab's round end, it would go on through the tab's foot, or past its "
-                         "side, into what it stands on: not yet")  # fmt: skip
+        return _tab_down(item, side, c, s, radius, across, where, direction)
     return depth
+
+
+def _tab_down(item: Item, side: RoundSide, c: float, s: float, half: float, across: float | None,
+              where: tuple[tuple[str, int, str], Vec, _Layout], direction: Vec) -> float:  # fmt: skip
+    """How far a cut right through a round-ended tab's end goes on down the tab, through its foot and what it stands
+    on (revision 28, step 4's nineteenth part), the judge's way: every line of it reaching the foot's plane within the
+    tab (``behind |s| / c`` off its middle where its axis does, ``half / c`` either way along its lean; ``c`` and ``s``
+    its way in's cosine and sine off the half's middle), along its axis to there, then on through the face's material
+    as a leaning cut right through it goes from where its axis meets it (:func:`_leaning_through`; ``(T + half sin) /
+    cos`` where the same is under all the face). A PlaceError where some of it would come out of the tab's side and
+    some go on through its foot, or the tab is moved with what it stands on, or stands on a face that isn't flat, or
+    the material under all it crosses isn't the same (not yet)."""
+    host, point, layout = where
+    stands = layout.copies.get(host[0], ())
+    tab = stands[host[1]] if host[1] < len(stands) else None
+    base_key = tab.host if tab is not None else None
+    base = layout.faces.get((base_key[0], base_key[1]), {}).get(base_key[2]) if base_key is not None else None
+    if side.local is not None or not isinstance(base, FlatFace) or base.local is not None:
+        raise PlaceError(item.id, "right through a tab's round end and on through its foot, into a face that isn't "
+                         "flat, or moved with what it stands on: not yet")  # fmt: skip
+    if c <= TOL or (side.behind * abs(s) + half) / c > side.radius - TOL:
+        raise PlaceError(item.id, "right through a tab's round end, some of it would come out of the tab's side and "
+                         "some go on through its foot: not yet")  # fmt: skip
+    frame = base.frame
+    big_n = frame.n
+    square = direction[0] * big_n[0] + direction[1] * big_n[1] + direction[2] * big_n[2]
+    t = ((point[0] - base.centre[0]) * big_n[0] + (point[1] - base.centre[1]) * big_n[1]
+         + (point[2] - base.centre[2]) * big_n[2]) / square  # fmt: skip
+    at = frame.plane(_add(point, direction, -t))
+    tipped = _add(direction, big_n, -square)
+    size = fs.hypot(fs.hypot(tipped[0], tipped[1]), tipped[2])
+    thick = base.same_under
+    if size <= TOL:  # straight down the tab: square to the face
+        mouth = Outline.disc(half if across is None else fs.hypot(half, across), at)
+        if thick is None and base.most_under([mouth]) - base.least_under(mouth) > TOL:
+            raise PlaceError(item.id, "right through a tab's round end and on where the material under it isn't the "
+                             "same: not yet")  # fmt: skip
+        return t + (thick if thick is not None else base.least_under(mouth))
+    u, v = frame.u, frame.v
+    way = ((tipped[0] * u[0] + tipped[1] * u[1] + tipped[2] * u[2]) / size,
+           (tipped[0] * v[0] + tipped[1] * v[1] + tipped[2] * v[2]) / size)  # fmt: skip
+    lean = _Lean(square, size, way, True)
+    on = (thick + half * lean.s) / lean.c if thick is not None else _leaning_through(item, base, at, lean, half, across)
+    return t + on
 
 
 def round_floored(item: Item, side: RoundSide, host: tuple[str, int, str], index: int, point: Vec, direction: Vec,
@@ -3282,7 +3373,8 @@ def round_floored(item: Item, side: RoundSide, host: tuple[str, int, str], index
     elif isinstance(end, ThroughEverything):
         depth = _everything_at(point, direction, layout)
     elif _through(item) and side.half is not None:  # right through a tab's round end, out of its far side
-        depth = _tab_through(item, side, direction, abs(mouth.centre[0]) + mouth.half[0])
+        depth = _tab_through(item, side, direction, abs(mouth.centre[0]) + mouth.half[0], (host, point, layout),
+                             abs(mouth.centre[1]) + mouth.half[1])  # fmt: skip
     else:
         reach = abs(mouth.centre[0]) + mouth.half[0]  # round the side from its point: its own outline's off it too
         depth = _side_through(item, side, reach) if _through(item) else _mm(item, "depth")

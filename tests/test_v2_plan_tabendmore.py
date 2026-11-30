@@ -8,16 +8,23 @@ degrees round it, or at -70, past the end's axis and out of the tab's far flat s
 cot``); a keyway 3 wide and 6 long across its thickness at its tip, 2 deep, or 2 wide right through at 60; a pocket 4
 by 4, 1.5 deep at 30; a slot running round it at its tip. The tab turned 30 degrees in the plate's top: a hole 10
 degrees round its end, a boss at its tip, a hole through everything there, one right through at 60, a keyway at 20.
+Right through at 30 degrees or at its tip, a keyway 2 wide across its thickness at its tip, a pocket 3 round and 4
+along at 20: on down the tab, through its foot and the plate 8 thick (revision 28, step 4's nineteenth part), where
+all of it reaches the foot within the tab: to where its axis meets the foot's plane, ``(8 + 6 cos) / cos``, then
+through the plate as a leaning cut, ``(8 + r sin) / cos``.
 
 - **Placed:** the solver and the judge each put each copy, as deep, where
   the other does (through everything, up to a face and right through from a
   tab's round end were UNABLE; a turned tab's end took nothing); right
-  through nearer its tip, down the tab and through its foot, said and
-  refused.
+  through nearer its tip, on down the tab and through its foot and the
+  plate, as deep as worked out by hand; out of the plate's underside
+  under a boss asked, beside it not; some of it out of the tab's side and
+  some down it, said and refused.
 - **Built and judged:** each passes its own spec's judge, the second
   kernel agreeing; turned a degree more, it fails it.
-- **The generator draws it:** right through a tab's round end, a keyway or
-  a pocket into it, as its own shape, where the solver places it.
+- **The generator draws it:** right through a tab's round end, and on down
+  the tab and through what it stands on, a keyway or a pocket into it, as
+  its own shape, where the solver places it.
 """
 
 from __future__ import annotations
@@ -62,7 +69,18 @@ CASES: dict[str, Any] = {
     "a pocket at 30": lambda b: [_tab(b), _flat(b, "pocket", 30.0, depth=1.5, width=4.0, length=4.0)],
     "a slot running round it at its tip": lambda b: [_tab(b), _flat(b, "slot", depth=2.0, along="x", ends="round")],
     "so, a keyway at 20": lambda b: [_tab(b, turn=30.0), _flat(b, "slot", 20.0, depth=2.0)],
+    "down the tab at 30": lambda b: [_tab(b), _hole(b, 30.0, THROUGH)],
+    "down the tab at its tip": lambda b: [_tab(b), _hole(b, None, THROUGH)],
+    "a keyway down the tab at its tip": lambda b: [_tab(b), _flat(b, "slot", width=2.0)],
+    "a pocket down the tab at 20": lambda b: [_tab(b), _flat(b, "pocket", 20.0, width=4.0, length=3.0)],
 }
+
+
+def _down_the_tab(angle: float, r: float) -> float:
+    """Right through the end of a tab 14 long and 12 wide on a plate 8 thick, ``r`` round along its lean, at ``angle``
+    from its tip: down the tab to its foot's plane along its axis, then through the plate as a leaning cut."""
+    s, c = abs(math.sin(math.radians(angle))), math.cos(math.radians(angle))
+    return (8.0 + 6.0 * c) / c + (8.0 + r * s) / c
 
 
 def _flat(b: Any, kind: str, angle: float | None = None, *, depth: float | None = None, width: float = 3.0,
@@ -114,15 +132,46 @@ class Placed(unittest.TestCase):
                 self.assertAlmostEqual(hole.depth, _out_of_its_side(angle), places=9)
                 self.assertAlmostEqual(judged.span[1], hole.depth, places=9)
 
-    def test_right_through_down_the_tab_waits(self) -> None:
+    def test_right_through_down_the_tab(self) -> None:
+        from forge_checks.place import place
+        from forge_spec.placement import solve
+
+        for name, angle, r in (("down the tab at 30", 30.0, 1.0), ("down the tab at its tip", 0.0, 1.0),
+                               ("a keyway down the tab at its tip", 0.0, 1.0),
+                               ("a pocket down the tab at 20", 20.0, 1.5)):  # fmt: skip
+            with self.subTest(name):
+                spec, _ = _planned(CASES[name])
+                cut = "key" if "keyway" in name or "pocket" in name else "hole"
+                (hole,) = solve(spec.spec).instances[cut]
+                (judged,) = place(spec.spec).copies[cut]
+                assert hole.depth is not None and judged.span is not None
+                self.assertAlmostEqual(hole.depth, _down_the_tab(angle, r), places=9)
+                self.assertAlmostEqual(judged.span[1], hole.depth, places=9)
+
+    def test_out_of_the_plates_underside_under_what_stands_there_is_asked(self) -> None:
+        # At 30 degrees round from its tip, towards +x: its axis meets the foot's plane 8 tan 30 the other way, the
+        # plate's underside as much again further on.
+        from test_v2_plan_tabend import _report
+
+        for x, asked in ((-16.0 * math.tan(math.radians(30.0)), True), (30.0, False)):
+            boss = {"id": "boss", "kind": "boss", "words": [0], "diameter": assumed("across", 6.0),
+                    "height": assumed("tall", 3.0), "on": {"item": "plate", "face": "-z"},
+                    "place": {"x": {"offset": assumed("o", x)}, "y": {"offset": assumed("o", 0.0)}}}  # fmt: skip
+            with self.subTest(x=x):
+                said = [p.message for p in _report(lambda b, boss=boss: [_tab(b), _hole(b, 30.0, THROUGH), boss]).problems]
+                self.assertEqual(any("comes out under boss copy 1 on -z" in m for m in said), asked, said)
+
+    def test_some_out_of_its_side_and_some_down_the_tab_waits(self) -> None:
+        # At -40: its axis meets the foot's plane 8 tan 40 off the tab's middle, its edges 1 / cos 40 either side of
+        # that: past the tab's side, 6 off it.
         from forge_checks.place import PlaceError, place
         from test_v2_plan_tabend import _report
 
-        b_report = _report(lambda b: [_tab(b), _hole(b, 30.0, THROUGH)])
-        self.assertTrue(any(p.kind == "unable" and "through its foot" in p.message for p in b_report.problems),
-                        [p.message for p in b_report.problems])  # fmt: skip
+        b_report = _report(lambda b: [_tab(b), _hole(b, -40.0, THROUGH)])
+        self.assertTrue(any(p.kind == "unable" and "come out of the tab's side and go on down it" in p.message
+                            for p in b_report.problems), [p.message for p in b_report.problems])  # fmt: skip
         assert b_report.spec is not None
-        with self.assertRaisesRegex(PlaceError, "through the tab's foot"):
+        with self.assertRaisesRegex(PlaceError, "some of it would come out of the tab's side"):
             place(b_report.spec)
 
     def test_up_to_the_plate(self) -> None:
@@ -188,7 +237,8 @@ class TheGeneratorDrawsIt(unittest.TestCase):
         pocket = Feature("i0", "pocket", {"length": 3.0, "width": 4.0}, ("t", "+z"), 1.5, {"shape": "rectangle"}, None,
                          {}, 20.0)  # fmt: skip
         return [(plate, tab, hole(60.0)), (plate, tab, hole(-55.0)), (plate, tab, key(10.0, 2.0)),
-                (plate, tab, key(60.0, None)), (plate, tab, key(0.0, 2.5, "x")), (plate, tab, pocket)]  # fmt: skip
+                (plate, tab, key(60.0, None)), (plate, tab, key(0.0, 2.5, "x")), (plate, tab, pocket),
+                (plate, tab, hole(0.0)), (plate, tab, hole(20.0)), (plate, tab, key(0.0, None))]  # fmt: skip
 
     def test_where_the_solver_places_it(self) -> None:
         from forge_eval.generator import render

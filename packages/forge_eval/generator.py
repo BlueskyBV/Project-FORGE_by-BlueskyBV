@@ -634,6 +634,9 @@ class _Round:
     #: A boss's side standing round a rod's side, from its point out, where it is clear of the rod (place.md, "Round a
     #: side"; revision 28, step 3): only a hole goes into it, from a stream of its own (:func:`_onto_footed_round`).
     footed: bool = False
+    #: A round-ended tab's end: the face the tab stands on, which a cut right through the end on down the tab goes on
+    #: through (revision 28, step 4's nineteenth part).
+    host: _Flat | None = None
 
     @property
     def leans(self) -> bool:
@@ -643,16 +646,36 @@ class _Round:
     def through_end(self, f: Feature, angle: float, r: float) -> float:
         """Right through a round-ended tab's end (revision 28, step 4): how far a hole ``r`` round at ``angle`` goes,
         past the end's axis, until it is out of the tab's far flat side all across (the farther of its edges' lines,
-        in the tab's section); it, and the air it is carried into past there, kept above the tab's foot by the gap."""
+        in the tab's section); it, and the air it is carried into past there, kept above the tab's foot by the gap. Or,
+        where the solver has it reach the foot (:meth:`down_the_tab`), on down the tab, through its foot and the level
+        face it stands on, all of it within the foot by the gap (its nineteenth part): to where its axis meets the
+        foot's plane, ``(behind + R cos) / cos``, then on until its whole circle is past the face's material, ``(T + r
+        sin) / cos`` (``cos`` and ``sin`` of its angle off the half's middle)."""
         assert self.half is not None
         c, s = _cos_sin(angle - self.half)  # along the way the half faces, and across it
-        if abs(s) < 0.2:
-            raise DoesNotFitError(f"{f.id} right through {self.key[0]}'s round end would run down the tab")
-        starts = [(self.radius * s + e * c, self.radius * c - e * s) for e in (-r, r)]  # in along (-s, -c)
+        if not self.down_the_tab(angle, r):
+            starts = [(self.radius * s + e * c, self.radius * c - e * s) for e in (-r, r)]  # in along (-s, -c)
+            depth = max((x0 + math.copysign(self.radius, s)) / s for x0, _ in starts)
+            if abs(s) < 0.2 or any(y0 - (depth + REACH) * c < -self.behind + GAP for _, y0 in starts):
+                raise DoesNotFitError(f"{f.id} right through {self.key[0]}'s round end would come out by its foot")
+            return depth
+        face = self.host
+        if face is None or not face.uniform or face.turned or c < 0.2 \
+                or (self.behind * abs(s) + r) / c > self.radius - 2 * GAP:  # fmt: skip
+            raise DoesNotFitError(f"{f.id} right through {self.key[0]}'s round end doesn't all go on down the tab")
+        return (self.behind + self.radius * c) / c + (face.material + r * abs(s)) / c
+
+    def down_the_tab(self, angle: float, r: float) -> bool:
+        """Whether a cut ``r`` round at ``angle`` right through a round-ended tab's end reaches the foot's plane, as the
+        solver reads it (``SideFace.half_through``): straight down the tab, or a line of it there before it is out of
+        the tab's far flat side."""
+        assert self.half is not None
+        c, s = _cos_sin(angle - self.half)
+        if abs(s) <= 1e-9:
+            return True
+        starts = [(self.radius * s + e * c, self.radius * c - e * s) for e in (-r, r)]
         depth = max((x0 + math.copysign(self.radius, s)) / s for x0, _ in starts)
-        if any(y0 - (depth + REACH) * c < -self.behind + GAP for _, y0 in starts):
-            raise DoesNotFitError(f"{f.id} right through {self.key[0]}'s round end would come out by its foot")
-        return depth
+        return any(y0 - depth * c <= -self.behind + 1e-6 for _, y0 in starts)
 
     def end_exits(self, r: float, angle: float) -> list[float]:
         """Into a round-ended tab's end at ``angle``: how far each of the lines ``r`` either side of its point, in along
@@ -813,6 +836,9 @@ class _Cone:
     taken: list[tuple[float, float, float, float]] = field(default_factory=list)
     #: Standing on something (not the first body): an end of it joined to what it stands on.
     standing: bool = False
+    #: Standing on a face: that face, and which of its ends is joined to it (``start`` or ``end``).
+    host: _Flat | None = None
+    joined: str = ""
 
     @functools.cached_property
     def frame(self) -> _FaceFrame:
@@ -3197,6 +3223,24 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
     return made
 
 
+def _out_of_tab_foot(f: Feature, side: _Round, p: Array, out: Array, radius: float, depth: float, part: _Part) -> None:
+    """A cut right through a round-ended tab's end on down the tab (revision 28, step 4's nineteenth part), from ``p``
+    in along ``-out``, ``depth`` deep, ``radius`` round (a keyway's or a pocket's, round its box): out across the far
+    face of what the tab stands on, all on it, not where something is on a face it crosses; taken there."""
+    crossed = _crossings(part, p, out, radius, depth)
+    for g, foot in crossed:
+        if side.host is not None and g.key == side.host.key:
+            continue  # where the tab stands: within its foot there
+        if any(not foot.clear_of(other, GAP) for other in g.taken):
+            raise DoesNotFitError(f"{f.id} right through comes out where something is on {g.key[0]}")
+    far = part.flats.get(side.host.exit) if side.host is not None and side.host.exit is not None else None
+    there = [foot for g, foot in crossed if g is far]
+    if far is None or not there or not far.holds(there[0]):
+        raise DoesNotFitError(f"{f.id} right through {side.key[0]}'s round end would come out of what it stands on "
+                              "other than across it")  # fmt: skip
+    _taken_where_it_crosses(part, p, out, radius, depth)
+
+
 def _on_round_floor(f: Feature, floor: _RoundFloor, index: int, part: _Part, strict: bool) -> list[Copy]:
     """A hole into a pocket's floor round a rod's side (pocket.md, "Round a side"; V2-stage4b-0c.md 3.5, revision 28,
     step 4): square to the floor, placed along its own axes from its middle (round the side, then along its axis);
@@ -3256,7 +3300,48 @@ def _on_round_floor(f: Feature, floor: _RoundFloor, index: int, part: _Part, str
     part.steps.append(Step(f.id, index, False, solid, (REACH if through else 0.0, REACH)))
     floor.taken.append((u, v, r))
     side.taken.append(here)
-    return [Copy(f.id, index, floor.key, _t(p), _t(floor.radial), None)]
+    return [Copy(f.id, index, floor.key, _t(p), _t(floor.radial), names)]  # on a flat face: its axes, as the judge's
+
+
+def _through_cone(cone: _Cone, p: Array, normal: Array, slant: Array, radius: float) -> float:
+    """How far a hole ``radius`` round right through a cone that is the first body goes from its point ``p`` (revision
+    28, step 4): out of it all across, by its far side or an end. How far a line of it is in the cone is concave across
+    it, most on the plane through its point and the axis, there up its slope: found by thirds, to a micron."""
+
+    def in_it(w: float) -> float:  # how far the line ``w`` up the slope from its point is in the cone
+        return float(cone.exit((p + w * slant)[None, :], -normal)[0])
+
+    lo_w, hi_w = -radius, radius
+    for _ in range(40):
+        a, b = lo_w + (hi_w - lo_w) / 3, hi_w - (hi_w - lo_w) / 3
+        lo_w, hi_w = (a, hi_w) if in_it(a) < in_it(b) else (lo_w, b)
+    return max(in_it(-radius), in_it(radius), in_it((lo_w + hi_w) / 2))
+
+
+def _on_through_foot(f: Feature, cone: _Cone, p: Array, normal: Array, radius: float) -> float:
+    """How far a hole ``radius`` round from ``p`` right through a cone's side goes on through the end it stands on and
+    the level face it stands on (revision 28, step 4's eighteenth part): where all of it leaves the cone by that end,
+    a gap within its circle there (the ellipse its circle crosses that end's plane in, ``r / cos`` along its lean from
+    where its axis does, ``cos`` its tilt's from the face's normal), along its axis to there, then on until its whole
+    circle is past the face's material, ``(T + r sin) / cos``."""
+    face = cone.host
+    if face is None or not face.uniform or face.turned:
+        raise DoesNotFitError(f"{f.id}: right through a cone's side, a cone that is the first body, or one standing on "
+                              "a level face")  # fmt: skip
+    square = float(fv.matmul(normal, face.normal))  # its tilt's cosine from the face's normal, in along -normal
+    if square <= 1e-6:
+        raise DoesNotFitError(f"{f.id} right through a cone's side doesn't go on into what it stands on")
+    t = float(fv.matmul(p - face.centre, face.normal)) / square
+    meets = p - t * normal
+    frame = cone.frame
+    centre = cone.start if cone.joined == "start" else cone.start + cone.length * frame.n
+    end_radius = cone.start_radius if cone.joined == "start" else cone.end_radius
+    off = meets - centre
+    if t <= 0.0 or fs.hypot(fs.hypot(float(off[0]), float(off[1])), float(off[2])) + radius / square \
+            > end_radius - 2 * GAP:  # fmt: skip
+        raise DoesNotFitError(f"{f.id} right through a cone's side doesn't all go on through the end it stands on")
+    sine = math.sqrt(max(1.0 - square * square, 0.0))
+    return t + (face.material + radius * sine) / square
 
 
 def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> list[Copy]:
@@ -3264,8 +3349,9 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
     the axis and its place along it, as round a side, or a circle of them there; along the cone's normal, a hole's
     depth from its point, a standing one's height out of it, its foot carried into the cone twice as far as the side
     falls away under its farthest reach, at its narrowest. Its faces take nothing, for now. A hole is blind, through the
-    next face or through everything, or, one alone, right through a cone that is the first body (revision 28, step 4).
-    What it is made of is kept clear of everything else made but the cone and what the cone stands on."""
+    next face or through everything, or, one alone, right through a cone that is the first body (revision 28, step 4),
+    or on through the end one stands on and the level face it stands on, out across that's far face (its eighteenth
+    part). What it is made of is kept clear of everything else made but the cone and what the cone stands on."""
     entry = _draw(f.kind)
     if not entry.on_curved:
         raise DoesNotFitError(f"{f.id}: on a cone's side, a hole, a boss or a post")
@@ -3312,18 +3398,25 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
         # round it; a cone that is the first body only (its ends free: what it stands on, and what that is beside, aren't
         # the generator's to keep clear). How far a line of it is in the cone is concave across it, most on the plane
         # through its point and the axis, there up its slope: found by thirds, to a micron.
-        if cone.standing:
-            raise DoesNotFitError(f"{f.id}: right through a cone's side, a cone that is the first body only")
         p, normal, around, slant = cone.ways(0.0, along)
-
-        def in_it(w: float) -> float:  # how far the line ``w`` up the slope from its point is in the cone
-            return float(cone.exit((p + w * slant)[None, :], -normal)[0])
-
-        lo_w, hi_w = -h1, h1
-        for _ in range(40):
-            a, b = lo_w + (hi_w - lo_w) / 3, hi_w - (hi_w - lo_w) / 3
-            lo_w, hi_w = (a, hi_w) if in_it(a) < in_it(b) else (lo_w, b)
-        through_depth = max(in_it(-h1), in_it(h1), in_it((lo_w + hi_w) / 2))
+        if cone.standing:  # on through the end it stands on, all of it, and through the level face it stands on
+            through_depth = _on_through_foot(f, cone, p, normal, h1)
+        else:
+            through_depth = _through_cone(cone, p, normal, slant, h1)
+    if strict and through and cone.standing:  # out of what it stands on's far face, all on it, not under what is there
+        for a in angles:
+            p, normal, _, _ = cone.ways(a, along)
+            crossed = _crossings(part, p, normal, h1, through_depth)
+            for g, spot in crossed:
+                if cone.host is not None and g.key == cone.host.key:
+                    continue  # where it stands: within its foot there
+                if any(not spot.clear_of(other, GAP) for other in g.taken):
+                    raise DoesNotFitError(f"{f.id} right through comes out where something is on {g.key[0]}")
+            far = part.flats.get(cone.host.exit) if cone.host is not None and cone.host.exit is not None else None
+            there = [spot for g, spot in crossed if g is far]
+            if far is None or not there or not far.holds(there[0]):
+                raise DoesNotFitError(f"{f.id} right through would come out of what {cone.key[0]} stands on other "
+                                      "than across it")  # fmt: skip
     if strict:
         foot = reach_along + carry * abs(ls)
         if along - foot < 2 * GAP or along + foot > cone.length - 2 * GAP:
@@ -3358,6 +3451,8 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
         if cut:
             depth = (alls[k] if alls is not None else found[0] if found is not None else through_depth if through
                      else float(f.depth or 0.0))  # fmt: skip
+            if through and cone.standing:  # where it comes out of what it stands on, it is taken there
+                _taken_where_it_crosses(part, p, normal, h1, depth)
             solid = Prism(_t(p), _t(around), _t(slant), _t(normal), (h1, h2), corner, -depth, 0.0)
             past = everything or through or (found is not None and found[1])  # out into air past its far end
             step = Step(f.id, copy_index, False, solid, (REACH if past else 0.0, REACH))
@@ -3584,7 +3679,8 @@ def _standing_cone(
         key = (f.id, index, "side")
         forward = way[0] == "+"
         part.cones[key] = _Cone(key, way[1], base.copy() if forward else base + length * n, length,
-                                rb if forward else rt, rt if forward else rb, standing=True)  # fmt: skip
+                                rb if forward else rt, rt if forward else rb, standing=True, host=face,
+                                joined="start" if forward else "end")  # fmt: skip
 
 
 def _standing_profile(
@@ -3712,7 +3808,8 @@ def _round_tab(
         key = (f.id, index, up)
         u, v = TURN_AXES[thin]
         middle = {("+", u): 0.0, ("+", v): 90.0, ("-", u): 180.0, ("-", v): 270.0}[(up[0], up[1])]
-        part.ends[key] = _Round(key, thin, base + straight * n - t / 2 * e_thin, t, r, half=middle, behind=straight)
+        part.ends[key] = _Round(key, thin, base + straight * n - t / 2 * e_thin, t, r, half=middle, behind=straight,
+                                host=face)  # fmt: skip
     if straight <= 0:
         return  # all half-disc: no narrow side
     for sign in (1.0, -1.0):
@@ -6710,7 +6807,8 @@ _THROUGH_CONE, _THROUGH_DOME, _THROUGH_END = 0.3, 0.3, 0.3
 def _right_through_now_and_then(rng: random.Random, at: int, plan: list[Feature], often: float = _THROUGH_CONE) -> None:
     """Now and then (``often``) a blind hole just drawn on a cone's side, one copy, not ended by a condition already,
     goes right through the cone (revision 28, step 4), from a stream of its own (a seed that sends none so stays as it
-    was drawn): out of it all across, by its far side or an end, a cone that is the first body. On a dome's surface so
+    was drawn): out of it all across, by its far side or an end, a cone that is the first body; or on through the foot
+    of one standing on a level face and that face, all of it (its eighteenth part). On a dome's surface so
     too, right through it, out of its flat face or on through the level face it stands on; and into a round-ended
     tab's end, out of the tab's far flat side. Where that doesn't fit, it is as drawn."""
     f = plan[at]

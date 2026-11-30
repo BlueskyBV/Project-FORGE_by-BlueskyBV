@@ -208,13 +208,9 @@ class EveryFaceHasOneName(unittest.TestCase):
         )
 
     def test_faces_that_can_t_be_used(self) -> None:
+        # Right through a whole ball standing on something, and a cone's side on through the end it stands on, are
+        # cut since revision 28's step 4 (test_v2_plan_ballthrough.py, test_v2_plan_conethrough.py).
         cases = [
-            # Right through a whole ball standing on something (a dome, standing or not: revision 28, step 4).
-            ([PLATE, item("c", "sphere", diameter=a(12), portion=pick("whole"), on=on("plate", "+z"))], "surface",
-             "unable"),
-            # Right through a cone's side on through the end it stands on (out of its far side: revision 28, step 4).
-            ([PLATE, item("c", "cone", base_diameter=a(20), top_diameter=a(10), length=a(10), on=on("plate", "+z"))],
-             "side", "unable"),
             ([item("c", "sphere", diameter=a(20), portion=pick("whole"))], "-end", "fault"),
             ([item("c", "cone", base_diameter=a(20), top_diameter=a(0), length=a(10))], "+end", "fault"),
             ([PLATE, item("c", "pocket", on=on("plate", "+z"), shape=pick("circle"), diameter=a(10),
@@ -280,9 +276,11 @@ class FeaturesFitExactly(unittest.TestCase):
         layout = layout_of(PLATE, lug, hole("lug", "+y", 4, place=near_corner))
         self.assertIn("runs past the edge", issues(layout)[0][1])
         # Its round end takes a blind hole, as a round side over its half (item 3b's fourth step); one right through
-        # out of its side, but not at its tip, down the tab (revision 28, step 4).
-        said = issues(layout_of(PLATE, lug, hole("lug", "+z", 2)))
-        self.assertTrue(any(kind == "unable" and "would go on down the tab and through its foot" in message
+        # out of its side, or at its tip on down the tab and through the plate, 20 + 4 (revision 28, step 4); not some
+        # of it each way (at 30 degrees, its edge 8.08 off the tab's middle at its foot).
+        self.assertEqual([c.depth for c in layout_of(PLATE, lug, hole("lug", "+z", 2)).instances["h"]], [24.0])
+        said = issues(layout_of(PLATE, lug, hole("lug", "+z", 2, place={"angle": a(30, "deg")})))
+        self.assertTrue(any(kind == "unable" and "would come out of the tab's side and go on down it" in message
                             for kind, message in said), said)  # fmt: skip
         side = layout_of(PLATE, lug, hole("lug", "+x", 2)).faces[("lug", 0)]["+x"]
         assert isinstance(side, FlatFace)

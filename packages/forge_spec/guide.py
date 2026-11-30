@@ -81,7 +81,7 @@ __all__ = [
 
 #: Changes whenever what the writer is told changes, so a recorded answer is
 #: never replayed against instructions it wasn't written for.
-GUIDE_VERSION = 50
+GUIDE_VERSION = 51
 
 #: The worked example the writer is shown: a brief written for it (not from
 #: the corpus or a blind set), and a draft the checks pass with no problem,
@@ -834,14 +834,17 @@ On a cone's "side", a hole, a boss or a post is placed as round a round \
 side, by its position along the cone's axis and an "angle" round it, square \
 to the side (its normal leans towards the narrower end by the half angle); \
 a hole there has a depth, or goes right through, out of its far side or a \
-free end (not on through the end the cone stands on). A boss's or a post's far face \
+free end, or all of it on through the end the cone stands on and on through \
+the flat face that is on, as a leaning cut right through goes (not some of \
+it each way). A boss's or a post's far face \
 there takes things as on a ball, the material under it its own height \
 alone; its sides likewise. \
 A round-ended tab's far end (named by the way the tab sticks out) is a round \
 side over its half: a hole, a keyway, a pocket, a boss or a post goes on it \
 within a quarter turn of its tip (an "arc" of them, not a "circle"), a cut there with a \
 depth, through the next face or through everything, up to a face, or right \
-through, out of the tab's far flat side (not down the tab near its tip); a \
+through, out of the tab's far flat side, or near its tip on down the tab, \
+through its foot and the flat face it stands on, all of it so; a \
 turned tab's too, placed as with it upright, turned with it. \
 "concentric": {{"item": ..., "from": ...}} puts it on the axis \
 of a round item (a hole down a boss). A pocket may be a "hexagon" \
@@ -897,9 +900,7 @@ from its own point; not leaning, for now. A hole may \
 also go "through_next" from a round side's outside, a \
 ball's or a dome's surface, a cone's side or a round tab's end, along its \
 axis: right across a rod, through a tube's wall into its bore, out of a \
-dome's flat face (where "through" there can't say how far: a whole ball \
-standing on something, a cone through the end it stands on, a tab's end \
-down the tab); and "through_all" from the \
+dome's flat face; and "through_all" from the \
 same (round a rod and on past what is beside it); and any \
 cut through the next face or through everything on a turned item's face \
 or a leaning item's far face or side (out through a leaning boss and the \

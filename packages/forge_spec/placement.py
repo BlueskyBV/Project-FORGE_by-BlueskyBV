@@ -65,7 +65,7 @@ from .draft import (
     axis_names,
 )
 from .ends import Blind, ThroughAll, ThroughEverything, ThroughNext, UpToFace, end_of
-from .frames import Rigid
+from .frames import Frame, Rigid
 from .geometry import (
     _REFERENCE,
     EPS,
@@ -2142,17 +2142,13 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
         step = degrees(step_value) if step_value is not None else 360.0 / count.n
         angles = [angles[0] + step * k for k in range(count.n)]
     # Right through a tab's round end (revision 28, step 4): past its axis and out of the tab's far flat side, each copy
-    # at its own angle; not on through the tab's foot into what it stands on.
+    # at its own angle; or on down the tab, through its foot and what it stands on (its nineteenth part).
     tab_through = (face.half is not None and entry.cut and isinstance(end_of(item), ThroughAll)
                    and not isinstance(end_of(item), ThroughNext))  # fmt: skip
-    # How far it reaches round the side from its point: a hole's radius, a keyway's or a pocket's half size round it.
+    # How far it reaches round the side from its point: a hole's radius, a keyway's or a pocket's half size round it;
+    # and along the side's axis, a keyway's or a pocket's (a hole's none: its circle).
     round_half = bbox(_outline(item, layout, flat_axes))[0] if flat else layout.diameters.get(item.id, 0.0) / 2
-    if tab_through and any(face.half_through(round_half, a) is None for a in angles):
-        layout.issue("unable", at + pointer("depth"),
-                     f"right through {host[0]}'s round end, {item.id} would go on down the tab and through its foot "
-                     "into what it stands on: Forge cuts right through a tab's round end where it comes out of the "
-                     "tab's side, for now; give it a depth, or go through the next face or through everything")  # fmt: skip
-        return []
+    axis_half = bbox(_outline(item, layout, flat_axes))[1] if flat else None
     # A row along the side (place.md, "On a round side"): copy k (k - (count - 1)/2) * pitch along its axis from the
     # row's centre, from its minus end; from an end, the position is to its nearest copy.
     steps = [0.0]
@@ -2249,6 +2245,11 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
         origin = face.frame_at(turn, along).origin
         footprints.append((angle, along, across_size, along_size))
         through = face.half_through(round_half, angle) if tab_through else None
+        if tab_through and through is None:  # on down the tab, through its foot and what it stands on
+            through = _through_tab_foot(item, face, host, face.frame_at(turn, along), angle, round_half, axis_half,
+                                        layout, at)  # fmt: skip
+            if through is None:
+                return []
         out.append(
             _Copy(
                 Instance(item.id, 0, origin, outward, host, face_axes,
@@ -2619,6 +2620,58 @@ def _through_standing_dome(item: Item, face: BallFace, host: tuple[str, int, str
     return found
 
 
+def _through_tab_foot(item: Item, face: SideFace, host: tuple[str, int, str], here: Frame, angle: float, half: float,
+                      across: float | None, layout: Layout, at: str) -> float | None:  # fmt: skip
+    """How far a cut right through a round-ended tab's end goes on down the tab, through its foot and what it stands on,
+    from its point (revision 28, step 4's nineteenth part; place.md, "On a round side"): where every line of it reaches
+    the foot's plane within the tab (``behind |tan|`` off its middle where its axis does, ``half / cos`` either way
+    along its lean, within the end's radius; ``cos`` and ``tan`` of its angle off the half's middle), along its axis to
+    there and on through the face's material as a leaning cut right through it goes from where its axis meets it
+    (:func:`~forge_spec.lean.through_in`; a keyway's or a pocket's ``across`` either side of its lean, along the tab's
+    thickness). None where it can't go (said): some of it out of the tab's side and some on through its foot; the tab
+    moved with what it stands on, or standing on a face that isn't flat; or the material under all it crosses not the
+    same."""
+    stands = layout.instances.get(host[0], [])
+    base = _host_face(stands[host[1]], layout) if host[1] < len(stands) else None
+    if face.local is not None or not isinstance(base, FlatFace) or base.local is not None:
+        layout.issue("unable", at + pointer("depth"),
+                     f"right through {host[0]}'s round end, {item.id} would go on down the tab, through its foot into a "
+                     "face that isn't flat, or one moved with what it stands on: Forge cuts on through a flat face of "
+                     "the part's own, for now; give it a depth, or go through the next face or through everything")  # fmt: skip
+        return None
+    c, s = _turn(angle - face.middle)
+    if c <= EPS or (face.behind * abs(s) + half) / c > face.radius - EPS:
+        layout.issue("unable", at + pointer("depth"),
+                     f"right through {host[0]}'s round end, {item.id} would come out of the tab's side and go on down "
+                     "it through its foot at once: Forge cuts right through a tab's round end where it all comes out "
+                     "of its side, or all goes on through its foot, for now; give it a depth, or go through the next "
+                     "face or through everything")  # fmt: skip
+        return None
+    frame, n = base.frame, here.n
+    big_n = frame.n
+    square = sum(n[k] * big_n[k] for k in range(3))  # its tilt's cosine from the face's normal, in along -n
+    t = sum((here.origin[k] - frame.origin[k]) * big_n[k] for k in range(3)) / square
+    meets = frame.on((here.origin[0] - t * n[0], here.origin[1] - t * n[1], here.origin[2] - t * n[2]))
+    tipped = tuple(n[k] - square * big_n[k] for k in range(3))
+    size = math.sqrt(sum(x * x for x in tipped))
+    on: float | None
+    if size <= EPS:  # down the tab along its middle: square to the face
+        mouth = (disc(half if across is None else fs.hypot(half, across)),)
+        on = base.material_under(mouth, meets)
+        if base.most_material_under(mouth, meets) - on > EPS:
+            on = None
+    else:
+        way = (sum(tipped[k] * frame.u[k] for k in range(3)) / size, sum(tipped[k] * frame.v[k] for k in range(3)) / size)
+        on = through_in(base, meets, Lean(math.degrees(fs.atan2(size, square)), square, size, way, True), half, across)
+    if on is None:
+        layout.issue("unable", at + pointer("depth"),
+                     f"{item.id}, right through {host[0]}'s round end and on through what it stands on, would come out "
+                     "on more than one face, or into a hollow and on: Forge cuts on through a face where the material "
+                     "under all it crosses is the same, for now")  # fmt: skip
+        return None
+    return t + on
+
+
 def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layout: Layout,
                     at: str, first: int) -> list[_Copy]:  # fmt: skip
     """Every copy of a hole, a boss or a post on a cone's side (item 3b's third step; place.md, "On a cone's side"): at
@@ -2723,17 +2776,16 @@ def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layo
         layout.problem("question", at, f"{item.id} runs past the end of {host[0]}'s side", along_values)
         return []
     # Right through it (revision 28, step 4; hole.md, "On a cone's side"): until it is out of the cone all across, by
-    # its far side or a free end, the same all round it; not on through the end it stands on, into what it stands on.
+    # its far side or a free end, the same all round it; or on through the end it stands on and what it stands on.
     through_cone: float | None = None
+    into_base: list[float] | None = None
     if entry.cut and _is_through(item) and not isinstance(end_of(item), (ThroughNext, ThroughEverything)):
         through_cone, low, high = face.through(along, across_size)
         if (face.joined == "start" and low < EPS) or (face.joined == "end" and high > face.length - EPS):
-            layout.issue("unable", at + pointer("depth"),
-                         f"right through {host[0]}'s side there, {item.id} would go on through the end it stands on, "
-                         "into what it stands on: Forge cuts right through a cone's side only where it comes out of "
-                         "its far side or a free end, for now; go through the next face or through everything, or "
-                         f"give the hole into {host[0]} a depth")  # fmt: skip
-            return []
+            into_base = _through_standing_cone(item, face, host, [face.frame_at(_turn(a), along) for a in angles],
+                                               across_size, layout, at)  # fmt: skip
+            if into_base is None:
+                return []
     depths: list[float] = []
     if entry.cut:  # a hole up to a face, each copy from its own point (item 2b's fourth step)
         found = _curved_up_to(item, [(here.origin, here.n) for here in (face.frame_at(_turn(a), along) for a in angles)],
@@ -2752,7 +2804,8 @@ def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layo
     for k, angle in enumerate(angles):
         here = face.frame_at(_turn(angle), along)
         if entry.cut:
-            depth = depths[k] if depths else through_cone if through_cone is not None else _next_on(item)
+            depth = (depths[k] if depths else into_base[k] if into_base is not None
+                     else through_cone if through_cone is not None else _next_on(item))  # fmt: skip
             out.append(_Copy(Instance(item.id, 0, here.origin, here.n, host, None, depth=depth), material,
                              face.depth_sources))  # fmt: skip
             continue
@@ -2771,6 +2824,64 @@ def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layo
         out.append(_Copy(Instance(item.id, 0, upright.origin, radial, host, axes), material, face.depth_sources,
                          motion=motion))  # fmt: skip
     return out
+
+
+def _through_standing_cone(item: Item, face: ConeFace, host: tuple[str, int, str], heres: Sequence[Frame],
+                           radius: float, layout: Layout, at: str) -> list[float] | None:  # fmt: skip
+    """How far a hole right through a cone's side goes on through the end it stands on, and through what it stands on,
+    each copy from its point (revision 28, step 4; place.md, "On a cone's side"): where every line of it leaves the cone
+    by that end, within its circle there (the ellipse its circle crosses that end's plane in, ``r / cos`` along its
+    lean from where its axis does, its tilt from the face's normal, within it), along its axis to there and on through
+    the face's material as a leaning cut right through it goes from where its axis meets it
+    (:func:`~forge_spec.lean.through_in`). None where it can't go (said): some of it out of the cone's far side, some
+    through the end it stands on; the cone moved with what it stands on, or standing on a face that isn't flat; or the
+    material under all it crosses not the same."""
+    stands = layout.instances.get(host[0], [])
+    base = _host_face(stands[host[1]], layout) if host[1] < len(stands) else None
+    if face.local is not None or not isinstance(base, FlatFace) or base.local is not None:
+        layout.issue("unable", at + pointer("depth"),
+                     f"right through {host[0]}'s side there, {item.id} would go on through the end it stands on, into "
+                     "a face that isn't flat, or one moved with what it stands on: Forge cuts on through a flat face of "
+                     "the part's own, for now; go through the next face or through everything, or give it a depth")  # fmt: skip
+        return None
+    frame, big_n = base.frame, base.frame.n
+    cone = face.frame
+    centre = cone.origin if face.joined == "start" else tuple(cone.origin[k] + face.length * cone.n[k] for k in range(3))
+    end_radius = face.start_radius if face.joined == "start" else face.end_radius
+    found: list[float] = []
+    for here in heres:
+        n = here.n
+        square = sum(n[k] * big_n[k] for k in range(3))  # its tilt's cosine from the face's normal, in along -n
+        t = sum((here.origin[k] - frame.origin[k]) * big_n[k] for k in range(3)) / square if square > EPS else -1.0
+        meets: Vec = (here.origin[0] - t * n[0], here.origin[1] - t * n[1], here.origin[2] - t * n[2])
+        off = math.sqrt(sum((meets[k] - centre[k]) * (meets[k] - centre[k]) for k in range(3)))
+        if t <= 0.0 or off + radius / square > end_radius - EPS:
+            layout.issue("unable", at + pointer("depth"),
+                         f"right through {host[0]}'s side there, {item.id} would come out of its far side and go on "
+                         "through the end it stands on at once: Forge cuts right through a cone's side where it all "
+                         "comes out of its far side or a free end, or all goes on through the end it stands on, for "
+                         "now; go through the next face or through everything, or give it a depth")  # fmt: skip
+            return None
+        tipped = tuple(n[k] - square * big_n[k] for k in range(3))
+        size = math.sqrt(sum(x * x for x in tipped))
+        on: float | None
+        if size <= EPS:  # along the axis: square to the face, the same material under all its circle
+            disc_at = (disc(radius),)
+            on = base.material_under(disc_at, frame.on(meets))
+            if base.most_material_under(disc_at, frame.on(meets)) - on > EPS:
+                on = None
+        else:
+            way = (sum(tipped[k] * frame.u[k] for k in range(3)) / size, sum(tipped[k] * frame.v[k] for k in range(3)) / size)
+            on = through_in(base, frame.on(meets), Lean(math.degrees(fs.atan2(size, square)), square, size, way, True),
+                            radius)  # fmt: skip
+        if on is None:
+            layout.issue("unable", at + pointer("depth"),
+                         f"{item.id}, right through {host[0]} and on through what it stands on, would come out on more "
+                         "than one face, or into a hollow and on: Forge cuts on through a face where the material under "
+                         "all it crosses is the same, for now")  # fmt: skip
+            return None
+        found.append(t + on)
+    return found
 
 
 def _check_cone_overlaps(item: Item, face: ConeFace, angles: Sequence[float], along: float, across: float,
@@ -3544,6 +3655,9 @@ def _check_cone_exit(item: Item, cut: Instance, cone: ConeFace, standing: Mappin
                            f"{name} under {stood.id} copy {there.index + 1}: should it go on through {stood.id}, or "
                            "stop?", values)  # fmt: skip
             return
+    if (cone.joined == "start" and low < EPS) or (cone.joined == "end" and high > cone.length - EPS):
+        # On through the end it stands on and what it stands on (revision 28, step 4): out of that's face across.
+        _check_standing_dome_exit(item, cut, standing, layout, position)
 
 
 def _check_standing_dome_exit(item: Item, cut: Instance, standing: Mapping[tuple[str, int, str], list[Instance]],
@@ -3620,6 +3734,16 @@ def _check_exits(spec: PartSpec, layout: Layout) -> None:
             if isinstance(ball, ConeFace):
                 _check_cone_exit(item, cut, ball, standing, layout, position[item.id])
                 continue
+            if isinstance(ball, SideFace) and ball.half is not None and ball.local is None and cut.depth is not None:
+                # Right through a tab's round end on down the tab (revision 28, step 4's nineteenth part), past its
+                # foot's plane: out of what the tab stands on's face across, not under what stands there.
+                frame = ball.frame
+                (cm, sm) = _turn(ball.middle)
+                facing = tuple(cm * frame.u[k] + sm * frame.v[k] for k in range(3))
+                c = sum(cut.normal[k] * facing[k] for k in range(3))
+                if c > EPS and cut.depth > (ball.behind + ball.radius * c) / c + EPS:
+                    _check_standing_dome_exit(item, cut, standing, layout, position[item.id])
+                    continue
             out = _out_of_its_host(item, cut, layout)
             if out is not None:
                 # Through a standing item's far face and on through what it stands on (a leaning one's too: V2-stage4b-0c.md
