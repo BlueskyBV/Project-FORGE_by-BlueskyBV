@@ -336,7 +336,8 @@ class Block(DrawKind):
         along it less its wall there, times its tilt's tan), then leaned with it: the floor its thickness where it is
         thinnest. Its far face (sealed) and its sides over their walls, a cut through one coming out inside; its
         inside faces leaned with it, the material under its floor its own back along its axis to the face it leans
-        on (a :class:`_Flat`'s ``slant``), what goes on them as on a leaning item's faces."""
+        on (a :class:`_Flat`'s ``slant``; a cut right through it going on through that face, its ``leant``: revision
+        26, item 5), what goes on them as on a leaning item's faces."""
         k = copy.index
         lean = _lean_of(body, face.axes)
         along, across = _own_halves(body, face.axes, lean)
@@ -392,7 +393,8 @@ class Block(DrawKind):
                     "rect", (sizes[fa[0]], sizes[fa[1]]), material, None if floor else (outer if own is not None else None),
                     room=math.inf if OPPOSITE[name] in opened else 2 * halves[j], hollow=(body.id, k),
                     oriented=(_t(leaned(_v(unit_of("+" + fa[0])))), _t(leaned(_v(unit_of("+" + fa[1]))))),
-                    slant=(lean.way, lean.tan) if floor else None, leans=not floor)  # fmt: skip
+                    slant=(lean.way, lean.tan) if floor else None, leans=not floor,
+                    leant=(face.key, lean.c, lean.s) if floor and face.uniform else None)  # fmt: skip
 
     def most_rounding(self, target: Feature, which: str) -> tuple[str, float]:
         s = target.sizes

@@ -206,8 +206,9 @@ far end: `+end`), not turned in its face, takes a hole, a pocket, a slot
 or what stands on a face; hollowed, its wall is the material under it, and
 a cut right through comes out in the hollow. A hollowed leaning block's
 inside floor is as its far face is: the material under it its own, back
-along its axis to the face it leans on, and nothing goes right through it
-yet. It is named as with the item
+along its axis to the face it leans on, and a cut right through it goes on
+through that face as one through its far face does. It is named as with
+the item
 upright, and what goes on it is placed along its own axes, `u` and `v`, as
 on it upright, then leaned with it: about the line through the item's point
 square to its face's normal and its lean, by its tilt. So its `u` runs
@@ -218,12 +219,20 @@ The material under it is the item's own (frame.md): from each point back
 along the item's axis to the face it leans on. That is its height on the
 axis, and less on the side it leans towards, by tan(`tilt`) for each
 millimetre that way: a blind cut must fit in the least under its mouth. A
-cut right through it would come out on the face it leans on, and Forge
-says it can't yet (give it a depth); so does one through everything or up
-to a face, there, for now. A cut through the next face goes on along its
-axis until it comes out all across its mouth, through the face it leans on
-and what is under that (sizes.md, "Through the next face"), as on a turned
-item's faces.
+cut right through it goes on along its axis through the face it leans on,
+as a cut right through a standing item's far face goes on through its
+host: through its own material to that face, then until all of it is past
+that face's material, `(T + a sin(tilt)) / cos(tilt)` more, `T` the
+material under all it crosses there (the same under all of it, else Forge
+can't make it yet) and `a` how far its outline reaches along the lean (a
+hole's radius; any other cut's, the box round its outline). It comes out
+of that face's far side `T tan(tilt)` on against the lean from where its
+axis meets the face, and what stands there over it is asked about. Leaning
+on a turned or leaning item's face, Forge can't make it yet; nor one
+through everything or up to a face, there, for now. A cut through the next
+face goes on along its axis until it comes out all across its mouth,
+through the face it leans on and what is under that (sizes.md, "Through
+the next face"), as on a turned item's faces.
 
 ### A leaning item's sides
 
@@ -527,7 +536,10 @@ it:
   what stands over its far mouth closes it (a hole drilled up through a
   plate under a boss ends in the boss). Drill it from the top of what
   stands there instead, through both, or give its depth. Inside a tube's
-  bore it comes out into the bore, which is open;
+  bore it comes out into the bore, which is open. Right through a standing
+  item's far face, leaning or not, and on through what it stands on, it
+  comes out of the face across from that one: what stands there over it
+  is asked about alike;
 - a body that doesn't meet the face it stands on;
 - copies of a cut or a standing feature that overlap or land on each other
   (copies of a body may overlap: they join; holes round a side may meet at

@@ -7,8 +7,9 @@
 - **The material under it is its own,** from each point back along its
   axis to the face it leans on: least on the side it leans towards, and
   under a pocket's floor there, less the pocket's depth. A blind
-  cut deeper than that, one right through, a turned leaning item's far face
-  and a hollowed one are said.
+  cut deeper than that, a turned leaning item's far face and a hollowed one
+  are said (one right through is made since revision 26's item 5:
+  test_v2_plan_leanthrough.py).
 - **What is built is what was placed.** Each part built by the build loop,
   every face accounted for both ways, every check its spec compiles to
   passing.
@@ -168,12 +169,9 @@ class TheMaterialUnderItIsItsOwn(unittest.TestCase):
                             for p in report.problems), [p.message for p in report.problems])  # fmt: skip
 
     def test_what_isnt_yet_is_said(self) -> None:
-        through = {"through": True, "from": {"assumed": "through"}}
+        # Right through it is made since revision 26's item 5 (test_v2_plan_leanthrough.py).
         turned = {"place": {"turn": assumed("turned", 30.0, "deg")}}
-        for make, words in (
-            (lambda b: [_leaning(b), {**_hole(b, "+end"), "depth": through}], "would come out on the face it leans on"),
-            (lambda b: [_leaning(b, "post", **turned), _hole(b, "+z")], "in a later move"),
-        ):  # fmt: skip
+        for make, words in ((lambda b: [_leaning(b, "post", **turned), _hole(b, "+z")], "in a later move"),):
             with self.subTest(words):
                 report = _report(make)
                 self.assertTrue(any(p.kind in ("unable", "fault") and words in p.message for p in report.problems),

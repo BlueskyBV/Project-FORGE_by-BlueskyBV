@@ -10,9 +10,10 @@
   floor its own back along its axis to the face it leans on. Every
   program's layout agrees.
 - **What goes on it:** a hole into its floor as deep as the material under
-  it there, deeper asked about, right through it said; a hole through an
-  inside wall, through a side and through its sealed far face, each coming
-  out in or out of the hollow; a boss on its floor.
+  it there, deeper asked about; one right through it and on through the
+  plate (revision 26, item 5); a hole through an inside wall, through a
+  side and through its sealed far face, each coming out in or out of the
+  hollow; a boss on its floor.
 - **What is built is what was placed:** each part built by the build loop,
   every face accounted for both ways, every check its spec compiles to
   passing.
@@ -75,6 +76,7 @@ CASES: dict[str, Any] = {
     "sealed": lambda b: [_leaning(b, 30.0, "-y"), _shell(b, opened=())],
     "a thicker floor": lambda b: [_leaning(b, 15.0, "+y"), _shell(b, 2.0)],
     "a hole into its floor": lambda b: [_leaning(b), _shell(b), _hole(b, "inner -z", 4.0)],
+    "a hole right through its floor": lambda b: [_leaning(b), _shell(b), _hole(b, "inner -z")],
     "a hole through an inside wall": lambda b: [_leaning(b), _shell(b), _hole(b, "inner +y")],
     "a hole through a side": lambda b: [_leaning(b), _shell(b), _hole(b, "-x")],
     "a hole through its sealed far face": lambda b: [_leaning(b), _shell(b, opened=()), _hole(b, "+z")],
@@ -125,9 +127,14 @@ class WhatGoesOnIt(unittest.TestCase):
         self.assertTrue(any(f"4.5 mm deep in {least:g} mm of material" in p.message for p in report.problems),
                         [p.message for p in report.problems])  # fmt: skip
 
-    def test_right_through_its_floor_is_said(self) -> None:
-        report = _report(lambda b: [_leaning(b), _shell(b), _hole(b, "inner -z")])
-        self.assertTrue(any("would come out on the face it leans on" in p.message for p in report.problems))
+    def test_right_through_its_floor_and_on_through_the_plate(self) -> None:
+        # Its floor at its axis 1.5 + 8.5 tan 20 mm thick, along its lean; then the plate, 8 mm, and the hole's radius
+        # along its lean times sin 20, over cos 20 (revision 26, item 5).
+        report = _report(CASES["a hole right through its floor"])
+        self.assertEqual(report.problems, ())
+        c, s = math.cos(math.radians(20.0)), math.sin(math.radians(20.0))
+        (cut,) = report.layout.instances["hole"]
+        self.assertAlmostEqual(cut.depth, 1.5 + 8.5 * s / c + (8.0 + 1.0 * s) / c, places=6)
 
     def test_each_case_placed(self) -> None:
         for name, make in CASES.items():

@@ -421,6 +421,9 @@ class _Flat:
     #: Whether things are put on it: not on a hollow cone's section behind its closed end, where a cut right through
     #: the end comes out, which takes nothing else yet (shell.md, "cone").
     takes: bool = True
+    #: A leaning item's far face (``slant``): the face it leans on, which a cut right through it goes on through
+    #: (V2-stage4b-0c.md 3.5, revision 26, item 5), and its tilt's cosine and sine.
+    leant: tuple[tuple[str, int, str], float, float] | None = None
 
     @property
     def turned(self) -> bool:
@@ -1193,7 +1196,8 @@ def _leaning_far(f: Feature, index: int, p: Array, n: Array, u: Array, w: Array,
     """A leaning item's far face (1b's step 5, with item 2b), named as with it upright and oriented as it leans: its
     axes the face's own turned by its lean (each the part of it along the way it leans turned to ``tilted``, the part
     across kept), its outline its own cross-section, the material under it its own back along its axis (a
-    :class:`_Flat`'s ``slant``). No cut goes right through it, so it comes out nowhere."""
+    :class:`_Flat`'s ``slant``). A cut right through it goes on through the face it leans on (its ``leant``), where
+    that has the same material under all of it, and comes out of that face's far face (:func:`_through_leaning`)."""
     name = "+end" if _draw(f.kind).leans_round else _named(n)
     a1, a2 = face.frame.u, face.frame.v
 
@@ -1206,7 +1210,63 @@ def _leaning_far(f: Feature, index: int, p: Array, n: Array, u: Array, w: Array,
         shape, half = "rect", (along, across) if lean.along_first else (across, along)
     key = (f.id, index, name)
     part.flats[key] = _Flat(key, p + height * u, u.copy(), face.axes, shape, half, height, None,
-                            oriented=(leaned(a1), leaned(a2)), slant=(lean.way, lean.tan))  # fmt: skip
+                            oriented=(leaned(a1), leaned(a2)), slant=(lean.way, lean.tan),
+                            leant=(face.key, lean.c, lean.s) if face.uniform else None)  # fmt: skip
+
+
+def _through_leaning(f: Feature, face: _Flat, p: Array, n: Array, foot: _Foot, part: _Part, strict: bool) -> float:
+    """How far along its axis a cut right through a leaning item's far face goes from its point ``p`` (V2-stage4b-0c.md
+    3.5, revision 26, item 5), as the generator reads its own faces: its own material back along its axis to the face
+    it leans on, then on through that face's material ``T``, the same under all of it, until all of it is past it,
+    ``(T + a sin) / cos``, ``a`` how far its outline's box reaches along the lean (a hole's bore's radius). It comes out of
+    that face's far face, ``T tan`` on against the lean from where its axis meets it, drawn out along the lean by 1 /
+    cos there: wholly on it, clear of what is there, and what is put there after keeps clear of it; nothing cut into
+    that far face before is under where it crosses the material (else its material isn't the same under all of it).
+    A :class:`DoesNotFitError` where it doesn't fit so, or the item leans on a face without the same material under
+    all of it."""
+    if face.leant is None or face.slant is None:
+        raise DoesNotFitError(f"{f.id} can't go right through {face.key}")
+    key, c, s = face.leant
+    host = part.flats[key]
+    out = part.flats.get(host.exit) if host.exit is not None else None
+    if out is None or host.exit is None or host.exit[2].startswith("inner"):
+        raise DoesNotFitError(f"{f.id} right through {face.key} would come out nowhere the generator keeps")
+    big_n = host.normal
+    square = float(fv.matmul(n, big_n))
+    own = float(fv.matmul(p - host.centre, big_n)) / square
+    (w1, w2), _ = face.slant
+    h1, h2 = foot.half
+    if f.recess is not None:  # a hole's counterbore or countersink is at its mouth: its bore goes on through
+        h1 = h2 = f.sizes["diameter"] / 2
+    along, across = abs(w1) * h1 + abs(w2) * h2, abs(w2) * h1 + abs(w1) * h2
+    thick = host.material
+    on = (thick + along * s) / c
+    meets = p - own * n
+    lean = n - square * big_n
+    lean = lean / float(fv.norm(lean))  # the way it leans, along the face it leans on
+    exit_at = meets - thick / c * n
+    o1, o2, _ = out.frame.components(lean)
+    mine = _Foot(out.frame.plane(exit_at), (abs(o1) * along / c + abs(o2) * across, abs(o2) * along / c + abs(o1) * across),
+                 0.0)  # fmt: skip
+    if strict:
+        if not out.holds(mine):
+            raise DoesNotFitError(f"{f.id} right through {face.key} doesn't come out wholly on {out.key}")
+        if any(not mine.clear_of(other, GAP) for other in out.taken):
+            raise DoesNotFitError(f"{f.id} right through {face.key} comes out through {out.key} where something is")
+        # All it crosses of the material, seen along the face's normal: from its section where its axis meets the face
+        # it leans on to where it is all past the far face.
+        crossed = [meets + t * (-n) + q for t in (0.0, on) for q in (along / c * lean, -along / c * lean)]
+        for g in (host, out):  # each in its own face's coordinates
+            ends = [g.frame.plane(q) for q in crossed]
+            g1, g2, _ = g.frame.components(lean)
+            lo = (min(e[0] for e in ends), min(e[1] for e in ends))
+            hi = (max(e[0] for e in ends), max(e[1] for e in ends))
+            region = _Foot(((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2),
+                           ((hi[0] - lo[0]) / 2 + abs(g2) * across, (hi[1] - lo[1]) / 2 + abs(g1) * across), 0.0)  # fmt: skip
+            if any(not region.clear_of(dug, GAP) for dug, _ in g.dug):
+                raise DoesNotFitError(f"{f.id} right through {face.key} crosses a cut into what it leans on")
+    out.taken.append(mine)
+    return own + on
 
 
 def _leaning_sides(f: Feature, index: int, p: Array, n: Array, u: Array, w: Array, tilted: Array, side: Array,
@@ -1928,6 +1988,9 @@ def _on_flat(
                 depth, past = _comes_out_alike(f, [(p, n, e1, e2)], f.sizes["diameter"] / 2, part, copy_index)
                 if strict and not past:
                     raise DoesNotFitError(_TOO_LITTLE_AIR.format(f.id))
+            elif face.slant is not None and deep is None and not everything:
+                # Right through a leaning item's far face, on through what it leans on (revision 26, item 5).
+                depth = _through_leaning(f, face, p, n, feet[k], part, strict)
             else:
                 depth = (_through_everything(f, face, at, p, e1, e2, n, f"{f.id} {copy_index}", part, strict,
                                              first=f.end is not None and f.end.next)
@@ -1970,7 +2033,7 @@ def _on_flat(
                         f"{f.id}'s recess is deeper than the cone over its flank"
                     )
             through = deep is None and not everything
-            if strict and through and face.exit is None:
+            if strict and through and face.exit is None and face.slant is None:
                 # Not every line down through the face comes out on another (a flange's foot, its hub deeper
                 # than its rim): what is under it isn't one depth, and right through has no one meaning
                 # (generated part 771's mutant, a hole moved to its revolution's other end).
@@ -5706,6 +5769,9 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
         if _onto_end(random.Random(f"forge-eval on round ends {seed} {k}"), k, plan, part, len(plan) < size):
             continue
         if _onto_leaning(random.Random(f"forge-eval leaning faces {seed} {k}"), k, plan, part, len(plan) < size):
+            # Right through it now and then (revision 26, item 5), from a stream of its own.
+            _through_leaning_now_and_then(random.Random(f"forge-eval through leaning far faces {seed} {k}"),
+                                          len(plan) - 1, plan)  # fmt: skip
             _next_now_and_then(random.Random(f"forge-eval through next round {seed} {k}"), len(plan) - 1, plan, part)
             _everything_now_and_then(random.Random(f"forge-eval through everything round {seed} {k}"), len(plan) - 1,
                                      plan, part)  # fmt: skip
@@ -6322,6 +6388,27 @@ def _onto_leaning(rng: random.Random, k: int, plan: list[Feature], part: _Part, 
         plan.append(candidate)
         return True
     return False
+
+
+#: How often a cut just drawn blind on a leaning item's far face goes right through instead (revision 26, item 5).
+_THROUGH_LEANING = 0.35
+
+
+def _through_leaning_now_and_then(rng: random.Random, at: int, plan: list[Feature]) -> None:
+    """Now and then a hole, a pocket or a slot just drawn blind on a leaning item's far face goes right through it
+    instead, and on through what the item leans on (V2-stage4b-0c.md 3.5, revision 26, item 5), from a stream of its
+    own (a seed that sends none so stays as it was drawn). Where that doesn't fit, it is as drawn."""
+    f = plan[at]
+    if rng.random() >= _THROUGH_LEANING or f.end is not None or f.depth is None or not _draw(f.kind).cut_out:
+        return
+    ended = replace(f, depth=None)
+    trial = [*plan]
+    trial[at] = ended
+    try:
+        render(tuple(trial))
+    except DoesNotFitError:
+        return
+    plan[at] = ended
 
 
 #: How often, where the part has a leaning item's side, a hole, a pocket or a slot is cut square into one, or what

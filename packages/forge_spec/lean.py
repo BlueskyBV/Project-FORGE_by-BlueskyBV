@@ -149,11 +149,12 @@ def ellipse(a: float, b: float, way: Point, sides: int = SIDES) -> Shape:
     return Shape(tuple(Line(corners[k], corners[(k + 1) % len(corners)]) for k in range(len(corners))))
 
 
-def strips(lean: Lean, radius: float, depth: float) -> list[tuple[Shape, float]]:
-    """A leaning cut's reach on its face, ``radius`` round, ``depth`` along its axis from its point: :data:`STRIPS`
-    strips square to its lean, each its outline about the point in the face's coordinates (``radius`` either side of
-    the lean) and the deepest the cut goes under it, at its deeper edge (under its floor's back edge where the strip
-    holds that)."""
+def strips(lean: Lean, radius: float, depth: float, across: float | None = None) -> list[tuple[Shape, float]]:
+    """A leaning cut's reach on its face, ``radius`` round (or that far each way along its lean and ``across`` either
+    side of it: a cut of another outline, by the box round it), ``depth`` along its axis from its point:
+    :data:`STRIPS` strips square to its lean, each its outline about the point in the face's coordinates (``radius``,
+    or ``across``, either side of the lean) and the deepest the cut goes under it, at its deeper edge (under its
+    floor's back edge where the strip holds that)."""
     c, s = lean.c, lean.s
     start, end = -radius / c, depth * s + radius * c
     peak = depth * s - radius * c
@@ -166,7 +167,7 @@ def strips(lean: Lean, radius: float, depth: float) -> list[tuple[Shape, float]]
         a, b = start + (end - start) * k / STRIPS, start + (end - start) * (k + 1) / STRIPS
         deepest = depth * c + radius * s if a <= peak <= b else max(deep(a), deep(b))
         middle = (a + b) / 2
-        strip = Shape.rect((0.0, 0.0), ((b - a) / 2, radius)).turned(*lean.way)
+        strip = Shape.rect((0.0, 0.0), ((b - a) / 2, radius if across is None else across)).turned(*lean.way)
         found.append((strip.moved(middle * lean.way[0], middle * lean.way[1]), deepest))
     return found
 
@@ -197,14 +198,15 @@ def along_in(face: FlatFace, at: Point, lean: Lean, radius: float) -> float:
     return low
 
 
-def through_in(face: FlatFace, at: Point, lean: Lean, radius: float) -> float | None:
-    """How far along its axis a cut right through, ``radius`` round, leaning so from ``at``, goes: on until its whole
-    circle is past the material, ``(T + r sin) / cos``, where the material under all it crosses is the same ``T``;
-    None where it isn't (it would come out on more than one far face, or into a hollow and on)."""
-    thick = min(face.material_under(strip, at) for strip, _ in strips(lean, radius, 0.0))
+def through_in(face: FlatFace, at: Point, lean: Lean, radius: float, across: float | None = None) -> float | None:
+    """How far along its axis a cut right through, ``radius`` round (or that far each way along its lean and
+    ``across`` either side of it), leaning so from ``at``, goes: on until its whole circle is past the material, ``(T
+    + r sin) / cos``, where the material under all it crosses is the same ``T``; None where it isn't (it would come out
+    on more than one far face, or into a hollow and on)."""
+    thick = min(face.material_under(strip, at) for strip, _ in strips(lean, radius, 0.0, across))
     for _ in range(8):
         depth = (thick + radius * lean.s) / lean.c
-        reach = strips(lean, radius, depth)
+        reach = strips(lean, radius, depth, across)
         least = min(face.material_under(strip, at) for strip, _ in reach)
         most = max(face.most_material_under(strip, at) for strip, _ in reach)
         if most - least > 1e-9:

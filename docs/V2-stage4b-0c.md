@@ -2925,6 +2925,55 @@ built, each designed (and its decisions written here) when it is reached:
    clear of its foot, leaned with it; a cut right through its far face,
    through its own material along its axis and on through what it stands
    on, as through a standing item and its host.
+
+   *Its first part, a cut right through its far face (designed 30 November
+   2026).* A hole, a pocket or a slot right through a leaning boss's,
+   post's, block's or cylinder's far face (not hollowed: hollowed, it comes
+   out in the hollow already), or through a hollowed leaning block's inside
+   floor, goes along its axis through the item's own material, from its
+   point back to the face the item leans on (its far face's material
+   there: its height on the axis, less tan(tilt) for each millimetre along
+   the lean; its floor's, so), and on through that face's material as a
+   leaning cut right through it does from where its axis meets it: until
+   all of it is past the material, `(T + a sin) / cos`, `a` how far its
+   outline reaches along the lean (a hole's bore's radius; any other cut's,
+   the box round its outline, turned with it), where the material under
+   all it crosses there is the same `T` (strip by strip, as revision 25's;
+   else UNABLE, for now). So it is as deep, `D`, as one through the next
+   face finds it where nothing is under the face it leans on: a hole 4 mm
+   across through a boss 10 mm tall leaning 20 degrees on a plate 8 mm
+   thick, `10 + (8 + 2 sin 20) / cos 20`, 19.24 mm. Each copy is its own.
+   The solver (`_through_leaning_far`) and the judge (`_through_leaning_far`)
+   each work `D` out where the copy is moved to, from the face the item
+   leans on (its frame, its material, the item's lean on it); the planner
+   cuts to the solver's `D`, as to a depth through everything; nothing
+   else changes. It comes out of that face's far face, `T tan` on against
+   the lean from where its axis meets the face, its section there drawn out
+   along the lean by 1 / cos: what stands there over it is asked about, as
+   what stands over where any cut right through comes out is
+   (`_check_exits`, `_out_of_its_host`). Leaning on a turned or leaning
+   item's face, UNABLE, for now. The same question was missing for a cut
+   right through an upright standing item's far face and on through its
+   host: it is asked now too (a hole through a boss and the plate under it,
+   a block standing under the plate where it comes out). The generator cuts
+   a hole, a pocket or a slot just drawn blind on a leaning item's far face
+   right through now and then instead (`_through_leaning_now_and_then`,
+   stream "forge-eval through leaning far faces", 0.35), as deep as its own
+   faces say (`_through_leaning`: the far face keeps the face the item
+   leans on, `_Flat.leant`), coming out wholly on that face's far face,
+   clear of what is there and of what is cut into either, and keeps where
+   it comes out. Done, as designed: `tests/test_v2_plan_leanthrough.py` (a
+   hole, counterbored or not, through a boss, a post leaning towards -y, a
+   cylinder; a pocket through a block, and turned in it; a slot through a
+   post; a row of two along the lean, each its own depth: placed alike by
+   both, built and judged, the second kernel agreeing; one cut only to the
+   plate caught; on a dome's flat face and on a turned block's side said;
+   under a block under the plate asked about, leaning, upright, and through
+   a turned block, beside it not; generated part 622's hole as deep as the
+   solver finds it), and `test_v2_plan_leanhollow.py` (right through a
+   hollowed leaning block's inside floor and the plate, which was said).
+   The generator draws it through a hollowed leaning block's floor too
+   (its `leant`).
 6. **A turned item's floors and far faces over material that isn't the same
    under all of it** (`_turned_floor`, `_far_material`): its host's
    material, read where its host is upright and moved, under it, as over

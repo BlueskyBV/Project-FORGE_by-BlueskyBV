@@ -3377,6 +3377,26 @@ def _check_exits(spec: PartSpec, layout: Layout) -> None:
             if cut.host is None:
                 continue
             host, index, face_name = cut.host
+            out = _out_of_its_host(item, cut, layout)
+            if out is not None:
+                # Through a standing item's far face and on through what it stands on (a leaning one's too: V2-stage4b-0c.md
+                # 3.5, revision 26, item 5), it comes out of its host's face across: not under what stands there.
+                out_key, out_face, section = out
+                for there in standing.get(out_key, []):
+                    stood = layout.items[there.item]
+                    covers = _seen(_in_plane(out_face, there.origin, _outline(stood, layout, out_face.axes)),
+                                   turned_outline(stood, layout, out_face.axes), there.origin, out_face.axes,
+                                   out_face.axes)  # fmt: skip
+                    if not any(shapes_overlap(a, b) for a in section for b in covers):
+                        continue
+                    values = [*_item_values(item, *_outline_fields(item)), *_place_values(item),
+                              *_item_values(stood, *_outline_fields(stood)), *_place_values(stood)]  # fmt: skip
+                    layout.problem("question", pointer("items", position[item.id]),
+                                   f"{item.id} copy {cut.index + 1} goes right through {host} and what it stands on, "
+                                   f"and comes out under {stood.id} copy {there.index + 1} on {out_key[2]}: should it "
+                                   f"go on through {stood.id}, or stop?", values)  # fmt: skip
+                    break
+                continue
             faces = layout.faces.get((host, index), {})
             # Through a hollowed body's wall it comes out on the wall's other face: its inner face from outside, the
             # outside from within.
@@ -3878,6 +3898,7 @@ def _place_on_hosts(item: Item, placed_item: Item, on: On, hosts: list[tuple[int
     copies: list[_Copy] = []
     motions: list[Rigid | None] = []
     rounded: list[bool] = []  # each copy's host face curved (round a side, on a ball or a cone)
+    slanted: list[bool] = []  # each copy's host face a leaning item's far face, the material under it its own
     for host_index, face in hosts:
         host = (on.item, host_index, on.face)
         motion = face.local
@@ -3901,12 +3922,6 @@ def _place_on_hosts(item: Item, placed_item: Item, on: On, hosts: list[tuple[int
                 # A leaning box's side: what is cut into it or stands on it, square to it (step 5's sides).
                 layout.issue("unable", at + pointer("tilt"),
                              f"{on.item} leans: Forge leans nothing on its side, for now")  # fmt: skip
-                return []
-            if isinstance(face, FlatFace) and isinstance(face.depth_model, Slant) and SOLVE[item.kind].cut \
-                    and isinstance(end_of(item), ThroughAll) and not isinstance(end_of(item), ThroughNext):  # fmt: skip
-                layout.issue("unable", at + pointer("depth"),
-                             f"{on.item} leans: a cut right through its {on.face} face would come out on the face it "
-                             "leans on, for now; give it a depth, or go through the next face")  # fmt: skip
                 return []
         kind = _HOSTS[type(face)]
         named = _in_its_axes(item, face) if isinstance(face, FlatFace) else face
@@ -3938,8 +3953,18 @@ def _place_on_hosts(item: Item, placed_item: Item, on: On, hosts: list[tuple[int
             )
             motions.append(moving)
             rounded.append(not isinstance(face, FlatFace))
+            slanted.append(isinstance(face, FlatFace) and isinstance(face.depth_model, Slant))
     if not SOLVE[item.kind].stands:
         found_cuts = [_moved_instance(c.instance, m) for c, m in zip(copies, motions, strict=True)]
+        if isinstance(end_of(item), ThroughAll) and not isinstance(end_of(item), ThroughNext) and any(slanted):
+            # Right through a leaning item's far face (V2-stage4b-0c.md 3.5, revision 26, item 5): through its own
+            # material along its axis and on through what it leans on, as through a standing item and its host.
+            for k, cut in enumerate(found_cuts):
+                if slanted[k]:
+                    deep = _through_leaning_far(item, cut, on, layout, at)
+                    if deep is None:
+                        return []
+                    found_cuts[k] = _deep(cut, deep)
         if isinstance(end_of(item), ThroughEverything):
             # Through everything from a curved face, or a turned or leaning item's (item 2b's third step): from each
             # copy's own point along its own way, where it is on the part.
@@ -4026,6 +4051,133 @@ def _place_on_hosts(item: Item, placed_item: Item, on: On, hosts: list[tuple[int
                     (max(c[0] for c in corners), max(c[1] for c in corners), max(c[2] for c in corners)))  # fmt: skip
         standing.append(placed)
     return standing
+
+
+def _through_leaning_far(item: Item, cut: Instance, on: On, layout: Layout, at: str) -> float | None:
+    """How far along its axis a cut right through a leaning item's far face goes (V2-stage4b-0c.md 3.5, revision 26,
+    item 5; place.md, "A leaning item's far face"): through the item's own material, from its point back along its
+    axis to the face the item leans on, and on through that face's material as a leaning cut right through it is from
+    where its axis meets it (:func:`~forge_spec.lean.through_in`), its outline's reach along the lean and across it
+    (a hole's bore's radius both; any other cut's, the box round its outline). None where it can't go (said): the
+    material under all it crosses there not the same, or the item leaning on a turned or leaning item's face."""
+    assert cut.host is not None
+    leaner = layout.items.get(on.item)
+    standing = layout.instances.get(on.item, [])
+    host_face = _host_face(standing[cut.host[1]], layout) if leaner is not None and cut.host[1] < len(standing) else None
+    lean = lean_of(leaner, host_face.axes) if leaner is not None and isinstance(host_face, FlatFace) else None
+    far = layout.faces.get(cut.host[:2], {}).get(cut.host[2])
+    if not isinstance(host_face, FlatFace) or host_face.local is not None or lean is None or not isinstance(far, FlatFace):
+        layout.issue("unable", at + pointer("depth"),
+                     f"{item.id} goes right through {on.item}'s {on.face} face, and {on.item} leans on a turned or "
+                     "leaning item's face: Forge cuts right through a leaning item's far face where it leans on a face "
+                     "of the part's own, for now; give it a depth, or go through the next face")  # fmt: skip
+        return None
+    big_n, n = host_face.frame.n, cut.normal
+    square = sum(n[k] * big_n[k] for k in range(3))  # its tilt's cosine
+    own = sum((cut.origin[k] - host_face.frame.origin[k]) * big_n[k] for k in range(3)) / square
+    meets = host_face.frame.on(tuple(cut.origin[k] - own * n[k] for k in range(3)))  # type: ignore[arg-type]
+    along, across = _lean_reach(item, cut, far, host_face, lean, layout)
+    on_through = through_in(host_face, meets, lean, along, across)
+    if on_through is None:
+        layout.issue("unable", at + pointer("depth"),
+                     f"{item.id} copy {cut.index + 1}, right through leaning {on.item} and on through the face it "
+                     "leans on, would come out on more than one far face, or into a hollow and on: Forge cuts a "
+                     "leaning cut right through where the material under all it crosses is the same, for now")  # fmt: skip
+        return None
+    return own + on_through
+
+
+def _lean_reach(item: Item, cut: Instance, far: FlatFace, host_face: FlatFace, lean: Lean,
+                layout: Layout) -> tuple[float, float]:  # fmt: skip
+    """How far a cut on a leaning item's far face reaches from its axis along the item's lean (tipped with it, in that
+    face's plane) and across it: a hole's bore's radius both ways; any other cut's, the box round its outline (turned
+    with it) along the far face's axes, which the lean runs along one of."""
+    bore = layout.diameters.get(item.id)
+    if bore is not None:
+        return bore / 2, bore / 2
+    shape = turned_outline(item, layout, far.axes)
+    if shape is not None:
+        (l1, l2), (h1, h2) = shape.box()
+        half = (max(-l1, h1), max(-l2, h2))
+    else:
+        parts = _outline(item, layout, far.axes)
+        half = (max(abs(p.centre[0]) + p.half[0] for p in parts), max(abs(p.centre[1]) + p.half[1] for p in parts))
+    n = cut.normal
+    w = tuple(lean.way[0] * host_face.frame.u[k] + lean.way[1] * host_face.frame.v[k] for k in range(3))
+    sine = sum(w[k] * n[k] for k in range(3))
+    tipped = tuple(w[k] - sine * n[k] for k in range(3))  # along the far face's plane: its length the tilt's cosine
+    way = (sum(tipped[k] * far.frame.u[k] for k in range(3)) / lean.c,
+           sum(tipped[k] * far.frame.v[k] for k in range(3)) / lean.c)  # fmt: skip
+    return abs(way[0]) * half[0] + abs(way[1]) * half[1], abs(way[1]) * half[0] + abs(way[0]) * half[1]
+
+
+def _out_of_its_host(item: Item, cut: Instance, layout: Layout) -> tuple[tuple[str, int, str], FlatFace, list[Shape]] | None:
+    """Where a cut right through a standing item's far face, going on through what the item stands on, comes out of
+    that (V2-stage4b-0c.md 3.5, revision 26, item 5): on its host's face across, where the material under the face the
+    item stands on is all its host's thickness. The face across's key, the face, and the cut's section there, in the
+    part's coordinates along that face's axes: as its mouth, square to it; leaning (a leaning item's far face), drawn
+    out along the lean by 1 / cos(tilt), a hole's an ellipse, any other's the box round it. None for any other cut."""
+    assert cut.host is not None
+    face = layout.faces.get(cut.host[:2], {}).get(cut.host[2])
+    up = _upright(face) if face is not None else None
+    stands = layout.instances.get(cut.host[0], [])
+    if not isinstance(up, FlatFace) or cut.host[1] >= len(stands) or stands[cut.host[1]].host is None:
+        return None
+    owner_host = stands[cut.host[1]].host
+    assert owner_host is not None
+    base = _host_face(stands[cut.host[1]], layout)
+    if not isinstance(base, FlatFace) or base.local is not None or base.name not in _ACROSS:
+        return None
+    leaner = layout.items.get(cut.host[0])
+    lean = lean_of(leaner, base.axes) if leaner is not None and isinstance(up.depth_model, Slant) else None
+    if lean is not None:
+        if cut.depth is None:
+            return None
+    elif up.depth_model is None and face is not None and face.local is None \
+            and sum(cut.normal[k] * base.frame.n[k] for k in range(3)) >= 1.0 - EPS:  # its far face  # fmt: skip
+        parts = _outline(item, layout, up.axes)
+        own = abs(sum((up.centre[k] - base.centre[k]) * base.frame.n[k] for k in range(3)))
+        if up.most_material_under(parts, up.frame.on(cut.origin)) <= own + EPS:
+            return None  # through its own material only (over an overhang, or out into a hollow)
+    else:
+        return None
+    far_key = (owner_host[0], owner_host[1], _ACROSS[base.name])
+    far = layout.faces.get(far_key[:2], {}).get(far_key[2])
+    if not isinstance(far, FlatFace) or far.local is not None:
+        return None
+    big_n = far.frame.n
+    across = abs(sum((far.centre[k] - base.centre[k]) * big_n[k] for k in range(3)))
+    if base.depth_model is not None or base.over is not None or base.less is not None \
+            or abs(base.depth_below - across) > EPS:  # fmt: skip
+        return None
+    n = cut.normal
+    t = sum((cut.origin[k] - far.centre[k]) * big_n[k] for k in range(3)) / sum(n[k] * big_n[k] for k in range(3))
+    out_at = tuple(cut.origin[k] - t * n[k] for k in range(3))
+    a1, a2 = far.axes
+    centre = (out_at[_INDEX[a1]], out_at[_INDEX[a2]])
+    if lean is None and up.turn == 0.0:
+        return far_key, far, _seen(_in_plane(up, out_at, _outline(item, layout, up.axes)),  # type: ignore[arg-type]
+                                   turned_outline(item, layout, up.axes), out_at, up.axes, far.axes)  # type: ignore[arg-type]
+    if lean is None:  # a turned item's far face: a round mouth as it is, any other by the box round it, turned so
+        parts = _outline(item, layout, up.axes)
+        if all(p.disc for p in parts):
+            return far_key, far, [Shape.disc(centre, max(p.half[0] for p in parts))]
+        shape = turned_outline(item, layout, up.axes)
+        (l1, l2), (h1, h2) = shape.box() if shape is not None else (
+            (min(p.centre[0] - p.half[0] for p in parts), min(p.centre[1] - p.half[1] for p in parts)),
+            (max(p.centre[0] + p.half[0] for p in parts), max(p.centre[1] + p.half[1] for p in parts)))  # fmt: skip
+        half = (max(-l1, h1), max(-l2, h2))
+        c, s = _turn(up.turn)
+        h_first = abs(c) * half[0] + abs(s) * half[1]
+        h_second = abs(s) * half[0] + abs(c) * half[1]
+        return far_key, far, [Shape.rect(centre, (h_first, h_second) if far.axes == up.axes else (h_second, h_first))]
+    along, wide = _lean_reach(item, cut, up if face is None else face, base, lean, layout)  # type: ignore[arg-type]
+    w = tuple(lean.way[0] * base.frame.u[k] + lean.way[1] * base.frame.v[k] for k in range(3))
+    way = (w[_INDEX[a1]], w[_INDEX[a2]])
+    if layout.diameters.get(item.id) is not None:
+        return far_key, far, [ellipse(along * lean.stretch, wide, way).moved(*centre)]
+    half = (along * lean.stretch, wide) if abs(way[0]) > 0.5 else (wide, along * lean.stretch)
+    return far_key, far, [Shape.rect(centre, half)]
 
 
 def _second_of(item: Item, layout: Layout, at: str) -> tuple[float, float] | None:
