@@ -3316,6 +3316,39 @@ each designed when it is reached:
    everything there: placed alike, as deep, built and judged, the second
    kernel agreeing, turned a degree more caught).
 
+5. *More on a round side, its second part: a keyway's depth found where it
+   is (designed and built 30 November 2026).* A keyway goes through the next
+   face, through everything or up to a face, where each was UNABLE, each
+   copy from its own point as a hole's round a side is: through the next
+   face, until it is out of the part all across its outline for the first
+   time (into a tube's bore until it is in it all across; across a solid
+   rod, out of its far side; one as wide as the bore on out of the far
+   wall, not asked, which only right through asks about), the preview
+   finding how deep that is on what is made before it (`forge_occ.resolve`,
+   its outline on the plane touching the side, its width round it and its
+   length along the axis), the judge on the oracle's shape (`_next_keyway`);
+   through everything, as far as all made before it reaches behind its
+   mouth, and past it; up to a face, to the plane of a flat face square to
+   it, its floor there, held to the material under it as a blind one is
+   (`_check_depth`). The planner builds it as deep as the solver found it,
+   its tool carried past where it comes out (`_keyway_air_boxes`). A keyway
+   round the side of what stands on a turned or leaning item's face was
+   already placed, built and judged as on that face upright, then moved
+   (the refusal that named it was never reached: each program hands a
+   moved face's items the face upright); slot.md said otherwise, and says
+   so now. A hole through everything as wide as a tube's bore isn't asked
+   whether through one wall or both either. The generator now and then, from
+   a stream of its own, cuts a keyway right through a solid rod's side
+   through everything instead (`_onto_keyway`, `_everything_round` given
+   its outline). Tests: `tests/test_v2_plan_keywaydepths.py` (through the
+   next face into a tube's bore and across a shaft, through everything
+   through a tube and a shaft, up to a block's top from a rod lying across
+   it, through the next face round a boss on a turned block: placed alike,
+   as deep, built and judged, the second kernel agreeing, half a millimetre
+   shallower caught; as wide as the bore not asked, deeper than the
+   material asked; the generator's drawn as its own shape, where the solver
+   places it).
+
 **What bc5e066's exit pairs found.** Besides 2624 and 4338 (above), seven
 parts had a body at its own place that the solver asked about, filling a
 cut made before it, where the generator had kept it a millimetre clear:

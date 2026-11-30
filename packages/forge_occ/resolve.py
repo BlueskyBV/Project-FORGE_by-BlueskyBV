@@ -182,6 +182,13 @@ def _comes_out(made: Any, item: Item, instance: Instance, layout: Layout) -> flo
         frame = face.frame
         e1, e2 = tuple(float(x) for x in frame.u), tuple(float(x) for x in frame.v)
         outline = _mouth(item, layout, face.axes)
+    elif isinstance(face, SideFace) and item.id not in layout.diameters:
+        # A keyway (revision 28, step 4): its outline on the plane touching the side along the line through its point,
+        # its width round the side and its length along the side's axis (where it is: moved with what it stands on).
+        axis = tuple(float(x) for x in face.frame.n)  # moved with it, where it is
+        e1 = (axis[1] * n[2] - axis[2] * n[1], axis[2] * n[0] - axis[0] * n[2], axis[0] * n[1] - axis[1] * n[0])
+        e2 = axis
+        outline = _mouth(item, layout, (face.reference[0], face.axis))
     else:  # round a side, on a ball's surface or a cone's side (item 2b's third step): a hole, its mouth a disc
         hole = layout.diameters.get(item.id)
         if hole is None:

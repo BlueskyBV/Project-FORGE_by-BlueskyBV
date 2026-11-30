@@ -38,10 +38,22 @@ wider, would open its far wall too: Forge asks whether through one wall
 only or right across through both. Copies go round the side in a circle, as
 holes do.
 
-Not yet: one running round the side, or from inside a bore, on a round-ended
-tab's end or round what stands on a turned item's face; through the next
-face, through everything or up to a face. Its `top` edge, where its walls
-and ends meet the side, is rounded or chamfered as any edge is.
+Its depth may be found where it is, each copy from its own point, as a
+hole's round a side is (V2-stage4b-0c.md 3.5, revision 28, step 4):
+`through_next`, until it is out of the part all across its outline for the
+first time, as the shape says (into a tube's bore until it is in it all
+across; across a solid rod and out of its far side; one as wide as the bore
+on out of the far wall, which isn't asked), the preview finding how deep
+that is on what is made before it; `through_all`, on through all that is
+made before it behind its mouth, and past it; `up_to` a flat face square to
+it (parallel to the plane its outline is on), its floor in that face's
+plane less the offset, held to the material under it as a blind one is.
+Round the side of what stands on a turned or leaning item's face, it is cut
+as on that item upright, then moved with it.
+
+Not yet: one running round the side, or from inside a bore, or on a
+round-ended tab's end. Its `top` edge, where its walls and ends meet the
+side, is rounded or chamfered as any edge is.
 
 ## Fields
 

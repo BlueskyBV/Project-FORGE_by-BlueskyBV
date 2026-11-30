@@ -18,8 +18,8 @@
   turned five degrees round the side, fails the judge.
 - **The second kernel agrees** with the exact part.
 - **What isn't yet is said:** a slot round a side running round it, one
-  from inside a bore, on a tab's round end, through the next face, through
-  everything or up to a face.
+  from inside a bore, on a tab's round end (through the next face, through
+  everything and up to a face: test_v2_plan_keywaydepths.py).
 - **The generator draws it:** a keyway into a rod's side, blind or right
   through, as its own shape.
 """
@@ -154,10 +154,6 @@ class WhatIsntYetIsSaid(unittest.TestCase):
         for make, words in (
             (lambda b: [_shaft(b), _keyway(b, along="x")], "along the side's axis (z)"),
             (lambda b: [_shaft(b, "tube"), _keyway(b, face="bore")], "from outside"),
-            (lambda b: [_shaft(b), {**_keyway(b), "depth": {"through_next": True, "from": {"assumed": "out"}}}],
-             "to a depth or right through"),
-            (lambda b: [_shaft(b), {**_keyway(b), "depth": {"through_all": True, "from": {"assumed": "out"}}}],
-             "to a depth or right through"),
         ):  # fmt: skip
             with self.subTest(words):
                 report = _report(make)

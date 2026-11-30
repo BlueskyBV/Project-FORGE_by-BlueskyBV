@@ -103,14 +103,20 @@ def keyway_frame(face: SideFace, copy: Instance) -> tuple[Vec, Vec, Rigid]:
 def _keyway(chain: Chain, item: Item, copy: Instance, face: SideFace, mouth: float, far: float) -> str:
     """A slot round a side (slot.md, "Round a side"): its outline on the plane touching the side along the line through
     its point, its length along the side's axis, in square to that plane to its depth, or right through as far as a
-    hole as wide would go. Made upright, as at the quarter turn round the side at or below it (its way out a frame
+    hole as wide would go, or as deep as the solver found it goes (through the next face, through everything or up to
+    a face). Made upright, as at the quarter turn round the side at or below it (its way out a frame
     axis's), then turned with the side about its axis by the rest."""
     k = copy.index
     long, wide = _mm(item, "length"), _mm(item, "width")
     out, w, turn = keyway_frame(face, copy)
     axes = PLANE_AXES[DATUMS[axis_of(out)][0]]
     first = _choice(item, "along") == axes[0]
-    depth = face.most_material_under((disc(wide / 2),)) if isinstance(end_of(item), ThroughAll) else _mm(item, "depth")
+    # Through the next face, through everything or up to a face (revision 28, step 4): as deep as the solver found it
+    # goes from its point; right through, as far as a hole as wide would go.
+    if copy.depth is not None:
+        depth = copy.depth
+    else:
+        depth = face.most_material_under((disc(wide / 2),)) if isinstance(end_of(item), ThroughAll) else _mm(item, "depth")
     if _choice(item, "ends") == "round":
         op, params = "profile_slot", {"length": length(long), "width": length(wide),
                                       "rotation": {"magnitude": 0.0 if first else 90.0, "unit": "deg"}}  # fmt: skip

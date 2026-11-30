@@ -394,13 +394,16 @@ def _keyway_air_boxes(item: Item, copy: Instance, face: SideFace) -> tuple[tuple
     """The boxes of ``E`` past a keyway's mouth, and past its far side right through a solid rod (5.2; slot.md, "Round a
     side"): from outside, beyond the plane touching the side along the line through its point, and beyond the plane
     touching the far side, which a keyway right through a rod reaches, every point of ``E`` is beyond a plane touching
-    the side, as past a hole's. Through a tube's wall its far side isn't carried. The box round each is the box round
-    the cylinder about its axis as wide as the slot's corner reaches."""
+    the side, as past a hole's. Through a tube's wall its far side isn't carried. Through the next face or through
+    everything (revision 28, step 4), past where it comes out, as a hole's. The box round each is the box round the
+    cylinder about its axis as wide as the slot's corner reaches."""
     if not face.outward or face.half is not None:
         return None, None
     reach = fs.hypot(_mm(item, "length") / 2, _mm(item, "width") / 2)
     w, d = copy.origin, neg(copy.normal)
     mouth = _bounds_of_cylinder(add(w, d, -CARRY), d, reach, CARRY)
+    if copy.depth is not None and _comes_out(item):  # out of the part all across there (revision 28, step 4)
+        return mouth, _bounds_of_cylinder(add(w, d, copy.depth), d, reach, CARRY)
     if not _through(item) or face.wall < 2 * face.radius - EPS:
         return mouth, None
     return mouth, _bounds_of_cylinder(add(w, d, 2 * face.radius), d, reach, CARRY)

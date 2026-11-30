@@ -42,7 +42,7 @@ class Slot(PlaceKind):
 
     def round_copy(self, item: Item, side: RoundSide, host: tuple[str, int, str], index: int, point: Vec,
                    direction: Vec, up: str | None, axes: tuple[str, str] | None, layout: _Layout) -> Copy:  # fmt: skip
-        return _round_slot(item, side, host, index, point, direction)
+        return _round_slot(item, side, host, index, point, direction, layout)
 
     def footprint(
         self, item: Item, diameters: Mapping[str, float], axes: tuple[str, str]

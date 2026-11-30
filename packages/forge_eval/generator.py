@@ -2874,11 +2874,12 @@ _ALL_SLANT = 20.0
 
 
 def _everything_round(f: Feature, ways: Sequence[tuple[Array, Array, Array, Array]], radius: float, part: _Part,
-                      strict: bool) -> list[float]:  # fmt: skip
+                      strict: bool, mouth: Sequence[tuple[float, float]] | None = None) -> list[float]:  # fmt: skip
     """How deep a hole through everything goes from each of its copies' points (``ways``: each point, the way out of
     the face there and two ways square to it) on a round side, a ball's surface or a cone's side, or on a turned item's
     face (item 2b's third step): as far as all that is made before it reaches behind its mouth, and on past it by
-    :data:`_PAST_ALL`, as the generator's own solids say (each copy its own).
+    :data:`_PAST_ALL`, as the generator's own solids say (each copy its own). A keyway's (revision 28, step 4) so too,
+    its mouth the points ``mouth`` along those two ways from its point, ``radius`` as far as its corner reaches.
 
     Strict, as on a flat face: past where it first comes out of what it is cut into all across (crossing its own curved
     face there at a slant), what it goes through lies all across it or not at all, asked round its rim and within it
@@ -2904,7 +2905,8 @@ def _everything_round(f: Feature, ways: Sequence[tuple[Array, Array, Array, Arra
         depth = reach + _PAST_ALL
         found.append(depth)
         if strict:
-            base = np.array([p + radius * (c * e1 + s * e2) for c, s in (*rim, *within)])
+            base = (np.array([p + radius * (c * e1 + s * e2) for c, s in (*rim, *within)]) if mouth is None
+                    else np.array([p + a * e1 + b * e2 for a, b in mouth]))  # fmt: skip
             ts = _ALL_FIRST + _ALL_STEP * np.arange(int(depth / _ALL_STEP) + 1)
             points = base[None, :, :] - ts[:, None, None] * out[None, None, :]
             inside = so_far.inside(points.reshape(-1, 3)).reshape(len(ts), len(base))
@@ -5986,7 +5988,8 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
             continue
         if _onto_rim(random.Random(f"forge-eval box rims {seed} {k}"), k, plan, part, len(plan) < size):
             continue
-        if _onto_keyway(random.Random(f"forge-eval keyways {seed} {k}"), k, plan, part):
+        if _onto_keyway(random.Random(f"forge-eval keyways {seed} {k}"), k, plan, part,
+                        random.Random(f"forge-eval keyway ends {seed} {k}")):  # fmt: skip
             continue
         if _onto_bore(random.Random(f"forge-eval bores {seed} {k}"), k, plan, part):
             continue
@@ -6826,13 +6829,14 @@ def _onto_outlined_pocket(rng: random.Random, k: int, plan: list[Feature], part:
 
 
 #: How often, where the part has a rod's side, a keyway is cut along it (slot.md, "Round a side"), from a stream of its
-#: own.
-_KEYWAY = 0.15
+#: own; and how often one through goes through everything (revision 28, step 4), from another.
+_KEYWAY, _KEYWAY_EVERYTHING = 0.15, 0.3
 
 
-def _onto_keyway(rng: random.Random, k: int, plan: list[Feature], part: _Part) -> bool:
+def _onto_keyway(rng: random.Random, k: int, plan: list[Feature], part: _Part, ends: random.Random | None = None) -> bool:
     """Now and then, from a stream of its own, a keyway along a rod's side (slot.md, "Round a side"): a slot along its
-    axis, at an angle round it (now and then a circle of them), blind or right through. Whether one was added."""
+    axis, at an angle round it (now and then a circle of them), blind or right through; one through, now and then,
+    from a stream of its own (``ends``), through everything (revision 28, step 4). Whether one was added."""
     sides = [key for key, side in part.rounds.items() if key[1] == 0 and key[2] == "side" and not side.leans
              and side.half is None]  # fmt: skip
     if not sides or rng.random() >= _KEYWAY:
@@ -6845,10 +6849,11 @@ def _onto_keyway(rng: random.Random, k: int, plan: list[Feature], part: _Part) -
         depth = None if rng.random() < 0.3 else _q(rng.uniform(0.5, max(0.6, 0.6 * side.radius)))
         pattern = Pattern("circle", {}, {"count": rng.choice([2, 3, 4])}) if depth is not None and rng.random() < 0.2 \
             else None
+        end = End() if depth is None and ends is not None and ends.random() < _KEYWAY_EVERYTHING else None
         candidate = Feature(f"i{k}", "slot", {"length": long, "width": wide}, (key[0], "side"), depth,
                             {"along": side.axis, "ends": "round" if rng.random() < 0.7 else "square"}, None,
                             {side.axis: _position(rng, side.axis, side.length * 0.25, False)},
-                            _q(rng.uniform(0, 359), 0.5), pattern)  # fmt: skip
+                            _q(rng.uniform(0, 359), 0.5), pattern, end=end)  # fmt: skip
         try:
             render((*plan, candidate))
         except DoesNotFitError:

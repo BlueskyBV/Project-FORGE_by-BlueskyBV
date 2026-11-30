@@ -2059,18 +2059,18 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
                      f"on a round side, Forge cuts round holes and keyways and stands bosses, posts, tabs and ribs; "
                      f"not a {item.kind}, for now (a round leg or peg there is a post, a square lug a tab)")  # fmt: skip
         return []
-    # A slot round a side (slot.md, "Round a side"): a keyway, along the side's axis, square to the plane touching it.
+    # A slot round a side (slot.md, "Round a side"): a keyway, along the side's axis, square to the plane touching it;
+    # to a depth, right through, through the next face, through everything or up to a face (revision 28, step 4). Round
+    # the side of what stands on a turned or leaning item's face, as on that face upright (its face is so here).
     keyway = entry.cut and not entry.round_foot
     if keyway:
         why = None
-        if not face.outward or face.half is not None or face.local is not None:
-            why = ("round a side, Forge cuts a slot into the side of a rod, a boss or a tube from outside, not round "
-                   "what stands on a turned item's face, for now")  # fmt: skip
+        if not face.outward or face.half is not None:
+            why = ("round a side, Forge cuts a slot into the side of a rod, a boss or a tube from outside, not out of "
+                   "a bore or into a tab's round end, for now")  # fmt: skip
         elif _choice_of(item, "along") != axis:
             why = (f"round a side, Forge cuts a slot along the side's axis ({axis}), a keyway, for now, not along "
                    f"{_choice_of(item, 'along')}")  # fmt: skip
-        elif isinstance(end_of(item), (ThroughNext, ThroughEverything, UpToFace)):
-            why = "round a side, a slot goes in to a depth or right through, for now"
         if why is not None:
             layout.issue("unable", at, why)
             return []
@@ -2275,7 +2275,7 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
         if keyway:
             _check_depth(item, _outline(item, layout, (reference[0], axis)),
                          lambda mouth: side_material(face, bbox(mouth)[0]), layout, at, face.depth_sources,
-                         most_of=lambda mouth: side_most_material(face, bbox(mouth)[0]))  # fmt: skip
+                         up_to=up_to, most_of=lambda mouth: side_most_material(face, bbox(mouth)[0]))  # fmt: skip
         else:
             _check_depth(item, _outline(item, layout, ("x", "y")),
                          lambda mouth: min(face.material_under(mouth, (angle, 0.0)) for angle in angles), layout, at,
@@ -2283,12 +2283,15 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
                          most_of=lambda mouth: min(_most_round_a_side(face, mouth, angle) for angle in angles))  # fmt: skip
         bore = face.radius - face.wall
         hole = layout.diameters.get(item.id, 0.0) / 2
-        if face.outward and _is_through(item) and not isinstance(end_of(item), ThroughNext) and 0 < bore <= hole + EPS:
+        # Right through only: through the next face it is out of the part all across where it first is, through
+        # everything it goes on through all that is behind it, both walls and all.
+        one_or_both = _is_through(item) and not isinstance(end_of(item), (ThroughNext, ThroughEverything))
+        if face.outward and one_or_both and 0 < bore <= hole + EPS:
             layout.problem("question", at + pointer("depth"),
                            f"{item.id} (\u00d8{2 * hole:g} mm) is as wide as the bore of {host[0]} "
                            f"(\u00d8{2 * bore:g} mm): through one wall only, or right across through both?",
                            [item.get("diameter"), *layout.values_of(face.radius_sources)])  # fmt: skip
-        if keyway and _is_through(item) and 0 < bore <= across_size + EPS:
+        if keyway and one_or_both and 0 < bore <= across_size + EPS:
             layout.problem("question", at + pointer("depth"),
                            f"{item.id} ({2 * across_size:g} mm wide) is as wide as the bore of {host[0]} "
                            f"(\u00d8{2 * bore:g} mm): through one wall only, or right across through both?",

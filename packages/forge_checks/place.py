@@ -1844,6 +1844,11 @@ def _on_hosts(item: Item, on: On, layout: _Layout) -> tuple[Copy, ...]:
             if isinstance(end_of(item), ThroughNext) and _entry(item.kind).taken and isinstance(upright, FlatFace):
                 # Through the next face (item 2b's third step): where it comes out, along its axis where it is moved.
                 moved = _with_depth(moved, _next_moved(item, upright, copy.point, motion, layout))
+            elif isinstance(end_of(item), ThroughNext) and _entry(item.kind).taken and item.id not in layout.diameters:
+                # A keyway round the side of what stands on one (revision 28, step 4): so, its side's axis moved too.
+                assert isinstance(upright, RoundSide)
+                moved = _with_depth(moved, _next_keyway(item, motion.vector(upright.frame.n), moved.point,
+                                                        moved.direction, layout))  # fmt: skip
             elif isinstance(end_of(item), ThroughNext) and _entry(item.kind).taken:
                 # Round the side of what stands on one: from where it is moved to, round its mouth.
                 moved = _with_depth(moved, _next_round(item, moved.point, moved.direction,
@@ -2498,12 +2503,7 @@ def _next_depth(item: Item, face: FlatFace, point: Vec, mouth: Outline, layout: 
     from forge_checks.oracle import oracle
     from forge_checks.outlines import _at
 
-    order = tuple(step for step in _order(layout.made, layout)
-                  if step.edges is not None or not _entry(layout.items[step.item].kind).made_last)  # fmt: skip
-    made = Placed(kinds={i.id: i.kind for i in layout.spec.items}, copies=dict(layout.copies),
-                  faces={k: dict(v) for k, v in layout.faces.items()},
-                  closed={k: dict(v) for k, v in layout.closed.items()}, order=order,
-                  diameters=dict(layout.diameters), hollows=dict(layout.hollows))  # fmt: skip
+    made = _made_so_far(layout)
     across = [_at(side, k / 8) for side in mouth.pieces() for k in range(8)]
     (c1, c2), (h1, h2) = mouth.centre, mouth.half
     across += [(c1 + h1 * a, c2 + h2 * b) for a in (-0.6, -0.3, 0.0, 0.3, 0.6) for b in (-0.6, -0.3, 0.0, 0.3, 0.6)
@@ -2521,12 +2521,7 @@ def _next_moved(item: Item, face: FlatFace, point: Vec, motion: Motion, layout: 
     from forge_checks.oracle import oracle
     from forge_checks.outlines import _at
 
-    order = tuple(step for step in _order(layout.made, layout)
-                  if step.edges is not None or not _entry(layout.items[step.item].kind).made_last)  # fmt: skip
-    made = Placed(kinds={i.id: i.kind for i in layout.spec.items}, copies=dict(layout.copies),
-                  faces={k: dict(v) for k, v in layout.faces.items()},
-                  closed={k: dict(v) for k, v in layout.closed.items()}, order=order,
-                  diameters=dict(layout.diameters), hollows=dict(layout.hollows))  # fmt: skip
+    made = _made_so_far(layout)
     mouth = _mouth(item, layout, face, face.frame.plane(point))
     across = [_at(side, k / 32) for side in mouth.pieces() for k in range(32)]
     (c1, c2), (h1, h2) = mouth.centre, mouth.half
@@ -2535,6 +2530,39 @@ def _next_moved(item: Item, face: FlatFace, point: Vec, motion: Motion, layout: 
     base = np.array([motion.point(face.frame.point(u, v)) for u, v in across], dtype=np.float64)
     n = np.asarray(motion.vector(face.frame.n), dtype=np.float64)
     return _comes_out(item, base, n, oracle(layout.spec, made), layout)
+
+
+def _made_so_far(layout: _Layout) -> Placed:
+    """What is placed so far, as the oracle makes it (its roundings made last not made yet): what a cut through the
+    next face is found on."""
+    order = tuple(step for step in _order(layout.made, layout)
+                  if step.edges is not None or not _entry(layout.items[step.item].kind).made_last)  # fmt: skip
+    return Placed(kinds={i.id: i.kind for i in layout.spec.items}, copies=dict(layout.copies),
+                  faces={k: dict(v) for k, v in layout.faces.items()},
+                  closed={k: dict(v) for k, v in layout.closed.items()}, order=order,
+                  diameters=dict(layout.diameters), hollows=dict(layout.hollows))  # fmt: skip
+
+
+def _next_keyway(item: Item, axis: Vec, point: Vec, direction: Vec, layout: _Layout) -> float:
+    """How deep a keyway through the next face goes from its point (revision 28, step 4), as :func:`_next_round` finds
+    a hole's: its mouth its outline on the plane touching the side along the line through its point (``axis`` the
+    side's, where it is), its width round the side and its length along it, asked round its rim and within it."""
+    import numpy as np
+
+    from forge_checks.oracle import oracle
+    from forge_checks.outlines import _at
+
+    width, length = _mm(item, "width"), _mm(item, "length")
+    r = width / 2 if _choice(item, "ends") == "round" else 0.0
+    mouth = Outline.rect(width / 2, length / 2, corners=(r, r, r, r))
+    across = [_at(side, k / 32) for side in mouth.pieces() for k in range(32)]
+    across += [(width / 2 * a, length / 2 * b) for a in (-0.6, -0.3, 0.0, 0.3, 0.6) for b in (-0.6, -0.3, 0.0, 0.3, 0.6)]
+    n = np.asarray(direction, dtype=np.float64)
+    along = np.asarray(axis, dtype=np.float64)
+    round_ = np.cross(along, n)
+    p = np.asarray(point, dtype=np.float64)
+    base = np.array([p + u * round_ + v * along for u, v in across], dtype=np.float64)
+    return _comes_out(item, base, n, oracle(layout.spec, _made_so_far(layout)), layout)
 
 
 def _next_round(item: Item, point: Vec, direction: Vec, radius: float, layout: _Layout) -> float:
@@ -2546,12 +2574,7 @@ def _next_round(item: Item, point: Vec, direction: Vec, radius: float, layout: _
 
     from forge_checks.oracle import oracle
 
-    order = tuple(step for step in _order(layout.made, layout)
-                  if step.edges is not None or not _entry(layout.items[step.item].kind).made_last)  # fmt: skip
-    made = Placed(kinds={i.id: i.kind for i in layout.spec.items}, copies=dict(layout.copies),
-                  faces={k: dict(v) for k, v in layout.faces.items()},
-                  closed={k: dict(v) for k, v in layout.closed.items()}, order=order,
-                  diameters=dict(layout.diameters), hollows=dict(layout.hollows))  # fmt: skip
+    made = _made_so_far(layout)
     n = np.asarray(direction, dtype=np.float64)
     helper = np.array([1.0, 0.0, 0.0]) if abs(n[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
     e1 = np.cross(helper, n)
@@ -3003,16 +3026,26 @@ def _round_hole(item: Item, side: RoundSide, host: tuple[str, int, str], index: 
 
 
 def _round_slot(item: Item, side: RoundSide, host: tuple[str, int, str], index: int, point: Vec,
-                direction: Vec) -> Copy:  # fmt: skip
+                direction: Vec, layout: _Layout) -> Copy:  # fmt: skip
     """A keyway (slot.md, "Round a side"): its outline in the plane touching the side along the line through its point,
     its length along the side's axis and its width round it, in square to that plane to its depth from it, or right
-    through (out of a solid rod's far side; into a tube's bore, until it is in it all across)."""
-    if not side.outward or side.half is not None or side.local is not None:
-        raise PlaceError(item.id, "a slot goes into the side of a rod, a boss or a tube from outside, not round what "
-                         "stands on a turned item's face, for now")  # fmt: skip
-    if isinstance(end_of(item), (ThroughNext, ThroughEverything, UpToFace)):
-        raise PlaceError(item.id, "round a side, a slot goes in to a depth or right through, for now")
-    depth = _side_through(item, side, _mm(item, "width") / 2) if _through(item) else _mm(item, "depth")
+    through (out of a solid rod's far side; into a tube's bore, until it is in it all across). Through the next face,
+    through everything or up to a face (revision 28, step 4): found where it is, as a hole's round a side is (round the
+    side of what stands on a turned or leaning item's face, placed upright, where it is moved to: :func:`_on_hosts`)."""
+    if not side.outward or side.half is not None:
+        raise PlaceError(item.id, "a slot goes into the side of a rod, a boss or a tube from outside, not out of a bore "
+                         "or into a tab's round end, for now")  # fmt: skip
+    end = end_of(item)
+    if isinstance(end, (ThroughNext, ThroughEverything, UpToFace)) and layout.upright:
+        depth = (end.reaches or 1.0) if isinstance(end, ThroughNext) else 1.0
+    elif isinstance(end, UpToFace):
+        depth = _up_to_at(item, point, direction, layout)
+    elif isinstance(end, ThroughNext):
+        depth = _next_keyway(item, side.placed_frame.n, point, direction, layout)
+    elif isinstance(end, ThroughEverything):
+        depth = _everything_at(point, direction, layout)
+    else:
+        depth = _side_through(item, side, _mm(item, "width") / 2) if _through(item) else _mm(item, "depth")
     return Copy(item.id, index, host, point, direction, None, span=(0.0, depth))
 
 

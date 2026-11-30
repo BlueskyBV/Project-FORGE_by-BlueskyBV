@@ -81,7 +81,7 @@ __all__ = [
 
 #: Changes whenever what the writer is told changes, so a recorded answer is
 #: never replayed against instructions it wasn't written for.
-GUIDE_VERSION = 41
+GUIDE_VERSION = 42
 
 #: The worked example the writer is shown: a brief written for it (not from
 #: the corpus or a blind set), and a draft the checks pass with no problem,
@@ -804,8 +804,9 @@ from its point out, as a round side. A slot goes round a rod's, a boss's or \
 a tube's side as a keyway: "along" the side's axis, its outline on the \
 plane touching the side along the line through its point ("width" round \
 the side, "length" along it), square to that plane to its "depth" from it, \
-or "through" (a tube's wall into its bore, a solid rod across it); at any \
-"angle", a circle of them too. On \
+or "through" (a tube's wall into its bore, a solid rod across it), \
+"through_next", "through_all" or "up_to" a flat face square to it, as a \
+hole there; at any "angle", a circle of them too. On \
 a ball's or a dome's "surface" ("schema_version": "1.6"), a hole, a boss or \
 a post is placed by "latitude" (from its equator towards its pole, which is \
 the way it stands; 90 deg is the pole) and "angle" round the pole, as round \
@@ -878,13 +879,13 @@ stepped shaft's deep centre hole is cut from the end of the step made last). \
 to a flat face (a turned or leaning item's too, square to it where it is), \
 from a flat face, round a rod's side from outside, on a ball's or a \
 dome's surface or a cone's side, or into a tab's round end, each copy \
-from its own point; not leaning, nor a keyway, for now. A hole may \
+from its own point; not leaning, for now. A hole may \
 also go "through_next" from a round side's outside, a \
 ball's or a dome's surface, a cone's side or a round tab's end, along its \
 axis: right across a rod, through a tube's wall into its bore, out of a \
 dome's flat face (where "through" there can't say how far: a dome, a ball \
 standing on something, a cone, a tab's end); and "through_all" from the \
-same but a tab's end (round a rod and on past what is beside it); and any \
+same (round a rod and on past what is beside it); and any \
 cut through the next face or through everything on a turned item's face \
 or a leaning item's far face or side (out through a leaning boss and the \
 plate it leans on).

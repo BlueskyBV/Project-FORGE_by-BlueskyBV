@@ -5,9 +5,9 @@ and up to a face").
   surface, a hole goes up to the plane of a flat face square to it where it
   is, as from a flat face: each copy its own depth from its own point. A
   copy not square to the face is asked about; one deeper than the material
-  under it, as a blind one is; a keyway doesn't, for now (a tab's round
-  end does since revision 28's step 4, and what stands on a turned item's
-  face since revision 26's item 7).
+  under it, as a blind one is; a keyway so too, a tab's round end and what
+  stands on a turned item's face (revision 28's step 4, revision 26's item
+  7).
 - **Built and judged**: a hole down from a dome's top to 2 mm above the
   block it stands on, its tool not carried past its floor; made 1 mm
   deeper, it fails.
@@ -109,6 +109,10 @@ class Placed(unittest.TestCase):
         b, d = _rod(180.0)
         self.assertEqual(_problems(b, d), [])
         self.assertAlmostEqual(_depths(b, d)[0] or 0.0, 7.0, places=9)
+        # A keyway so, its floor in that plane (revision 28, step 4).
+        b, d = _rod(180.0, kind="slot")
+        self.assertEqual(_problems(b, d), [])
+        self.assertAlmostEqual(_depths(b, d)[0] or 0.0, 7.0, places=9)
 
     def test_what_is_asked_and_what_isn_t_made_yet(self) -> None:
         b, d = _dome(latitude=60.0)
@@ -120,9 +124,6 @@ class Placed(unittest.TestCase):
         b, d = _rod(0.0, offset=3.0)  # from the rod's side facing the wall: 2 mm to the plane, 3 back from it
         self.assertIn(("fault", "/items/3/depth/up_to", "the plane of wall's -x face, 3 mm back, isn't behind "
                        "hole's mouth"), [(k, a, m.split(" (it rests")[0]) for k, a, m in _problems(b, d)])  # fmt: skip
-        b, d = _rod(180.0, kind="slot")
-        self.assertIn(("unable", "/items/3", "round a side, a slot goes in to a depth or right through, for now"),
-                      _problems(b, d))  # fmt: skip
 
 
 def _built(b: Any, d: dict[str, Any]) -> tuple[Any, Any]:
