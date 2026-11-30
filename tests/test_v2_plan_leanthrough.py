@@ -6,11 +6,12 @@ far face: along its axis through its own material to the plate, and on until all
 sin) / cos`` more, ``a`` how far its outline reaches along the lean.
 
 - **Placed:** as deep as that, each copy its own (a row along the lean,
-  each its own material over the plate); the solver and the judge each
-  put it there.
+  each its own material over the plate); so down through what stands on
+  its far face or is cut into it (a boss, a block turned on it, a pocket's
+  floor); the solver and the judge each put it there.
 - **Said:** on a face without the same material under all it crosses (a
-  dome's flat face), or leaning on a turned item's side, UNABLE (the
-  judge refuses it too); coming out under a block standing under the
+  dome's flat face), leaning on a turned item's side, or a leaning hole
+  through what stands on it, UNABLE (the judge refuses it too); coming out under a block standing under the
   plate, asked about, as a hole through an upright boss, or a hole or a
   pocket through a turned block, and the plate is now too; beside it, not.
 - **Built and judged:** each passes its own spec's judge, the second
@@ -73,6 +74,11 @@ SLOT = {"id": "h", "kind": "slot", "words": [0], "length": _a(8), "width": _a(3)
         "on": {"item": "b", "face": "+z"}, "place": {"u": MIDDLE, "v": MIDDLE}}  # fmt: skip
 ROW = {"row": {"count": {"count": 2, "from": {"assumed": "two"}}, "pitch": _a(6),
                "axis": {"choose": "u", "from": {"assumed": "along it"}}}}  # fmt: skip
+#: What stands on a leaning item's far face: a boss, a block turned 30 degrees.
+ON_TOP = {"id": "t", "kind": "boss", "words": [0], "diameter": _a(10), "height": _a(6), "on": {"item": "b", "face": "+z"},
+          "place": {"u": MIDDLE, "v": MIDDLE}}  # fmt: skip
+TURNED_ON_TOP = {"id": "t", "kind": "block", "words": [0], "length": _a(10), "width": _a(8), "height": _a(5),
+                 "on": {"item": "b", "face": "+z"}, "place": {"u": MIDDLE, "v": MIDDLE, "turn": _a(30, "deg")}}  # fmt: skip
 
 
 def _part(*items: dict[str, Any]) -> dict[str, Any]:
@@ -109,6 +115,17 @@ CASES: dict[str, tuple[dict[str, Any], tuple[float, ...]]] = {
     "a row of two holes along its lean": (
         _part({**POST, **_lean(20, "+x")}, {**_hole("+z"), "place": {"u": MIDDLE, "v": MIDDLE, "pattern": ROW}}),
         tuple(_deep(12.0 - u * math.tan(math.radians(20)), 2.0, 20) for u in (-3.0, 3.0))),
+    # And down through what stands on it or is cut into it: its own height, the post's 12 on its axis, the plate.
+    "a hole through a boss standing on its top": (
+        _part({**POST, **_lean(20, "+x")}, ON_TOP, {**_hole("+end"), "on": {"item": "t", "face": "+end"}}),
+        (_deep(6.0 + 12.0, 2.0, 20),)),
+    "a hole through a block turned on its top": (
+        _part({**POST, **_lean(20, "+x")}, TURNED_ON_TOP, {**_hole("+z"), "on": {"item": "t", "face": "+z"}}),
+        (_deep(5.0 + 12.0, 2.0, 20),)),
+    "a hole through the floor of a pocket in its top": (
+        _part({**POST, **_lean(20, "+x")}, {**POCKET, "id": "t", "depth": _a(4), "length": _a(10), "width": _a(8)},
+              {**_hole("+z"), "on": {"item": "t", "face": "bottom"}}),
+        (_deep(12.0 - 4.0, 2.0, 20),)),
 }
 
 
@@ -152,9 +169,11 @@ class Said(unittest.TestCase):
                   "place": {"x": MIDDLE, "y": MIDDLE, "turn": _a(30, "deg")}}  # fmt: skip
         on_turned = {**BOSS, "diameter": _a(8), "height": _a(6), "on": {"item": "k", "face": "+x"},
                      "place": {"u": MIDDLE, "v": MIDDLE}, **_lean(20, "+u")}  # fmt: skip
+        leaning = {**_hole("+end"), "on": {"item": "t", "face": "+end"}, **_lean(10, "+u")}
         for name, items, words in (
             ("on a dome's flat face", [dome, on_dome, _hole("+end", diameter=_a(3))], "would come out on more than one far face"),
             ("on a turned block's side", [PLATE, turned, on_turned, _hole("+end", diameter=_a(3))], "leans on a turned or leaning"),
+            ("leaning, through a boss on its top", [PLATE, {**POST, **_lean(20, "+x")}, ON_TOP, leaning], "leaning"),
         ):  # fmt: skip
             with self.subTest(name):
                 found = draft("p", copy.deepcopy(items))
@@ -176,7 +195,12 @@ class Said(unittest.TestCase):
         turned = {**BLOCK, "place": {"x": MIDDLE, "y": MIDDLE, "turn": _a(30, "deg")}}
         off = {"u": {"offset": _a(8)}, "v": MIDDLE}
         x, y = 8.0 * _cos_sin(30)[0], 8.0 * _cos_sin(30)[1]
+        # Through a boss on a post's top, the post leaning so at the plate's middle: out 8 tan 20 back from there.
+        stacked = ({**POST, **_lean(20, "+x")}, ON_TOP, {**_hole("+end"), "on": {"item": "t", "face": "+end"}})
+        back = -8.0 * math.tan(math.radians(20))
         for name, part, asked in (("leaning, under it", _part(leaning, _hole("+end"), _under(out, 0.0)), True),
+                                  ("on what stands on it, under it", _part(*stacked, _under(back, 0.0)), True),
+                                  ("on what stands on it, beside it", _part(*stacked, _under(back + 10.0, 0.0)), False),
                                   ("leaning, beside it", _part(leaning, _hole("+end"), _under(out + 10.0, 0.0)), False),
                                   ("upright, under it", _part(BOSS, _hole("+end"), _under(0.0, 0.0)), True),
                                   ("upright, beside it", _part(BOSS, _hole("+end"), _under(10.0, 0.0)), False),

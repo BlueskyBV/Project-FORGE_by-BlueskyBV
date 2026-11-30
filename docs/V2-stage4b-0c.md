@@ -2980,7 +2980,21 @@ built, each designed (and its decisions written here) when it is reached:
    solver finds it), and `test_v2_plan_leanhollow.py` (right through a
    hollowed leaning block's inside floor and the plate, which was said).
    The generator draws it through a hollowed leaning block's floor too
-   (its `leant`).
+   (its `leant`). And down through what stands on the far face or is cut
+   into it (designed and built with the second part): a hole through a
+   boss standing on a leaning post's top, or a block turned on it, or a
+   pocket's floor in it, every program had going through the boss and the
+   post's own material only, its far end at the plate's top, a hole closed
+   there by the plate, though right through. The material under its mouth
+   comes down to the leaning item's far face (the solver's
+   `geometry.reaches_slant`, the judge's `_slant_under`: a pocket's floor
+   to its face, a standing item's far face to its host's where its mouth
+   is over it), and it goes on through what the item leans on as a cut on
+   that far face does (`_through_leaning_far` from the leaning item down
+   the stack, `_leaner_under`; its exit asked about so too): square to the
+   far face, along the leaning item's axis; a leaning cut there, UNABLE,
+   for now (V2-gaps.md). The generator draws no cut right through what
+   stands on a leaning far face (its far face keeps no exit).
 
    *Its second part, what stands round a leaning item's round side
    (designed and built 30 November 2026).* A boss, a post, a tab or a rib
@@ -3033,12 +3047,39 @@ built, each designed (and its decisions written here) when it is reached:
 6. **A turned item's floors and far faces over material that isn't the same
    under all of it** (`_turned_floor`, `_far_material`): its host's
    material, read where its host is upright and moved, under it, as over
-   any other flat face.
+   any other flat face. Done (30 November 2026): a turned pocket's floor on
+   a face without the same material under all of it (a ledge's top over an
+   edge, a dome's flat face) is what was under its face less its depth,
+   read along that face's axes (the solver's `Less.turn`, read through
+   `_into_host` as a turned far face's host is; the judge's `Less.turn`,
+   through `_on_host` and `_host_outline`), where it was closed. A turned
+   item's far face on a turned or leaning item's face was already read so:
+   it stands as on that face upright (both programs place it on the face
+   with its `local` undone), so `_far_material`'s two closings for a moved
+   host never ran; they are gone, and what is left closes it round a side,
+   on a ball or on a cone, where nothing is turned (a guard: V2-gaps.md).
+   Tests: `tests/test_v2_plan_turnedfloor.py` (holes into and right through
+   a turned pocket's floor over a ledge's edge and on a dome's flat face, a
+   hole into and right through a block turned on a leaning post's top:
+   placed alike, built and judged, the second kernel agreeing; read
+   unturned, a blind hole there would be asked about). The generator
+   draws nothing in a pocket's floor.
 7. **What Forge doesn't turn yet, on a turned face** (`_flat_instances`),
    and **up to a face round the side of what stands on a turned or leaning
    item's face** (`_curved_end`): each kind's outline turned with its face;
    the side's axis, where it is moved to, square to the face it is cut up
-   to.
+   to. Its second half done (30 November 2026): a hole up to a face round
+   the side of what stands on a turned or leaning item's face, round a
+   leaning cylinder's or boss's own side, or on a ball or a cone there,
+   where it was UNABLE, goes from each copy's point where it is moved to,
+   as from any curved face: the solver moves the points `_curved_up_to`
+   reads by the face's motion (`_curved_end` is gone); the judge finds the
+   depth after moving each copy, as through the next face and through
+   everything there. And the judge read the face it is cut up to as with
+   its item upright, so a hole up to a turned item's own side (from its
+   other side, or from a dome on it) wasn't square to it where every
+   other program had it so: it reads where the face is now
+   (`_up_to_at`'s `placed_frame`). Tests: `tests/test_v2_plan_uptomoved.py`.
 
 **What bc5e066's exit pairs found.** Besides 2624 and 4338 (above), seven
 parts had a body at its own place that the solver asked about, filling a

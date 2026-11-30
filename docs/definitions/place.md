@@ -102,10 +102,15 @@ floor, a leaning item's far face), it is as with the item upright
 is wholly over its host's face, the host's material there too, read along
 the host's axes, so a blind cut fits in the least of that under it and one
 right through goes as deep as the most. Under a turned pocket's floor is
-the material under its face less its depth, where that face has the same
-material under all of it; a turned pocket cut into any other face has a
-floor that takes nothing yet. A turned cut's other faces take nothing yet,
-nor do a leaning item's but its far face and its sides (below).
+the material under its face less its depth: where that face has the same
+material under all of it, that; on any other face, what is under its face
+at each point of its floor, read along that face's axes, less its depth
+(a pocket turned in a ledge's top over an edge: over the host, the ledge's
+and the host's; over the overhang, the ledge's). On a turned or leaning
+item's face, a turned item stands as on that face upright, and its far
+face is moved with it, the material under it read so. A turned cut's other
+faces take nothing yet, nor do a leaning item's but its far face and its
+sides (below).
 
 ### A turned item's faces
 
@@ -227,9 +232,13 @@ material under all it crosses there (the same under all of it, else Forge
 can't make it yet) and `a` how far its outline reaches along the lean (a
 hole's radius; any other cut's, the box round its outline). It comes out
 of that face's far side `T tan(tilt)` on against the lean from where its
-axis meets the face, and what stands there over it is asked about. Leaning
-on a turned or leaning item's face, Forge can't make it yet; nor one
-through everything or up to a face, there, for now. A cut through the next
+axis meets the face, and what stands there over it is asked about. So does
+a cut right through what stands on the far face square to it or what is
+cut into it (a boss on it, a block turned on it, a pocket's floor), along
+the leaning item's axis, through its own height and on as through the far
+face. Leaning on a turned or leaning item's face, or a leaning cut right
+through there, Forge can't make yet; nor one through everything or up to a
+face, there, for now. A cut through the next
 face goes on along its axis until it comes out all across its mouth,
 through the face it leans on and what is under that (sizes.md, "Through
 the next face"), as on a turned item's faces.

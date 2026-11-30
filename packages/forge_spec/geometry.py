@@ -77,6 +77,7 @@ __all__ = [
     "outline_on_face",
     "outline_within",
     "reach",
+    "reaches_slant",
     "rect",
     "rounded_rect",
     "shape_meets_face",
@@ -199,13 +200,15 @@ def _into_host(footprint: Footprint, p1: float, p2: float, turn: float) -> list[
 class Less:
     """A pocket's floor: the material under the face it was cut into, less its depth (frame.md).
 
-    ``base`` is that face, in the same axes; ``at`` this face's centre on it,
-    along those axes from its centre.
+    ``base`` is that face, in the same axes (or, a turned pocket's floor, turned ``turn`` degrees from them in its
+    plane: V2-stage4b-0c.md 3.5, revision 26, item 6); ``at`` this face's centre on it, along those axes from its
+    centre.
     """
 
     base: FlatFace
     at: tuple[float, float]
     depth: float
+    turn: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -1411,9 +1414,15 @@ def least_material_under(
     """
     steps: list[_Step] = []
     while True:
-        if face.less is not None:
-            steps.append(_Step(less=face.less.depth))
-            p1, p2, face = p1 + face.less.at[0], p2 + face.less.at[1], face.less.base
+        less = face.less
+        if less is not None and less.turn != 0.0:
+            # A turned pocket's floor: the footprint in its base's axes, each piece of it (revision 26, item 6).
+            pieces = [(f, q1 + less.at[0], q2 + less.at[1]) for f, q1, q2 in _into_host(footprint, p1, p2, less.turn)]
+            found = min(least_material_under(less.base, *piece) for piece in pieces) - less.depth
+            break
+        if less is not None:
+            steps.append(_Step(less=less.depth))
+            p1, p2, face = p1 + less.at[0], p2 + less.at[1], less.base
             continue
         if isinstance(face.depth_model, Slant):  # a leaning item's far face: its own material, over nothing else
             found = _slanted(face, face.depth_model, footprint, p1, p2, 1.0)
@@ -1446,6 +1455,38 @@ def least_material_under(
     return found
 
 
+def reaches_slant(face: FlatFace, footprint: Footprint, p1: float, p2: float) -> int | None:
+    """Whether the material under a footprint at (p1, p2) comes down, under any of it, to a leaning item's far face (a
+    :class:`Slant`), the material under which is that item's own (V2-stage4b-0c.md 3.5, revision 26, item 5): down
+    the stack of faces as :func:`most_material_under` reads it, a pocket's floor to what it was cut into, a standing
+    item's far face to its host's where it is over it. How many faces down (0: the face itself); None where it
+    doesn't."""
+    for down in range(64):
+        if isinstance(face.depth_model, Slant):
+            return down
+        less, over = face.less, face.over
+        if less is not None:
+            pieces = _into_host(footprint, p1, p2, less.turn) if less.turn != 0.0 else [(footprint, p1, p2)]
+            footprint, p1, p2 = pieces[0][0], pieces[0][1] + less.at[0], pieces[0][2] + less.at[1]
+            face = less.base
+            continue
+        if over is None:
+            return None
+        if face.turn != over.host.turn:
+            pieces = [(f, q1 + over.at[0], q2 + over.at[1])
+                      for f, q1, q2 in _into_host(footprint, p1, p2, face.turn - over.host.turn)]  # fmt: skip
+            meeting = [piece for piece in pieces if _footprint_meets(over.host, *piece)]
+            if not meeting:
+                return None
+            footprint, p1, p2 = meeting[0]
+        elif _footprint_meets(over.host, footprint, p1 + over.at[0], p2 + over.at[1]):
+            p1, p2 = p1 + over.at[0], p2 + over.at[1]
+        else:
+            return None
+        face = over.host
+    return None
+
+
 def most_material_under(
     face: FlatFace, footprint: Footprint, p1: float, p2: float
 ) -> float:
@@ -1470,9 +1511,15 @@ def most_material_under(
     """
     steps: list[_Step] = []
     while True:
-        if face.less is not None:
-            steps.append(_Step(less=face.less.depth))
-            p1, p2, face = p1 + face.less.at[0], p2 + face.less.at[1], face.less.base
+        less = face.less
+        if less is not None and less.turn != 0.0:
+            # A turned pocket's floor: the footprint in its base's axes, each piece of it (revision 26, item 6).
+            pieces = [(f, q1 + less.at[0], q2 + less.at[1]) for f, q1, q2 in _into_host(footprint, p1, p2, less.turn)]
+            found = max(most_material_under(less.base, *piece) for piece in pieces) - less.depth
+            break
+        if less is not None:
+            steps.append(_Step(less=less.depth))
+            p1, p2, face = p1 + less.at[0], p2 + less.at[1], less.base
             continue
         if isinstance(face.depth_model, Slant):  # a leaning item's far face: its own material, over nothing else
             found = _slanted(face, face.depth_model, footprint, p1, p2, -1.0)
