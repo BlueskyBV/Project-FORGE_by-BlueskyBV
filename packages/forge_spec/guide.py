@@ -81,7 +81,7 @@ __all__ = [
 
 #: Changes whenever what the writer is told changes, so a recorded answer is
 #: never replayed against instructions it wasn't written for.
-GUIDE_VERSION = 43
+GUIDE_VERSION = 44
 
 #: The worked example the writer is shown: a brief written for it (not from
 #: the corpus or a blind set), and a draft the checks pass with no problem,
@@ -813,7 +813,8 @@ a ball's or a dome's "surface" ("schema_version": "1.6"), a hole, a boss or \
 a post is placed by "latitude" (from its equator towards its pole, which is \
 the way it stands; 90 deg is the pole) and "angle" round the pole, as round \
 a side; a circle of them goes round the pole; a hole there has a depth (right \
-through only a whole ball standing on nothing). A boss's or a post's far \
+through only a ball or a dome standing on nothing: through a dome, out of its \
+flat face round its centre). A boss's or a post's far \
 face there takes things, named as with it at the pole and placed along its \
 own "u" and "v": the material under it is its own height and the ball's \
 along its axis, the least of it over all of it (on a dome, less towards its \

@@ -383,16 +383,22 @@ pole**:
   point, its foot following the ball's curve. A post's length runs round
   the pole (east), its width along the meridian.
 - It is placed as at the pole, then turned about the ball's centre, down to
-  its latitude and round to its angle; its faces take nothing, for now. Its
+  its latitude and round to its angle; a boss's or a post's far face and
+  its sides, from its point out, take things, placed on as with it at the
+  pole, then moved with it (revision 28, steps 1 and 3). Its
   edges, its joint with the ball and a hole's mouth are rounded or
   chamfered as edges.md, "Round a side, and on a ball's surface or a cone's
   side", says.
 - A `circle` or an `arc` of copies goes round the pole at its latitude.
 - What it covers must stay on the surface: above a dome's rim, above a
   standing ball's equator (below it is what it stands on). A hole goes right
-  through a whole ball standing on nothing only, for now; otherwise it has a
-  depth no more than the material under it, or goes through the next face,
-  through everything, or up to a flat face square to it (sizes.md).
+  through a ball or a dome standing on nothing only, for now: through a
+  whole ball, across it; through a dome, along its axis through the dome's
+  centre on its flat face, until it is out of that face all across,
+  `R + r cot(latitude)` in (revision 28, step 4; coming out under what
+  stands on that face is asked about). Otherwise it has a depth no more
+  than the material under it, or goes through the next face, through
+  everything, or up to a flat face square to it (sizes.md).
 - Only holes, bosses and posts go on a ball's surface, for now, and not on
   a hollowed ball's.
 

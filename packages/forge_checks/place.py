@@ -2899,9 +2899,12 @@ def _ball_copies(item: Item, ball: RoundBall, host: tuple[str, int, str], layout
             if isinstance(end_of(item), (ThroughNext, ThroughEverything, UpToFace)):
                 depth = 0.0  # found where it is (item 2b's third step; up to a face, its fourth), below
             elif _through(item):
-                if ball.standing or ball.dome:
-                    raise PlaceError(item.id, "right through a whole ball only, standing on nothing, for now")
+                if ball.standing:
+                    raise PlaceError(item.id, "right through a ball or a dome standing on nothing only, for now")
                 depth = ball.material
+                if ball.dome:  # through its centre on its flat face, until out of that face all across (revision 28)
+                    c_l, s_l = turn(latitude)
+                    depth = ball.radius + reach * c_l / s_l
             else:
                 depth = _mm(item, "depth")
             copy = Copy(item.id, index, host, pole, frame.n, None, span=(0.0, depth))

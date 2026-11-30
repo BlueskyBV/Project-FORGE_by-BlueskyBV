@@ -62,6 +62,8 @@ def _hole(chain: Chain, ctx: Context, item: Item, copy: Instance, face: Face,
     start = _start(face)
     if isinstance(face, (SideFace, BallFace, ConeFace)):
         found = cut_depth(item, copy, ctx.layout)  # through the next face, as the preview found it (2b's third step)
+        if found is None and copy.depth is not None:  # right through a dome, as the solver found it (revision 28)
+            found = copy.depth
         depth = (
             found if found is not None
             else face.most_material_under((disc(radius),)) if _through(item) else _mm(item, "depth")

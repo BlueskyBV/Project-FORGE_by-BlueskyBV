@@ -3396,6 +3396,28 @@ each designed when it is reached:
    round its flat floor (`flat_cut_chains`). Tests:
    `tests/test_v2_plan_rimzone.py`.
 
+8. *More on a ball: right through a dome standing on nothing (designed and
+   built 30 November 2026).* A hole right through a dome that is the first
+   body goes along its axis, which runs through the dome's centre on its
+   flat face, until it is out of that face all across, `R + r
+   cot(latitude)` in (`R` at its pole; its foot kept clear of the rim keeps
+   all of it coming out of the flat face), where it was UNABLE (the
+   solver's `_ball_instances`, the judge's `_ball_copies`; the planner
+   builds it as deep as the solver found it). Coming out of the flat face
+   under what stands there is asked about (`_check_dome_exit`, the ellipse
+   it comes out in held to the disc `r / sin(latitude)` round the centre).
+   Right through a ball or a dome standing on something still waits
+   (V2-gaps.md: through it and on through what it stands on, as through a
+   leaning item's far face, at a slant, out of that item's far side or one
+   of its sides). The generator draws it now and then, where it would draw
+   one on a dome (not where something is on its flat face where it comes
+   out, which it takes there). Tests: `tests/test_v2_plan_domethrough.py`
+   (at its pole, at latitude 50, a circle of three: placed alike, as deep,
+   built and judged, the second kernel agreeing, a millimetre short
+   caught; standing on something said and refused; under a boss on its
+   flat face asked, beside it not; the generator's own shape, placed where
+   drawn).
+
 **What bc5e066's exit pairs found.** Besides 2624 and 4338 (above), seven
 parts had a body at its own place that the solver asked about, filling a
 cut made before it, where the generator had kept it a millimetre clear:

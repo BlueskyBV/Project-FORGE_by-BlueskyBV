@@ -3005,8 +3005,8 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
     if strict:
         if latitude - spread < ball.lowest + 2 * margin or latitude > 90.0:
             raise DoesNotFitError(f"{f.id} runs past where the ball's surface ends")
-        if through and (ball.dome or ball.standing):
-            raise DoesNotFitError(f"{f.id}: right through a whole ball standing on nothing only")
+        if through and ball.standing:
+            raise DoesNotFitError(f"{f.id}: right through a ball or a dome standing on nothing only")
         if cut and f.depth is not None:
             least = r + math.sqrt(r * r - reach * reach)
             if ball.dome:
@@ -3028,14 +3028,26 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
                     raise DoesNotFitError(f"{f.id}'s copies meet inside {ball.key[0]}")
     host = ball.key[0]
     beside = {host, *(c.host[0] for c in part.copies.get(host, []) if c.host is not None)}
+    # Right through a dome standing on nothing (revision 28, step 4): through its centre on its flat face, until out of
+    # that face all across, r + h1 cot(latitude) in; a whole ball's, across it.
+    c_l, s_l = _cos_sin(latitude)
+    through_depth = r + h1 * c_l / s_l if ball.dome and s_l > 1e-9 else 2 * r
+    if through and ball.dome and strict:  # not where something is on its flat face, which it comes out of
+        for a in angles:
+            out = ball.ways(a, latitude)[0]
+            for g, foot in _crossings(part, ball.centre + r * out, out, h1, through_depth):
+                if any(not foot.clear_of(other, GAP) for other in g.taken):
+                    raise DoesNotFitError(f"{f.id} right through comes out where something is on {g.key[0]}")
     made = []
     for k, a in enumerate(angles):
         out, east, south = ball.ways(a, latitude)
         p = ball.centre + r * out
         copy_index = index + k
         if cut:
-            depth = (alls[k] if alls is not None else 2 * r if through
+            depth = (alls[k] if alls is not None else through_depth if through
                      else found[0] if found is not None else float(f.depth or 0.0))  # fmt: skip
+            if through and ball.dome:  # where it comes out of its flat face, it is taken there
+                _taken_where_it_crosses(part, p, out, h1, depth)
             solid = Prism(_t(p), _t(east), _t(south), _t(out), (h1, h2), h1, -depth, 0.0)
             past = through or everything or (found is not None and found[1])  # out into air past its far end
             step = Step(f.id, copy_index, False, solid, (REACH if past else 0.0, REACH))

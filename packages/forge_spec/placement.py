@@ -2507,11 +2507,18 @@ def _ball_instances(item: Item, face: BallFace, host: tuple[str, int, str], layo
                        f"{item.id}, {spread:g}\u00b0 round the ball from its point at latitude {latitude:g}\u00b0, "
                        f"runs {where}", [*sizes, *([place.latitude] if place is not None else [])])  # fmt: skip
         return []
-    if severs and (face.standing or face.dome) and not isinstance(end_of(item), (ThroughNext, ThroughEverything)):
+    if severs and face.standing and not isinstance(end_of(item), (ThroughNext, ThroughEverything)):
         layout.issue("unable", at + pointer("depth"),
-                     "Forge cuts right through a whole ball only, standing on nothing, for now: go through the next "
-                     f"face, or through everything, or give the hole into {host[0]} a depth")  # fmt: skip
+                     "Forge cuts right through a ball or a dome standing on nothing only, for now: go through the "
+                     f"next face, or through everything, or give the hole into {host[0]} a depth")  # fmt: skip
         return []
+    # Right through a dome standing on nothing (revision 28, step 4): along its axis, through the dome's centre on its
+    # flat face, until it is out of that face all across, ``R + r cot(latitude)`` in (its foot clear of the rim keeps
+    # its far side in the flat face: ``r <= R sin(latitude)``).
+    through_dome: float | None = None
+    if severs and face.dome and not isinstance(end_of(item), (ThroughNext, ThroughEverything)):
+        c_l, s_l = _turn(latitude)
+        through_dome = face.radius + far * c_l / s_l
     frame = face.frame
     pole = face.frame_at((1.0, 0.0), (0.0, 1.0))
     motions: list[Rigid | None] = []
@@ -2536,8 +2543,8 @@ def _ball_instances(item: Item, face: BallFace, host: tuple[str, int, str], layo
         _check_ball_overlaps(item, face, angles, latitude, far, layout, at, first)
     out: list[_Copy] = []
     for k, motion in enumerate(motions):
-        out.append(_Copy(Instance(item.id, 0, pole.origin, pole.n, host, axes if entry.adds else None,
-                                  depth=depths[k] if depths else _next_on(item)),
+        depth = depths[k] if depths else through_dome if through_dome is not None else _next_on(item)
+        out.append(_Copy(Instance(item.id, 0, pole.origin, pole.n, host, axes if entry.adds else None, depth=depth),
                          face.wall, face.depth_sources, motion=motion))  # fmt: skip
     return out
 
@@ -3388,6 +3395,38 @@ def _in_its_way(outline: Sequence[Part], mouth_turned: Shape | None, cut: Instan
     return True
 
 
+def _check_dome_exit(item: Item, cut: Instance, ball: BallFace, standing: Mapping[tuple[str, int, str], list[Instance]],
+                     layout: Layout, position: int) -> None:  # fmt: skip
+    """Right through a dome standing on nothing (revision 28, step 4), a hole comes out of its flat face round its
+    centre, its axis running through that centre at its latitude: as far round it as ``r / sin(latitude)`` (the
+    ellipse it comes out in, its longer axis down the slope). Not under what stands on that face there: asked about,
+    as on any face across (:func:`_check_exits`)."""
+    if not ball.dome or ball.standing or cut.host is None:
+        return
+    host, index, _ = cut.host
+    far = (host, index, "-end")
+    flat = layout.faces.get((host, index), {}).get("-end")
+    if not isinstance(flat, FlatFace) or far not in standing:
+        return
+    up = ball.frame.n
+    sine = abs(sum(cut.normal[k] * up[k] for k in range(3)))
+    if sine <= EPS:
+        return
+    radius = layout.diameters.get(item.id, 0.0) / 2 / sine
+    out = (disc(radius),)
+    for there in standing[far]:
+        stood = layout.items[there.item]
+        over = _in_plane(flat, there.origin, _outline(stood, layout, flat.axes))
+        if not any(_meet(m, o, flat.axes, flat.axes) for m in _in_plane(flat, flat.centre, out) for o in over):
+            continue
+        values = [*_item_values(item, *_outline_fields(item)), *_place_values(item),
+                  *_item_values(stood, *_outline_fields(stood)), *_place_values(stood)]  # fmt: skip
+        layout.problem("question", pointer("items", position),
+                       f"{item.id} copy {cut.index + 1} goes right through {host} and comes out of its flat face under "
+                       f"{stood.id} copy {there.index + 1}: should it go on through {stood.id}, or stop?", values)  # fmt: skip
+        return
+
+
 def _check_exits(spec: PartSpec, layout: Layout) -> None:
     """A cut right through its body comes out on the face across from it: not under something standing there.
 
@@ -3418,6 +3457,10 @@ def _check_exits(spec: PartSpec, layout: Layout) -> None:
             if cut.host is None:
                 continue
             host, index, face_name = cut.host
+            ball = layout.faces.get((host, index), {}).get(face_name)
+            if isinstance(ball, BallFace):
+                _check_dome_exit(item, cut, ball, standing, layout, position[item.id])
+                continue
             out = _out_of_its_host(item, cut, layout)
             if out is not None:
                 # Through a standing item's far face and on through what it stands on (a leaning one's too: V2-stage4b-0c.md

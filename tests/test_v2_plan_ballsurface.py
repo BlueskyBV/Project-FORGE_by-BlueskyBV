@@ -6,8 +6,9 @@ V2-stage4b-0c.md, 3.4, item 3b's second step).
 - **Placed as at its pole, then turned about its centre** down to its
   latitude and round its pole to its angle: its point, its direction; every
   program's layout agrees.
-- **What isn't built yet is said:** a tab on a ball, a hole right through a
-  dome, a foot past a dome's rim.
+- **What isn't built yet is said:** a tab on a ball, a foot past a dome's
+  rim (right through a dome standing on nothing is built since revision 28's
+  step 4: test_v2_plan_domethrough.py).
 - **What is built is what was placed.** A boss and a post on a ball, a
   post on a dome, a circle of holes round a ball's pole, a hole right
   through a ball, a boss at its pole, on a ball and a dome standing on a
@@ -180,7 +181,6 @@ class WhatIsntBuiltYetIsSaid(unittest.TestCase):
     def test_each(self) -> None:
         for make, kind, words in (
             (lambda b: [_ball(b), _on(b, "tab", 30.0)], "unable", "Forge cuts round holes and stands bosses and posts"),
-            (lambda b: [_ball(b, "upper_half"), _on(b, "hole", 40.0, depth=None)], "unable", "a whole ball only"),
             (lambda b: [_ball(b, "upper_half"), _on(b, "boss", 5.0)], ("question", "fault"), "past the rim of the dome"),
         ):  # fmt: skip
             with self.subTest(words):
