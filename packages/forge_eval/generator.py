@@ -842,13 +842,8 @@ class _Part:
     #: Each cut through everything's way (item 2b): the box round its mouth carried along its axis as far as it goes,
     #: which nothing made after it that adds to the part reaches into (the solver asks about a body made after one
     #: that stands in its way: forge_spec.placement._check_closed). A cut through the next face's, a little past
-    #: where it comes out.
+    #: where it comes out; from a turned item's face, the box round all it sweeps where it is.
     ways: list[tuple[str, Array, Array]] = field(default_factory=list)
-    #: A cut through the next face from a turned item's face: its point, its face's normal, the part's axes its face's
-    #: are named by (as upright), its mouth's half size and how far in it goes, a little past where it comes out. What
-    #: is made after it is in its way as the solver reads it (forge_spec.placement._in_its_way): its box behind the
-    #: mouth within that depth, and over the mouth along each of those axes.
-    turned_ways: list[tuple[str, Array, Array, tuple[int, int], float, float]] = field(default_factory=list)
 
 
 def _footprint(f: Feature, axes: tuple[str, str]) -> tuple[tuple[float, float], float]:
@@ -1930,15 +1925,9 @@ def _on_flat(
                     raise DoesNotFitError(f"{f.id}: a hole up to a face goes on past its {f.recess[0] if f.recess else ''}")
             past = True
             if sampled:  # how deep from its own shape, round its mouth (item 2b's third step)
-                depth, past = _comes_out_alike(f, [(p, n, e1, e2)], f.sizes["diameter"] / 2, part)
+                depth, past = _comes_out_alike(f, [(p, n, e1, e2)], f.sizes["diameter"] / 2, part, copy_index)
                 if strict and not past:
                     raise DoesNotFitError(_TOO_LITTLE_AIR.format(f.id))
-                # Its way, which nothing made after it that adds to the part reaches into, on past where it comes
-                # out as far as the solver asks after, as the solver reads it (generated part 2356: a hole through
-                # the next face from a turned tab's side, a revolution standing after it in its way).
-                part.turned_ways.append((f"{f.id} copy {copy_index}", p.copy(), n.copy(),
-                                         ("xyz".index(face.axes[0]), "xyz".index(face.axes[1])),
-                                         f.sizes["diameter"] / 2 + GAP, depth + _NEXT_KEPT))  # fmt: skip
             else:
                 depth = (_through_everything(f, face, at, p, e1, e2, n, f"{f.id} {copy_index}", part, strict,
                                              first=f.end is not None and f.end.next)
@@ -2596,13 +2585,19 @@ _TOO_LITTLE_AIR = "{} through the next face comes out where there is too little 
 
 
 def _comes_out_alike(f: Feature, ways: Sequence[tuple[Array, Array, Array, Array]], radius: float,
-                     part: _Part) -> tuple[float, bool]:  # fmt: skip
+                     part: _Part, first: int = 0) -> tuple[float, bool]:  # fmt: skip
     """How deep a hole through the next face goes from each of its copies' points (``ways``: each point, the way out of
-    the face there and two ways square to it) on a ball's surface or a cone's side (item 2b's third step), as the
-    generator's own shape of what is made so far says: the first depth at which its mouth is out of it all across,
-    asked round its rim and within it every 0.05 mm, then halved to a nanometre; the same for every copy (the spec
-    records one); and whether it is out a little further on (into air the generator may carry it). A
-    :class:`DoesNotFitError` where it doesn't come out, or its copies come out apart."""
+    the face there and two ways square to it, from copy ``first`` on) on a ball's surface or a cone's side, a bore's,
+    or a turned item's face (item 2b's third step), as the generator's own shape of what is made so far says: the first
+    depth at which its mouth is out of it all across, asked round its rim and within it every 0.05 mm, then halved to
+    a nanometre; the same for every copy (the spec records one); and whether it is out a little further on (into air
+    the generator may carry it). A :class:`DoesNotFitError` where it doesn't come out, or its copies come out apart.
+
+    Each copy's way, which nothing made after it that adds to the part reaches into, on past where it comes out as far
+    as the solver asks after (forge_spec.placement._check_closed_swept): the box round all it sweeps where it is, its
+    mouth's disc reaching along each axis as far as that axis leans off its way (generated part 2356: a hole through
+    the next face from a turned tab's side, a revolution standing after it in its way; 5188, from a turned post's side,
+    a pin beside the post not in it)."""
     so_far = Truth({}, tuple(part.steps))
     lo, hi = so_far.box()
     rim = [_cos_sin(360.0 * (k + 0.5) / _RIM_ASKED) for k in range(_RIM_ASKED)]
@@ -2636,9 +2631,13 @@ def _comes_out_alike(f: Feature, ways: Sequence[tuple[Array, Array, Array, Array
     depths = [d for d, _ in found]
     if max(depths) - min(depths) > 1e-6:
         raise DoesNotFitError(f"{f.id}'s copies come out at different depths")
-    for p, out, _, _ in ways:  # where it crosses a flat face the generator keeps, it is taken there (as through all)
-        _taken_where_it_crosses(part, p, out, radius, depths[0])
-    return round(depths[0], 6) + 0.0, all(past for _, past in found)
+    deep = round(depths[0], 6) + 0.0  # as the spec records it
+    for k, (p, out, _, _) in enumerate(ways):  # where it crosses a flat face the generator keeps, it is taken there
+        _taken_where_it_crosses(part, p, out, radius, depths[0])  # (as through all)
+        ends = np.array([p, p - (deep + _NEXT_KEPT) * out])
+        across = (radius + GAP) * np.array([fs.hypot(float(out[(j + 1) % 3]), float(out[(j + 2) % 3])) for j in range(3)])
+        part.ways.append((f"{f.id} copy {first + k}", ends.min(axis=0) - across, ends.max(axis=0) + across))
+    return deep, all(past for _, past in found)
 
 
 def _taken_where_it_crosses(part: _Part, p: Array, out: Array, radius: float, depth: float) -> None:
@@ -3591,13 +3590,6 @@ def _build(plan: Plan, strict: bool) -> _Part:
                 for who, a, b in part.ways:
                     if who.split(" ")[0] != f.id and np.all(lo < b - 1e-9) and np.all(a < hi - 1e-9):
                         raise DoesNotFitError(f"{f.id} stands in the way of {who}, made before it")
-                corners = np.array([[(lo, hi)[(j >> i) & 1][i] for i in range(3)] for j in range(8)])
-                for who, p, n, ks, half, deep in part.turned_ways:
-                    behind = float(fv.matmul(p, n)) - fv.matmul(corners, n)
-                    if (who.split(" ")[0] == f.id or float(behind.max()) <= 1e-9 or float(behind.min()) >= deep
-                            or any(hi[k] <= p[k] - half or lo[k] >= p[k] + half for k in ks)):  # fmt: skip
-                        continue
-                    raise DoesNotFitError(f"{f.id} stands in the way of {who}, made before it")
         # A shell's hollow is made to follow its body's roundings (_shell); everything else keeps clear of them.
         if strict and not _draw(f.kind).follows_roundings:
             chain = _chain(f, plan)
@@ -3707,12 +3699,11 @@ def _at_its_place(f: Feature, plan: Plan, part: _Part, strict: bool) -> None:
         first = plan[0].id
         for step in steps:
             lo, hi = bounds(step.solid)
-            for other in (*part.steps, *part.late):
-                if other.item == first:
+            for item, _, a, b in _made_boxes(part):
+                if item == first:
                     continue
-                a, b = bounds(other.solid)
                 if np.all(lo < b + _AT_CLEAR) and np.all(a < hi + _AT_CLEAR):
-                    raise DoesNotFitError(f"{f.id}, at its own place, comes near {other.item}")
+                    raise DoesNotFitError(f"{f.id}, at its own place, comes near {item}")
             for zone_lo, zone_hi in part.zones:
                 if np.all(lo < np.asarray(zone_hi) + _AT_CLEAR) and np.all(np.asarray(zone_lo) < hi + _AT_CLEAR):
                     raise DoesNotFitError(f"{f.id}, at its own place, comes near a rounding")
@@ -6597,6 +6588,28 @@ def _onto_pin(rng: random.Random, k: int, plan: list[Feature], part: _Part) -> b
     return False
 
 
+def _made_boxes(part: _Part) -> list[tuple[str, bool, Array, Array]]:
+    """What is made so far, as the solver keeps a body made after it clear of it (placement._in_its_way): each solid
+    added, by its own box; each copy of a cut, by the box round all its solids together (its counterbore's width the
+    whole of its way, as the solver takes its widest outline: generated parts 2209 and 3381, a pin through a plate
+    beside a counterbored hole through everything, or through the next face). Each by its item, and whether added."""
+    found: list[tuple[str, bool, Array, Array]] = []
+    cuts: dict[tuple[str, int], tuple[Array, Array]] = {}
+    for step in (*part.steps, *part.late):
+        lo, hi = bounds(step.solid)
+        if step.add:
+            found.append((step.item, True, lo, hi))
+            continue
+        key = (step.item, step.index)
+        if key in cuts:
+            a, b = cuts[key]
+            cuts[key] = (np.minimum(a, lo), np.maximum(b, hi))
+        else:
+            cuts[key] = (lo, hi)
+    found += [(item, False, lo, hi) for (item, _), (lo, hi) in cuts.items()]
+    return found
+
+
 def _through_its_face(f: Feature, copy_index: int, p: Array, n: Array, e1: Array, e2: Array, face: _Flat,
                       part: _Part, strict: bool, foot: _Foot, height: float, round_far_end: bool) -> None:  # fmt: skip
     """One copy of a body with a second direction standing on a flat face (schema 1.14): from its far end behind the
@@ -6621,12 +6634,11 @@ def _through_its_face(f: Feature, copy_index: int, p: Array, n: Array, e1: Array
         if not out.holds(mine) or any(not mine.clear_of(other, GAP) for other in out.taken):
             raise DoesNotFitError(f"{f.id} comes out of {face.exit} where something is, or off it")
         lo, hi = bounds(replace(solid, high=0.0))
-        for earlier in (*part.steps, *part.late):
-            if earlier.item == face.key[0] and earlier.add:
+        for item, added, its_lo, its_hi in _made_boxes(part):
+            if item == face.key[0] and added:
                 continue  # what it stands on, which it goes through
-            its_lo, its_hi = bounds(earlier.solid)
             if np.all(lo < its_hi + GAP) and np.all(its_lo < hi + GAP):
-                raise DoesNotFitError(f"{f.id} goes on behind its face into {earlier.item}")
+                raise DoesNotFitError(f"{f.id} goes on behind its face into {item}")
     part.steps.append(Step(f.id, copy_index, True, solid, (0.0, 0.0)))
     up = _named(n)
     far = (f.id, copy_index, "+end" if round_far_end else up)
@@ -6903,9 +6915,11 @@ def impossible(seed: int) -> Case:
     for attempt in range(40):
         case = generate(seed * 1000 + attempt, 4)
         # On flat faces only: not round a side, on a ball's surface, or at an angle round a round tab's end.
+        # Nor one going on out of its face through what stands over its mouth (schema 1.15), which isn't made off its
+        # place or in a row (generated parts 1680, 1720: their impossible parts, not drawn at all).
         cuts = [f for f in case.plan if _draw(f.kind).misfits and f.on is not None and f.pattern is None
                 and f.on[1] not in ("side", "surface", "bore") and not (f.angle is not None and f.on[1][0] in "+-")
-                and f.turn is None and f.tilt is None and f.end is None]  # fmt: skip
+                and f.turn is None and f.tilt is None and f.end is None and f.second is None]  # fmt: skip
         if not cuts:
             continue
         f = rng.choice(cuts)

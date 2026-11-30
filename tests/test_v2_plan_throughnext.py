@@ -38,6 +38,12 @@ face"; V2-stage4b-0c.md, 3.5, item 2b's second step; schema 1.8).
   on through the plate it leans on, a hole down through a turned post and
   the plate, one across it from its side; built and judged; the generator
   draws a hole so.
+- **And keeps its way there** (generated part 5188): a body made after it
+  over where it comes out, square to it where it is moved to (a block
+  past a turned post's side it goes across), or out of a ball seated in a
+  plate (a boss under the plate), is asked about; beside it, by its mouth
+  outside, or made before it, isn't; the generator keeps such a cut's way,
+  on past where it comes out.
 - **And through everything there** (item 2b's third step): as far as
   everything made before it reaches along its axis from its point, each
   copy from its own: round a rod, on a dome and a ball seated in a plate,
@@ -559,6 +565,94 @@ class OnATurnedOrALeaningItemsFace(unittest.TestCase):
                  and (face := part.flats.get((f.on[0], 0, f.on[1]))) is not None and face.turned]  # fmt: skip
         self.assertTrue(found)
         self.assertTrue(all("through_next" in item["depth"] for item in case.items if item["id"] in {f.id for f in found}))
+
+
+class AndKeepsItsWay(unittest.TestCase):
+    """A body made after a cut through the next face from a curved face, or a turned or leaning item's, over where it
+    comes out closes it, as it does from a flat face: asked about, from the box round all it sweeps where it is."""
+
+    def test_past_a_turned_post_s_side(self) -> None:
+        from forge_spec.checks import check_draft
+        from forge_spec.words import number_words
+        from test_v2_plan_faceaxes import _TEXT as _FACES
+        from test_v2_plan_faceaxes import _hole as _on_post
+        from test_v2_plan_faceaxes import _post
+
+        def block(b: Any, x: float, y: float) -> dict[str, Any]:
+            return {"id": "pin", "kind": "block", "words": cite(b, "post"), "on": {"item": "plate", "face": "+z"},
+                    "length": assumed("long", 6.0), "width": assumed("wide", 6.0), "height": assumed("tall", 10.0),
+                    "place": {"x": {"offset": assumed("off", x)}, "y": {"offset": assumed("off", y)}}}  # fmt: skip
+
+        # Across the post turned 30 degrees, from its -y side at (5, -8.66) out of its +y side at (-5, 8.66), on
+        # along (-0.5, 0.866): a block 6 mm on past it is in its way, one a millimetre and a half on too; one beside
+        # the post, or 6 mm out from its mouth outside it, isn't, nor one made before it.
+        for name, x, y, asked in (("on past it", -8.0, 13.86, True), ("just past it", -6.0, 10.4, True),
+                                  ("beside the post", 20.0, 15.0, False), ("by its mouth", 8.0, -13.86, False),
+                                  ("made before it", -8.0, 13.86, False)):  # fmt: skip
+            with self.subTest(name):
+
+                def make(b: Any, x: float = x, y: float = y, name: str = name) -> list[dict[str, Any]]:
+                    hole = {**_on_post(b, face="-y"), "depth": {**_next(), "reaches": 20.0}}
+                    return [_post(b), block(b, x, y), hole] if name == "made before it" else [_post(b), hole, block(b, x, y)]
+
+                report = check_draft(number_words(_FACES), _moved_draft(make), strict=False)
+                said = [p.message for p in report.problems if "stands in its way" in p.message]
+                self.assertEqual(bool(said), asked, [p.message for p in report.problems])
+
+    def test_out_of_a_ball_seated_in_a_plate(self) -> None:
+        from forge_spec.checks import check_draft
+        from forge_spec.words import number_words
+
+        make, deep = ROUND["a ball seated in a plate, on through it"]
+
+        def boss(b: Any, x: float, y: float) -> dict[str, Any]:
+            return {"id": "under", "kind": "boss", "words": cite(b, "rod"), "on": {"item": "plate", "face": "-z"},
+                    "diameter": assumed("across", 8.0), "height": assumed("tall", 10.0),
+                    "place": {"x": {"offset": assumed("off", x)}, "y": {"offset": assumed("off", y)}}}  # fmt: skip
+
+        def items(b: Any) -> list[dict[str, Any]]:
+            found = make(b)
+            found[2]["depth"]["reaches"] = deep
+            return found
+
+        report = check_draft(number_words(_ROUND), _round_draft(items), strict=False)
+        self.assertEqual(report.problems, ())
+        (hole,) = report.layout.instances["hole"]
+        x, y = (hole.origin[k] - deep * hole.normal[k] for k in range(2))  # where it comes out, under the plate
+        for name, at, asked in (("under it", (x, y), True), ("away from it", (40.0, 20.0), False)):
+            with self.subTest(name):
+
+                def part(b: Any, at: tuple[float, float] = at) -> list[dict[str, Any]]:
+                    return [*items(b), boss(b, *at)]
+
+                report = check_draft(number_words(_ROUND), _round_draft(part), strict=False)
+                said = [p.message for p in report.problems if "stands in its way" in p.message]
+                self.assertEqual(bool(said), asked, [p.message for p in report.problems])
+
+    def test_the_generator_keeps_it(self) -> None:
+        import numpy as np
+        from forge_eval.generator import GAP, Feature, _comes_out_alike, _Part
+        from forge_eval.truth import Prism, Step
+
+        # A hole 4 mm across from a 10 mm slab's top, at a slant, its way (0.6, 0, -0.8): out of the slab's bottom all
+        # across 14 mm in (its mouth's disc 1.2 mm higher at one side). Its way kept, from its mouth to a millimetre and
+        # the gap past where it comes out, its disc and the gap reaching 0.8 as far along x, all of it along y, 0.6 as
+        # far along z.
+        part = _Part()
+        slab = Prism((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (50.0, 50.0), 0.0, 0.0, 10.0)
+        part.steps.append(Step("slab", 0, True, slab))
+        out = np.array([-0.6, 0.0, 0.8])
+        p = np.array([0.0, 0.0, 10.0])
+        e1, e2 = np.array([0.8, 0.0, 0.6]), np.array([0.0, 1.0, 0.0])
+        depth, _ = _comes_out_alike(Feature("hole", "hole", {"diameter": 4.0}, ("slab", "+z")), [(p, out, e1, e2)], 2.0,
+                                    part, 3)  # fmt: skip
+        self.assertAlmostEqual(depth, 14.0, places=3)
+        ((who, lo, hi),) = part.ways
+        self.assertEqual(who, "hole copy 3")
+        end = p - (depth + 1.0 + GAP) * out
+        for k, share in enumerate((0.8, 1.0, 0.6)):
+            self.assertAlmostEqual(lo[k], min(p[k], end[k]) - (2.0 + GAP) * share, places=9)
+            self.assertAlmostEqual(hi[k], max(p[k], end[k]) + (2.0 + GAP) * share, places=9)
 
 
 ALL = {"through_all": True, "from": {"assumed": "through everything"}}

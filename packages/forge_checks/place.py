@@ -1760,11 +1760,17 @@ def _concentric(item: Item, face: FlatFace, host: tuple[str, int, str], host_cop
         raise PlaceError(item.id, f"{partner} has {len(others)} copies and {host[0]} {host_copies}: "
                          "the spec must say which goes with which")  # fmt: skip
     normal = face.frame.n
+    # On a turned item's face, placed on as with it upright (V2-stage4b-0c.md 3.5, revision 26, item 4): the
+    # partner's axis where it would be so too, moved back by the face's motion.
+    back = layout.motion.inverse() if layout.motion is not None else None
     found = []
     for other in chosen:
+        point, axis = other.point, other.direction
+        if back is not None:
+            point, axis = back.point(point), back.vector(axis)
         if (
             abs(
-                abs(sum(a * b for a, b in zip(other.direction, normal, strict=True)))
+                abs(sum(a * b for a, b in zip(axis, normal, strict=True)))
                 - 1.0
             )
             > 1e-12
@@ -1772,7 +1778,7 @@ def _concentric(item: Item, face: FlatFace, host: tuple[str, int, str], host_cop
             raise PlaceError(
                 item.id, f"{partner}'s axis isn't at right angles to face {face.name}"
             )
-        found.append(face.frame.plane(other.point))
+        found.append(face.frame.plane(point))
     return found
 
 
@@ -1803,9 +1809,6 @@ def _on_hosts(item: Item, on: On, layout: _Layout) -> tuple[Copy, ...]:
             continue
         # A turned item's face, or the round side of what stands on one (place.md, "A turned item's faces"): placed on
         # as with that face upright, then moved.
-        place = _place(item)
-        if (place is not None and place.concentric) or item.id in layout.shells:
-            raise PlaceError(item.id, "on a turned item's face, nothing is concentric with another or hollowed, yet")
         if isinstance(end_of(item), UpToFace) and not isinstance(face, FlatFace):
             raise PlaceError(item.id, "round the side of what stands on a turned item's face, nothing is cut up to a "
                              "face, yet")  # fmt: skip
@@ -3230,7 +3233,8 @@ def _hollow(
         raise PlaceError(shell.id, f"a shell of a {kind} can leave open {sorted(allowed) or 'nothing'}, "
                          f"not {sorted(open_faces - allowed)}")  # fmt: skip
     rims: dict[str, Face] = {}
-    square = _turn_of(item) is None and not isinstance(item.get("tilt"), Value)  # a turned or leaning one's: not yet
+    # A turned or leaning one's, or one's on a turned item's face (placed upright, then moved): not yet.
+    square = _turn_of(item) is None and not isinstance(item.get("tilt"), Value) and layout.motion is None
     for name in sorted(open_faces):
         # The rim it leaves of an open face (shell.md, "The rim"): a ring round a cylinder's mouth, a frame round a
         # block's.

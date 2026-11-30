@@ -123,7 +123,10 @@ On a turned item's face, or a leaning item's far face, a cut goes through
 the next face as on any flat face, placed as with the face upright, how
 deep along its axis where it is moved to: out through a leaning boss's
 far face and on through the plate it leans on; down through a turned post
-and the plate; across it from its side.
+and the plate; across it from its side. From a curved face, and from a
+turned or leaning item's, as from any flat face, a body made after the cut
+where it comes out, along its axis where it is on the part, would close
+it, and Forge asks.
 
 A cut goes **through everything** from those faces too (item 2b's third
 step): a hole round a rod's side, on a ball's or a dome's surface, on a

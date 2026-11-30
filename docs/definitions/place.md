@@ -127,7 +127,9 @@ boss's far end, a post's far face and sides (turned again where it is
 turned there). A turned item's sides take things wherever it stands, as an
 upright item's do; a round item on one is the same turned, and what is
 placed round its side is placed as round that side upright, then moved with
-it. Its edges, and those of
+it. An item there may be concentric with another (its partner's axis seen as
+with that face upright), and what stands there may be hollowed, as it is
+upright, then moved with it (V2-stage4b-0c.md 3.5, revision 26). Its edges, and those of
 what is on its faces, are rounded and chamfered as an upright one's are
 (edges.md, "A turned item's edges").
 

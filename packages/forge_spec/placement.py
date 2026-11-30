@@ -853,7 +853,8 @@ def _hollow(item: Item, key: tuple[str, int], lo: Vec, hi: Vec, up: str, layout:
             return
     walls = ((shell.id, "thickness"), (shell.id, "floor"))
     rims: dict[str, FlatFace] = {}
-    square = _turn_value(item) is None and not leaning(item)  # a turned or leaning body's rim takes nothing yet
+    # A turned or leaning body's rim takes nothing yet, nor one's on a turned item's face (placed upright, then moved).
+    square = _turn_value(item) is None and not leaning(item) and layout.motion is None
     for name in sorted(open_faces):
         # The rim it leaves of an open face (shell.md, "The rim"): a ring round a cylinder's mouth, a frame round a
         # block's.
@@ -1275,16 +1276,22 @@ def _concentric_positions(item: Item, place: Place, face: FlatFace, host: tuple[
                      f"{partner_id} has {len(others)} copies and {host[0]} {host_count}: say which goes with which")  # fmt: skip
         return None
     normal = face.frame.n
+    # On a turned item's face (V2-stage4b-0c.md 3.5, revision 26, item 4): placed on as that face upright, so the
+    # partner's axis is seen where it would be with it upright too, moved back by the face's motion.
+    back = layout.motion.inverse() if layout.motion is not None else None
     positions = []
     for other in partners:
+        origin, axis = other.origin, other.normal
+        if back is not None:
+            origin, axis = back.point(origin), back.vector(axis)
         if (
-            abs(abs(sum(a * b for a, b in zip(other.normal, normal, strict=True))) - 1)
+            abs(abs(sum(a * b for a, b in zip(axis, normal, strict=True))) - 1)
             > 1e-9
         ):
             layout.issue("fault", here,
                          f"{partner_id}'s axis doesn't run through face {face.name}: it can't be concentric there")  # fmt: skip
             return None
-        positions.append(face.frame.on(other.origin))
+        positions.append(face.frame.on(origin))
     return positions
 
 
@@ -3107,11 +3114,12 @@ def _check_closed(spec: PartSpec, layout: Layout) -> None:
             face = layout.faces.get(cut.host[:2], {}).get(cut.host[2]) if cut.host is not None else None
             if cut.depth is None:
                 continue
-            if not isinstance(face, FlatFace) or (face.local is not None and isinstance(end, ThroughEverything)):
-                # Round a side, on a ball or a cone, or on a turned or leaning item's face, through everything (item
-                # 2b's third step): the box round all it sweeps, as wide as its mouth's widest every way.
-                if isinstance(end, ThroughEverything):
-                    _check_closed_swept(item, cut, owners_after(item), layout, position[item.id], how)
+            if not isinstance(face, FlatFace) or face.local is not None:
+                # Round a side or a bore, on a ball or a cone, or on a turned or leaning item's face (item 2b's third
+                # step): the box round all it sweeps where it is, as wide as its mouth's widest every way square to
+                # it; through the next face, on past where it comes out (generated part 5188: a hole through the next
+                # face from a turned post's side, a pin through the plate beside the post, not in its way).
+                _check_closed_swept(item, cut, owners_after(item), layout, position[item.id], how, past)
                 continue
             n = face.frame.n
             level = sum(cut.origin[k] * n[k] for k in range(3))
@@ -3281,17 +3289,20 @@ def _swept_box(origin: Vec, way: Vec, start: float, stop: float, across: Sequenc
 
 
 def _check_closed_swept(item: Item, cut: Instance, owners: Sequence[Item], layout: Layout, position: int,
-                        how: str) -> None:  # fmt: skip
-    """A cut through everything from a curved face, or a turned or leaning item's (:func:`_check_closed`): a body made
-    after it whose box meets the box round all the cut sweeps, from its point to its depth along its way, as wide as
-    its mouth's widest every way, is asked about."""
+                        how: str, past: float = 0.0) -> None:  # fmt: skip
+    """A cut through everything from a curved face, or a turned or leaning item's, or through the next face from a
+    turned or leaning item's (:func:`_check_closed`): a body made after it whose box meets the box round all the cut
+    sweeps, from its point to its depth along its way (and ``past`` it), as wide as its mouth's widest every way
+    square to it, is asked about."""
     assert cut.depth is not None
     hole = layout.diameters.get(item.id)
     wide = hole / 2 if hole is not None else max(fs.hypot(abs(p.centre[0]) + p.half[0], abs(p.centre[1]) + p.half[1])
                                                  for p in _outline(item, layout, ("x", "y")))  # fmt: skip
-    end = tuple(cut.origin[k] - cut.depth * cut.normal[k] for k in range(3))
-    lo = tuple(min(cut.origin[k], end[k]) - wide for k in range(3))
-    hi = tuple(max(cut.origin[k], end[k]) + wide for k in range(3))
+    end = tuple(cut.origin[k] - (cut.depth + past) * cut.normal[k] for k in range(3))
+    # Its mouth's widest, a disc square to its way, reaches along each axis as far as that axis leans off its way.
+    across = tuple(wide * fs.hypot(cut.normal[(k + 1) % 3], cut.normal[(k + 2) % 3]) for k in range(3))
+    lo = tuple(min(cut.origin[k], end[k]) - across[k] for k in range(3))
+    hi = tuple(max(cut.origin[k], end[k]) + across[k] for k in range(3))
     for owner in owners:
         for other in layout.instances.get(owner.id, []):
             if other.lo is None or other.hi is None:
@@ -3873,15 +3884,6 @@ def _place_on_hosts(item: Item, placed_item: Item, on: On, hosts: list[tuple[int
         if motion is not None:
             # A face of a turned item's (1b's third move, step 2), or the round side of what stands on one (step 5.2):
             # placed on as that face upright, then moved.
-            place = _place_of(item)
-            if place is not None and place.concentric:
-                layout.issue("unable", at + pointer("place", "concentric"),
-                             f"{on.item} is turned: Forge places an item concentric with another on its faces in a "
-                             "later step")  # fmt: skip
-                return []
-            if item.id in layout.shells:
-                layout.issue("unable", at, f"{on.item} is turned: Forge hollows what stands on its faces in a later step")
-                return []
             # Through the next face, through everything and up to a face too (item 2b's third step): placed upright,
             # how deep along its axis where it is moved to. Round the side of what stands on one, as round any side.
             face = _upright(face)
@@ -3997,8 +3999,13 @@ def _place_on_hosts(item: Item, placed_item: Item, on: On, hosts: list[tuple[int
             return []
         base = inst if not moved else replace(inst, origin=tuple(inst.origin[k] - behind * inst.normal[k]
                                                                  for k in range(3)))  # type: ignore[arg-type]  # fmt: skip
-        placed = _standing(whole, base, up, layout, at, on.item, None if host_face is None else _upright(host_face),
-                           copy.depth_sources, max(behind, 0.0))  # fmt: skip
+        # On a turned item's face, made upright and then moved (its rim, hollowed, takes nothing yet: _hollow).
+        layout.motion = motion if getattr(host_face, "local", None) is not None else None
+        try:
+            placed = _standing(whole, base, up, layout, at, on.item, None if host_face is None else _upright(host_face),
+                               copy.depth_sources, max(behind, 0.0))  # fmt: skip
+        finally:
+            layout.motion = None
         if moved:
             placed = replace(placed, origin=inst.origin)  # its point on the face, where its foot was
             _behind_closed(item, placed, up, behind, layout)

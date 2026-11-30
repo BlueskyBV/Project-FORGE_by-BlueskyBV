@@ -1643,7 +1643,8 @@ face, from every copy's box (`_everything_from`), once each copy is where
 it is (a ball's copies are moved round it, a turned or leaning item's
 face's copies moved with it, the upright copy kept as deep, `_deep`); a
 body made after it whose box meets the box round all it sweeps, as wide as
-its mouth every way, is asked about (`_check_closed_swept`). **The judge**
+its mouth every way, is asked about (`_check_closed_swept`; square to its
+way only, and through the next face too, since revision 26). **The judge**
 does the same on its own boxes (`_everything_at`), and finds a cut through
 the next face round the side of what stands on a turned item's face where
 it is moved to as well (`_next_round` after the move; upright, it waits).
@@ -2839,6 +2840,47 @@ it; away, to the 18 mm over the plate; right through over the plate; a boss
 on the overhang; built and judged, a wrong one caught; the strips agreeing
 with the closed form); a pocket's floor (`test_v2_spec_lean`).
 
+**What c4aa705's exit pairs found (revision 26).** Eleven parts that
+weren't failing before, seven on seeds 0 to 4,999 and four on 5,000 to
+9,999:
+
+- Two pins through a plate (schema 1.14) beside a counterbored hole
+  through everything (2209) or through the next face (3381): the
+  generator kept the pin clear of each of the hole's solids, its bore and
+  its counterbore, as they are, but the solver asks of a body made after
+  such a cut whether its box meets the box round the cut's mouth swept
+  along its way, at its widest (its counterbore's) all along. The
+  generator now keeps what it makes after clear of the box round all of
+  a cut's solids together (`_made_boxes`), for a pin and a body at its own
+  place alike.
+- Five whose impossible part was a hole going on out of its face through
+  the boss over it (schema 1.15), moved off its place or put in a row,
+  which the generator doesn't make at all (1680, 1720, 1920, 3840, 4350),
+  and three more so, a hole out of its face with nothing round over its
+  mouth (6360, 8400) or one plain (9560): the generator now takes no hole
+  with a second direction for an impossible part.
+- A hole through the next face from the side of a post turned 135
+  degrees on a plate, a pin through the plate made after it beside the
+  post (5188): the solver asked whether the pin stood in the hole's way,
+  reckoning that from the side's axes as the post stands upright against
+  the hole as it is, moved, and so missed one truly in its way past a
+  side turned 30 degrees; and from a curved face (round a side, a bore,
+  on a ball or a cone) it didn't ask at all, a boss made after under a
+  plate where a hole through a ball seated in it comes out unasked about.
+  A cut through the next face from any of those faces is asked about now
+  as one through everything from them is (item 2b's third step): the box
+  round all it sweeps where it is, on past where it comes out by the
+  millimetre a flat face's is, its mouth's widest a disc square to its
+  way, reaching along each axis as far as that axis leans off it
+  (`_check_closed_swept`, `past`; through everything, so too, its box no
+  wider). The generator keeps such a cut's way so (`_comes_out_alike`
+  keeps each copy's in `_Part.ways`, in place of `turned_ways`, which read
+  it as the solver had). Tests: `tests/test_v2_plan_throughnext.py`
+  (`AndKeepsItsWay`: a block past a turned post's side asked about, beside
+  the post, by its mouth outside or made before it not; a boss under a
+  ball seated in a plate where its hole comes out asked about, away from
+  it not; the generator's way).
+
 **1b's step 5, the rest, planned (revision 26, 29 November 2026).** What
 V2-gaps.md gives 4b.0c's 1b step 5 that waited for 2b, in the order it is
 built, each designed (and its decisions written here) when it is reached:
@@ -2872,7 +2914,12 @@ built, each designed (and its decisions written here) when it is reached:
    generator hollows no standing cylinder, leaning or not.
 4. **On a turned item's faces** (`_place_on_hosts`): an item concentric with
    another there, and what stands there hollowed, placed and hollowed
-   upright, then moved, as everything on such a face is.
+   upright, then moved, as everything on such a face is: the partner's axis
+   seen as with that face upright, moved back by its motion (the solver's
+   `_concentric_positions`, the judge's `_concentric`); the hollow made
+   upright by every program, its faces and its cavity moved with it, as a
+   turned body's are (the planner's and the oracle's already). Done:
+   `tests/test_v2_plan_turned_host.py`.
 5. **On a leaning item** (`_place_on_hosts`): what stands or leans round its
    round side, and what leans on its flat sides, as on an upright item's,
    clear of its foot, leaned with it; a cut right through its far face,
