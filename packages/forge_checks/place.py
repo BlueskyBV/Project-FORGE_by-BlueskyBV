@@ -506,12 +506,24 @@ class Across:
     the side's axis as ``sqrt(outer^2 - s^2)``, or to the bore, ``sqrt(inner^2 - s^2)`` short of it, where the line
     crosses it; out of a bore (not ``inward``), from the bore's radius out to its outside. A pocket's floor is so much
     less (:class:`Less`). ``line`` is where that line through its point is along the face's first axis (in its plane's
-    coordinates, from the part's origin)."""
+    coordinates, from the part's origin). In a hollowed body the bore (its hollow) runs only so far along the second
+    (``span``, in those coordinates); past it the side is solid."""
 
     line: float
     outer: float
     inner: float
     inward: bool
+    span: tuple[float, float] | None = None
+
+    def bored(self, below: float, above: float) -> tuple[Across, bool]:
+        """Under the run from ``below`` to ``above`` along the second axis: as a solid side where it is all past the
+        hollow, else as bored; and whether it is some over the hollow and some past it."""
+        if self.span is None or not self.inward or self.inner <= 0.0:
+            return self, False
+        lo, hi = self.span
+        if above <= lo + TOL or below >= hi - TOL:
+            return replace(self, inner=0.0, span=None), False
+        return self, below < lo - TOL or above > hi + TOL
 
     def at(self, s: float) -> float:
         """The material under the line at ``s`` along the face's first axis."""
@@ -546,20 +558,21 @@ def _run_off(low: float, high: float) -> tuple[float, float]:
     return (0.0 if low <= 0.0 <= high else min(abs(low), abs(high))), max(abs(low), abs(high))
 
 
-def _first_run(outline: Outline) -> tuple[float, float]:
-    """How far an outline reaches along its face's first axis, each way: from its sides, and each arc's farthest point
-    that way where its sweep passes it."""
+def _first_run(outline: Outline, second: bool = False) -> tuple[float, float]:
+    """How far an outline reaches along its face's first axis (its ``second``), each way: from its sides, and each
+    arc's farthest point that way where its sweep passes it."""
+    k = 1 if second else 0
     low, high = math.inf, -math.inf
     for side in outline.pieces():
         if isinstance(side, Arc):
             points = side.ends()
-            for angle in (0.0, math.pi):
+            for angle in ((0.5 * math.pi, 1.5 * math.pi) if second else (0.0, math.pi)):
                 if side.holds(angle):
                     points.append(side.at(angle))
         else:
             points = [side.a, side.b]
         for p in points:
-            low, high = min(low, p[0]), max(high, p[0])
+            low, high = min(low, p[k]), max(high, p[k])
     return low, high
 
 
@@ -645,8 +658,9 @@ def most(material: Material, mouth: Sequence[Outline]) -> float:
     if isinstance(material, Slant):  # least far along its lean, over the first outline: the region is within it
         return max(material.depth + material.tan * material.reach(mouth[0], -1.0), 0.0)
     if isinstance(material, Across):  # over the run along its first axis every outline covers
-        runs = [_first_run(m) for m in mouth]
-        return material.most(max(lo for lo, _ in runs), min(hi for _, hi in runs))
+        runs, levels = [_first_run(m) for m in mouth], [_first_run(m, True) for m in mouth]
+        bored, _ = material.bored(max(lo for lo, _ in levels), min(hi for _, hi in levels))
+        return bored.most(max(lo for lo, _ in runs), min(hi for _, hi in runs))
     if isinstance(material, Less):
         return most(material.base, [_host_outline(material, o) for o in mouth]) - material.depth
     found = most(material.own, mouth)
@@ -670,7 +684,7 @@ def least(material: Material, mouth: Outline) -> float:
     if isinstance(material, Slant):
         return max(material.depth - material.tan * material.reach(mouth, 1.0), 0.0)
     if isinstance(material, Across):
-        return material.least(*_first_run(mouth))
+        return material.bored(*_first_run(mouth, True))[0].least(*_first_run(mouth))
     if isinstance(material, Less):
         return least(material.base, _host_outline(material, mouth)) - material.depth
     if all(mouth.within(o) for o in material.over):
@@ -2807,11 +2821,12 @@ def round_floor(item: Item, side: RoundSide, host: tuple[str, int, str], copy: C
     the side about its axis to its own angle. Into a round-ended tab's end or a hollowed body's side, or over a tube's
     bore and past it round the side, it has none it takes anything on (not yet)."""
     key = (item.id, copy.index)
-    if side.half is not None or host[0] in layout.shells or (layout.upright and isinstance(end_of(item), UpToFace)):
+    hollow = layout.faces.get((host[0], host[1]), {}).get("inner side") if host[0] in layout.shells else None
+    if side.half is not None or (host[0] in layout.shells and side.outward and not isinstance(hollow, RoundSide)) \
+            or (layout.upright and isinstance(end_of(item), UpToFace)):  # fmt: skip
         # Up to a face round the side of what stands on a turned or leaning item's face: as deep as found where it is
         # moved to, after this.
-        layout.close(key, "bottom", "cut into a round-ended tab's end or a hollowed body's side, or up to a face round "
-                     "a moved side: not yet")  # fmt: skip
+        layout.close(key, "bottom", "cut into a round-ended tab's end, or up to a face round a moved side: not yet")
         return
     assert copy.span is not None
     frame = side.frame
@@ -2822,7 +2837,12 @@ def round_floor(item: Item, side: RoundSide, host: tuple[str, int, str], copy: C
     point = side.frame_at(turn(base), frame.level(copy.point) - frame.level(side.start) - side.length / 2).origin
     u, v = TURN_AXES[side.axis]
     at = FaceFrame.of_names(point, v, side.axis, "+" + u).plane(point)  # its point, in that plane's coordinates
-    material = (Across(at[0], side.radius, side.other, True) if side.outward
+    span: tuple[float, float] | None = None
+    if isinstance(hollow, RoundSide) and side.outward:  # bored only along its hollow
+        plane_at = FaceFrame.of_names(point, v, side.axis, "+" + u)
+        ends = (hollow.start, _add(hollow.start, hollow.frame.n, hollow.length))
+        span = (min(plane_at.plane(e)[1] for e in ends), max(plane_at.plane(e)[1] for e in ends))
+    material = (Across(at[0], side.radius, side.other, True, span) if side.outward
                 else Across(at[0], side.other, side.radius, False))  # fmt: skip
     plane = FlatFace("plane", point, "+" + u, (v, side.axis), Outline.rect(side.radius, side.length, at), material)
     mouth = mouth.moved(*at)
@@ -2830,8 +2850,9 @@ def round_floor(item: Item, side: RoundSide, host: tuple[str, int, str], copy: C
     floor = layout.faces.get(key, {}).get("bottom")
     if not isinstance(floor, FlatFace):
         return
-    if material.crosses(*_first_run(mouth)):
-        layout.close(key, "bottom", "over a tube's bore and past it round the side: not yet")
+    bored, astride = material.bored(*_first_run(mouth, True))
+    if astride or bored.crosses(*_first_run(mouth)):
+        layout.close(key, "bottom", "over a tube's bore or a hollow and past it, round the side or along it: not yet")
         return
     if abs(math.remainder(angle - base, 360.0)) > TOL:
         layout.faces[key]["bottom"] = replace(floor, local=Motion.about(frame.origin, a, turn(angle - base)))

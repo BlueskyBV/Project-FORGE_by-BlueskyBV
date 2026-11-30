@@ -74,14 +74,16 @@ turned item's faces": what goes on it is placed along its own `u`, round
 the side, and `v`, along its axis). The material under a point of it is
 read along the line through it square to it, through the side's section:
 from a solid rod's floor `d` deep, `s` round the side from its point,
-`R − d + √(R² − s²)`; over a tube's bore, `R − d − √(r² − s²)`, to the
-bore; out of a bore, `√(R² − s²) − (r + d)`, to the outside. A cut into it
-fits in the least of that under its outline, and right through goes as
-far as the most. Not yet: into a round-ended tab's end or a hollowed
-body's side, up to a face round the side of what stands on a turned or
-leaning item's face, or into a tube's from outside where it is over the bore and
-past it round the side (what is cut into it would come out into the bore
-and through the far wall at once), its floor takes nothing.
+`R − d + √(R² − s²)`; over a tube's bore, or a hollowed cylinder's
+hollow, `R − d − √(r² − s²)`, to the bore; out of a bore, `√(R² − s²) −
+(r + d)`, to the outside. A hollowed cylinder is bored only along its
+hollow; past it, its side is solid. A cut into it fits in the least of
+that under its outline, and right through goes as far as the most. Not
+yet: into a round-ended tab's end, up to a face round the side of what
+stands on a turned or leaning item's face, or into a tube's or a
+hollowed cylinder's from outside where it is over the bore and past it,
+round the side or along it (what is cut into it would come out into the
+bore and through the far wall at once), its floor takes nothing.
 
 ## Fields
 

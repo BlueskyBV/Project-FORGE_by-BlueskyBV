@@ -8,12 +8,16 @@ of its far side, 8 + 10 in), 5 deep from one at 30; right through the tube's wal
 200, a hole 2 across (``15 - 11.5``); a boss 4 across standing on the floor of one 10 round and 14 along at 60, and a
 pocket 4 by 6 cut into the floor of one at 120. The floor's material is read along each line square to it through the
 side's section (``R - d + sqrt(R^2 - s^2)``, ``s`` round the side from its middle; over a tube's bore ``R - d -
-sqrt(r^2 - s^2)``), the floor made at the side's frame's first axis's angle and turned with the side to its own.
+sqrt(r^2 - s^2)``), the floor made at the side's frame's first axis's angle and turned with the side to its own. A
+cylinder 30 across and 60 long hollowed 4 thick all round (its hollow 22 across, from 4 to 56 along it): a hole 3
+across right through the floor of a pocket 2 deep at 30 into the hollow (``13 - sqrt(11^2 - 1.5^2)``), or 1.5 deep
+(revision 28, step 4's twentieth part).
 
 - **Placed:** the solver and the judge each put each copy, as deep, where
   the other does (it took nothing); deeper than the material under it
-  asked about; a tube's floor over its bore and past it round the side
-  still takes nothing.
+  asked about; a tube's floor over its bore and past it round the side,
+  or a hollowed cylinder's over its hollow and past its end, still takes
+  nothing.
 - **Built and judged:** each passes its own spec's judge, the second
   kernel agreeing; a millimetre short of through, it fails it.
 - **The generator draws it:** a hole into a pocket's floor round a rod's
@@ -63,6 +67,11 @@ def _pocket(angle: float, depth: float = 2.0, face: str = "side", length: float 
             "depth": _a(depth), "place": {"angle": _a(angle, "deg"), "z": {"offset": _a(10)}}}  # fmt: skip
 
 
+HOLLOWED = [{"id": "shaft", "kind": "cylinder", "words": [0], "length": _a(60), "diameter": _a(30)},
+            {"id": "hollow", "kind": "shell", "words": [0], "of": "shaft", "thickness": _a(4),
+             "open": {"faces": [], "from": {"assumed": "sealed"}}}]  # fmt: skip
+
+
 def _on_floor(kind: str, depth: dict[str, Any] | None = None, **sizes: float) -> dict[str, Any]:
     found: dict[str, Any] = {"id": "h", "kind": kind, "words": [0], "on": {"item": "p", "face": "bottom"},
                              "place": {"u": MIDDLE, "v": MIDDLE}, **{k: _a(v) for k, v in sizes.items()}}  # fmt: skip
@@ -85,6 +94,9 @@ CASES: dict[str, tuple[list[dict[str, Any]], float | None]] = {
                                    _on_floor("boss", diameter=4, height=1.5)], None),
     "a pocket in the floor at 120": ([_shaft(), _pocket(120.0, length=10.0, width=14.0),
                                       _on_floor("pocket", _a(1.5), length=4, width=6)], None),
+    "into a hollowed cylinder's hollow at 30": ([*HOLLOWED, _pocket(30.0), _on_floor("hole", THROUGH, diameter=3)],
+                                                13.0 - math.sqrt(121.0 - 2.25)),
+    "1.5 deep in a hollowed cylinder's wall": ([*HOLLOWED, _pocket(30.0), _on_floor("hole", _a(1.5), diameter=3)], 1.5),
 }
 
 
@@ -126,10 +138,16 @@ class Placed(unittest.TestCase):
                         [p.message for p in report.problems])  # fmt: skip
 
     def test_over_a_bore_and_past_it_takes_nothing(self) -> None:
-        # 22 round the tube's side, 4.9 deep: 10.1 from the axis, out past the bore's 10 round it.
-        report = _report([_shaft("tube"), _pocket(45.0, 4.9, length=22.0), _on_floor("hole", _a(1), diameter=2)])
-        self.assertTrue(any(p.kind == "unable" and "is over shaft's bore and past it" in p.message
-                            for p in report.problems), [p.message for p in report.problems])  # fmt: skip
+        # 22 round the tube's side, 4.9 deep: 10.1 from the axis, out past the bore's 10 round it. 4 along the hollowed
+        # cylinder from 1 to 5 along it, 27 under its middle: over its end's wall, 4 thick, and its hollow.
+        near_end = _pocket(30.0, width=4.0)
+        near_end["place"]["z"] = {"offset": _a(-27)}
+        for items in ([_shaft("tube"), _pocket(45.0, 4.9, length=22.0), _on_floor("hole", _a(1), diameter=2)],
+                      [*HOLLOWED, near_end, _on_floor("hole", THROUGH, diameter=2)]):  # fmt: skip
+            with self.subTest(items[0]["kind"]):
+                report = _report(items)
+                self.assertTrue(any(p.kind == "unable" and "is over shaft's bore and past it" in p.message
+                                    for p in report.problems), [p.message for p in report.problems])  # fmt: skip
 
 
 def _confirmed(items: list[dict[str, Any]]) -> Any:
@@ -206,15 +224,18 @@ class TheGeneratorDrawsIt(unittest.TestCase):
                      "z": Position("offset", v) if v else Position("none")}  # fmt: skip
             return Feature("i1", "hole", {"diameter": 3.0}, ("i0", "bottom"), depth, place=place, own_axes=("y", "z"))
 
+        hollowed = Feature("body", "cylinder", {"diameter": 30.0, "length": 50.0})
+        shell = Feature("i9", "shell", {"thickness": 3.0}, of="body", faces=())
         return [(rod, pocket(40.0), hole(None)), (rod, pocket(200.0), hole(4.0, 1.0, 2.0)),
-                (tube, pocket(120.0, 2.0), hole(None, 0.5, -1.0)), (rod, pocket(0.0, 2.0, "circle"), hole(5.0))]  # fmt: skip
+                (tube, pocket(120.0, 2.0), hole(None, 0.5, -1.0)), (rod, pocket(0.0, 2.0, "circle"), hole(5.0)),
+                (hollowed, shell, pocket(40.0, 2.0), hole(None))]  # fmt: skip
 
     def test_where_the_solver_places_it(self) -> None:
         from forge_eval.generator import render
         from test_v2_plan_leanround import solved_like_drawn
 
         for plan in self._plans():
-            with self.subTest(angle=plan[1].angle):
+            with self.subTest(angle=plan[-2].angle, hollowed=len(plan)):
                 solved_like_drawn(self, render(plan), plan[-1])
 
     @needs_occ
@@ -223,7 +244,7 @@ class TheGeneratorDrawsIt(unittest.TestCase):
         from v2_exit4 import _built, _graded, _spec
 
         for plan in self._plans():
-            with self.subTest(angle=plan[1].angle):
+            with self.subTest(angle=plan[-2].angle, hollowed=len(plan)):
                 case = render(plan)
                 _, built = _built(_spec(case.items))
                 self.assertIsNone(built.gap, built.refusals)

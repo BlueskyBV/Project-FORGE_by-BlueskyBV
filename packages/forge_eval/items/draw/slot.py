@@ -190,9 +190,10 @@ def round_floored(f: Feature, side: _Round, index: int, part: _Part, strict: boo
             Prism(_t(p), _t(w), _t(across), _t(radial), (long, wide), corner, -depth, 0.0) if outline is None
             else Pushed(_t(p), _t(np.cross(w, radial)), _t(w), _t(radial), outline, -depth, 0.0))  # fmt: skip
         part.steps.append(Step(f.id, copy_index, False, solid, (REACH if f.depth is None else 0.0, REACH)))
-        if floored and f.depth is not None and outline is None and side.half is None \
-                and (side.bore <= 0.0 or (wide < side.bore - GAP and math.isinf(side.bored[0]))):  # fmt: skip
-            # Its floor, which takes a hole (revision 28, step 4): on a solid rod, or over a tube's bore all across.
+        if floored and f.depth is not None and outline is None and side.half is None and (side.bore <= 0.0 or (
+                wide < side.bore - GAP and side.bored[0] + GAP <= along - long and along + long <= side.bored[1] - GAP)):  # fmt: skip
+            # Its floor, which takes a hole (revision 28, step 4): on a solid rod, or over a tube's bore or a hollowed
+            # cylinder's hollow all across.
             key = (f.id, copy_index, "bottom")
             part.floors[key] = _RoundFloor(key, side, p, radial, f.depth, (wide, long), corner, a, along)
     side.taken += [(along, a, reach, deep) for a in angles]

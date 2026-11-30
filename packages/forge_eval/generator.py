@@ -778,8 +778,8 @@ class _RoundFloor:
     the side (its angle) and along it (from its start), as the side keeps what is cut into it (``_Round.taken``). Its
     axes, as the solver names them, are the side's frame's second reference axis and the side's axis (the floor made at
     the frame's first axis's angle, then turned with the side). The material under a point of it, ``s`` round the side
-    from its middle: from a solid rod's, ``R - depth + sqrt(R^2 - s^2)``; over a tube's bore, ``R - depth - sqrt(r^2 -
-    s^2)``."""
+    from its middle: from a solid rod's, ``R - depth + sqrt(R^2 - s^2)``; over a tube's bore or a hollowed cylinder's
+    hollow (all of it, along the side too), ``R - depth - sqrt(r^2 - s^2)``."""
 
     key: tuple[str, int, str]
     side: _Round
@@ -3295,7 +3295,8 @@ def _on_round_floor(f: Feature, floor: _RoundFloor, index: int, part: _Part, str
         lo, hi = bounds(solid)
         for earlier in (*part.steps, *part.late):
             its_lo, its_hi = bounds(earlier.solid)
-            if earlier.item not in beside and np.all(lo <= its_hi) and np.all(its_lo <= hi):
+            hollowing = _draw(part.kinds.get(earlier.item, "")).hollows if earlier.item in part.kinds else False
+            if earlier.item not in beside and not hollowing and np.all(lo <= its_hi) and np.all(its_lo <= hi):
                 raise DoesNotFitError(f"{f.id} cuts into {earlier.item}")
     part.steps.append(Step(f.id, index, False, solid, (REACH if through else 0.0, REACH)))
     floor.taken.append((u, v, r))

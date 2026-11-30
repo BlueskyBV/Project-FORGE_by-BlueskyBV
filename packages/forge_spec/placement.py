@@ -4834,14 +4834,16 @@ def _side_numbered(item: Item, placed: Instance, face: Face, host: tuple[str, in
     line square to it through the side's section (:class:`~forge_spec.geometry.Across`), the same all along the axis,
     falling away round it. Made as with its point at the side's frame's first axis's angle (out of a bore, half a turn
     round), where its outline's first axis round the side is a frame axis's way, then turned with the side about its
-    axis by the rest, as a turned item's faces are moved. Into a round-ended tab's end or a hollowed body's side, or
-    into a tube's from outside where its floor is some over the bore and some past it, it takes nothing, for now."""
+    axis by the rest, as a turned item's faces are moved. A hollowed body's side is bored only along its hollow (its
+    inner side's stretch). Into a round-ended tab's end, or into a tube's or a hollowed body's from outside where its
+    floor is some over the bore and some past it (round the side or along it), it takes nothing, for now."""
     if not SOLVE[item.kind].cut or not KINDS[item.kind].faces:
         return  # what stands round a side has its faces (_round_footed); no other cut has any
     assert isinstance(face, SideFace)
     key = (item.id, placed.index)
     moved = layout.faces.get((host[0], host[1]), {}).get(host[2])
-    if face.half is not None or host[0] in layout.shells or (
+    hollow = layout.faces.get((host[0], host[1]), {}).get("inner side") if host[0] in layout.shells else None
+    if face.half is not None or (host[0] in layout.shells and face.outward and not isinstance(hollow, SideFace)) or (
             isinstance(end_of(item), UpToFace) and moved is not None and moved.local is not None):  # fmt: skip
         # Up to a face round the side of what stands on a turned or leaning item's face, its depth is found where it
         # is moved to, after this.
@@ -4860,7 +4862,11 @@ def _side_numbered(item: Item, placed: Instance, face: Face, host: tuple[str, in
     upright = face.frame_at(_turn(base), along)
     if face.outward:
         inner = 0.0 if face.wall >= 2 * face.radius - EPS else face.radius - face.wall
-        model = Across(0.0, face.radius, inner, True)
+        span: tuple[float, float] | None = None
+        if isinstance(hollow, SideFace):  # bored only along its hollow, from its point
+            here = sum((hollow.upright().frame.origin[k] - frame.origin[k]) * a[k] for k in range(3))
+            span = (here - (along + face.length / 2), here + hollow.length - (along + face.length / 2))
+        model = Across(0.0, face.radius, inner, True, span)
     else:
         model = Across(0.0, face.radius + face.wall, face.radius, False)
     u, _ = face.reference
@@ -4872,11 +4878,13 @@ def _side_numbered(item: Item, placed: Instance, face: Face, host: tuple[str, in
     floor = layout.faces.get(key, {}).get("bottom")
     if not isinstance(floor, FlatFace):
         return  # through, or as deep as the material: it has none (said)
-    middle = plane.frame.on(floor.centre)[0]
-    if model.crosses(middle - floor.half[0], middle + floor.half[0]):
+    middle, level = plane.frame.on(floor.centre)
+    bored, astride = model.bored(level - floor.half[1], level + floor.half[1])
+    if astride or bored.crosses(middle - floor.half[0], middle + floor.half[0]):
         layout.close(key, "bottom", "unable",
-                     f"{item.id}'s bottom is over {host[0]}'s bore and past it, round the side: what is cut into it "
-                     "would come out into the bore and through the far wall at once; it takes nothing, for now")  # fmt: skip
+                     f"{item.id}'s bottom is over {host[0]}'s bore and past it, round the side or along it: what is "
+                     "cut into it would come out into the bore and through the far wall at once; it takes nothing, for "
+                     "now")  # fmt: skip
         return
     if abs(math.remainder(angle - base, 360.0)) > EPS:
         layout.faces[key]["bottom"] = _moved(floor, Rigid.turn_about(frame.origin, a, *_turn(angle - base)))

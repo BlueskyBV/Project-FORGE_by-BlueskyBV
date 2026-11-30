@@ -160,12 +160,25 @@ class Across:
     outside ``outer`` round and its bore ``inner`` (0, a solid rod's): into it from outside (``inward``), on until it
     leaves it, ``outer + sqrt(outer^2 - s^2)``, or reaches the bore, ``outer - sqrt(inner^2 - s^2)``, where it
     crosses it; out of a bore, until it leaves the outside, ``sqrt(outer^2 - s^2) - inner``. From the plane, not the
-    side: under its edges a pocket's floor is in the side (it is deeper than the side falls away there)."""
+    side: under its edges a pocket's floor is in the side (it is deeper than the side falls away there). In a hollowed
+    body, the bore (its hollow) runs only so far along the face's second axis (``span``, from and to); past it the
+    side is solid."""
 
     offset: float
     outer: float
     inner: float = 0.0
     inward: bool = True
+    span: tuple[float, float] | None = None
+
+    def bored(self, below: float, above: float) -> tuple[Across, bool]:
+        """Under the run from ``below`` to ``above`` along the face's second axis: as a solid side where it is all past
+        the hollow, else as bored; and whether it is some over the hollow and some past it."""
+        if self.span is None or not self.inward or self.inner <= 0.0:
+            return self, False
+        lo, hi = self.span
+        if above <= lo + EPS or below >= hi - EPS:
+            return replace(self, inner=0.0, span=None), False
+        return self, below < lo - EPS or above > hi + EPS
 
     def at(self, s: float) -> float:
         """The material under the line ``s`` off the axis round the side."""
@@ -204,10 +217,19 @@ def _near_far(low: float, high: float) -> tuple[float, float]:
     return near, max(abs(low), abs(high))
 
 
-def _across_run(footprint: Footprint, p1: float, p2: float) -> tuple[float, float]:
-    """How far a footprint at (p1, p2) reaches along a face's first axis, each way: its least and its most first
-    coordinate."""
-    return -_support(footprint, (-1.0, 0.0), p1, p2), _support(footprint, (1.0, 0.0), p1, p2)
+def _across_run(footprint: Footprint, p1: float, p2: float, second: bool = False) -> tuple[float, float]:
+    """How far a footprint at (p1, p2) reaches along a face's first axis (its ``second``), each way: its least and its
+    most coordinate."""
+    way = (0.0, 1.0) if second else (1.0, 0.0)
+    return -_support(footprint, (-way[0], -way[1]), p1, p2), _support(footprint, way, p1, p2)
+
+
+def _across_under(model: Across, footprint: Footprint, p1: float, p2: float, most: bool) -> float:
+    """The least (or the ``most``) material under a footprint at (p1, p2) on the plane a cut round a side is measured
+    from (:class:`Across`): over a hollowed body's hollow or past it as its run along the axis lies."""
+    found, _ = model.bored(*_across_run(footprint, p1, p2, True))
+    run = _across_run(footprint, p1, p2)
+    return found.most(*run) if most else found.least(*run)
 
 
 DepthModel = Taper | Dome | Turned | Slant | Across
@@ -1539,7 +1561,7 @@ def least_material_under(
             found = _slanted(face, face.depth_model, footprint, p1, p2, 1.0)
             break
         if isinstance(face.depth_model, Across):  # the plane a cut round a side is measured from (revision 28)
-            found = face.depth_model.least(*_across_run(footprint, p1, p2))
+            found = _across_under(face.depth_model, footprint, p1, p2, False)
             break
         far, near = far_near(footprint, p1, p2)
         over = face.over
@@ -1639,7 +1661,7 @@ def most_material_under(
             found = _slanted(face, face.depth_model, footprint, p1, p2, -1.0)
             break
         if isinstance(face.depth_model, Across):  # the plane a cut round a side is measured from (revision 28)
-            found = face.depth_model.most(*_across_run(footprint, p1, p2))
+            found = _across_under(face.depth_model, footprint, p1, p2, True)
             break
         far, near = far_near(footprint, p1, p2)
         found = _depth_range(face, near, far)[1]

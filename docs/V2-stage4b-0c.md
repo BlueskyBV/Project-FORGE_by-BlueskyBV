@@ -3722,6 +3722,26 @@ each designed when it is reached:
    deep, by hand, built and judged; some each way said and refused; the
    generator's own shape on down the tab, placed where drawn).
 
+20. *More on a round side: a pocket's floor round a hollowed cylinder
+   (designed and built 30 November 2026).* A pocket's floor round a
+   hollowed cylinder's side takes things, where it took nothing (part 17):
+   its side is bored only along its hollow, its inner side's stretch
+   (`Across.span`, the solver's and the judge's): under a footprint all
+   along the hollow, as over a tube's bore; all past it, as a solid rod's;
+   some each way, its least over the hollow, and right through refused
+   (what is cut into it would come out into the hollow and through the far
+   wall at once), and the floor itself, some over the hollow and some
+   past its end, takes nothing, as a tube's floor over its bore and past it
+   round the side. Out of a hollow, a pocket's floor takes things as out of
+   a tube's bore. The generator keeps a pocket's floor round a hollowed
+   cylinder's side where it is over the hollow all along by the gap, and
+   puts a hole into it as on a tube (its hollow's shell kept out of what
+   the hole is held clear of). Of seeds 0 to 499, 86 changes, passing the
+   exit harness. Tests:
+   `tests/test_v2_plan_roundfloor.py` (right through a floor into the
+   hollow, 1.5 deep: placed alike, as deep, built and judged; over the
+   hollow and past its end said; the generator's own shape).
+
 **What bc5e066's exit pairs found.** Besides 2624 and 4338 (above), seven
 parts had a body at its own place that the solver asked about, filling a
 cut made before it, where the generator had kept it a millimetre clear:
