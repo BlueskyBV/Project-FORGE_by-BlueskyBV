@@ -90,6 +90,18 @@ class PlaceKind:
     #: a post.
     goes_on_curved = False
 
+    @property
+    def goes_on_ball(self) -> bool:
+        """Whether it goes on a ball's or a dome's surface: what goes on any curved surface, and a pocket, its floor
+        square to the ball's radius at its point (revision 28, step 4's twenty-third part)."""
+        return self.goes_on_curved
+
+    @property
+    def goes_on_cone(self) -> bool:
+        """Whether it goes on a cone's side: what goes on any curved surface, and a pocket, as on a ball (revision 28,
+        step 4's twenty-fourth part)."""
+        return self.goes_on_ball
+
     # ------------------------------------------------------------------
     # Its own
     # ------------------------------------------------------------------

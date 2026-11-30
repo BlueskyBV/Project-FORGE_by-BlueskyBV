@@ -198,7 +198,7 @@ class WhatIsntBuiltYetOrDoesntFitIsSaid(unittest.TestCase):
     def test_each(self) -> None:
         through = {"through": True, "from": {"assumed": "through"}}
         for make, kind, words in (
-            (lambda b: [_cone(b), _on(b, "tab", 30.0)], "unable", "Forge cuts round holes and stands bosses and posts"),
+            (lambda b: [_cone(b), _on(b, "tab", 30.0)], "unable", "Forge cuts round holes and pockets and stands bosses and posts"),
             (lambda b: [_plate(b), _cone(b, 24.0, 8.0, 25.0, on="plate"), {**_on(b, "hole", 160.0, -6.0), "depth": through}],
              "unable", "would come out of its far side and go on through the end it stands on"),
             (lambda b: [_cone(b), {**_on(b, "boss"), "place": {"latitude": assumed("up", 30.0, "deg")}}], "fault",

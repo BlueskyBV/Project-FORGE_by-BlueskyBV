@@ -180,7 +180,7 @@ class PlacedAsAtItsPoleThenTurned(unittest.TestCase):
 class WhatIsntBuiltYetIsSaid(unittest.TestCase):
     def test_each(self) -> None:
         for make, kind, words in (
-            (lambda b: [_ball(b), _on(b, "tab", 30.0)], "unable", "Forge cuts round holes and stands bosses and posts"),
+            (lambda b: [_ball(b), _on(b, "tab", 30.0)], "unable", "Forge cuts round holes and pockets and stands bosses and posts"),
             (lambda b: [_ball(b, "upper_half"), _on(b, "boss", 5.0)], ("question", "fault"), "past the rim of the dome"),
         ):  # fmt: skip
             with self.subTest(words):

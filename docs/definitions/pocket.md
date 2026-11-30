@@ -85,6 +85,66 @@ hollowed cylinder's from outside where it is over the bore and past it,
 round the side or along it (what is cut into it would come out into the
 bore and through the far wall at once), its floor takes nothing.
 
+## On a ball's surface
+
+A pocket is also cut into a ball's or a dome's surface (V2-stage4b-0c.md
+3.5, revision 28, step 4's twenty-third part), placed as a hole there is
+([place.md](place.md), "On a ball's surface"): by a `latitude` and an
+`angle` round the ball's pole, or a circle of them round it. Its outline
+lies on the plane that touches the ball at its point, centred there:
+`length` round the pole (east at its point) and `width` along its
+meridian, as a post's, its corners rounded to `corner_radius`; or a circle
+of `diameter`; a hexagon's two corners, or its own outline's first axis,
+round the pole. It is placed as at the ball's pole, then turned about the
+ball's centre down to its latitude and round to its angle, as what is on a
+turned item's face is moved. It goes in square to that plane, along the
+ball's radius, to its `depth` from its point, with a flat floor, its walls
+running down from where they leave the ball. Its depth must fit in the
+material under it, the least under its outline (`ρ` the farthest it reaches
+from its point): through a free ball, `R + √(R² − ρ²)`; through a dome, or
+a ball seated in what it stands on, `R − ρ cot(latitude)` where that is
+less; into a hollowed one, its wall, `t`. It must be deeper than the ball
+falls away under its farthest reach, `R − √(R² − ρ²)`, or its floor would
+come out of the ball there, which is asked about. `through` it goes as a
+hole there of radius `ρ` does: across a free ball; out of a dome's flat
+face, `R + ρ cot(latitude)`; on through what a dome or a ball stands on;
+into a hollowed one's hollow, `R − √((R − t)² − ρ²)`.
+
+Its floor there is a face of its own, `bottom`: flat, its `depth` in from
+that plane, named as at the ball's pole and moved with it (what goes on it
+is placed along its own `u` and `v`). The material under it is held as the
+least under the plane along its axis over all its outline (as under the far
+face of a boss standing there: place.md), less its depth; right through it
+on its axis, a hole goes on through the ball as one from that plane does.
+
+## On a cone's side
+
+A pocket is also cut into a cone's side (V2-stage4b-0c.md 3.5, revision 28,
+step 4's twenty-fourth part), placed as a boss or a post there is
+([place.md](place.md), "On a cone's side"): by a position along the cone's
+axis and an `angle` round it, or a circle of them round it; as at the frame
+axis at or below its angle, on the plane square to the radius there, then
+leaned with the side's slope and turned round the axis with it. Its outline
+lies on the plane touching the side along its slope through its point:
+`length` round the cone and `width` up its slope, its corners rounded to
+`corner_radius`; or a circle of `diameter`; a hexagon's two corners, or its
+own outline's first axis, round the cone. It goes in square to that plane,
+along the side's normal, to its `depth` from its point, with a flat floor.
+Its depth must fit in the least material under it (a cut as wide as its
+outline reaches from its point, `ρ`: the cone is convex, so that is at its
+rim); it must be deeper than the side falls away under its edges round it
+(where the cone is narrowest under it, the side's curve round it, square to
+its slope, `r / cos` of the half angle; up its slope the side is straight),
+or its floor would come out of the cone there, which is asked about.
+`through` it goes as a hole `ρ` round does: out of the cone's far side or a
+free end, or on through the end it stands on and what that stands on.
+
+Its floor there is a face of its own, `bottom`: flat, its `depth` in from
+that plane, named as at the frame axis and moved with it. The material
+under it is held as the least under that plane over all its outline, less
+its depth; right through it on its axis, a hole goes on through the cone as
+one from that plane does.
+
 ## Fields
 
 ### `on`
@@ -180,7 +240,8 @@ and its rim isn't rounded or chamfered.
 - `bottom`: its flat floor, facing out of the pocket the way the face it is
   cut into faces. A pocket that goes through, or as deep as the material, has
   none; nor, for now, does one that covers a ring's central opening, whose
-  floor has the bore through it, or one round a side.
+  floor has the bore through it. Round a side, on a ball's surface and on
+  a cone's side, it has one as those sections say.
 
 ## Edges
 

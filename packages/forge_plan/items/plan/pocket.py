@@ -10,7 +10,16 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from forge_spec.draft import Item
-from forge_spec.geometry import Face, FlatFace, Part, SideFace, disc, rounded_rect
+from forge_spec.geometry import (
+    BallFace,
+    ConeFace,
+    Face,
+    FlatFace,
+    Part,
+    SideFace,
+    disc,
+    rounded_rect,
+)
 from forge_spec.items.solve import SOLVE
 from forge_spec.placement import Instance, Layout
 from forge_spec.schema import DIRECTIONS
@@ -25,6 +34,7 @@ from forge_plan.items.plan._tools import (
     _id,
     _mm_or,
     _span_box,
+    turned_cut,
 )
 from forge_plan.write import (
     DATUMS,
@@ -32,6 +42,7 @@ from forge_plan.write import (
     Box,
     Chain,
     Ref,
+    add,
     axis_of,
     length,
     neg,
@@ -139,6 +150,46 @@ def _round_pocket(chain: Chain, item: Item, copy: Instance, face: SideFace, mout
     return round_floored(chain, item, copy, face, depth, op, params, halves, mouth, far, "bottom")
 
 
+def _ball_pocket(chain: Chain, item: Item, copy: Instance, face: BallFace | ConeFace, mouth: float, far: float,
+                 layout: Layout) -> str:  # fmt: skip
+    """A pocket on a ball's or a dome's surface (pocket.md, "On a ball's surface"; revision 28, step 4's twenty-third
+    part), as at the ball's pole: its outline on the plane touching the ball there, its length round the pole and its
+    width along its meridian (the copy's axes; a hexagon's or its own outline's first axis round the pole), drawn on the
+    standard plane there and cut in square to it as a turned outline is (:func:`turned_cut`), then moved with it. Right
+    through, as deep as the solver found it, or across a free ball on its axis. On a cone's side so too (its
+    twenty-fourth part), as at the frame axis at or below its angle, on the plane square to the radius there, its
+    length round the cone and its width along its axis, then leaned with the slope and turned round it."""
+    from forge_spec.outline import Shape
+
+    assert copy.face_axes is not None
+    sign = "+" if copy.normal[["x", "y", "z"].index(axis_of(copy.normal))] > 0 else "-"
+    up = face.up if isinstance(face, BallFace) else sign + axis_of(copy.normal)
+    axes = PLANE_AXES[DATUMS[up[1]][0]]
+    most = (face.most_material_under((disc(0.0),)) if isinstance(face, BallFace)
+            else 2 * max(face.start_radius, face.end_radius))  # fmt: skip
+    plane = FlatFace("plane", copy.origin, up, axes, "disc", (most, most), depth_below=most,
+                     depth_sources=face.depth_sources)  # fmt: skip
+    if _choice(item, "shape") == "circle":
+        # As a hole is: a cylinder, its seam turned off the plane of its meridian (Chain.cylinder). Drawn as a circle
+        # on the plane, its seam there would run, moved, through where it comes out of a dome's flat face (generated
+        # part 196: OpenCascade left a shell open).
+        r = _mm(item, "diameter") / 2
+        k, w, d = copy.index, copy.origin, neg(unit(plane.normal))
+        depth = _cut_depth(item, plane, (disc(r),), copy)
+        tool = chain.cylinder(_id(item.id, k, "cut"), add(w, d, -mouth), d, 2 * r, mouth + depth + far, item=item.id)
+        chain.name(item.id, k, "wall", Ref(tool, "lateral"))
+        chain.name(item.id, k, "bottom", Ref(tool, "top"))
+        chain.cut_box(Box(*_footprint_box(plane, w, (r, r), depth), item.id, k))
+        return tool
+    own = SOLVE[item.kind].shape(item, layout, copy.face_axes)
+    if own is None:
+        h1, h2 = _mm(item, "length") / 2, _mm(item, "width") / 2
+        r = min(_mm_or(item, "corner_radius", 0.0), h1, h2)
+        own = Shape.rect((0.0, 0.0), (h1, h2), (r, r, r, r))
+    shape = own if tuple(copy.face_axes) == tuple(axes) else own.swapped()  # seen along the plane's own axes
+    return turned_cut(chain, item, copy, plane, shape, mouth, far, "bottom")
+
+
 class Pocket(CutPlan):
     key = "pocket"
 
@@ -150,8 +201,11 @@ class Pocket(CutPlan):
                  mouth: float, far: float) -> list[str]:  # fmt: skip
         if isinstance(face, SideFace):
             return [_round_pocket(chain, item, copy, face, mouth, far, ctx.layout)]
+        if isinstance(face, (BallFace, ConeFace)):  # on a ball's surface, as at its pole, into the plane touching it
+            # there; on a cone's side, as at the frame axis, into the plane square to the radius there
+            return [_ball_pocket(chain, item, copy, face, mouth, far, ctx.layout)]
         if not isinstance(face, FlatFace):
-            raise PlanError(f"a {item.kind} goes into flat faces and round sides only", item=item.id)
+            raise PlanError(f"a {item.kind} goes into flat faces, round sides and balls' surfaces only", item=item.id)
         return [_pocket(chain, item, copy, face, mouth, far)]
 
     def into_round_side(self, ctx: Context, item: Item) -> bool:

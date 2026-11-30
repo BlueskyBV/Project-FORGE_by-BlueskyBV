@@ -192,6 +192,16 @@ def _comes_out(made: Any, item: Item, instance: Instance, layout: Layout) -> flo
         runs = item.get("along")
         first = runs.value if isinstance(runs, Choice) and runs.value != face.axis else face.reference[0]
         outline = _mouth(item, layout, (first, face.axis))
+    elif item.id not in layout.diameters and instance.face_axes is not None \
+            and instance.face_axes[0] != instance.face_axes[1]:  # fmt: skip
+        # A pocket on a ball's surface or a cone's side (revision 28, step 4's twenty-third and twenty-fourth parts):
+        # its outline along its own axes as placed at the ball's pole (the cone's frame axis), moved with it.
+        way1, way2 = _unit(instance.face_axes[0]), _unit(instance.face_axes[1])
+        motion = instance.frame
+        if motion is not None:
+            way1, way2 = motion.vector(way1), motion.vector(way2)
+        e1, e2 = way1, way2
+        outline = _mouth(item, layout, instance.face_axes)
     else:  # round a side, on a ball's surface or a cone's side (item 2b's third step): a hole, its mouth a disc
         hole = layout.diameters.get(item.id)
         if hole is None:

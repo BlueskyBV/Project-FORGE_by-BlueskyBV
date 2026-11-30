@@ -2444,14 +2444,15 @@ def _check_round_overlaps(item: Item, face: SideFace, footprints: Sequence[tuple
 # ----------------------------------------------------------------------
 def _ball_instances(item: Item, face: BallFace, host: tuple[str, int, str], layout: Layout,
                     at: str, first: int) -> list[_Copy]:  # fmt: skip
-    """Every copy of a hole, a boss or a post on a ball's or a dome's surface: placed as at its pole (standing on it as
-    on a face facing that way), then turned about its centre, down to its latitude and round to its angle."""
+    """Every copy of a hole, a pocket, a boss or a post on a ball's or a dome's surface: placed as at its pole
+    (standing on it, or cut into it, as on a face facing that way), then turned about its centre, down to its latitude
+    and round to its angle."""
     place = _place_of(item)
     entry = SOLVE[item.kind]
-    if not entry.on_curved:
+    if not entry.on_ball:
         layout.issue("unable", at + pointer("on"),
-                     f"on a ball's surface, Forge cuts round holes and stands bosses and posts; not a {item.kind}, "
-                     "for now")  # fmt: skip
+                     f"on a ball's surface, Forge cuts round holes and pockets and stands bosses and posts; not a "
+                     f"{item.kind}, for now")  # fmt: skip
         return []
     if place is not None and ((place.pattern and not PATTERN_SOLVE[place.pattern.kind].round) or place.concentric):
         layout.issue("unable", at + pointer("place"),
@@ -2506,13 +2507,15 @@ def _ball_instances(item: Item, face: BallFace, host: tuple[str, int, str], layo
         step = degrees(step_value) if step_value is not None else 360.0 / count.n
         angles = [angles[0] + step * k for k in range(count.n)]
     up = face.up
-    # Its length round the pole (east at its point), its width along its meridian: as round a side.
+    # Its length round the pole (east at its point), its width along its meridian: as round a side. A pocket's so too,
+    # its outline on the plane touching the ball at its point, its floor square to the ball's radius there.
     meridian, east = _REFERENCE[up[1]]
     axes = (east, meridian)
     outline = _outline(item, layout, axes)
     far = reach(outline)
     sizes = [*_item_values(item, *_outline_fields(item, axes)), *layout.values_of(face.radius_sources)]
     severs = entry.cut and _is_through(item)
+    floored = entry.cut and not entry.on_curved  # a cut of its own outline, its floor flat (a pocket's)
     if far >= face.radius - EPS:
         layout.problem("cant" if severs else "question", at,
                        f"{item.id} ({2 * far:g} mm across) is as wide as the ball {host[0]} it is on "
@@ -2573,14 +2576,25 @@ def _ball_instances(item: Item, face: BallFace, host: tuple[str, int, str], layo
         _check_depth(item, outline, lambda mouth: face.material_under(mouth, (angles[0], latitude)), layout, at,
                      face.depth_sources, up_to=max(depths) if depths else None,
                      most_of=lambda mouth: face.most_material_under(mouth, (angles[0], latitude)))  # fmt: skip
+        end = end_of(item)
+        shallow = min(depths) if depths else mm(end.depth) if isinstance(end, Blind) else None
+        sag = face.radius - math.sqrt(max(face.radius * face.radius - far * far, 0.0))
+        if floored and shallow is not None and shallow <= sag + EPS:
+            # Its walls start where the ball falls away under its outline: no deeper than that at its farthest, they
+            # are in the air there, its floor coming out of the ball (as round a side).
+            layout.problem("question", at + pointer("depth"),
+                           f"{item.id} ({shallow:g} mm deep) is no deeper than {host[0]}'s surface falls away under "
+                           f"its outline's farthest reach ({sag:.3g} mm): its floor would come out of the ball there; "
+                           "deeper, or smaller?", [*_flatten(item.get("depth")), *sizes])  # fmt: skip
+            return []
     if len(angles) > 1:
         _check_ball_overlaps(item, face, angles, latitude, far, layout, at, first)
     out: list[_Copy] = []
     for k, motion in enumerate(motions):
         depth = (depths[k] if depths else standing_through[k] if standing_through is not None
                  else through_dome if through_dome is not None else _next_on(item))  # fmt: skip
-        out.append(_Copy(Instance(item.id, 0, pole.origin, pole.n, host, axes if entry.adds else None, depth=depth),
-                         face.wall, face.depth_sources, motion=motion))  # fmt: skip
+        out.append(_Copy(Instance(item.id, 0, pole.origin, pole.n, host, axes if entry.adds or floored else None,
+                                  depth=depth), face.wall, face.depth_sources, motion=motion))  # fmt: skip
     return out
 
 
@@ -2684,18 +2698,20 @@ def _through_tab_foot(item: Item, face: SideFace, host: tuple[str, int, str], he
 
 def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layout: Layout,
                     at: str, first: int) -> list[_Copy]:  # fmt: skip
-    """Every copy of a hole, a boss or a post on a cone's side (item 3b's third step; place.md, "On a cone's side"): at
-    its angle round the axis and its place along it, as round a side; along the cone's normal there. A hole goes in
-    along it; a boss or a post is placed as at the frame axis at or below its angle, standing out along the radius
-    there, then leaned with the side's slope about its way round and turned about the axis by the rest."""
+    """Every copy of a hole, a pocket, a boss or a post on a cone's side (item 3b's third step; place.md, "On a cone's
+    side"): at its angle round the axis and its place along it, as round a side; along the cone's normal there. A hole
+    goes in along it; a boss or a post is placed as at the frame axis at or below its angle, standing out along the
+    radius there, then leaned with the side's slope about its way round and turned about the axis by the rest; a
+    pocket so too, cut in as into the plane square to that radius there (revision 28, step 4's twenty-fourth part)."""
     place = _place_of(item)
     entry = SOLVE[item.kind]
     axis = face.axis
-    if not entry.on_curved:
+    if not entry.on_cone:
         layout.issue("unable", at + pointer("on"),
-                     f"on a cone's side, Forge cuts round holes and stands bosses and posts; not a {item.kind}, "
-                     "for now")  # fmt: skip
+                     f"on a cone's side, Forge cuts round holes and pockets and stands bosses and posts; not a "
+                     f"{item.kind}, for now")  # fmt: skip
         return []
+    floored = entry.cut and not entry.on_curved  # a cut of its own outline, its floor flat (a pocket's)
     if place is not None and ((place.pattern and not PATTERN_SOLVE[place.pattern.kind].round) or place.concentric):
         layout.issue("unable", at + pointer("place"),
                      "on a cone's side, Forge places by position along the axis and angle only")  # fmt: skip
@@ -2755,7 +2771,7 @@ def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layo
     along_values = [*_item_values(item, *_outline_fields(item, (reference[0], axis), 1)),
                     *_place_values(item, axis), *layout.values_of(face.length_sources)]  # fmt: skip
     face_axes = (axis, axis)
-    if entry.adds:
+    if entry.adds or floored:
         up = _direction_of(frame.radial(1.0, 0.0))
         assert up is not None
         face_axes = (next(a for a in "xyz" if a not in (up[1], axis)), axis)
@@ -2780,7 +2796,7 @@ def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layo
                        f"there (\u00d8{2 * max(narrowest, 0.0):g} mm)", across_values)  # fmt: skip
         return []
     # Its foot is carried into the cone twice as far as the side falls away under its farthest reach, at its narrowest.
-    far = reach(_outline(item, layout, face_axes)) if entry.adds else across_size
+    far = reach(_outline(item, layout, face_axes)) if entry.adds or floored else across_size
     foot = reach_along + 2 * cone_sag(face, narrowest, far) * abs(s)
     if abs(along) + foot > half + EPS:
         layout.problem("question", at, f"{item.id} runs past the end of {host[0]}'s side", along_values)
@@ -2789,11 +2805,12 @@ def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layo
     # its far side or a free end, the same all round it; or on through the end it stands on and what it stands on.
     through_cone: float | None = None
     into_base: list[float] | None = None
+    # A pocket's so too, as a hole as wide as it reaches round its point.
     if entry.cut and _is_through(item) and not isinstance(end_of(item), (ThroughNext, ThroughEverything)):
-        through_cone, low, high = face.through(along, across_size)
+        through_cone, low, high = face.through(along, far)
         if (face.joined == "start" and low < EPS) or (face.joined == "end" and high > face.length - EPS):
             into_base = _through_standing_cone(item, face, host, [face.frame_at(_turn(a), along) for a in angles],
-                                               across_size, layout, at)  # fmt: skip
+                                               far, layout, at)  # fmt: skip
             if into_base is None:
                 return []
     depths: list[float] = []
@@ -2807,15 +2824,29 @@ def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layo
                      lambda mouth: face.material_under(mouth, (0.0, along)), layout, at, face.depth_sources,
                      up_to=max(depths) if depths else None,
                      most_of=lambda mouth: face.most_material_under(mouth, (0.0, along)))  # fmt: skip
+        end = end_of(item)
+        shallow = min(depths) if depths else mm(end.depth) if isinstance(end, Blind) else None
+        sag = cone_sag(face, narrowest, across_size)
+        if floored and shallow is not None and shallow <= sag + EPS:
+            # Its walls start where the side falls away under its outline round it (straight up its slope): no deeper
+            # than that at its narrowest, they are in the air there, its floor coming out of the cone (as round a
+            # side).
+            layout.problem("question", at + pointer("depth"),
+                           f"{item.id} ({shallow:g} mm deep) is no deeper than {host[0]}'s side falls away under "
+                           f"its edges round it ({sag:.3g} mm): its floor would come out of the cone there; deeper, or "
+                           "narrower round it?", [*_flatten(item.get("depth")), *across_values])  # fmt: skip
+            return []
     if len(angles) > 1:
         _check_cone_overlaps(item, face, angles, along, across_size, layout, at, first)
-    material = face.material_under((disc(across_size),), (0.0, along))
+    material = face.material_under((disc(far if floored else across_size),), (0.0, along))
     out: list[_Copy] = []
     for k, angle in enumerate(angles):
         here = face.frame_at(_turn(angle), along)
+        depth = None
         if entry.cut:
             depth = (depths[k] if depths else into_base[k] if into_base is not None
                      else through_cone if through_cone is not None else _next_on(item))  # fmt: skip
+        if entry.cut and not floored:
             out.append(_Copy(Instance(item.id, 0, here.origin, here.n, host, None, depth=depth), material,
                              face.depth_sources))  # fmt: skip
             continue
@@ -2831,8 +2862,8 @@ def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layo
         up = _direction_of(radial)
         assert up is not None
         axes = (next(a for a in "xyz" if a not in (up[1], axis)), axis)
-        out.append(_Copy(Instance(item.id, 0, upright.origin, radial, host, axes), material, face.depth_sources,
-                         motion=motion))  # fmt: skip
+        out.append(_Copy(Instance(item.id, 0, upright.origin, radial, host, axes, depth=depth), material,
+                         face.depth_sources, motion=motion))  # fmt: skip
     return out
 
 
@@ -4906,6 +4937,41 @@ def _side_numbered(item: Item, placed: Instance, face: Face, host: tuple[str, in
         layout.faces[key]["bottom"] = _moved(floor, Rigid.turn_about(frame.origin, a, *_turn(angle - base)))
 
 
+def _ball_numbered(item: Item, placed: Instance, face: Face, host: tuple[str, int, str], copy: _Copy, layout: Layout,
+                   at: str) -> None:  # fmt: skip
+    """A pocket's floor on a ball's or a dome's surface (pocket.md, "On a ball's surface"; V2-stage4b-0c.md 3.5,
+    revision 28, step 4's twenty-third part): flat, its depth in from the plane touching the ball at its point, square
+    to its radius there; made as at the ball's pole, then moved down to its latitude and round its pole with it, as a
+    turned item's faces are. The material under that plane is held as the least along its axis over all its outline
+    (:func:`_ball_under`, as under the far face of what stands there), the floor's that less its depth."""
+    if not SOLVE[item.kind].cut or not KINDS[item.kind].faces:
+        return  # what stands on a ball has its faces (_curved_footed); no other cut has any
+    assert isinstance(face, BallFace)
+    meridian, east = _REFERENCE[face.up[1]]
+    material = _ball_under(item, face, layout)
+    plane = FlatFace("plane", placed.origin, face.up, (east, meridian), "disc", (face.radius, face.radius),
+                     depth_below=material, depth_sources=face.depth_sources)  # fmt: skip
+    SOLVE[item.kind].floor(item, placed, plane, material, (item.id, placed.index), layout)
+
+
+def _cone_numbered(item: Item, placed: Instance, face: Face, host: tuple[str, int, str], copy: _Copy, layout: Layout,
+                   at: str) -> None:  # fmt: skip
+    """A pocket's floor on a cone's side (pocket.md, "On a cone's side"; V2-stage4b-0c.md 3.5, revision 28, step 4's
+    twenty-fourth part): flat, its depth in from the plane touching the side along its slope through its point; made
+    as at the frame axis at or below its angle, on the plane square to the radius there, then leaned with the slope
+    and turned round the axis with it, as what stands there is. The material under that plane is held as the least a
+    cut of its outline's reach along the normal there meets (``ConeFace.material_under``), the floor's that less its
+    depth."""
+    if not SOLVE[item.kind].cut or not KINDS[item.kind].faces:
+        return  # what stands on a cone has its faces (_curved_footed); no other cut has any
+    assert isinstance(face, ConeFace)
+    up = _direction_of(placed.normal)
+    assert up is not None and placed.face_axes is not None
+    plane = FlatFace("plane", placed.origin, up, placed.face_axes, "disc", (face.radius_at(0.0), face.radius_at(0.0)),
+                     depth_below=copy.material, depth_sources=face.depth_sources)  # fmt: skip
+    SOLVE[item.kind].floor(item, placed, plane, copy.material, (item.id, placed.index), layout)
+
+
 def _ball_copies(item: Item, face: Face, host: tuple[str, int, str], host_count: int, layout: Layout, at: str,
                  first: int) -> list[_Copy]:  # fmt: skip
     assert isinstance(face, BallFace)
@@ -4922,8 +4988,8 @@ def _cone_copies(item: Item, face: Face, host: tuple[str, int, str], host_count:
 _HOSTS: Mapping[type, _Host] = {
     FlatFace: _Host(_flat_copies, _flat_numbered),
     SideFace: _Host(_side_copies, _side_numbered),
-    BallFace: _Host(_ball_copies, _nothing_more),
-    ConeFace: _Host(_cone_copies, _nothing_more),
+    BallFace: _Host(_ball_copies, _ball_numbered),
+    ConeFace: _Host(_cone_copies, _cone_numbered),
 }
 
 
@@ -4974,21 +5040,28 @@ def _on_ball_under(item: Item, face: BallFace, layout: Layout) -> float:
     plane through the centre square to its pole first, ``rho cot(latitude)`` short of the centre on its side nearer
     the rim, or the far side: ``rho`` the farthest its outline reaches from its point, the least is ``h + R + min(-rho
     cot(latitude), sqrt(R^2 - rho^2))``; at the pole, ``h + R``."""
-    entry = SOLVE[item.kind]
-    h = _size(item, entry.rises_by[0])
+    return _size(item, SOLVE[item.kind].rises_by[0]) + _ball_under(item, face, layout)
+
+
+def _ball_under(item: Item, face: BallFace, layout: Layout) -> float:
+    """The least material under the plane touching a ball's or a dome's surface at an item's point, along its axis
+    over all its outline (``rho`` the farthest it reaches from its point): ``R + sqrt(R^2 - rho^2)`` through a free
+    ball, ``R + min(-rho cot(latitude), sqrt(R^2 - rho^2))`` through a dome or a ball seated in what it stands on
+    (``R`` at its pole), ``R - (R - t)`` to a hollowed one's hollow (:func:`_on_ball_under`; a pocket's floor there,
+    less its depth)."""
     r = face.radius
     if face.inner > 0.0:  # hollowed: to its hollow, on its axis first (revision 28, step 4)
-        return h + r - face.inner
+        return r - face.inner
     rho = reach(_outline(item, layout, FACE_AXES[face.up]))
     far_side = math.sqrt(max(r * r - rho * rho, 0.0))
     if not (face.dome or face.standing):
-        return h + r + far_side
+        return r + far_side
     place = _place_of(item)
     latitude = degrees(place.latitude) if place is not None and place.latitude is not None else 90.0
     if latitude >= 90.0 - EPS:
-        return h + r
+        return r
     c, s = _turn(latitude)
-    return h + r + min(-rho * c / s, far_side)
+    return r + min(-rho * c / s, far_side)
 
 
 def _through_curved_far(item: Item, cut: Instance, layout: Layout, at: str) -> float | None:

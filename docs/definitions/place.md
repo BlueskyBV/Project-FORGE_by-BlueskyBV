@@ -441,7 +441,11 @@ pole**:
   the hollow all across, `R - sqrt((R - t)^2 - r^2)`; a boss's or a post's
   foot is in the wall, and a hole right through its far face goes on into
   the hollow so (revision 28, step 4).
-- Only holes, bosses and posts go on a ball's surface, for now.
+- A pocket goes there too, its outline on the plane touching the ball at
+  its point, its length round the pole and its width along its meridian,
+  in along the ball's radius to a flat floor (pocket.md, "On a ball's
+  surface"; revision 28, step 4).
+- Only holes, pockets, bosses and posts go on a ball's surface, for now.
 
 ## On a cone's side
 
@@ -493,7 +497,11 @@ along the cone's axis and an angle round it.
   (through the next face or through everything is how). Out of a free end
   under what stands there, or out of what it stands on under what stands
   there, is asked about.
-- Only holes, bosses and posts go on a cone's side, for now.
+- A pocket goes there too, placed as a standing feature is, its outline on
+  the plane touching the side along its slope through its point, its length
+  round the cone and its width up its slope, in square to that plane to a
+  flat floor (pocket.md, "On a cone's side"; revision 28, step 4).
+- Only holes, pockets, bosses and posts go on a cone's side, for now.
 
 ## Concentric
 

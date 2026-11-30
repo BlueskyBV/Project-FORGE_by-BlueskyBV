@@ -2658,6 +2658,21 @@ def _next_floored(item: Item, mouth: Outline, axis: Vec, point: Vec, direction: 
     and within it."""
     import numpy as np
 
+    n = np.asarray(direction, dtype=np.float64)
+    along = np.asarray(axis, dtype=np.float64)
+    round_ = np.cross(along, n)
+    return _next_outlined(item, mouth, (float(round_[0]), float(round_[1]), float(round_[2])), axis, point, direction,
+                          layout)  # fmt: skip
+
+
+def _next_outlined(item: Item, mouth: Outline, first: Vec, second: Vec, point: Vec, direction: Vec,
+                   layout: _Layout) -> float:  # fmt: skip
+    """How deep a cut of its own outline ``mouth`` through the next face goes from its point, its outline along
+    ``first`` and ``second`` on the plane square to ``direction`` there: round a side (:func:`_next_floored`), or on a
+    ball's surface or a cone's side, its axes moved with it (revision 28, step 4's twenty-third and twenty-fourth
+    parts); asked round its rim and within it, as :func:`_next_round` asks a hole's."""
+    import numpy as np
+
     from forge_checks.oracle import oracle
     from forge_checks.outlines import _at
 
@@ -2666,10 +2681,9 @@ def _next_floored(item: Item, mouth: Outline, axis: Vec, point: Vec, direction: 
     across += [(h1 * a, h2 * b) for a in (-0.6, -0.3, 0.0, 0.3, 0.6) for b in (-0.6, -0.3, 0.0, 0.3, 0.6)
                if mouth.contains((h1 * a, h2 * b))]  # fmt: skip
     n = np.asarray(direction, dtype=np.float64)
-    along = np.asarray(axis, dtype=np.float64)
-    round_ = np.cross(along, n)
+    e1, e2 = np.asarray(first, dtype=np.float64), np.asarray(second, dtype=np.float64)
     p = np.asarray(point, dtype=np.float64)
-    base = np.array([p + u * round_ + v * along for u, v in across], dtype=np.float64)
+    base = np.array([p + u * e1 + v * e2 for u, v in across], dtype=np.float64)
     return _comes_out(item, base, n, oracle(layout.spec, _made_so_far(layout)), layout)
 
 
@@ -3011,8 +3025,8 @@ def _ball_copies(item: Item, ball: RoundBall, host: tuple[str, int, str], layout
     placed as at its pole (standing there on it as on a face facing that way), then turned about its centre, down to its
     latitude and round its pole to its angle."""
     entry = _entry(item.kind)
-    if not entry.goes_on_curved:
-        raise PlaceError(item.id, f"only holes, bosses and posts go on a ball's surface, not a {item.kind}")
+    if not entry.goes_on_ball:
+        raise PlaceError(item.id, f"only holes, pockets, bosses and posts go on a ball's surface, not a {item.kind}")
     place = _place(item)
     if place is not None and (place.turn is not None or place.concentric or place.axes):
         raise PlaceError(item.id, "on a ball's surface, a latitude and an angle round its pole only")
@@ -3047,6 +3061,10 @@ def _ball_copies(item: Item, ball: RoundBall, host: tuple[str, int, str], layout
                          "not yet")  # fmt: skip
     frame = ball.frame
     pole = _add(frame.origin, frame.n, ball.radius)
+    # A cut of its own outline, its floor flat (a pocket's: revision 28, step 4's twenty-third part): its outline on
+    # the plane touching the ball at its point, along its axes there, its floor that plane's, moved with it.
+    floored = entry.taken and not entry.goes_on_curved
+    plane = FlatFace("plane", pole, up, axes, Outline.disc(ball.radius), Solid(_ball_plane_under(item, ball, layout, axes)))
     made = []
     for n, angle in enumerate(angles):
         index = first + n
@@ -3062,13 +3080,20 @@ def _ball_copies(item: Item, ball: RoundBall, host: tuple[str, int, str], layout
                     depth = ball.radius + reach * c_l / s_l
             else:
                 depth = _mm(item, "depth")
-            copy = Copy(item.id, index, host, pole, frame.n, None, span=(0.0, depth))
+            copy = Copy(item.id, index, host, pole, frame.n, axes if floored else None, span=(0.0, depth))
         else:
             copy = _standing(item, ball, host, index, pole, up, axes, layout)
         if abs(latitude - 90.0) > TOL or abs(math.remainder(angle, 360.0)) > TOL:
             down = Motion.about(frame.origin, frame.v, turn(90.0 - latitude))
             copy = _moved_copy(copy, Motion.about(frame.origin, frame.n, turn(angle)).after(down), layout)
-        if entry.taken and isinstance(end_of(item), ThroughNext) and not layout.upright:  # upright: where moved to
+        if floored and isinstance(end_of(item), ThroughNext) and not layout.upright:  # its outline, moved with it
+            frame_of = copy.frame
+            first_way, second_way = unit("+" + axes[0]), unit("+" + axes[1])
+            if frame_of is not None:
+                first_way, second_way = frame_of.vector(first_way), frame_of.vector(second_way)
+            copy = _with_depth(copy, _next_outlined(item, entry.footprint(item, layout.diameters, axes), first_way,
+                                                    second_way, copy.point, copy.direction, layout))  # fmt: skip
+        elif entry.taken and isinstance(end_of(item), ThroughNext) and not layout.upright:  # upright: where moved to
             copy = _with_depth(copy, _next_round(item, copy.point, copy.direction, layout.diameters[item.id] / 2,
                                                  layout))  # fmt: skip
         elif entry.taken and isinstance(end_of(item), ThroughEverything) and not layout.upright:
@@ -3080,6 +3105,13 @@ def _ball_copies(item: Item, ball: RoundBall, host: tuple[str, int, str], layout
             # Right through a dome or a ball standing on a face, and on through that face's material (revision 28,
             # step 4).
             copy = _with_depth(copy, _through_standing_dome(item, ball, host, copy, reach, layout))
+        if floored and copy.span is not None:  # its floor, made at the pole as deep as it goes, moved with it
+            mouth = entry.footprint(item, layout.diameters, axes).moved(*plane.frame.plane(pole))  # where it is on it
+            entry.after_cut(item, plane, index, pole, mouth, copy.span[1], layout)
+            if copy.frame is not None:
+                key = (item.id, index)
+                for name, found in list(layout.faces.get(key, {}).items()):
+                    layout.faces[key][name] = replace(found, local=copy.frame)
         made.append(copy)
     return made
 
@@ -3128,8 +3160,11 @@ def _cone_copies(item: Item, cone: RoundCone, host: tuple[str, int, str], layout
     or a post is placed as at the frame axis at or below its angle, standing out along the radius there, then leaned
     with the side's slope about its way round and turned about the axis by the rest."""
     entry = _entry(item.kind)
-    if not entry.goes_on_curved:
-        raise PlaceError(item.id, f"only holes, bosses and posts go on a cone's side, not a {item.kind}")
+    if not entry.goes_on_cone:
+        raise PlaceError(item.id, f"only holes, pockets, bosses and posts go on a cone's side, not a {item.kind}")
+    # A cut of its own outline, its floor flat (a pocket's: revision 28, step 4's twenty-fourth part): placed as what
+    # stands there is, cut in as into the plane square to the radius at the frame axis, then leaned and turned.
+    floored = entry.taken and not entry.goes_on_curved
     place = _place(item)
     if place is not None and (place.turn is not None or place.concentric or place.latitude is not None):
         raise PlaceError(item.id, "on a cone's side, a position along its axis and an angle round it only")
@@ -3156,36 +3191,40 @@ def _cone_copies(item: Item, cone: RoundCone, host: tuple[str, int, str], layout
         angles = [start + k * step for k in range(counts["count"])]
     lc, ls = cone.lean
     frame = cone.frame
-    if entry.taken:
-        reach = entry.footprint(item, layout.diameters, (axis, axis)).farthest((0.0, 0.0))
+    if entry.taken and not floored:
+        reach = far = entry.footprint(item, layout.diameters, (axis, axis)).farthest((0.0, 0.0))
         up, axes = None, None
     else:
         up = direction_of(frame.u)
         assert up is not None
         axes = (next(a for a in "xyz" if a not in (up[1], axis)), axis)
         reach = _footprint(item, layout.diameters, axes).half[1]
+        far = _footprint(item, layout.diameters, axes).farthest((0.0, 0.0))
     reach_along = reach * lc  # up and down its slope, so far along its axis
     along = _anchor(item, positions.get(axis), cone.length / 2, (-reach_along, reach_along))
     if abs(along) + reach_along > cone.length / 2 + TOL:
         raise PlaceError(item.id, f"{along:g} mm along the cone from its middle, it runs past the side's end")
     through, into_base = 0.0, False
     if right_through:  # out of the cone all across, by its far side or a free end (revision 28, step 4)
-        through, (low, high) = _cone_through(cone, along, reach)
+        through, (low, high) = _cone_through(cone, along, far)
         # Or on through the end it stands on, and through what it stands on (its eighteenth part).
         into_base = (cone.joined == "start" and low < TOL) or (cone.joined == "end" and high > cone.length - TOL)
     made = []
     for n, angle in enumerate(angles):
         index = first + n
+        depth = 0.0
         if entry.taken:
             here = cone.frame_at(turn(angle), along)
             depth = (1.0 if layout.upright and isinstance(end_of(item), (ThroughNext, ThroughEverything, UpToFace))  # moved
+                     else 0.0 if floored and isinstance(end_of(item), ThroughNext)  # found once it is moved, below
                      else _next_round(item, here.origin, here.n, layout.diameters[item.id] / 2, layout)
                      if isinstance(end_of(item), ThroughNext)
                      else _everything_at(here.origin, here.n, layout) if isinstance(end_of(item), ThroughEverything)
                      else _up_to_at(item, here.origin, here.n, layout) if isinstance(end_of(item), UpToFace)
-                     else _through_standing_cone(item, cone, host, here.origin, here.n, reach, layout) if into_base
+                     else _through_standing_cone(item, cone, host, here.origin, here.n, far, layout) if into_base
                      else through if right_through
                      else _mm(item, "depth"))  # fmt: skip
+        if entry.taken and not floored:
             made.append(Copy(item.id, index, host, here.origin, here.n, None, span=(0.0, depth)))
             continue
         below = 90.0 * math.floor(angle / 90.0 + 1e-9)
@@ -3195,14 +3234,28 @@ def _cone_copies(item: Item, cone: RoundCone, host: tuple[str, int, str], layout
         assert up is not None
         axes = (next(a for a in "xyz" if a not in (up[1], axis)), axis)
         upright = cone.frame_at((c, s), along)
-        copy = _standing(item, cone, host, index, upright.origin, up, axes, layout)
+        if floored:  # its floor made there, as deep as it goes, and moved with it
+            copy = Copy(item.id, index, host, upright.origin, radial, axes, span=(0.0, depth))
+            plane = FlatFace("plane", upright.origin, up, axes, Outline.disc(cone.radius_at(along)),
+                             Solid(cone.material))  # fmt: skip
+            mouth = _footprint(item, layout.diameters, axes).moved(*plane.frame.plane(upright.origin))
+            entry.after_cut(item, plane, index, upright.origin, mouth, depth, layout)
+        else:
+            copy = _standing(item, cone, host, index, upright.origin, up, axes, layout)
         motion: Motion | None = None
         if abs(ls) > TOL:  # leaned with the slope, about its way round, from the radius to the normal
             motion = Motion.about(upright.origin, upright.u, (lc, ls))
         if abs(angle - below) > TOL:
             turned = Motion.about(frame.origin, frame.n, turn(angle - below))
             motion = turned if motion is None else turned.after(motion)
-        made.append(copy if motion is None else _moved_copy(copy, motion, layout))
+        copy = copy if motion is None else _moved_copy(copy, motion, layout)
+        if floored and isinstance(end_of(item), ThroughNext) and not layout.upright:  # its outline, moved with it
+            first_way, second_way = unit("+" + axes[0]), unit("+" + axes[1])
+            if motion is not None:
+                first_way, second_way = motion.vector(first_way), motion.vector(second_way)
+            copy = _with_depth(copy, _next_outlined(item, _footprint(item, layout.diameters, axes), first_way,
+                                                    second_way, copy.point, copy.direction, layout))  # fmt: skip
+        made.append(copy)
     return made
 
 
@@ -3517,20 +3570,26 @@ def _ball_under(item: Item, ball: RoundBall, layout: _Layout, axes: tuple[str, s
     runs through the ball's centre. Through a free ball a line that far off it leaves by its far side; through a dome,
     or a ball standing in what it stands on, by the plane through its centre square to its pole where it meets that
     first: least on the line farthest off its axis, on its side nearer the plane."""
-    height = _mm(item, _entry(item.kind).rise)
+    return _mm(item, _entry(item.kind).rise) + _ball_plane_under(item, ball, layout, axes)
+
+
+def _ball_plane_under(item: Item, ball: RoundBall, layout: _Layout, axes: tuple[str, str]) -> float:
+    """The least material along its axis under the plane touching a ball's or a dome's surface at an item's point,
+    over all its outline (:func:`_ball_under`, at no height; a pocket's floor there, less its depth: revision 28, step
+    4's twenty-third part)."""
     r = ball.radius
     if ball.inner > 0.0:  # hollowed: to its hollow, on its axis first (revision 28, step 4)
-        return height + r - ball.inner
+        return r - ball.inner
     off = _entry(item.kind).footprint(item, layout.diameters, axes).farthest((0.0, 0.0))
     beyond = math.sqrt(max(r * r - off * off, 0.0))  # past the centre, to its far side
     if not (ball.dome or ball.standing):
-        return height + r + beyond
+        return r + beyond
     place = _place(item)
     latitude = _angle(place.latitude) if place is not None and place.latitude is not None else 90.0
     if latitude >= 90.0 - TOL:
-        return height + r
+        return r
     c, s = turn(latitude)
-    return height + r + min(-off * c / s, beyond)
+    return r + min(-off * c / s, beyond)
 
 
 def _through_curved_far(item: Item, copy: Copy, layout: _Layout) -> float:

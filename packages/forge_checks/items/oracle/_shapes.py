@@ -637,11 +637,12 @@ def round_side_prism(copy: Copy, side: RoundSide, outline: Shape2D) -> Node:
 def flat_cut_node(
     entry: OracleKind, item: Item, copy: Copy, face: Face
 ) -> Node:
-    """What a slot or a pocket takes away: its outline (``entry``'s), from its mouth to its depth."""
+    """What a slot or a pocket takes away: its outline (``entry``'s), from its mouth to its depth; on a ball's
+    surface, from the plane touching it at its point (pocket.md, "On a ball's surface"; revision 28, step 4)."""
     assert copy.span is not None
     start, depth = copy.span
     inward = -np.asarray(copy.direction, dtype=float)
-    assert isinstance(face, FlatFace) and copy.axes is not None
+    assert isinstance(face, (FlatFace, RoundBall, RoundCone)) and copy.axes is not None
     first, second = copy_axes(copy)
     flat = _frame(copy.point, first, second)
     sign = float(fv.matmul(np.asarray(flat.w), inward))
@@ -680,8 +681,17 @@ def flat_cut_chains(
         # Its first axis round the side (named by the axis a slot running round it runs along), its second its axis.
         runs = _choice(item, "along")
         axes = (runs if runs is not None and runs != face.axis else "", face.axis)
+    elif fill and isinstance(face, (RoundBall, RoundCone)) and copy.frame is not None and copy.local is not None:
+        # A pocket's floor's edge on a ball's surface or a cone's side: round its outline on its flat floor, as on a
+        # face, found as at the ball's pole (the cone's frame axis) and moved with it (revision 28, step 4's
+        # twenty-third and twenty-fourth parts); its rim is bounded by a zone.
+        from forge_checks.moved import moved_chain
+
+        chains, filled, zones, made = flat_cut_chains(entry, item, copy.local, which, placed, size)
+        return [moved_chain(chain, copy.frame) for chain in chains], filled, zones, made
     else:
-        found = round_rim(item, copy, which, placed, size)
+        found = None if fill and isinstance(face, (RoundBall, RoundCone)) else round_rim(item, copy, which, placed,
+                                                                                         size)  # fmt: skip
         if found is not None:
             return found
         assert copy.axes is not None

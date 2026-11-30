@@ -43,6 +43,12 @@ class Pocket(SolveKind):
         """Round a side, its outline on the plane touching it, in square to that plane (pocket.md, "Round a side")."""
         return True
 
+    @property
+    def on_ball(self) -> bool:
+        """On a ball's surface, its outline on the plane touching it at its point, in along its radius (pocket.md, "On
+        a ball's surface")."""
+        return True
+
     def outline_fields(
         self, item: Item, axes: tuple[str, str] | None = None, k: int | None = None
     ) -> tuple[str, ...]:

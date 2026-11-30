@@ -3800,6 +3800,88 @@ each designed when it is reached:
    judged, the second kernel agreeing, a millimetre short caught; near the
    rim said; deeper than the wall asked; the generator's own shape).
 
+23. *More kinds on a ball: a pocket (designed and built 30 November
+   2026).* A pocket goes on a ball's or a dome's surface, where it was
+   UNABLE (pocket.md, "On a ball's surface"): placed as a hole there is,
+   by a latitude and an angle round the pole, or a circle of them, as at
+   the pole and then moved; its outline on the plane touching the ball at
+   its point, its length round the pole and its width along its meridian
+   (a post's), or a circle, a hexagon or its own outline; in along the
+   radius to a flat floor. Its depth fits in the least material under its
+   outline, as a hole's does by its outline's reach `rho`; no deeper than
+   the ball falls away under that reach, `R - sqrt(R^2 - rho^2)`, its
+   floor would come out of the ball, which is asked about. Right through,
+   it goes as a hole `rho` round does: across a free ball, out of a dome's
+   flat face, on through what a dome or a ball stands on, or into a
+   hollowed one's hollow. Its floor, `bottom`, takes things: made at the
+   pole on that plane and moved with it (the solver's `_ball_numbered`,
+   the judge's `after_cut` on the plane, `_ball_plane_under`), the
+   material under it held as the least under the plane over all its
+   outline, as under the far face of a boss there, less its depth; right
+   through it on its axis a hole goes on as from that plane (part 21's
+   `_through_curved_far`, its height the floor's depth back). The planner
+   cuts it at the pole as a turned outline is, on the standard plane there
+   (`_ball_pocket`, by `turned_cut`; its axes seen swapped where the
+   pole's way names them so; a round one as a hole is, a cylinder, its
+   seam turned off its meridian: drawn as a circle, its seam would run
+   through where it comes out of a dome's flat face, generated part 196),
+   then moves it; the oracle's `flat_cut_node` takes it from that plane,
+   and its floor's edge, rounded, is round its outline on its floor, found
+   at the pole and moved with it (`flat_cut_chains`). The generator, now
+   and then from a stream of its own, draws a rectangular pocket, its
+   corners rounded now and then, or a round one, in the place of a blind
+   hole on a ball's surface that the streams sending one on left blind
+   (`_pocket_now_and_then`; `_on_ball`, its reach as a hole's radius), and
+   now and then, one alone, right through. Of seeds 0 to 499, 100, 148,
+   164, 178, 210, 282, 328, 406, 492 and 499 change, each passing the exit
+   harness. Tests:
+   `tests/test_v2_plan_ballpocket.py` (3 deep on a dome at latitude 50, a
+   round one at its pole, a hexagonal one, right through a dome, a free
+   ball, a ball standing on a block and a hollowed dome, a hole into its
+   floor and right through it: placed alike, as deep, by hand, built and
+   judged, the second kernel agreeing, a millimetre short caught; too
+   shallow and too deep asked; the generator's own shape).
+
+24. *More kinds on a cone: a pocket (designed and built 30 November
+   2026).* A pocket goes on a cone's side, where it was UNABLE (pocket.md,
+   "On a cone's side"): placed as a boss or a post there is, by a position
+   along the axis and an angle round it, or a circle of them, as at the
+   frame axis at or below its angle, cut in as into the plane square to the
+   radius there, then leaned with the slope and turned round the axis with
+   it; its outline on the plane touching the side along its slope through
+   its point, its length round the cone and its width up its slope (a
+   post's), or a circle, a hexagon or its own outline; in along the normal
+   to a flat floor. Its depth fits in the least material under it, by its
+   outline's reach; no deeper than the side falls away under its edges
+   round it, where the cone is narrowest under it (`cone_sag`; up its slope
+   the side is straight), its floor would come out of the cone, which is
+   asked about. Right through, it goes as a hole as wide as its reach does:
+   out of the far side or a free end, or on through the end it stands on.
+   Its floor takes things, made at the frame axis and moved with it (the
+   solver's `_cone_numbered`, the judge's `after_cut` on the plane there),
+   the material under it held as the least under the plane over all its
+   outline, less its depth; right through it on its axis, a hole goes on
+   through the cone (`_through_curved_far`). The planner cuts it at the
+   frame axis as on a ball (`_ball_pocket`) and moves it; the oracle and the
+   rounding of its floor's edge as on a ball. Through the next face, on a
+   ball or a cone, it is found along its own outline's axes moved with it:
+   the preview's (`forge_occ.resolve._comes_out`) and the judge's
+   (`_next_outlined`, which `_next_floored` round a side now calls). The
+   generator, now and then from a stream of its own, draws a pocket in a
+   blind hole's place on a cone's side too (`_pocket_now_and_then`;
+   `_on_cone`), blind or now and then right through. Of seeds 0 to 499,
+   24, 253, 356, 373, 445, 448 and 476 change, each passing the exit
+   harness. Tests:
+   `tests/test_v2_plan_conepocket.py` (3 deep at 30, 0 and 135 degrees, a
+   round one, a hexagonal one, a circle of three, right through, right
+   through a cone standing on a block, a hole into its floor and right
+   through it: placed alike, as deep, by hand, built and judged, its rim and
+   its floor's edge rounded, the second kernel agreeing, a millimetre short
+   caught; through the next face as the preview finds it; too shallow and
+   too deep asked; the generator's own shape);
+   `tests/test_v2_plan_ballpocket.py` (on a ball off the block's middle,
+   and through the next face, too).
+
 **What bc5e066's exit pairs found.** Besides 2624 and 4338 (above), seven
 parts had a body at its own place that the solver asked about, filling a
 cut made before it, where the generator had kept it a millimetre clear:

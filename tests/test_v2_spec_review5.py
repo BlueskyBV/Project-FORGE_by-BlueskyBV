@@ -566,12 +566,12 @@ class WhatDiffersIsSaidRightly(unittest.TestCase):
 
     def test_drafts_that_can_t_be_made_aren_t_compared(self) -> None:
         ball = thing("ball", "sphere", diameter=given(20), portion=chose("whole"))
-        pocket = thing("p", "pocket", shape=chose("rectangle"), length=given(4), width=given(4), depth=given(2),
-                       on={"item": "ball", "face": "surface"})  # fmt: skip
-        unable = check_draft(PART, draft("part", [ball, pocket]))
+        block = thing("b", "block", length=given(4), width=given(4), height=given(2),
+                      on={"item": "ball", "face": "surface"})  # fmt: skip
+        unable = check_draft(PART, draft("part", [ball, block]))
         self.assertEqual(
             [p.kind for p in unable.problems], ["unable"]
-        )  # a pocket on a ball's surface isn't made yet (one round a side is: revision 28, step 4)
+        )  # a block on a ball's surface isn't made yet (a pocket there is: revision 28, step 4)
         with self.assertRaises(ValueError):
             differences(unable, unable)
 

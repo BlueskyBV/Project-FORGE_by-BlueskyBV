@@ -106,6 +106,19 @@ class SolveKind:
     #: boss, a post.
     on_curved = False
 
+    @property
+    def on_ball(self) -> bool:
+        """Whether it goes on a ball's or a dome's surface: what goes on any curved surface, and a cut of its own
+        outline cut in along the ball's radius, its floor square to it (a pocket: V2-stage4b-0c.md 3.5, revision 28,
+        step 4's twenty-third part)."""
+        return self.on_curved
+
+    @property
+    def on_cone(self) -> bool:
+        """Whether it goes on a cone's side: what goes on any curved surface, and a pocket, as on a ball (revision 28,
+        step 4's twenty-fourth part)."""
+        return self.on_ball
+
     # ------------------------------------------------------------------
     # Its own
     # ------------------------------------------------------------------

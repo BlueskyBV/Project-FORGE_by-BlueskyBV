@@ -34,6 +34,12 @@ class Pocket(PlaceKind):
         """Round a side, its outline on the plane touching it (pocket.md, "Round a side")."""
         return True
 
+    @property
+    def goes_on_ball(self) -> bool:
+        """On a ball's surface, its outline on the plane touching it at its point (pocket.md, "On a ball's
+        surface")."""
+        return True
+
     def round_frame(self, item: Item, direction: Vec, axis: str, layout: _Layout
                     ) -> tuple[str | None, tuple[str, str] | None, float]:  # fmt: skip
         mouth = self.round_mouth(item, layout, axis)

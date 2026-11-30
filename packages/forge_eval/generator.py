@@ -3109,8 +3109,8 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
     into the ball past where the surface curves away under it. Its faces take nothing, for now. What it is made of is
     kept clear of everything else made but the ball and what the ball stands on."""
     entry = _draw(f.kind)
-    if not entry.on_curved:
-        raise DoesNotFitError(f"{f.id}: on a ball's surface, a hole, a boss or a post")
+    if not (entry.on_curved or entry.outlined_on_curved):
+        raise DoesNotFitError(f"{f.id}: on a ball's surface, a hole, a pocket, a boss or a post")
     if f.pattern is not None and not _pattern_draw(f.pattern.kind).round_whole:
         raise DoesNotFitError(f"{f.id}: round a ball's pole, copies go round it (a circle)")
     if f.place or f.turn is not None or f.tilt is not None or f.recess is not None:
@@ -3121,12 +3121,25 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
     angles = [start + k * 360.0 / n for k in range(n)]
     s = f.sizes
     cut = entry.cut_out
-    if cut or entry.round_foot:
+    # A pocket (revision 28, step 4's twenty-third part): its outline on the plane touching the ball at its point, its
+    # length round the pole and its width along its meridian, rounded at its corners; a round one's. Its floor flat.
+    floored = cut and entry.outlined_on_curved
+    corner = 0.0
+    if floored:
+        if entry.corners(f, ("x", "y")) is not None or entry.own_outline(f, ("x", "y")) is not None:
+            raise DoesNotFitError(f"{f.id}: on a ball's surface, the generator cuts rectangular and round pockets")
+        (h1, h2), corner = _footprint(f, ("x", "y"))
+        corner = min(corner, h1, h2)
+    elif cut or entry.round_foot:
         h1 = h2 = s["diameter"] / 2
     else:
         h1, h2 = s["length"] / 2, s["width"] / 2
     r = ball.radius
-    reach = fs.hypot(h1, h2) if not (cut or entry.round_foot) else h1
+    reach = (fs.hypot(h1 - corner, h2 - corner) + corner if floored
+             else fs.hypot(h1, h2) if not (cut or entry.round_foot) else h1)  # fmt: skip
+    rad = reach if floored else h1  # how far it reaches round its axis, as a hole's radius does: a pocket's box's
+    if floored and f.end is not None:
+        raise DoesNotFitError(f"{f.id}: a pocket on a ball's surface, blind or right through")
     if reach >= r / 2:
         raise DoesNotFitError(f"{f.id} is too wide for the ball, here")
     spread = math.degrees(fs.asin(reach / r))
@@ -3173,8 +3186,10 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
                 least = r - ball.inner
             if f.depth > least - GAP:
                 raise DoesNotFitError(f"{f.id} is deeper than the ball under it")
+            if floored and f.depth <= r - math.sqrt(r * r - reach * reach) + GAP:
+                raise DoesNotFitError(f"{f.id}'s floor would come out of the ball under its corners")
         # Apart from the rest on the ball where they come closest: at their feet, and holes where they reach deepest.
-        into = r - math.sqrt(max(ball.inner * ball.inner - h1 * h1, 0.0)) if hollowed else 2 * r
+        into = r - math.sqrt(max(ball.inner * ball.inner - rad * rad, 0.0)) if hollowed else 2 * r
         deep = (r - (into if through else 2 * r if everything else found[0] if found is not None else (f.depth or 0.0))
                 if cut else r)  # fmt: skip
         mine = [(a, latitude, spread) for a in angles]
@@ -3191,20 +3206,20 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
     # Right through a dome standing on nothing (revision 28, step 4): through its centre on its flat face, until out of
     # that face all across, r + h1 cot(latitude) in; a whole ball's, across it.
     c_l, s_l = _cos_sin(latitude)
-    through_depth = r + h1 * c_l / s_l if ball.dome and s_l > 1e-9 else 2 * r
+    through_depth = r + rad * c_l / s_l if ball.dome and s_l > 1e-9 else 2 * r
     if through and hollowed:  # into its hollow all across, as through a tube's wall
-        through_depth = r - math.sqrt(max(ball.inner * ball.inner - h1 * h1, 0.0))
+        through_depth = r - math.sqrt(max(ball.inner * ball.inner - rad * rad, 0.0))
     elif through and ball.standing and ball.host is not None:
         # Standing on a level face, on through it from the centre there, as a leaning cut right through it is
         # (revision 28, step 4): until its whole circle is past the face's material, (T + r cos) / sin. A whole ball's
         # lower half is all in it: one is drawn only on a face thicker than its radius (draw/sphere.py), so this is
         # further than the ball's own R past its centre.
-        through_depth = r + (ball.host.material + h1 * c_l) / s_l
+        through_depth = r + (ball.host.material + rad * c_l) / s_l
     if through and (ball.dome or ball.standing) and not hollowed and strict:  # not where something is on the face
         # it comes out of
         for a in angles:
             out = ball.ways(a, latitude)[0]
-            crossed = _crossings(part, ball.centre + r * out, out, h1, through_depth)
+            crossed = _crossings(part, ball.centre + r * out, out, rad, through_depth)
             for g, foot in crossed:
                 if ball.host is not None and g.key == ball.host.key:
                     continue  # where it stands: within its own foot there
@@ -3226,8 +3241,8 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
                      else found[0] if found is not None else float(f.depth or 0.0))  # fmt: skip
             if through and (ball.dome or ball.standing) and not hollowed:  # where it comes out of its flat face,
                 # or what it stands on, it is taken there
-                _taken_where_it_crosses(part, p, out, h1, depth)
-            solid = Prism(_t(p), _t(east), _t(south), _t(out), (h1, h2), h1, -depth, 0.0)
+                _taken_where_it_crosses(part, p, out, rad, depth)
+            solid = Prism(_t(p), _t(east), _t(south), _t(out), (h1, h2), corner if floored else h1, -depth, 0.0)
             past = through or everything or (found is not None and found[1])  # out into air past its far end
             step = Step(f.id, copy_index, False, solid, (REACH if past else 0.0, REACH))
         else:
@@ -3251,7 +3266,8 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
             part.kept.append((f"{f.id} on {host}'s surface", lo - GAP / 2, hi + GAP / 2, f.id))
             _ball_far(f, copy_index, p, (out, east, south), ball, latitude, (h1, h2), reach, part)
         meridian, east_name = TURN_AXES[ball.up[1]]
-        made.append(Copy(f.id, copy_index, ball.key, _t(p), _t(out), None if cut else (east_name, meridian)))
+        made.append(Copy(f.id, copy_index, ball.key, _t(p), _t(out),
+                         None if cut and not floored else (east_name, meridian)))  # fmt: skip
     ball.taken += [(a, latitude, spread) for a in angles]
     return made
 
@@ -3467,8 +3483,8 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
     or on through the end one stands on and the level face it stands on, out across that's far face (its eighteenth
     part). What it is made of is kept clear of everything else made but the cone and what the cone stands on."""
     entry = _draw(f.kind)
-    if not entry.on_curved:
-        raise DoesNotFitError(f"{f.id}: on a cone's side, a hole, a boss or a post")
+    if not (entry.on_curved or entry.outlined_on_curved):
+        raise DoesNotFitError(f"{f.id}: on a cone's side, a hole, a pocket, a boss or a post")
     if f.pattern is not None and not _pattern_draw(f.pattern.kind).round_whole:
         raise DoesNotFitError(f"{f.id}: round a cone, copies go round it (a circle)")
     if set(f.place) - {cone.axis} or f.turn is not None or f.tilt is not None or f.recess is not None:
@@ -3482,11 +3498,25 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
     if through and f.pattern is not None:
         raise DoesNotFitError(f"{f.id}: right through a cone's side, one hole")
     s = f.sizes
-    if cut or entry.round_foot:
+    # A pocket (revision 28, step 4's twenty-fourth part): its outline on the plane touching the side along its slope
+    # through its point, its length round the cone and its width along its slope, rounded at its corners; a round
+    # one's. Its floor flat.
+    floored = cut and entry.outlined_on_curved
+    corner = 0.0
+    if floored:
+        if entry.corners(f, ("x", "y")) is not None or entry.own_outline(f, ("x", "y")) is not None:
+            raise DoesNotFitError(f"{f.id}: on a cone's side, the generator cuts rectangular and round pockets")
+        if f.end is not None:
+            raise DoesNotFitError(f"{f.id}: a pocket on a cone's side, blind or right through")
+        (h1, h2), corner = _footprint(f, ("x", "y"))
+        corner = min(corner, h1, h2)
+    elif cut or entry.round_foot:
         h1 = h2 = s["diameter"] / 2
     else:
         h1, h2 = s["length"] / 2, s["width"] / 2
-    reach = fs.hypot(h1, h2) if not (cut or entry.round_foot) else h1
+    reach = (fs.hypot(h1 - corner, h2 - corner) + corner if floored
+             else fs.hypot(h1, h2) if not (cut or entry.round_foot) else h1)  # fmt: skip
+    rad = reach if floored else h1  # how far it reaches round its axis, as a hole's radius does: a pocket's box's
     lc, ls = cone.lean
     reach_along = h2 * lc
     along = _along(f.place.get(cone.axis, Position("none")), cone, reach_along)
@@ -3514,13 +3544,13 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
         # through its point and the axis, there up its slope: found by thirds, to a micron.
         p, normal, around, slant = cone.ways(0.0, along)
         if cone.standing:  # on through the end it stands on, all of it, and through the level face it stands on
-            through_depth = _on_through_foot(f, cone, p, normal, h1)
+            through_depth = _on_through_foot(f, cone, p, normal, rad)
         else:
-            through_depth = _through_cone(cone, p, normal, slant, h1)
+            through_depth = _through_cone(cone, p, normal, slant, rad)
     if strict and through and cone.standing:  # out of what it stands on's far face, all on it, not under what is there
         for a in angles:
             p, normal, _, _ = cone.ways(a, along)
-            crossed = _crossings(part, p, normal, h1, through_depth)
+            crossed = _crossings(part, p, normal, rad, through_depth)
             for g, spot in crossed:
                 if cone.host is not None and g.key == cone.host.key:
                     continue  # where it stands: within its foot there
@@ -3538,10 +3568,12 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
         margin = math.degrees(GAP / narrowest)
         if cut and not nxt and not everything and not through:
             p, normal, around, slant = cone.ways(0.0, along)
-            rim = [p + h1 * (c * around + si * slant) for c, si in (_cos_sin(a) for a in range(0, 360, 5))]
+            rim = [p + rad * (c * around + si * slant) for c, si in (_cos_sin(a) for a in range(0, 360, 5))]
             least = float(np.min(cone.exit(np.asarray(rim), -normal)))
             if float(f.depth or 0.0) > least - GAP:
                 raise DoesNotFitError(f"{f.id} is deeper than the cone under it")
+            if floored and float(f.depth or 0.0) <= curve - math.sqrt(max(curve * curve - h1 * h1, 0.0)) + GAP:
+                raise DoesNotFitError(f"{f.id}'s floor would come out of the cone under its edges round it")
         # Apart from the rest on the cone where they come closest: at their feet, and holes where they reach deepest.
         deep = (narrowest - (max(alls) if alls is not None else found[0] if found is not None
                              else through_depth if through else float(f.depth or 0.0)) * lc if cut else narrowest)  # fmt: skip
@@ -3553,7 +3585,7 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
                 apart = abs(math.remainder(here[0] - other[0], 360.0))
                 if apart < here[1] + other[1] + 2 * margin:
                     raise DoesNotFitError(f"{f.id} meets something else on {cone.key[0]}'s side")
-                if cut and other in mine and deep > GAP and 2 * deep * fs.sin(math.radians(apart) / 2) < 2 * h1 + GAP:
+                if cut and other in mine and deep > GAP and 2 * deep * fs.sin(math.radians(apart) / 2) < 2 * rad + GAP:
                     raise DoesNotFitError(f"{f.id}'s copies meet inside {cone.key[0]}")
     host = cone.key[0]
     beside = {host, *(c.host[0] for c in part.copies.get(host, []) if c.host is not None)}
@@ -3561,17 +3593,17 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
     for k, a in enumerate(angles):
         p, normal, around, slant = cone.ways(a, along)
         copy_index = index + k
-        corner = h1 if (cut or entry.round_foot) else 0.0
+        rounded = corner if floored else h1 if (cut or entry.round_foot) else 0.0
         if cut:
             depth = (alls[k] if alls is not None else found[0] if found is not None else through_depth if through
                      else float(f.depth or 0.0))  # fmt: skip
             if through and cone.standing:  # where it comes out of what it stands on, it is taken there
-                _taken_where_it_crosses(part, p, normal, h1, depth)
-            solid = Prism(_t(p), _t(around), _t(slant), _t(normal), (h1, h2), corner, -depth, 0.0)
+                _taken_where_it_crosses(part, p, normal, rad, depth)
+            solid = Prism(_t(p), _t(around), _t(slant), _t(normal), (h1, h2), rounded, -depth, 0.0)
             past = everything or through or (found is not None and found[1])  # out into air past its far end
             step = Step(f.id, copy_index, False, solid, (REACH if past else 0.0, REACH))
         else:
-            solid = Prism(_t(p), _t(around), _t(slant), _t(normal), (h1, h2), corner, -carry, s["height"])
+            solid = Prism(_t(p), _t(around), _t(slant), _t(normal), (h1, h2), rounded, -carry, s["height"])
             step = Step(f.id, copy_index, True, solid, (REACH, 0.0))
         if strict and not everything:  # through everything goes through what is behind it, all across (above)
             # Right through, with the air it is carried into past it, which nothing else is in.
@@ -3593,7 +3625,7 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
         axes = (next(x for x in "xyz" if x not in (up[1], cone.axis)), cone.axis)
         if not cut:
             _cone_far(f, copy_index, p, (normal, around, slant), cone, below, axes, (h1, h2), part)
-        made.append(Copy(f.id, copy_index, cone.key, _t(p), _t(normal), None if cut else axes))
+        made.append(Copy(f.id, copy_index, cone.key, _t(p), _t(normal), None if cut and not floored else axes))
     cone.taken += [(a, spread, along, reach_along + carry * abs(ls)) for a in angles]
     return made
 
@@ -6405,6 +6437,8 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
             # Right through a dome now and then (revision 28, step 4), from a stream of its own.
             _right_through_now_and_then(random.Random(f"forge-eval through domes {seed} {k}"), len(plan) - 1, plan,
                                        _THROUGH_DOME)  # fmt: skip
+            # A pocket in a blind hole's place now and then (revision 28, step 4's twenty-third part).
+            _pocket_now_and_then(random.Random(f"forge-eval pockets on balls {seed} {k}"), len(plan) - 1, plan)
             continue
         if _onto_cone(random.Random(f"forge-eval on cones {seed} {k}"), k, plan, part, len(plan) < size):
             _next_now_and_then(random.Random(f"forge-eval through next round {seed} {k}"), len(plan) - 1, plan, part)
@@ -6413,6 +6447,8 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
             _curved_up_to_now_and_then(random.Random(f"forge-eval up to round {seed} {k}"), len(plan) - 1, plan)
             # Right through it now and then (revision 28, step 4), from a stream of its own.
             _right_through_now_and_then(random.Random(f"forge-eval through cones {seed} {k}"), len(plan) - 1, plan)
+            # A pocket in a blind hole's place now and then (revision 28, step 4's twenty-fourth part).
+            _pocket_now_and_then(random.Random(f"forge-eval pockets on cones {seed} {k}"), len(plan) - 1, plan)
             continue
         if _onto_end(random.Random(f"forge-eval on round ends {seed} {k}"), k, plan, part, len(plan) < size,
                      random.Random(f"forge-eval cut round ends {seed} {k}")):  # fmt: skip
@@ -6915,6 +6951,47 @@ def _ball_item(rng: random.Random, k: int, host: str, ball: _Ball, standing_ok: 
     if latitude < 80.0 and rng.random() < 0.25:
         pattern = Pattern("circle", {}, {"count": rng.choice([2, 3, 4, 6])})
     return Feature(f"i{k}", kind, sizes, (host, "surface"), depth, {}, None, {}, angle, pattern, latitude=latitude)
+
+
+#: How often a blind hole just drawn on a ball's or a dome's surface, or a cone's side, is a pocket instead (revision
+#: 28, step 4's twenty-third and twenty-fourth parts).
+_POCKET_ON_CURVED = 0.35
+#: How often such a pocket goes right through, where one alone does.
+_THROUGH_POCKET = 0.3
+
+
+def _pocket_now_and_then(rng: random.Random, at: int, plan: list[Feature]) -> None:
+    """Now and then (:data:`_POCKET_ON_CURVED`) a blind hole just drawn on a ball's or a dome's surface, or on a cone's
+    side, its copies as drawn, left blind by the streams that send one on (through the next face, through everything,
+    up to a face, right through), is a pocket instead, from a stream of its own (a seed that makes none so stays as it
+    was drawn): a round one as wide, or a rectangular one, its length round the pole (round the cone) one to two times
+    the hole's diameter, its width along its meridian (up its slope) a half to one time, its corners rounded now and
+    then; as deep, or (now and then, one alone) right through. Where that doesn't fit, it is as drawn."""
+    f = plan[at]
+    if rng.random() >= _POCKET_ON_CURVED or not _draw(f.kind).cut_out or f.depth is None or f.end is not None:
+        return
+    d = f.sizes["diameter"]
+    if rng.random() < 0.25:
+        sizes, shape = {"diameter": d}, "circle"
+    else:
+        wide = _q(rng.uniform(0.5 * d, d))
+        sizes, shape = {"length": _q(rng.uniform(d, 2 * d)), "width": wide}, "rectangle"
+        if rng.random() < 0.6:
+            sizes["corner_radius"] = _q(rng.uniform(0.1 * wide, 0.45 * wide))
+    trial = [*plan]
+    trial[at] = replace(f, kind="pocket", sizes=sizes, choices={"shape": shape})
+    try:
+        render(tuple(trial))
+    except DoesNotFitError:
+        return
+    plan[at] = trial[at]
+    if rng.random() < _THROUGH_POCKET and f.pattern is None:
+        trial[at] = replace(trial[at], depth=None)
+        try:
+            render(tuple(trial))
+        except DoesNotFitError:
+            return
+        plan[at] = trial[at]
 
 
 #: How often the generator puts a hole, a boss or a post on a cone's side, where there is one (item 3b's third step).
