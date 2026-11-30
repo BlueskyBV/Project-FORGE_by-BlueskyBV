@@ -497,6 +497,18 @@ along the cone's axis and an angle round it.
   (through the next face or through everything is how). Out of a free end
   under what stands there, or out of what it stands on under what stands
   there, is asked about.
+- On a hollowed cone's side (shell.md, "cone"), its wall is the material
+  under what is cut there, which goes only where all of it is over the
+  hollow: in the plane through its point and the axis the hollow's side is
+  parallel to the cone's, `t` in, so a cut's lines there meet it `t` in,
+  `t sin` of the half angle on along the axis, its edges up and down the
+  slope the farthest along it; within the hollow's stretch along the axis,
+  clear of its ends' walls (nearer an end it waits, for now). A blind cut
+  there is no deeper than `t`; right through, it goes into the hollow all
+  across, as far as the most of its lines' ways in (off that plane they
+  meet it a little deeper; the most is on its rim). What stands there has
+  its foot in the wall, and a hole right through its far face on its axis
+  goes on into the hollow so (revision 28, step 4).
 - A pocket goes there too, placed as a standing feature is, its outline on
   the plane touching the side along its slope through its point, its length
   round the cone and its width up its slope, in square to that plane to a

@@ -703,9 +703,64 @@ class ConeFace:
     #: The side of what stands on a turned item's face (as a round side's): kept as with that item upright, and the
     #: motion onto the part.
     local: Rigid | None = None
+    #: Hollowed (shell.md, "cone"; revision 28, step 4's twenty-fifth part): its side wall's thickness square to it (0:
+    #: solid), the hollow's stretch along its axis from ``start``, and where the wall's thickness comes from.
+    wall_t: float = 0.0
+    hollow: tuple[float, float] | None = None
+    wall_sources: tuple[Source, ...] = ()
 
     def upright(self) -> ConeFace:
         return self if self.local is None else replace(self, local=None)
+
+    def inner(self) -> ConeFace:
+        """Its hollow's side: the cone ``wall_t`` in from it, square to it, along the hollow's stretch (its radius
+        there less ``wall_t`` over the cosine of its half angle)."""
+        assert self.hollow is not None
+        lo, hi = self.hollow
+        q = math.sqrt(1.0 + self.slope * self.slope)
+        a = self.upright().frame.n
+        return replace(self, start=_plus(self.start, a, lo), length=hi - lo,
+                       start_radius=self.start_radius + self.slope * lo - self.wall_t * q,
+                       end_radius=self.start_radius + self.slope * hi - self.wall_t * q, joined=None, wall_t=0.0,
+                       hollow=None)  # fmt: skip
+
+    def into_hollow(self, along: float, radius: float) -> bool:
+        """Whether every line of a cut ``radius`` round along its normal at ``along`` (from its middle) comes into a
+        hollowed cone's hollow through its side, not an end's wall. In the plane through its point and the axis its
+        lines meet the hollow's side, parallel to the cone's, ``wall_t`` in, each ``wall_t`` times the sine of the half
+        angle on along the axis from where it starts: the farthest up and down the slope are its edges there (off that
+        plane they meet it a little deeper, nearer its middle)."""
+        if self.hollow is None:
+            return False
+        lo, hi = self.hollow
+        c, s = self.lean
+        z = self.length / 2 + along + self.wall_t * s  # where its point's line meets the hollow's side
+        return lo + EPS <= z - radius * c and z + radius * c <= hi - EPS
+
+    def hollow_through(self, along: float, radius: float) -> float:
+        """How far a cut ``radius`` round along its normal at ``along`` goes into a hollowed cone's hollow all across
+        (where it is all over it: :meth:`into_hollow`): the most of its lines' ways in. The hollow is convex, so how
+        far in each comes into it is convex across the cut, the most on its rim; in the plane through its point and the
+        axis ``wall_t`` (the hollow's side is parallel to the cone's), off it more. Found round its rim every degree,
+        then to a micrometre's thousandth about the most of those."""
+        upright = self.upright()
+        inner = upright.inner()
+        here = upright.frame_at((1.0, 0.0), along)
+        inward = (-here.n[0], -here.n[1], -here.n[2])
+
+        def deep(angle: float) -> float:
+            c, s = cos_sin(angle)
+            on = _plus(_plus(here.origin, here.u, radius * c), here.v, radius * s)
+            found = inner.entry(on, inward)
+            return self.wall_t if found is None else found
+
+        angles = [float(k) for k in range(360)]
+        best = max(angles, key=deep)
+        lo_a, hi_a = best - 1.0, best + 1.0
+        for _ in range(60):  # by thirds about the most of the degrees asked
+            a, b = lo_a + (hi_a - lo_a) / 3, hi_a - (hi_a - lo_a) / 3
+            lo_a, hi_a = (a, hi_a) if deep(a) < deep(b) else (lo_a, b)
+        return max(self.wall_t, deep(best), deep((lo_a + hi_a) / 2))
 
     @property
     def sources(self) -> tuple[Source, ...]:
@@ -762,6 +817,17 @@ class ConeFace:
     def exit(self, point: Vec, way: Vec) -> float:
         """How far from ``point`` along the unit ``way`` the line through them is last in the cone (0 where it never
         is): the cone is convex, so the line is in it along one stretch."""
+        return self._stretch(point, way)[1]
+
+    def entry(self, point: Vec, way: Vec) -> float | None:
+        """How far from ``point`` along the unit ``way`` the line through them first comes into the cone (None where it
+        never does): into a hollowed cone's hollow, its inner side (:meth:`inner`)."""
+        first, last = self._stretch(point, way)
+        return None if last <= 0.0 else first
+
+    def _stretch(self, point: Vec, way: Vec) -> tuple[float, float]:
+        """Where from ``point`` along the unit ``way`` the line through them is first and last in the cone, both 0
+        where it never is."""
         frame = self.frame
         a = frame.n
         d0 = (point[0] - frame.origin[0], point[1] - frame.origin[1], point[2] - frame.origin[2])
@@ -791,11 +857,13 @@ class ConeFace:
         elif abs(qb) > 1e-15:
             found.append(-qc / qb)
         ts = sorted(t for t in found if t >= 0.0)
+        first: float | None = None
         last = 0.0
         for t0, t1 in pairwise(ts):
             if t1 - t0 > 1e-12 and inside((t0 + t1) / 2):
+                first = t0 if first is None else first
                 last = t1
-        return last
+        return (0.0 if first is None else first), last
 
     def through(self, along: float, radius: float) -> tuple[float, float, float]:
         """Right through it (revision 28, step 4; hole.md, "On a cone's side"): how far a hole of ``radius`` along its
@@ -847,12 +915,17 @@ class ConeFace:
     # axis, degrees, and how far from its middle along it), the same all round it.
     def material_under(self, footprint: Footprint, at: tuple[float, float] = (0.0, 0.0)) -> float:
         """The least material a cut of that mouth along its normal meets: what a blind one must fit in. The cone is
-        convex, so the least is at its mouth's rim; the far side comes first there, or an end."""
+        convex, so the least is at its mouth's rim; the far side comes first there, or an end. Hollowed, its wall,
+        ``wall_t`` along its lines in the plane through its point and the axis (more off it)."""
+        if self.hollow is not None:
+            return self.wall_t
         return min(self._rim_exits(footprint, at[1]))
 
     def most_material_under(self, footprint: Footprint, at: tuple[float, float] = (0.0, 0.0)) -> float:
         """How far a cut of that mouth along its normal stays in the cone across its mouth: the most of its rim's and
-        its point's."""
+        its point's; hollowed, to its hollow (:meth:`hollow_through`)."""
+        if self.hollow is not None:
+            return self.hollow_through(at[1], _reach_of(footprint))
         upright = self.upright()
         here = upright.frame_at((1.0, 0.0), at[1])
         middle = upright.exit(here.origin, (-here.n[0], -here.n[1], -here.n[2]))

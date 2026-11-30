@@ -111,8 +111,10 @@ face, `R + ρ cot(latitude)`; on through what a dome or a ball stands on;
 into a hollowed one's hollow, `R − √((R − t)² − ρ²)`.
 
 Its floor there is a face of its own, `bottom`: flat, its `depth` in from
-that plane, named as at the ball's pole and moved with it (what goes on it
-is placed along its own `u` and `v`). The material under it is held as the
+that plane, named as at the ball's pole, along the part's axes for its way
+there as every face facing that way is (its length round the pole along the
+second of them where they run so), and moved with it (what goes on it is
+placed along its own `u` and `v`). The material under it is held as the
 least under the plane along its axis over all its outline (as under the far
 face of a boss standing there: place.md), less its depth; right through it
 on its axis, a hole goes on through the ball as one from that plane does.

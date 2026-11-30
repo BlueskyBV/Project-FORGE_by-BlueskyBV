@@ -848,12 +848,60 @@ class _Cone:
     #: Standing on a face: that face, and which of its ends is joined to it (``start`` or ``end``).
     host: _Flat | None = None
     joined: str = ""
+    #: Hollowed (revision 28, step 4's twenty-fifth part): its side wall's thickness square to it (0: solid), and the
+    #: hollow's stretch along its axis from its start.
+    wall: float = 0.0
+    hollow: tuple[float, float] | None = None
 
     @functools.cached_property
     def frame(self) -> _FaceFrame:
         """Its start; the ways out at 0 and 90 degrees round it; its axis."""
         u, v = TURN_AXES[self.axis]
         return _FaceFrame.of_names(self.start, u, v, self.axis)
+
+    def into_hollow(self, along: float, radius: float, by: float) -> bool:
+        """Whether every line of a cut ``radius`` round along its normal ``along`` from its start comes into its hollow
+        through its side, ``by`` clear of an end's wall: in the plane through its point and the axis, the hollow's side
+        parallel to the cone's ``wall`` in, its edges there the farthest up and down the axis."""
+        if self.hollow is None:
+            return False
+        lc, ls = self.lean
+        z = along + self.wall * ls
+        return self.hollow[0] + by <= z - radius * lc and z + radius * lc <= self.hollow[1] - by
+
+    def hollow_through(self, p: Array, normal: Array, around: Array, slant: Array, radius: float) -> float:
+        """How far a cut ``radius`` round from ``p`` along ``-normal`` goes into its hollow all across: each rim
+        line's way in, where it first meets the hollow's cone, the most round the rim (asked every degree, then by
+        thirds about the most)."""
+        f = self.frame
+        a = f.n
+        k = (self.end_radius - self.start_radius) / self.length
+        inner0 = self.start_radius - self.wall * math.sqrt(1.0 + k * k)
+        na = float(fv.matmul(normal, a))
+        m = normal - na * a
+
+        def deep(angle: float) -> float:
+            c, s = _cos_sin(angle)
+            d0 = p + radius * (c * around + s * slant) - self.start
+            z0 = float(fv.matmul(d0, a))
+            q = d0 - z0 * a
+            e, g = inner0 + k * z0, k * na
+            qa = float(fv.matmul(m, m)) - g * g
+            qb = -2.0 * float(fv.matmul(q, m)) + 2.0 * e * g
+            qc = float(fv.matmul(q, q)) - e * e
+            roots = [-qc / qb] if abs(qa) < 1e-15 else []
+            if abs(qa) >= 1e-15 and qb * qb - 4.0 * qa * qc >= 0.0:
+                root = math.sqrt(qb * qb - 4.0 * qa * qc)
+                roots = [(-qb - root) / (2.0 * qa), (-qb + root) / (2.0 * qa)]
+            found = [t for t in roots if t >= 0.0 and e - g * t >= 0.0]
+            return min(found) if found else self.wall
+
+        best = max((float(d) for d in range(360)), key=deep)
+        lo, hi = best - 1.0, best + 1.0
+        for _ in range(60):
+            one, two = lo + (hi - lo) / 3, hi - (hi - lo) / 3
+            lo, hi = (one, hi) if deep(one) < deep(two) else (lo, two)
+        return max(self.wall, deep(best), deep((lo + hi) / 2))
 
     @property
     def lean(self) -> tuple[float, float]:
@@ -3261,6 +3309,8 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
             if not cut:
                 _foot_in_ball(f, solid, ball, part)
         part.steps.append(step)
+        if floored and not through and f.depth is not None:  # its floor takes things (revision 28, step 4)
+            _ball_floor(f, copy_index, p, (out, east, south), ball, latitude, (h1, h2), corner, reach, f.depth, part)
         if not cut:
             lo, hi = bounds(replace(solid, low=0.0))
             part.kept.append((f"{f.id} on {host}'s surface", lo - GAP / 2, hi + GAP / 2, f.id))
@@ -3291,7 +3341,11 @@ def _through_curved_far(f: Feature, face: _Flat, p: Array, part: _Part, strict: 
     exits: list[tuple[_Flat | None, str]] = []  # where it comes out on faces kept: the face it comes out of
     if isinstance(curved, _Cone):
         assert slant is not None
-        if curved.standing:
+        if curved.hollow is not None:  # hollowed: into its hollow all across (revision 28, step 4's twenty-fifth part)
+            if not curved.into_hollow(float(fv.matmul(base - curved.start, curved.frame.n)), r, 2 * GAP):
+                raise DoesNotFitError(f"{f.id} right through {curved.key[0]} meets an end's wall before its hollow")
+            through = curved.hollow_through(base, out, np.cross(slant, out), slant, r)
+        elif curved.standing:
             through = _on_through_foot(f, curved, base, out, r)
             exits.append((part.flats.get(curved.host.exit) if curved.host is not None and curved.host.exit else None,
                           "what it stands on"))  # fmt: skip
@@ -3342,7 +3396,8 @@ def _through_curved_far(f: Feature, face: _Flat, p: Array, part: _Part, strict: 
                 raise DoesNotFitError(f"{f.id} right through would come out of {what} other than across it")
         lo, hi = bounds(Prism(_t(p), _t(face.frame.u), _t(face.frame.v), _t(out), (r, r), r, -(depth + REACH), 0.0))
         beside = {face.key[0], curved.key[0], *(c.host[0] for c in part.copies.get(curved.key[0], []) if c.host)}
-        hollowed = isinstance(curved, _Ball) and curved.inner > 0.0
+        hollowed = ((isinstance(curved, _Ball) and curved.inner > 0.0)
+                    or (isinstance(curved, _Cone) and curved.hollow is not None))  # fmt: skip
         for earlier in (*part.steps, *part.late):
             its_lo, its_hi = bounds(earlier.solid)
             hollowing = hollowed and earlier.item in part.kinds and _draw(part.kinds[earlier.item]).hollows
@@ -3529,6 +3584,11 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
     angles = [start + k * 360.0 / n for k in range(n)]
     if narrowest <= 0.0 or reach >= narrowest / 2:
         raise DoesNotFitError(f"{f.id} is too wide for the cone, here")
+    hollowed = cone.hollow is not None  # its side over its hollow (revision 28, step 4's twenty-fifth part)
+    if hollowed and cut and (nxt or everything):
+        raise DoesNotFitError(f"{f.id}: into a hollowed cone, a cut blind or into its hollow")
+    if strict and hollowed and cut and not cone.into_hollow(along, rad, 2 * GAP):
+        raise DoesNotFitError(f"{f.id} on a hollowed cone is not all over its hollow")
     spread = math.degrees(fs.asin(min(h1 / narrowest, 1.0)))
     found: tuple[float, bool] | None = None
     if nxt:
@@ -3543,11 +3603,14 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
         # the generator's to keep clear). How far a line of it is in the cone is concave across it, most on the plane
         # through its point and the axis, there up its slope: found by thirds, to a micron.
         p, normal, around, slant = cone.ways(0.0, along)
-        if cone.standing:  # on through the end it stands on, all of it, and through the level face it stands on
+        if hollowed:  # into its hollow all across
+            through_depth = cone.hollow_through(p, normal, around, slant, rad)
+        elif cone.standing:  # on through the end it stands on, all of it, and through the level face it stands on
             through_depth = _on_through_foot(f, cone, p, normal, rad)
         else:
             through_depth = _through_cone(cone, p, normal, slant, rad)
-    if strict and through and cone.standing:  # out of what it stands on's far face, all on it, not under what is there
+    if strict and through and cone.standing and not hollowed:  # out of what it stands on's far face, all on it, not
+        # under what is there
         for a in angles:
             p, normal, _, _ = cone.ways(a, along)
             crossed = _crossings(part, p, normal, rad, through_depth)
@@ -3569,7 +3632,7 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
         if cut and not nxt and not everything and not through:
             p, normal, around, slant = cone.ways(0.0, along)
             rim = [p + rad * (c * around + si * slant) for c, si in (_cos_sin(a) for a in range(0, 360, 5))]
-            least = float(np.min(cone.exit(np.asarray(rim), -normal)))
+            least = cone.wall if hollowed else float(np.min(cone.exit(np.asarray(rim), -normal)))
             if float(f.depth or 0.0) > least - GAP:
                 raise DoesNotFitError(f"{f.id} is deeper than the cone under it")
             if floored and float(f.depth or 0.0) <= curve - math.sqrt(max(curve * curve - h1 * h1, 0.0)) + GAP:
@@ -3597,7 +3660,7 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
         if cut:
             depth = (alls[k] if alls is not None else found[0] if found is not None else through_depth if through
                      else float(f.depth or 0.0))  # fmt: skip
-            if through and cone.standing:  # where it comes out of what it stands on, it is taken there
+            if through and cone.standing and not hollowed:  # where it comes out of what it stands on, it is taken
                 _taken_where_it_crosses(part, p, normal, rad, depth)
             solid = Prism(_t(p), _t(around), _t(slant), _t(normal), (h1, h2), rounded, -depth, 0.0)
             past = everything or through or (found is not None and found[1])  # out into air past its far end
@@ -3611,7 +3674,9 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
                       else bounds(replace(solid, low=-(depth + REACH))) if through else bounds(solid))  # fmt: skip
             for earlier in (*part.steps, *part.late):
                 its_lo, its_hi = bounds(earlier.solid)
-                if earlier.item not in beside and np.all(lo <= its_hi) and np.all(its_lo <= hi):
+                # Its hollow, cut before anything is on it: what is cut into it goes into that air.
+                hollowing = hollowed and earlier.item in part.kinds and _draw(part.kinds[earlier.item]).hollows
+                if earlier.item not in beside and not hollowing and np.all(lo <= its_hi) and np.all(its_lo <= hi):
                     raise DoesNotFitError(f"{f.id} {'cuts' if cut else 'stands'} into {earlier.item}")
             if not cut:
                 _foot_in_cone(f, solid, cone, part)
@@ -3625,6 +3690,9 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
         axes = (next(x for x in "xyz" if x not in (up[1], cone.axis)), cone.axis)
         if not cut:
             _cone_far(f, copy_index, p, (normal, around, slant), cone, below, axes, (h1, h2), part)
+        elif floored and not through and f.depth is not None:  # its floor takes things (revision 28, step 4)
+            _cone_floor(f, copy_index, p, (normal, around, slant), cone, below, axes, (h1, h2), corner, rad, f.depth,
+                        part)  # fmt: skip
         made.append(Copy(f.id, copy_index, cone.key, _t(p), _t(normal), None if cut and not floored else axes))
     cone.taken += [(a, spread, along, reach_along + carry * abs(ls)) for a in angles]
     return made
@@ -3657,6 +3725,71 @@ def _cone_far(f: Feature, index: int, p: Array, ways: tuple[Array, Array, Array]
     part.flats[key] = _Flat(key, p + height * normal, normal.copy(), faces, shape, (sizes[faces[0]], sizes[faces[1]]),
                             height, None, oriented=(moved(faces[0]), moved(faces[1])),
                             far_of=(cone, p.copy(), normal.copy(), slant.copy(), 0.0, height))  # fmt: skip
+
+
+def _ball_floor(f: Feature, index: int, p: Array, ways: tuple[Array, Array, Array], ball: _Ball, latitude: float,
+                half: tuple[float, float], corner: float, reach: float, depth: float, part: _Part) -> None:  # fmt: skip
+    """The floor of a pocket on a ball's or a dome's surface (pocket.md, "On a ball's surface"; revision 28, step 4's
+    twenty-third part): named as at the ball's pole, along the part's axes for its way there (its length round the
+    pole, its width along its meridian), oriented as the solver moves it; the material under it the least under the plane
+    touching the ball at its point over all its outline, as under the far face of what stands there
+    (:func:`_ball_far`), less its depth. A hole right through it on its axis goes on through the ball as one from that
+    plane does (its far face ``depth`` back)."""
+    out, east, south = ways
+    r = ball.radius
+    least = r + math.sqrt(max(r * r - reach * reach, 0.0))
+    if ball.dome or ball.standing:
+        c, sp = _cos_sin(latitude)
+        least = min(least, r - reach * c / sp)
+    if ball.inner > 0.0:  # hollowed: its wall, to its hollow, on its axis
+        least = r - ball.inner
+    frame = ball.frame
+    meridian, east_name = TURN_AXES[ball.up[1]]
+    axes = _flat_axes(ball.up)  # the part's for its way, as every face facing that way is named (as the solver does)
+    sizes = {east_name: half[0], meridian: half[1]}  # its length round the pole, its width along its meridian
+
+    def moved(axis: str) -> Vec:
+        e = _v(unit_of("+" + axis))
+        return _t(float(fv.matmul(e, frame.u)) * south + float(fv.matmul(e, frame.v)) * east
+                  + float(fv.matmul(e, frame.n)) * out + 0.0)  # fmt: skip
+
+    key = (f.id, index, "bottom")
+    shape = "disc" if corner >= min(half) else "rect"
+    part.flats[key] = _Flat(key, p - depth * out, out.copy(), axes, shape, (sizes[axes[0]], sizes[axes[1]]),
+                            least - depth, None,
+                            corners=(corner, corner, corner, corner), oriented=(moved(axes[0]), moved(axes[1])),
+                            far_of=(ball, p.copy(), out.copy(), None, latitude, -depth))  # fmt: skip
+
+
+def _cone_floor(f: Feature, index: int, p: Array, ways: tuple[Array, Array, Array], cone: _Cone, below: float,
+                axes: tuple[str, str], half: tuple[float, float], corner: float, reach: float, depth: float,
+                part: _Part) -> None:  # fmt: skip
+    """The floor of a pocket on a cone's side (pocket.md, "On a cone's side"; revision 28, step 4's twenty-fourth
+    part): named as at the frame axis at or below its angle, along the pocket's own axes there (its length round the
+    cone, its width along its axis), oriented as it is leaned with the slope and turned round the axis (as
+    :func:`_cone_far`); the material under it the least a cut its reach round along the normal meets (a hollowed one's,
+    its wall), less its depth. A hole right through it on its axis goes on through the cone as one from its side does
+    (its far face ``depth`` back)."""
+    normal, around, slant = ways
+    c, si = _cos_sin(below)
+    radial = c * cone.frame.u + si * cone.frame.v + 0.0
+    round_way = -si * cone.frame.u + c * cone.frame.v + 0.0
+    if cone.hollow is not None:
+        least = cone.wall
+    else:
+        rim = [p + reach * (cc * around + ss * slant) for cc, ss in (_cos_sin(a) for a in range(0, 360, 5))]
+        least = float(np.min(cone.exit(np.asarray(rim), -normal)))
+
+    def moved(axis: str) -> Vec:
+        e = _v(unit_of("+" + axis))
+        return _t(float(fv.matmul(e, radial)) * normal + float(fv.matmul(e, round_way)) * around
+                  + float(fv.matmul(e, cone.frame.n)) * slant + 0.0)  # fmt: skip
+
+    key = (f.id, index, "bottom")
+    shape = "disc" if corner >= min(half) else "rect"
+    part.flats[key] = _Flat(key, p - depth * normal, normal.copy(), axes, shape, half, least - depth, None,
+                            corners=(corner, corner, corner, corner), oriented=(moved(axes[0]), moved(axes[1])),
+                            far_of=(cone, p.copy(), normal.copy(), slant.copy(), 0.0, -depth))  # fmt: skip
 
 
 def _foot_in_cone(f: Feature, solid: Prism, cone: _Cone, part: _Part) -> None:
@@ -4549,8 +4682,8 @@ def _hollow_cone(f: Feature, body: Feature, part: _Part, t: float, wall: Callabl
     """A cone's hollow (shell.md, "cone"): a cone of its own, its side ``t`` in from the cone's square to it (its radius
     the cone's less ``t`` times the side's slant over its length), its ends in by their walls. A closed end's wall is
     the material under it, and the cone's own where that is less, near its larger end's rim (frame.md); a cut right
-    through it comes out on the hollow's section there, which takes nothing else. Its side, an open end's rim and its
-    inside take nothing yet."""
+    through it comes out on the hollow's section there, which takes nothing else. Its side takes things to the hollow
+    (revision 28, step 4); an open end's rim and its inside take nothing yet."""
     s = body.sizes
     rb, rt, length = s["base_diameter"] / 2, s["top_diameter"] / 2, s["length"]
     top, bottom = wall("+end"), wall("-end")
@@ -4565,7 +4698,9 @@ def _hollow_cone(f: Feature, body: Feature, part: _Part, t: float, wall: Callabl
     part.steps.append(Step(f.id, 0, False, Frustum((0.0, 0.0, bottom), (0.0, 0.0, 1.0), (low, high),
                                                    length - top - bottom),
                            (REACH if "-end" in opened else 0.0, REACH if "+end" in opened else 0.0)))  # fmt: skip
-    part.cones.pop((body.id, 0, "side"), None)  # its side takes nothing yet
+    cone = part.cones.get((body.id, 0, "side"))
+    if cone is not None:  # its side takes things to its hollow (revision 28, step 4's twenty-fifth part)
+        cone.wall, cone.hollow = t, (bottom, length - top)
     for name, height, depth, radius in (("+end", length - top, top, high), ("-end", bottom, bottom, low)):
         outer = (body.id, 0, name)
         if name in opened:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import ClassVar
 
 from forge_numeric import scalar as fs
@@ -69,7 +70,8 @@ class Cone(PlaceKind):
                shell: Item, thickness: float, floor: float | None, open_faces: frozenset[str]) -> None:  # fmt: skip
         """A hollowed cone (shell.md, "cone"): the hollow a cone ``thickness`` in from the side square to it, its ends'
         walls in from its ends; where the cone comes to a point, so does the hollow. Its ends keep their walls under
-        them; its side, an open end's rim and the inside take nothing yet."""
+        them; its side takes things to the hollow (revision 28, step 4); an open end's rim and the inside take nothing
+        yet."""
         faces = layout.faces[key]
         r0, r1, length = _mm(item, "base_diameter") / 2, _mm(item, "top_diameter", zero=True) / 2, _mm(item, "length")
         if r1 <= TOL:
@@ -88,7 +90,10 @@ class Cone(PlaceKind):
             face = faces.get(name)
             if isinstance(face, FlatFace):
                 faces[name] = FlatFace(name, face.centre, face.normal, face.axes, face.outline, Solid(wall))
-        layout.close(key, "side", f"{shell.id} hollows it: Forge doesn't place on a hollow cone's side yet")
+        side = faces.get("side")
+        if isinstance(side, RoundCone):  # its side takes things to its hollow (revision 28, step 4's 25th part)
+            span = (minus, top) if up[0] == "+" else (length - top, length - minus)  # from the side's own start
+            faces["side"] = replace(side, wall=thickness, hollow=span)
         k = _INDEX[up[1]]
         u = unit(up)
         widest = max(inside(minus), inside(top), 0.0)

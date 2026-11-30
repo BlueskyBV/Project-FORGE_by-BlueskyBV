@@ -160,8 +160,10 @@ class Cone(SolveKind):
             if isinstance(face, FlatFace):
                 faces[name] = _with(face, depth_below=depth, depth_model=walled(face.depth_model, depth),
                                     depth_sources=h.walls)  # fmt: skip
-        layout.close(key, "side", "unable", f"{h.shell.id} hollows {item.id}: Forge doesn't place on a hollow cone's "
-                                            "side yet")  # fmt: skip
+        side = faces.get("side")
+        if isinstance(side, ConeFace):  # its side takes things to its hollow (revision 28, step 4's twenty-fifth part)
+            span = (start, end) if up[0] == "+" else (length - end, length - start)  # from the side's own start
+            faces["side"] = replace(side, wall_t=t, hollow=span, wall_sources=h.walls)
         for n, other in enumerate(layout.items.values()):
             edges = other.get("edges")
             if isinstance(edges, EdgeSet) and edges.of == item.id:

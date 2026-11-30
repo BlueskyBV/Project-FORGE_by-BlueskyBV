@@ -19,7 +19,9 @@ pocket 3 deep, 2 deep, or right through it and on out of the dome's flat face, `
   short, it fails it.
 - **The generator draws it:** a rectangular or round pocket on a dome, a
   ball standing on a block or a hollowed dome, blind or right through, one
-  or a circle of three, as its own shape, where the solver places it.
+  or a circle of three, a hole into its floor or right through it, a boss
+  on it, as its own shape, where the solver places it; what stands on its
+  floor shares the floor's axes, the part's for its way.
 """
 
 from __future__ import annotations
@@ -88,6 +90,7 @@ CASES: dict[str, tuple[list[dict[str, Any]], float]] = {
     "right through a hollowed dome": ([DOME, SHELL, _pocket(50.0, THROUGH)], 25.0 - math.sqrt(22.0 * 22.0 - RHO * RHO)),
     "2 deep in a hollowed dome": ([DOME, SHELL, _pocket(50.0, _a(2))], 2.0),
     "a hole 2 into its floor": ([DOME, _pocket(50.0, _a(3)), _into(_a(2))], 2.0),
+    "a hole 2 into a hexagonal one's floor": ([DOME, _pocket(60.0, _a(2), "hexagon", 0.0), _into(_a(1))], 1.0),
     "a hole 2 into its floor, on a ball off the block's middle": (
         [BLOCK, {**SEATED, "place": {"x": {"offset": _a(15)}, "y": {"offset": _a(-10)}}}, _pocket(50.0, _a(3)),
          _into(_a(2))], 2.0),
@@ -125,6 +128,20 @@ class Placed(unittest.TestCase):
         (pocket,), (hole,) = report.layout.instances["p"], report.layout.instances["h"]
         self.assertAlmostEqual(math.dist(pocket.origin, hole.origin), 3.0, places=9)
         self.assertAlmostEqual(sum(a * b for a, b in zip(pocket.normal, hole.normal, strict=True)), 1.0, places=9)
+
+    def test_what_stands_on_its_floor(self) -> None:
+        # Its floor is named along the part's axes for its way (+z: x, then y), as every face facing that way is, so
+        # what stands on it shares them: the pocket's length round the pole, east at the pole (y), its second.
+        from forge_checks.place import compare_layouts, place
+        from forge_spec.placement import solve
+
+        boss = {"id": "b", "kind": "boss", "words": [0], "diameter": _a(3), "height": _a(2),
+                "on": {"item": "p", "face": "bottom"}, "place": {"x": MIDDLE, "y": MIDDLE}}  # fmt: skip
+        report = _report([DOME, _pocket(90.0, _a(3), angle=0.0), boss])
+        self.assertEqual([p.message for p in report.problems], [])
+        floor = report.layout.faces[("p", 0)]["bottom"]
+        self.assertEqual((floor.axes, floor.half), (("x", "y"), (3.0, 5.0)))
+        self.assertEqual(compare_layouts(place(report.spec), solve(report.spec)), ())
 
     def test_what_is_said(self) -> None:
         block = {"id": "b", "kind": "block", "words": [0], "length": _a(6), "width": _a(4), "height": _a(3),
@@ -247,7 +264,7 @@ class BuiltAndJudged(unittest.TestCase):
 
 class TheGeneratorDrawsIt(unittest.TestCase):
     def _plans(self) -> list[Any]:
-        from forge_eval.generator import Feature, Pattern
+        from forge_eval.generator import Feature, Pattern, Position
 
         dome = Feature("body", "sphere", {"diameter": 50.0}, choices={"portion": "upper_half"})
         block = Feature("body", "block", {"length": 80.0, "width": 80.0, "height": 30.0})
@@ -260,9 +277,16 @@ class TheGeneratorDrawsIt(unittest.TestCase):
             return Feature("i0", "pocket", sizes, (host, "surface"), depth, {"shape": shape}, None, {}, 30.0, pattern,
                            latitude=latitude)  # fmt: skip
 
+        def on_floor(kind: str, depth: float | None = None) -> Any:  # on its floor, named along the part's axes there
+            sizes = {"diameter": 2.0} if kind == "hole" else {"diameter": 3.0, "height": 2.0}
+            return Feature("i1", kind, sizes, ("i0", "bottom"), depth, {}, None,
+                           {"x": Position("centred"), "y": Position("centred")}, own_axes=("x", "y"))  # fmt: skip
+
         return [(dome, pocket(50.0, 3.0)), (dome, pocket(90.0, 3.0, shape="circle")), (dome, pocket(50.0, None)),
                 (block, seated, pocket(50.0, None, "s")), (dome, shell, pocket(50.0, None)),
-                (dome, shell, pocket(60.0, 2.0)), (dome, pocket(60.0, 2.5, pattern=Pattern("circle", {}, {"count": 3})))]  # fmt: skip
+                (dome, shell, pocket(60.0, 2.0)), (dome, pocket(60.0, 2.5, pattern=Pattern("circle", {}, {"count": 3}))),
+                (dome, pocket(50.0, 3.0), on_floor("hole", 2.0)), (dome, pocket(50.0, 3.0), on_floor("hole")),
+                (dome, pocket(50.0, 3.0), on_floor("boss"))]  # fmt: skip
 
     def test_where_the_solver_places_it(self) -> None:
         from forge_eval.generator import render

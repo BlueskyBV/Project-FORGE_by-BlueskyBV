@@ -917,10 +917,63 @@ class RoundCone:
     joined: str | None = None
     #: Kept as with the item it is on upright, and the motion onto the part (as a round side's).
     local: Motion | None = None
+    #: Hollowed (revision 28, step 4's twenty-fifth part): its side wall's thickness square to it (0: solid), and the
+    #: hollow's stretch along its axis from ``start``.
+    wall: float = 0.0
+    hollow: Point | None = None
 
     @property
     def placed_frame(self) -> FaceFrame:
         return self.frame if self.local is None else self.local.frame(self.frame)
+
+    def into_hollow(self, along: float, radius: float) -> bool:
+        """Whether every line of a cut ``radius`` round along its normal at ``along`` meets a hollowed cone's hollow
+        through its side, the judge's way: in the plane through its point and the axis, the hollow's side parallel to
+        the cone's ``wall`` in, its lines meet it ``wall`` times the half angle's sine on along the axis, its edges
+        there the farthest up and down it."""
+        if self.hollow is None:
+            return False
+        lc, ls = self.lean
+        z = self.length / 2 + along + self.wall * ls
+        return self.hollow[0] + TOL <= z - radius * lc and z + radius * lc <= self.hollow[1] - TOL
+
+    def hollow_through(self, along: float, radius: float) -> float:
+        """How far a cut ``radius`` round along its normal at ``along`` goes into a hollowed cone's hollow all across,
+        the judge's way: each rim line's way in, where it first meets the hollow's cone (a quadratic along it), the most
+        round the rim, asked every degree and then by thirds about the most."""
+        assert self.hollow is not None
+        frame = self.frame
+        here = self.frame_at((1.0, 0.0), along)
+        a, n = frame.n, here.n
+        k = self.slope
+        inner0 = self.start_radius - self.wall * math.sqrt(1.0 + k * k)  # the hollow's cone's radius at ``start``
+        na = n[0] * a[0] + n[1] * a[1] + n[2] * a[2]
+        m = _add(n, a, -na)
+
+        def deep(angle: float) -> float:
+            c, s = turn(angle)
+            p0 = _add(_add(here.origin, here.u, radius * c), here.v, radius * s)
+            d0 = _add(p0, frame.origin, -1.0)
+            z0 = d0[0] * a[0] + d0[1] * a[1] + d0[2] * a[2]
+            p = _add(d0, a, -z0)
+            e, f = inner0 + k * z0, k * na
+            qa = m[0] * m[0] + m[1] * m[1] + m[2] * m[2] - f * f
+            qb = -2.0 * (p[0] * m[0] + p[1] * m[1] + p[2] * m[2]) + 2.0 * e * f
+            qc = p[0] * p[0] + p[1] * p[1] + p[2] * p[2] - e * e
+            roots = [-qc / qb] if abs(qa) < 1e-15 else []
+            if abs(qa) >= 1e-15 and qb * qb - 4.0 * qa * qc >= 0.0:
+                root = math.sqrt(qb * qb - 4.0 * qa * qc)
+                roots = [(-qb - root) / (2.0 * qa), (-qb + root) / (2.0 * qa)]
+            found = [t for t in roots if t >= 0.0 and e - f * t >= 0.0]  # on the hollow's own cone, not its mirror
+            return min(found) if found else self.wall
+
+        degrees = [float(d) for d in range(360)]
+        best = max(degrees, key=deep)
+        lo, hi = best - 1.0, best + 1.0
+        for _ in range(60):
+            one, two = lo + (hi - lo) / 3, hi - (hi - lo) / 3
+            lo, hi = (one, hi) if deep(one) < deep(two) else (lo, two)
+        return max(self.wall, deep(best), deep((lo + hi) / 2))
 
     @functools.cached_property
     def frame(self) -> FaceFrame:
@@ -3108,12 +3161,36 @@ def _ball_copies(item: Item, ball: RoundBall, host: tuple[str, int, str], layout
         if floored and copy.span is not None:  # its floor, made at the pole as deep as it goes, moved with it
             mouth = entry.footprint(item, layout.diameters, axes).moved(*plane.frame.plane(pole))  # where it is on it
             entry.after_cut(item, plane, index, pole, mouth, copy.span[1], layout)
+            floor = layout.faces.get((item.id, index), {}).get("bottom")
+            if isinstance(floor, FlatFace) and floor.axes != FLAT_AXES[up[1]]:
+                # Named along the part's axes for its way, as every face facing that way is: its pocket's length round
+                # the pole along the second of them there.
+                layout.faces[(item.id, index)]["bottom"] = replace(
+                    floor, axes=(floor.axes[1], floor.axes[0]), outline=_seen_swapped(floor.outline))
             if copy.frame is not None:
                 key = (item.id, index)
                 for name, found in list(layout.faces.get(key, {}).items()):
                     layout.faces[key][name] = replace(found, local=copy.frame)
         made.append(copy)
     return made
+
+
+def _seen_swapped(outline: Outline) -> Outline:
+    """An outline seen along its two axes the other way round: each point's coordinates swapped, its sides run the
+    other way so it keeps its way round (a pocket's floor on a ball named along the part's axes for its way)."""
+    def swap(p: Point) -> Point:
+        return (p[1], p[0])
+
+    if outline.shape == "profile":
+        sides: list[Segment | Arc] = []
+        for side in reversed(outline.sides):
+            if isinstance(side, Segment):
+                sides.append(Segment(swap(side.b), swap(side.a)))
+            else:  # the mirror of an arc from ``start`` round ``sweep``, run the same way round
+                sides.append(Arc(swap(side.centre), side.radius, math.pi / 2 - side.start - side.sweep, side.sweep))
+        return Outline.profile(sides)
+    c = outline.corners
+    return replace(outline, centre=swap(outline.centre), half=swap(outline.half), corners=(c[0], c[3], c[2], c[1]))
 
 
 def _through_standing_dome(item: Item, ball: RoundBall, host: tuple[str, int, str], copy: Copy, radius: float,
@@ -3205,7 +3282,11 @@ def _cone_copies(item: Item, cone: RoundCone, host: tuple[str, int, str], layout
     if abs(along) + reach_along > cone.length / 2 + TOL:
         raise PlaceError(item.id, f"{along:g} mm along the cone from its middle, it runs past the side's end")
     through, into_base = 0.0, False
-    if right_through:  # out of the cone all across, by its far side or a free end (revision 28, step 4)
+    if entry.taken and cone.hollow is not None and not cone.into_hollow(along, far):
+        raise PlaceError(item.id, "on a hollowed cone, it would meet an end's wall before its hollow: not yet")
+    if right_through and cone.hollow is not None:  # into its hollow all across (revision 28, step 4's 25th part)
+        through = cone.hollow_through(along, far)
+    elif right_through:  # out of the cone all across, by its far side or a free end (revision 28, step 4)
         through, (low, high) = _cone_through(cone, along, far)
         # Or on through the end it stands on, and through what it stands on (its eighteenth part).
         into_base = (cone.joined == "start" and low < TOL) or (cone.joined == "end" and high > cone.length - TOL)
@@ -3622,6 +3703,11 @@ def _through_curved_far(item: Item, copy: Copy, layout: _Layout) -> float:
     if isinstance(curved, RoundCone):
         frame = curved.frame
         mid = frame.level(stood.point) - frame.level(curved.start) - curved.length / 2
+        if curved.hollow is not None:  # hollowed: into its hollow all across (revision 28, step 4's 25th part)
+            if not curved.into_hollow(mid, radius):
+                raise PlaceError(item.id, "right through what stands on a hollowed cone's side, meeting an end's wall "
+                                 "of its hollow first: not yet")  # fmt: skip
+            return along + curved.hollow_through(mid, radius)
         deep, (low, high) = _cone_through(curved, mid, radius)
         if (curved.joined == "start" and low < TOL) or (curved.joined == "end" and high > curved.length - TOL):
             deep = _through_standing_cone(item, curved, stood.host, stood.point, n, radius, layout)

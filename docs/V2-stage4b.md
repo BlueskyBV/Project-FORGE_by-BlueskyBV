@@ -263,7 +263,15 @@ kind modules on the same foundation, never as a rebuild of it.
   surface and a hollow on a round item turned with its face, what is on
   an item turned and leaning, the last closings kept as guards); leaning
   past 75 degrees (its item 11) is a bound for the owner to confirm, or
-  build. Next, 3b's later steps.
+  build. 3b's later steps (revision 28) one to four done: the far face
+  and the sides of what stands on a ball or a cone, and of what stands
+  round a side; and more kinds there, in twenty-five parts (right through
+  a ball, a dome, a cone and a tab's round end, on through what each
+  stands on; a pocket, a slot round a side, a keyway or a pocket out of a
+  bore, a hexagonal or outlined pocket round a side, a pocket's floor round
+  a side, a pocket on a ball and on a cone; a hollowed ball's and cone's
+  surface; right through the far face of what stands on a ball or a cone);
+  its fifth (a torus) waits for 4b.0d1.
 - **4b.0d, the rest, in four parts, old against new after each:** d1 the
   oracle and the reader (items 4, 5, 9, 24, the continuity check kind, and
   the oracle's certified face-face intersections with convex, concave and

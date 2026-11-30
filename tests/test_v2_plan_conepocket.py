@@ -19,7 +19,8 @@ the cone, ``-3`` and as a hole 1.5 round there goes.
   short, it fails it.
 - **The generator draws it:** a rectangular or round pocket on a cone, or
   one standing on a block, blind or right through, one or a circle of
-  three, as its own shape, where the solver places it.
+  three, a hole into its floor or right through it, a boss on it, as its
+  own shape, where the solver places it.
 """
 
 from __future__ import annotations
@@ -265,10 +266,16 @@ class TheGeneratorDrawsIt(unittest.TestCase):
             return Feature("i0", "pocket", sizes, (host, "side"), depth, {"shape": shape}, None,
                            {"z": Position("offset", along)}, angle, pattern)  # fmt: skip
 
+        def on_floor(kind: str, depth: float | None = None) -> Any:  # on its floor, named along the part's axes there
+            sizes = {"diameter": 2.0} if kind == "hole" else {"diameter": 3.0, "height": 2.0}
+            return Feature("i1", kind, sizes, ("i0", "bottom"), depth, {}, None,
+                           {"y": Position("centred"), "z": Position("centred")}, own_axes=("y", "z"))  # fmt: skip
+
         return [(cone, pocket(3.0)), (cone, pocket(3.0, shape="circle", angle=200.0)), (cone, pocket(None)),
                 (block, standing, pocket(None, "s", along=-12.0, length=6.0, width=4.0, corner_radius=1.0)),
                 (cone, pocket(2.5, angle=0.0, pattern=Pattern("circle", {}, {"count": 3}))),
-                (cone, pocket(2.5, length=10.0, width=5.0))]  # fmt: skip
+                (cone, pocket(2.5, length=10.0, width=5.0)), (cone, pocket(3.0), on_floor("hole", 2.0)),
+                (cone, pocket(3.0), on_floor("hole")), (cone, pocket(3.0), on_floor("boss"))]  # fmt: skip
 
     def test_where_the_solver_places_it(self) -> None:
         from forge_eval.generator import render

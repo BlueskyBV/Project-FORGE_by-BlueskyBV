@@ -97,7 +97,9 @@ alone, turned so about its own origin before it is moved there (schema
   end, which can't be used.
 - `side`: its tapered side. A hole, a pocket, a boss or a post goes on it,
   along its axis and round it ([place.md](place.md), "On a cone's side";
-  a pocket: pocket.md, "On a cone's side").
+  a pocket: pocket.md, "On a cone's side"); on a hollowed cone's, where all
+  of what is cut into it is over the hollow, into its wall or right through
+  into the hollow (revision 28, step 4).
 
 ## Edges
 

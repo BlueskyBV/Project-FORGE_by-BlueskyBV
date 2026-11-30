@@ -3882,6 +3882,59 @@ each designed when it is reached:
    `tests/test_v2_plan_ballpocket.py` (on a ball off the block's middle,
    and through the next face, too).
 
+25. *More on a cone: a hollowed cone's side (designed and built 30 November
+   2026).* A hollowed cone's side takes what a cone's side takes, where it
+   took nothing (shell.md, "cone"; place.md, "On a cone's side"): its wall
+   is the material under what is cut there, which goes only where all of
+   it is over the hollow. The hollow's side is parallel to the cone's,
+   `t` in, so in the plane through a cut's point and the axis its lines
+   meet it `t` in, `t sin` of the half angle on along the axis, its edges
+   up and down the slope the farthest along it: within the hollow's
+   stretch, clear of its ends' walls (`ConeFace.into_hollow`, the judge's
+   `RoundCone.into_hollow`; nearer an end it is UNABLE, for now). Blind,
+   no deeper than `t`; right through, into the hollow all across, as far
+   as the most of its lines' ways in, off that plane a little deeper, the
+   most on its rim (the hollow is convex): found round the rim every
+   degree and then by thirds about the most, the solver's through its
+   hollow's own cone (`ConeFace.inner`, `entry`), the judge's by the
+   quadratic along each line (`hollow_through`). What stands there has its
+   foot in the wall, and a hole right through its far face on its axis
+   goes on into the hollow so (`_through_curved_far`). The generator keeps
+   a hollowed cone's side (`_Cone.wall`, `_Cone.hollow`), where it dropped
+   it, and draws on it as on a cone's, all of a cut over the hollow by the
+   gap, blind or right through into it (`_Cone.hollow_through`), the
+   hollow's own shell kept out of what it is held clear of. Of seeds 0 to
+   499, 45, 50, 133, 162, 189, 212, 314, 335, 379, 471 and 473 change,
+   each passing the exit harness. Tests:
+   `tests/test_v2_plan_hollowcone.py` (a hole right through at 30 and at
+   200 with its ends open, 2 deep, three 2 deep, a pocket right through
+   and 2 deep, right through a boss's far face: placed alike, as deep, by
+   hand (halving along each of a thousand lines round the rim), built and
+   judged, the second kernel agreeing, a millimetre short caught; near an
+   end said; deeper than the wall asked; the generator's own shape).
+
+26. *What goes on a pocket's floor on a ball or a cone (designed and built
+   30 November 2026).* A pocket's floor on a ball's surface was named along
+   the pocket's own axes there, its length round the pole first: on a ball
+   whose pole is +z, (y, x). Faces facing the same way share their axes
+   (FACE_AXES), which what stands on one keeps to, so a boss standing on
+   such a floor stopped the solver (an assertion in `_standing`). It is
+   named along the part's axes for its way now, the pocket's length along
+   the second of them where they run so (the solver's `_seen_swapped`, its
+   sizes, corners, outline and where it is on the plane swapped with them;
+   the judge's, its outline mirrored, its sides run the other way); on a
+   cone's side the pocket's axes already were. The generator puts things on
+   such a floor (`_ball_floor`, `_cone_floor`: named so, oriented as the
+   solver moves it, the material under it the least under the plane over
+   all the pocket's outline less its depth, a hole right through it on its
+   axis going on as from the plane, `far_of`), as on a turned item's far
+   face. Of seeds 0 to 499 none change: what it draws there fits rarely,
+   most floors too small for it.
+   Tests: `tests/test_v2_plan_ballpocket.py` (a boss on its floor, the
+   floor's axes the part's; a hole into a hexagonal one's floor; the
+   generator's hole into its floor and right through it, a boss on it);
+   `tests/test_v2_plan_conepocket.py` (the generator's, likewise).
+
 **What bc5e066's exit pairs found.** Besides 2624 and 4338 (above), seven
 parts had a body at its own place that the solver asked about, filling a
 cut made before it, where the generator had kept it a millimetre clear:

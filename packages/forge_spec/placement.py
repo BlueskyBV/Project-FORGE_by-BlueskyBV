@@ -2805,8 +2805,18 @@ def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layo
     # its far side or a free end, the same all round it; or on through the end it stands on and what it stands on.
     through_cone: float | None = None
     into_base: list[float] | None = None
-    # A pocket's so too, as a hole as wide as it reaches round its point.
-    if entry.cut and _is_through(item) and not isinstance(end_of(item), (ThroughNext, ThroughEverything)):
+    if entry.cut and face.hollow is not None and not face.into_hollow(along, far):
+        # Hollowed (revision 28, step 4's twenty-fifth part): what is cut into it along its normal meets its hollow's
+        # side all across; near an end it would meet that end's wall first.
+        layout.issue("unable", at + pointer("place"),
+                     f"{item.id} on {host[0]}, which is hollowed, would meet an end's wall before its hollow: Forge "
+                     "cuts into a hollowed cone's side where all of it is over the hollow, for now")  # fmt: skip
+        return []
+    # A pocket's so too, as a hole as wide as it reaches round its point. Hollowed, into its hollow all across.
+    if entry.cut and _is_through(item) and face.hollow is not None \
+            and not isinstance(end_of(item), (ThroughNext, ThroughEverything)):  # fmt: skip
+        through_cone = face.hollow_through(along, far)
+    elif entry.cut and _is_through(item) and not isinstance(end_of(item), (ThroughNext, ThroughEverything)):
         through_cone, low, high = face.through(along, far)
         if (face.joined == "start" and low < EPS) or (face.joined == "end" and high > face.length - EPS):
             into_base = _through_standing_cone(item, face, host, [face.frame_at(_turn(a), along) for a in angles],
@@ -4951,7 +4961,27 @@ def _ball_numbered(item: Item, placed: Instance, face: Face, host: tuple[str, in
     material = _ball_under(item, face, layout)
     plane = FlatFace("plane", placed.origin, face.up, (east, meridian), "disc", (face.radius, face.radius),
                      depth_below=material, depth_sources=face.depth_sources)  # fmt: skip
-    SOLVE[item.kind].floor(item, placed, plane, material, (item.id, placed.index), layout)
+    key = (item.id, placed.index)
+    SOLVE[item.kind].floor(item, placed, plane, material, key, layout)
+    floor = layout.faces.get(key, {}).get("bottom")
+    if isinstance(floor, FlatFace) and floor.axes != FACE_AXES[face.up]:
+        # Named along the part's axes for its way, as every face facing that way is (FACE_AXES: what stands on it
+        # shares them): its pocket's length round the pole runs along the second of them there.
+        layout.faces[key]["bottom"] = _seen_swapped(floor)
+
+
+def _seen_swapped(face: FlatFace) -> FlatFace:
+    """A flat face named along its two axes the other way round: the same face, its sizes, its corners, its outline and
+    where it is measured on what it is cut into swapped with them."""
+    c = face.corners
+    less = face.less
+    if less is not None:
+        less = replace(less, base=_seen_swapped(less.base), at=(less.at[1], less.at[0]))
+    return replace(face, axes=(face.axes[1], face.axes[0]), half=(face.half[1], face.half[0]),
+                   corners=(c[0], c[3], c[2], c[1]), axis_sources=(face.axis_sources[1], face.axis_sources[0]),
+                   profile=None if face.profile is None else face.profile.swapped(),
+                   drawn_about=None if face.drawn_about is None else (face.drawn_about[1], face.drawn_about[0]),
+                   less=less)  # fmt: skip
 
 
 def _cone_numbered(item: Item, placed: Instance, face: Face, host: tuple[str, int, str], copy: _Copy, layout: Layout,
@@ -5103,6 +5133,14 @@ def _through_curved_far(item: Item, cut: Instance, layout: Layout, at: str) -> f
         angle = math.degrees(fs.atan2(sum(radial[k] * frame.v[k] for k in range(3)),
                                       sum(radial[k] * frame.u[k] for k in range(3))))  # fmt: skip
         mid = height - curved.length / 2
+        if curved.hollow is not None:  # hollowed: into its hollow all across (revision 28, step 4's twenty-fifth part)
+            if not curved.into_hollow(mid, radius):
+                layout.issue("unable", at + pointer("depth"),
+                             f"{item.id} right through {stood_id} would meet an end's wall of {stood.host[0]}'s hollow "
+                             "before the hollow: Forge cuts right through the far face of what stands on a hollowed "
+                             "cone's side into its hollow, for now")  # fmt: skip
+                return None
+            return along + curved.hollow_through(mid, radius)
         deep, low, high = curved.through(mid, radius)
         if (curved.joined == "start" and low < EPS) or (curved.joined == "end" and high > curved.length - EPS):
             found = _through_standing_cone(item, curved, stood.host, [curved.frame_at(_turn(angle), mid)], radius,

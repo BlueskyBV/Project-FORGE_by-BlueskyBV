@@ -81,7 +81,7 @@ __all__ = [
 
 #: Changes whenever what the writer is told changes, so a recorded answer is
 #: never replayed against instructions it wasn't written for.
-GUIDE_VERSION = 53
+GUIDE_VERSION = 54
 
 #: The worked example the writer is shown: a brief written for it (not from
 #: the corpus or a blind set), and a draft the checks pass with no problem,
@@ -852,7 +852,10 @@ alone, right through on its axis on through the cone; its sides likewise. \
 A pocket goes there too, placed so: its outline on the plane touching the \
 side along its slope ("length" round the cone, "width" up its slope, or a \
 "diameter"), in square to that plane to a flat floor, deeper than the side \
-falls away under its edges round it; its "bottom" takes things. \
+falls away under its edges round it; its "bottom" takes things. On a \
+hollowed cone's side, all of a cut is over the hollow (not near an end's \
+wall): blind, no deeper than the shell's thickness, or right through into \
+the hollow. \
 A round-ended tab's far end (named by the way the tab sticks out) is a round \
 side over its half: a hole, a keyway, a pocket, a boss or a post goes on it \
 within a quarter turn of its tip (an "arc" of them, not a "circle"), a cut there with a \

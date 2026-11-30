@@ -42,8 +42,11 @@ So, by kind:
   cone's length; its ends in from the +end and -end by their walls'
   thickness (none where open; `floor` opposite an open end). A cup wider
   at its rim is a cone open at its +end with a floor; a funnel, open at
-  both. Its ends take what an end takes, the wall under them; its side,
-  an open end's rim and its inside take nothing yet, its edges aren't
+  both. Its ends take what an end takes, the wall under them; its side
+  takes what a cone's side takes where all of it is over the hollow, its
+  wall the material under it, a cut right through going into the hollow
+  ([place.md](place.md), "On a cone's side"; revision 28, step 4); an
+  open end's rim and its inside take nothing yet, its edges aren't
   rounded or bevelled yet, and a cone that comes to a point isn't
   hollowed yet (face accounting can't yet tell either side of the point
   its hollow would come to). Its side wall is measured square to its side
