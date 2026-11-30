@@ -3742,6 +3742,64 @@ each designed when it is reached:
    hollow, 1.5 deep: placed alike, as deep, built and judged; over the
    hollow and past its end said; the generator's own shape).
 
+21. *More on a ball and a cone: right through what stands there (designed
+   and built 30 November 2026).* A hole right through the far face of a
+   boss or a post standing on a ball's surface or a cone's side, on its
+   axis, goes through the item's height to where it stands and on through
+   the ball or the cone as a hole there along that axis goes, where it was
+   UNABLE (steps 1 and 2 held the material under the far face as the least
+   over all of it, no through's way out): across a free ball, `2R`; out of
+   a dome's flat face, `R + r cot(latitude)`; on through what a dome or a
+   ball stands on (part 12, part 16); out of a cone's far side or a free
+   end, or on through the end it stands on (part 18). `r` is the hole's
+   radius, or a cut's reach round its point (the solver's and the judge's
+   `_through_curved_far`). Off the item's axis, through another face of
+   it, through a face of what stands on it, or leaning, it is UNABLE, for
+   now. The generator keeps the far face's ball or cone, the item's point
+   and way there and its height (`_Flat.far_of`), and now and then sends a
+   blind hole just drawn alone on its axis right through
+   (`_through_far_now_and_then`, `_through_curved_far`): out across the
+   dome's flat face or what it stands on, or a free ball's far side clear
+   of all else on it; an impossible part is never made of one (off its
+   axis or in a row it isn't drawn: generated part 10's). Of seeds 0 to
+   499, 100 changes, passing the exit harness. Tests: `tests/test_v2_plan_curvedfar.py` (on a dome at
+   latitude 50 and at its pole, on a free ball, on a ball standing on a
+   block, on a cone: placed alike, as deep, by hand, built and judged, the
+   second kernel agreeing, a millimetre short caught; the generator's own
+   shape); `tests/test_v2_plan_ballfar.py` and
+   `tests/test_v2_plan_conefar.py` (off its axis, or on what stands on it,
+   said and refused).
+
+22. *More on a ball: a hollowed ball's surface (designed and built 30
+   November 2026).* A hollowed ball's or dome's surface takes what a
+   ball's surface takes, where it took nothing (shell.md; place.md, "On a
+   ball's surface"): its wall is the material under it, and what goes
+   there goes only where all of it is over the hollow, every line of it
+   along its axis meeting the hollow's sphere, `R - t` round the centre,
+   over a sealed dome's floor (`BallFace.into_hollow`, the judge's
+   `RoundBall.into_hollow`: its line nearest the rim, `r` off its axis,
+   meets that sphere `sin(latitude) sqrt((R - t)^2 - r^2) - r
+   cos(latitude)` over the flat face, no lower than the floor). A hole
+   there is blind, no deeper than the wall on its axis, `t`, or right
+   through into the hollow all across, `R - sqrt((R - t)^2 - r^2)` (3.09
+   into a dome 50 across hollowed 3 thick, a hole 4 across); through the
+   next face, the preview finds the same. A boss's or a post's foot is in
+   the wall, the material under its far face its height and the wall, and
+   a hole right through its far face on its axis goes on into the hollow
+   so (the solver's and the judge's `_through_curved_far`). Near a sealed
+   dome's rim, where it would meet the floor or the wall over it first, it
+   is UNABLE, for now. The generator keeps a hollowed dome's surface
+   (`_Ball.inner`, `_Ball.floor`; draw/sphere.py), where it dropped it,
+   and draws a hole, a boss or a post there all over the hollow by the gap:
+   blind into the wall, or right through into the hollow; the hollow's own
+   shell kept out of what they are held clear of. Of seeds 0 to 499,
+   164, 191 and 288 change, each passing the exit harness. Tests:
+   `tests/test_v2_plan_hollowball.py` (right through a sealed and an open
+   dome, a hollowed ball, a circle of three, 2 into the wall, right through
+   and 7 into a boss's far face: placed alike, as deep, by hand, built and
+   judged, the second kernel agreeing, a millimetre short caught; near the
+   rim said; deeper than the wall asked; the generator's own shape).
+
 **What bc5e066's exit pairs found.** Besides 2624 and 4338 (above), seven
 parts had a body at its own place that the solver asked about, filling a
 cut made before it, where the generator had kept it a millimetre clear:

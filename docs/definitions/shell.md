@@ -55,6 +55,9 @@ So, by kind:
   the flat face. The floor, its flat face's wall, is `floor` thick
   (`thickness` when no floor is given), or none when the flat face is left
   open.
+- A hollowed sphere's curved surface takes what a ball's surface takes
+  where all of it is over the hollow, its wall the material under it
+  ([place.md](place.md), "On a ball's surface"; revision 28, step 4).
 
 A cut right through a closed wall comes out into the hollow all across its
 mouth; one whose mouth runs past the hollow's edge, where more than the

@@ -852,10 +852,24 @@ class RoundBall:
     standing: bool
     #: Kept as with the item it is on upright, and the motion onto the part (as a round side's).
     local: Motion | None = None
+    #: Hollowed (revision 28, step 4's twenty-second part): its hollow's radius (0: solid), and a hollowed dome's
+    #: floor, how far over its flat face its hollow begins (0: open there).
+    inner: float = 0.0
+    floor: float = 0.0
 
     @property
     def placed_frame(self) -> FaceFrame:
         return self.frame if self.local is None else self.local.frame(self.frame)
+
+    def into_hollow(self, reach: float, latitude: float) -> bool:
+        """Whether every line of a radial cut ``reach`` round at ``latitude`` (degrees) meets the hollow, over a dome's
+        floor: on its line nearest the rim, where it meets the hollow's sphere, no lower than the floor."""
+        if self.inner <= reach + TOL:
+            return False
+        if not self.dome:
+            return True
+        c, s = turn(latitude)
+        return s * math.sqrt(self.inner * self.inner - reach * reach) - reach * c >= self.floor + TOL
 
     @functools.cached_property
     def frame(self) -> FaceFrame:
@@ -1897,11 +1911,12 @@ def _on_hosts(item: Item, on: On, layout: _Layout) -> tuple[Copy, ...]:
         )
     end = end_of(item)
     flat = any(isinstance(layout.faces.get((on.item, c.index), {}).get(on.face), FlatFace) for c in hosts)
-    if _entry(item.kind).taken and isinstance(end, ThroughAll) and not isinstance(end, ThroughNext) and flat \
-            and _on_a_ball(on.item, layout):  # fmt: skip
-        raise PlaceError(item.id, f"{on.item} stands on a ball's surface or a cone's side, or on what stands there: "
-                         "into its flat faces to a depth, through the next face or through everything, or up to a "
-                         "face, for now")  # fmt: skip
+    # Right through the far face of what stands on a ball's surface or a cone's side (revision 28, step 4's
+    # twenty-first part): along its axis, on through the ball or the cone (:func:`_through_curved_far`).
+    on_curved = _entry(item.kind).taken and isinstance(end, ThroughAll) and not isinstance(end, ThroughNext) and flat \
+        and _on_a_ball(on.item, layout)  # fmt: skip
+    if on_curved and isinstance(item.get("tilt"), Value):
+        raise PlaceError(item.id, "leaning right through what stands on a ball's surface or a cone's side: not yet")
     made: list[Copy] = []
     for host_copy in hosts:
         key = (on.item, host_copy.index)
@@ -1930,7 +1945,9 @@ def _on_hosts(item: Item, on: On, layout: _Layout) -> tuple[Copy, ...]:
             layout.upright, layout.motion = False, None
         for copy in found:
             moved = _moved_copy(copy, motion, layout)
-            if isinstance(end_of(item), ThroughNext) and _entry(item.kind).taken and isinstance(upright, FlatFace):
+            if on_curved:  # right through the far face of what stands on a ball or a cone, on through it
+                moved = _with_depth(moved, _through_curved_far(item, moved, layout))
+            elif isinstance(end_of(item), ThroughNext) and _entry(item.kind).taken and isinstance(upright, FlatFace):
                 # Through the next face (item 2b's third step): where it comes out, along its axis where it is moved.
                 moved = _with_depth(moved, _next_moved(item, upright, copy.point, motion, layout))
             elif isinstance(end_of(item), ThroughNext) and _entry(item.kind).taken and item.id not in layout.diameters:
@@ -3025,6 +3042,9 @@ def _ball_copies(item: Item, ball: RoundBall, host: tuple[str, int, str], layout
         raise PlaceError(item.id, "it is as wide as the ball it is on")
     if latitude - math.degrees(fs.asin(reach / ball.radius)) < ball.lowest - TOL:
         raise PlaceError(item.id, "its foot runs past where the ball's surface ends")
+    if ball.inner > 0.0 and not ball.into_hollow(reach, latitude):
+        raise PlaceError(item.id, "on a hollowed ball, it would meet its floor, or the wall over it, before its hollow: "
+                         "not yet")  # fmt: skip
     frame = ball.frame
     pole = _add(frame.origin, frame.n, ball.radius)
     made = []
@@ -3033,6 +3053,8 @@ def _ball_copies(item: Item, ball: RoundBall, host: tuple[str, int, str], layout
         if entry.taken:
             if isinstance(end_of(item), (ThroughNext, ThroughEverything, UpToFace)):
                 depth = 0.0  # found where it is (item 2b's third step; up to a face, its fourth), below
+            elif _through(item) and ball.inner > 0.0:  # into its hollow all across, as through a tube's wall
+                depth = ball.radius - math.sqrt(ball.inner * ball.inner - reach * reach)
             elif _through(item):
                 depth = ball.material
                 if ball.dome:  # through its centre on its flat face, until out of that face all across (revision 28)
@@ -3053,7 +3075,8 @@ def _ball_copies(item: Item, ball: RoundBall, host: tuple[str, int, str], layout
             copy = _with_depth(copy, _everything_at(copy.point, copy.direction, layout))
         elif entry.taken and isinstance(end_of(item), UpToFace):  # upright: found where it is moved to
             copy = _with_depth(copy, 1.0 if layout.upright else _up_to_at(item, copy.point, copy.direction, layout))
-        elif entry.taken and _through(item) and not isinstance(end_of(item), ThroughNext) and ball.standing:
+        elif entry.taken and _through(item) and not isinstance(end_of(item), ThroughNext) and ball.standing \
+                and ball.inner <= 0.0:  # fmt: skip
             # Right through a dome or a ball standing on a face, and on through that face's material (revision 28,
             # step 4).
             copy = _with_depth(copy, _through_standing_dome(item, ball, host, copy, reach, layout))
@@ -3496,6 +3519,8 @@ def _ball_under(item: Item, ball: RoundBall, layout: _Layout, axes: tuple[str, s
     first: least on the line farthest off its axis, on its side nearer the plane."""
     height = _mm(item, _entry(item.kind).rise)
     r = ball.radius
+    if ball.inner > 0.0:  # hollowed: to its hollow, on its axis first (revision 28, step 4)
+        return height + r - ball.inner
     off = _entry(item.kind).footprint(item, layout.diameters, axes).farthest((0.0, 0.0))
     beyond = math.sqrt(max(r * r - off * off, 0.0))  # past the centre, to its far side
     if not (ball.dome or ball.standing):
@@ -3506,6 +3531,56 @@ def _ball_under(item: Item, ball: RoundBall, layout: _Layout, axes: tuple[str, s
         return height + r
     c, s = turn(latitude)
     return height + r + min(-off * c / s, beyond)
+
+
+def _through_curved_far(item: Item, copy: Copy, layout: _Layout) -> float:
+    """How far a cut right through the far face of a boss or a post standing on a ball's surface or a cone's side goes
+    from its point where it is moved to (revision 28, step 4's twenty-first part), the judge's way: on the item's axis
+    (its copy's point and way, where it is moved to), through its own height to where it stands and on through the
+    ball or the cone as a hole there goes, as wide as the cut reaches round its point: across a free ball, ``2R``; out
+    of a dome's flat face, ``R + r cot(latitude)``; on through what a dome or a ball stands on
+    (:func:`_through_standing_dome`); out of a cone (:func:`_cone_through`), or on through the end it stands on
+    (:func:`_through_standing_cone`). A PlaceError on another face, a face of what stands on that, or off the item's
+    axis (not yet)."""
+    assert copy.host is not None
+    stood_id, index, _ = copy.host
+    stands = layout.copies.get(stood_id, ())
+    stood = stands[index] if index < len(stands) else None
+    curved = layout.faces.get(stood.host[:2], {}).get(stood.host[2]) if stood is not None and stood.host else None
+    if stood is None or stood.host is None or not isinstance(curved, (RoundBall, RoundCone)) or curved.local is not None:
+        raise PlaceError(item.id, "right through what stands on what stands on a ball's surface or a cone's side, or on "
+                         "a moved one: not yet")  # fmt: skip
+    n = stood.direction
+    off = _add(copy.point, stood.point, -1.0)
+    along = off[0] * n[0] + off[1] * n[1] + off[2] * n[2]
+    aside = _add(off, n, -along)
+    square = copy.direction[0] * n[0] + copy.direction[1] * n[1] + copy.direction[2] * n[2]
+    if square < 1.0 - TOL or fs.hypot(fs.hypot(aside[0], aside[1]), aside[2]) > TOL:
+        raise PlaceError(item.id, "right through what stands on a ball's surface or a cone's side, off its axis or "
+                         "through a face but its far face: not yet")  # fmt: skip
+    radius = layout.diameters[item.id] / 2 if item.id in layout.diameters else _footprint(
+        item, layout.diameters, ("", "")).farthest((0.0, 0.0))  # fmt: skip
+    if isinstance(curved, RoundCone):
+        frame = curved.frame
+        mid = frame.level(stood.point) - frame.level(curved.start) - curved.length / 2
+        deep, (low, high) = _cone_through(curved, mid, radius)
+        if (curved.joined == "start" and low < TOL) or (curved.joined == "end" and high > curved.length - TOL):
+            deep = _through_standing_cone(item, curved, stood.host, stood.point, n, radius, layout)
+        return along + deep
+    frame = curved.frame
+    rel = _add(stood.point, curved.centre, -1.0)
+    sine = (rel[0] * frame.n[0] + rel[1] * frame.n[1] + rel[2] * frame.n[2]) / curved.radius
+    if curved.inner > 0.0:  # hollowed: into its hollow all across, as through its wall there (step 4's 22nd part)
+        if not curved.into_hollow(radius, math.degrees(fs.asin(max(-1.0, min(1.0, sine))))):
+            raise PlaceError(item.id, "right through what stands on a hollowed ball's surface, meeting its hollow's "
+                             "floor or the wall over it first: not yet")  # fmt: skip
+        return along + curved.radius - math.sqrt(curved.inner * curved.inner - radius * radius)
+    if curved.standing:
+        on = Copy(item.id, copy.index, stood.host, stood.point, n, None, span=(0.0, 0.0))
+        return along + _through_standing_dome(item, curved, stood.host, on, radius, layout)
+    if curved.dome:
+        return along + curved.radius + radius * math.sqrt(max(1.0 - sine * sine, 0.0)) / max(sine, TOL)
+    return along + 2 * curved.radius
 
 
 def _on_a_ball(item_id: str, layout: _Layout) -> bool:

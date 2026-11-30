@@ -571,7 +571,8 @@ class BallFace:
     half in what it stands on). A point on it is at a ``latitude`` from its equator towards its pole and an angle round its pole
     (its longitude) from its zero meridian, the way round its pole its frame's ``u`` gives (frame.md: about z, +x).
 
-    ``wall`` is the material a cut along its radius meets at its pole: a ball's diameter, a dome's radius.
+    ``wall`` is the material a cut along its radius meets at its pole: a ball's diameter, a dome's radius; a hollowed
+    one's wall, to its hollow.
     """
 
     name: str
@@ -585,10 +586,28 @@ class BallFace:
     #: The face of what stands on a turned item's face (as a round side's): kept as with that item upright, and the
     #: motion onto the part.
     local: Rigid | None = None
+    #: Hollowed (shell.md; revision 28, step 4's twenty-second part): its hollow's radius (0: solid), and a hollowed
+    #: dome's floor, how far over its flat face its hollow begins (0: its flat face open).
+    inner: float = 0.0
+    floor: float = 0.0
+    wall_sources: tuple[Source, ...] = ()
 
     @property
     def wall(self) -> float:
+        if self.inner > 0.0:
+            return self.radius - self.inner
         return self.radius if self.dome else 2 * self.radius
+
+    def into_hollow(self, reach_: float, latitude: float) -> bool:
+        """Whether every line of a radial cut ``reach_`` round at ``latitude`` (degrees) comes into its hollow (over a
+        hollowed dome's floor): its line nearest the rim, ``reach_`` off its axis, meets the hollow's sphere
+        ``sqrt(inner^2 - reach^2)`` from the centre along it, no lower than the floor."""
+        if self.inner <= reach_ + EPS:
+            return False
+        if not self.dome:
+            return True
+        c, s = cos_sin(latitude)
+        return s * math.sqrt(self.inner * self.inner - reach_ * reach_) - reach_ * c >= self.floor + EPS
 
     @property
     def sources(self) -> tuple[Source, ...]:
@@ -638,6 +657,8 @@ class BallFace:
         one must fit in. Into a ball, the far side comes first at its edge (as into a rod); into a dome, its flat face,
         at its edge nearest the rim."""
         r, reach_ = self.radius, _reach_of(footprint)
+        if self.inner > 0.0:  # hollowed: to its hollow, on its axis first
+            return r - self.inner
         through = r + math.sqrt(max(r * r - reach_ * reach_, 0.0))
         if not self.dome:
             return through
@@ -648,6 +669,8 @@ class BallFace:
         """How far a radial cut of that mouth through it goes: through a ball, to its far side; through a dome, until it
         is out of its flat face all across its mouth."""
         r, reach_ = self.radius, _reach_of(footprint)
+        if self.inner > 0.0:  # hollowed: into its hollow all across, as through a tube's wall
+            return r - math.sqrt(max(self.inner * self.inner - reach_ * reach_, 0.0))
         if not self.dome:
             return 2 * r
         c, s = cos_sin(at[1])

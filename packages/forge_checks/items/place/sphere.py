@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import ClassVar
 
 from forge_spec.draft import Item
@@ -74,8 +75,6 @@ class Sphere(PlaceKind):
                shell: Item, thickness: float, floor: float | None, open_faces: frozenset[str]) -> None:  # fmt: skip
         faces = layout.faces[key]
         dome = _choice(item, "portion") == "upper_half"
-        if "surface" in faces:
-            layout.close(key, "surface", "a hollowed ball's surface takes nothing, for now")
         if floor is not None and (not dome or "-end" in open_faces):
             raise PlaceError(
                 shell.id, "only a dome with its flat face closed has a floor"
@@ -92,6 +91,9 @@ class Sphere(PlaceKind):
             raise PlaceError(
                 shell.id, f"{thickness:g} mm walls leave no hollow inside {item.id}"
             )
+        surface = faces.get("surface")
+        if isinstance(surface, RoundBall):  # its surface takes things to its hollow (revision 28, step 4)
+            faces["surface"] = replace(surface, inner=radius - thickness, floor=floor_wall)
         flat = faces.get("-end")
         if isinstance(flat, FlatFace) and "-end" in walls:
             faces["-end"] = FlatFace(

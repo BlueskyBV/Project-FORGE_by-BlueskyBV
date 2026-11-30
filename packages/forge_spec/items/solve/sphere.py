@@ -116,10 +116,10 @@ class Sphere(SolveKind):
             layout.problem("cant", shell_at + pointer("thickness"), f"{t:g} mm walls leave no hollow inside {item.id}",
                            [thickness_value, floor_value, *_item_values(item, "diameter")])  # fmt: skip
             return
-        if "surface" in faces:
-            del faces["surface"]
-            layout.close(key, "surface", "unable",
-                         f"{item.id} is hollowed: Forge places on a hollowed ball's surface in a later step")  # fmt: skip
+        surface = faces.get("surface")
+        if isinstance(surface, BallFace):  # its surface takes things to its hollow (revision 28, step 4)
+            floor = f if dome and "-end" not in open_faces else 0.0
+            faces["surface"] = replace(surface, inner=radius - t, floor=floor, wall_sources=walls)
         flat = faces.get("-end")
         if isinstance(flat, FlatFace) and "-end" not in open_faces:
             # Its floor: no more than its thickness, nor than the dome over it near its rim (frame.md).

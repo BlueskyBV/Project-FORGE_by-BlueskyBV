@@ -9,8 +9,9 @@ held as its own height alone (what of the cone is under it, a later step's).
 
 - **Placed:** the solver and the judge each put each copy where the other
   does (its faces took nothing).
-- **Said:** deeper than its height is asked about; right through it is a
-  later step, and the judge refuses it too.
+- **Said:** deeper than its height is asked about; right through it off
+  its axis is a later step, and the judge refuses it too (on its axis:
+  test_v2_plan_curvedfar.py).
 - **Built and judged:** each passes its own spec's judge, the second
   kernel agreeing.
 - **The generator draws it:** generated parts 99 and 261 put a hole in the
@@ -96,14 +97,15 @@ class Said(unittest.TestCase):
         said = [p.message for p in _report(_part(_standing(40), _hole(_a(8)))).problems]
         self.assertTrue(any("8 mm deep in 6 mm of material" in m for m in said), said)
 
-    def test_right_through_is_a_later_step_and_refused(self) -> None:
+    def test_right_through_off_its_axis_is_a_later_step_and_refused(self) -> None:
         from forge_checks.place import PlaceError, place
 
-        report = _report(_part(_standing(40), _hole({"through": True, "from": {"assumed": "through"}})))
-        self.assertTrue(any(p.kind == "unable" and "a cone's side" in p.message for p in report.problems),
+        off = {"u": {"offset": _a(1.5)}, "v": MIDDLE}
+        report = _report(_part(_standing(40), _hole({"through": True, "from": {"assumed": "through"}}, place=off)))
+        self.assertTrue(any(p.kind == "unable" and "off its axis" in p.message for p in report.problems),
                         [p.message for p in report.problems])  # fmt: skip
         assert report.spec is not None
-        with self.assertRaisesRegex(PlaceError, "a cone's side"):
+        with self.assertRaisesRegex(PlaceError, "off its axis"):
             place(report.spec)
 
 

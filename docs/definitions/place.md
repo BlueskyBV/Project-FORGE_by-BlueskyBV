@@ -403,7 +403,11 @@ pole**:
 - It is placed as at the pole, then turned about the ball's centre, down to
   its latitude and round to its angle; a boss's or a post's far face and
   its sides, from its point out, take things, placed on as with it at the
-  pole, then moved with it (revision 28, steps 1 and 3). Its
+  pole, then moved with it (revision 28, steps 1 and 3). A hole right
+  through its far face, on its axis, goes through its height to the ball
+  and on as a hole there along that axis goes (below; on a hollowed ball,
+  into its hollow), on a cone so too (revision 28, step 4); off its axis,
+  or through what stands on it, it waits, for now. Its
   edges, its joint with the ball and a hole's mouth are rounded or
   chamfered as edges.md, "Round a side, and on a ball's surface or a cone's
   side", says.
@@ -426,8 +430,18 @@ pole**:
   is asked about. Otherwise it has a depth no more than the material under it, or goes
   through the next face, through everything, or up to a flat face square to
   it (sizes.md).
-- Only holes, bosses and posts go on a ball's surface, for now, and not on
-  a hollowed ball's.
+- On a hollowed ball's or dome's surface (shell.md), its wall is the
+  material under it: what goes there is placed only where all of it is over
+  the hollow, every line of it along its axis meeting the hollow's sphere
+  (`R - t` round the centre) above a sealed dome's floor (its line nearest
+  the rim, `r` off its axis, meets it `sin(latitude) sqrt((R - t)^2 - r^2)
+  - r cos(latitude)` over the flat face; near the rim it would meet the
+  floor or the wall over it first, and waits, for now). A hole there is
+  blind, no deeper than the wall on its axis, `t`, or right through into
+  the hollow all across, `R - sqrt((R - t)^2 - r^2)`; a boss's or a post's
+  foot is in the wall, and a hole right through its far face goes on into
+  the hollow so (revision 28, step 4).
+- Only holes, bosses and posts go on a ball's surface, for now.
 
 ## On a cone's side
 

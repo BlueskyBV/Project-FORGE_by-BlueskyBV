@@ -81,7 +81,7 @@ __all__ = [
 
 #: Changes whenever what the writer is told changes, so a recorded answer is
 #: never replayed against instructions it wasn't written for.
-GUIDE_VERSION = 51
+GUIDE_VERSION = 52
 
 #: The worked example the writer is shown: a brief written for it (not from
 #: the corpus or a blind set), and a draft the checks pass with no problem,
@@ -823,12 +823,17 @@ a side; a circle of them goes round the pole; a hole there has a depth (right \
 through a ball standing on nothing, or a dome: out of its flat face round its \
 centre, or on through the flat face it stands on, as a leaning cut right \
 through goes; through a ball standing on a face, on through that face, or out \
-of the ball's lower half below a face thinner than its radius). A boss's or a post's far \
+of the ball's lower half below a face thinner than its radius). On a \
+hollowed ball's or dome's surface, all of it is over the hollow (not near a \
+sealed dome's rim, over its floor): a hole there is no deeper than the \
+shell's thickness, or goes right through into the hollow; a boss's or a \
+post's foot is in the wall. A boss's or a post's far \
 face there takes things, named as with it at the pole and placed along its \
 own "u" and "v": the material under it is its own height and the ball's \
 along its axis, the least of it over all of it (on a dome, less towards its \
 rim); a cut into it goes to a depth, through the next face or through \
-everything, not right through. Its sides, from its point out, take things \
+everything, or, on its axis only, right through, its height and on through \
+the ball as a hole there goes (hollowed, into its hollow). Its sides, from its point out, take things \
 as round a side. \
 On a cone's "side", a hole, a boss or a post is placed as round a round \
 side, by its position along the cone's axis and an "angle" round it, square \
@@ -838,7 +843,7 @@ free end, or all of it on through the end the cone stands on and on through \
 the flat face that is on, as a leaning cut right through goes (not some of \
 it each way). A boss's or a post's far face \
 there takes things as on a ball, the material under it its own height \
-alone; its sides likewise. \
+alone, right through on its axis on through the cone; its sides likewise. \
 A round-ended tab's far end (named by the way the tab sticks out) is a round \
 side over its half: a hole, a keyway, a pocket, a boss or a post goes on it \
 within a quarter turn of its tip (an "arc" of them, not a "circle"), a cut there with a \

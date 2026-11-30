@@ -118,7 +118,9 @@ class Sphere(DrawKind):
     def hollow(self, f: Feature, body: Feature, plan: Plan, part: _Part, t: float, floor: float, opened: set[str],
                wall: Callable[[str], float]) -> None:  # fmt: skip
         _hollow_dome(f, body, part, t, floor, bool(opened))
-        part.balls.pop((body.id, 0, "surface"), None)  # a hollowed dome's surface takes nothing, for now
+        ball = part.balls.get((body.id, 0, "surface"))
+        if ball is not None:  # its surface over its hollow takes things (revision 28, step 4's twenty-second part)
+            ball.inner, ball.floor = body.sizes["diameter"] / 2 - t, 0.0 if opened else floor
 
 
 ENTRY = Sphere()

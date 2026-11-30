@@ -424,6 +424,11 @@ class _Flat:
     #: A leaning item's far face (``slant``): the face it leans on, which a cut right through it goes on through
     #: (V2-stage4b-0c.md 3.5, revision 26, item 5), and its tilt's cosine and sine.
     leant: tuple[tuple[str, int, str], float, float] | None = None
+    #: The far face of a boss or a post standing on a ball's surface or a cone's side: the ball or the cone, its point
+    #: there and its way out (its axis), its way up the cone's slope (a cone's), its latitude (a ball's), its height. A
+    #: hole on its axis goes right through it on through the ball or the cone (revision 28, step 4's twenty-first
+    #: part: :func:`_through_curved_far`).
+    far_of: tuple[_Ball | _Cone, Array, Array, Array | None, float, float] | None = None
 
     @property
     def turned(self) -> bool:
@@ -745,6 +750,10 @@ class _Ball:
     taken: list[tuple[float, float, float]] = field(default_factory=list)
     #: Standing on a face: that face.
     host: _Flat | None = None
+    #: Hollowed (revision 28, step 4's twenty-second part): its hollow's radius (0: solid), and a dome's floor, how far
+    #: over its flat face its hollow begins (0: open there).
+    inner: float = 0.0
+    floor: float = 0.0
 
     @functools.cached_property
     def frame(self) -> _FaceFrame:
@@ -1040,7 +1049,10 @@ def _turned_now_and_then(rng: random.Random, f: Feature, face: _Flat) -> Feature
     wide) isn't: it is the same turned."""
     if rng.random() >= _TURNED or not _draw(f.kind).turnable or f.on is None or f.on[1] == "side":
         return None
-    (h1, h2), corner = _footprint(f, face.axes)
+    try:
+        (h1, h2), corner = _footprint(f, face.axes)
+    except DoesNotFitError:  # an outline its sizes don't make (generated part 2401): it isn't drawn, turned or not
+        return None
     if h1 == h2 == corner:  # a disc (a round pocket's, a slot as long as it is wide): the same turned
         return None
     if _draw(f.kind).turns_all_round:
@@ -2196,6 +2208,9 @@ def _on_flat(
             elif face.slant is not None and deep is None and not everything:
                 # Right through a leaning item's far face, on through what it leans on (revision 26, item 5).
                 depth = _through_leaning(f, face, p, n, feet[k], part, strict)
+            elif face.far_of is not None and deep is None and not everything:
+                # Right through what stands on a ball or a cone, on through it (revision 28, step 4).
+                depth = _through_curved_far(f, face, p, part, strict)
             else:
                 depth = (_through_everything(f, face, at, p, e1, e2, n, f"{f.id} {copy_index}", part, strict,
                                              first=f.end is not None and f.end.next)
@@ -2238,7 +2253,7 @@ def _on_flat(
                         f"{f.id}'s recess is deeper than the cone over its flank"
                     )
             through = deep is None and not everything
-            if strict and through and face.exit is None and face.slant is None:
+            if strict and through and face.exit is None and face.slant is None and face.far_of is None:
                 # Not every line down through the face comes out on another (a flange's foot, its hub deeper
                 # than its rim): what is under it isn't one depth, and right through has no one meaning
                 # (generated part 771's mutant, a hole moved to its revolution's other end).
@@ -3119,6 +3134,15 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
     nxt = cut and f.end is not None and f.end.next  # through the next face (item 2b's third step)
     everything = cut and f.end is not None and f.end.face is None and not f.end.next  # through everything, too
     through = cut and f.depth is None and not nxt and not everything
+    hollowed = ball.inner > 0.0  # its surface over its hollow (revision 28, step 4's twenty-second part)
+    if hollowed and (nxt or everything or f.end is not None):
+        raise DoesNotFitError(f"{f.id}: into a hollowed ball, a hole blind or into its hollow")
+    if strict and hollowed:  # all of it over the hollow, over a dome's floor, by the gap
+        c_h, s_h = _cos_sin(latitude)
+        wide = reach + GAP
+        if ball.inner <= wide + GAP or (ball.dome and s_h * math.sqrt(ball.inner * ball.inner - wide * wide) - wide * c_h
+                                        < ball.floor + GAP):  # fmt: skip
+            raise DoesNotFitError(f"{f.id} on a hollowed ball is not all over its hollow")
     found: tuple[float, bool] | None = None
     if nxt:
         found = _comes_out_alike(f, [(ball.centre + r * ball.ways(a, latitude)[0], *ball.ways(a, latitude)) for a in angles],
@@ -3136,7 +3160,8 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
     if strict:
         if latitude - spread < ball.lowest + 2 * margin or latitude > 90.0:
             raise DoesNotFitError(f"{f.id} runs past where the ball's surface ends")
-        if through and ball.standing and (ball.host is None or not ball.host.uniform or ball.host.turned):
+        if through and ball.standing and not hollowed and (ball.host is None or not ball.host.uniform
+                                                           or ball.host.turned):  # fmt: skip
             raise DoesNotFitError(f"{f.id}: right through a dome or a ball standing on a level face, or standing on "
                                   "nothing")  # fmt: skip
         if cut and f.depth is not None:
@@ -3144,10 +3169,13 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
             if ball.dome:
                 c, sp = _cos_sin(latitude)
                 least = min(least, r - reach * c / sp)
+            if hollowed:  # its wall, to its hollow, on its axis
+                least = r - ball.inner
             if f.depth > least - GAP:
                 raise DoesNotFitError(f"{f.id} is deeper than the ball under it")
         # Apart from the rest on the ball where they come closest: at their feet, and holes where they reach deepest.
-        deep = (r - (2 * r if through or everything else found[0] if found is not None else (f.depth or 0.0))
+        into = r - math.sqrt(max(ball.inner * ball.inner - h1 * h1, 0.0)) if hollowed else 2 * r
+        deep = (r - (into if through else 2 * r if everything else found[0] if found is not None else (f.depth or 0.0))
                 if cut else r)  # fmt: skip
         mine = [(a, latitude, spread) for a in angles]
         for k, here in enumerate(mine):
@@ -3164,13 +3192,16 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
     # that face all across, r + h1 cot(latitude) in; a whole ball's, across it.
     c_l, s_l = _cos_sin(latitude)
     through_depth = r + h1 * c_l / s_l if ball.dome and s_l > 1e-9 else 2 * r
-    if through and ball.standing and ball.host is not None:
+    if through and hollowed:  # into its hollow all across, as through a tube's wall
+        through_depth = r - math.sqrt(max(ball.inner * ball.inner - h1 * h1, 0.0))
+    elif through and ball.standing and ball.host is not None:
         # Standing on a level face, on through it from the centre there, as a leaning cut right through it is
         # (revision 28, step 4): until its whole circle is past the face's material, (T + r cos) / sin. A whole ball's
         # lower half is all in it: one is drawn only on a face thicker than its radius (draw/sphere.py), so this is
         # further than the ball's own R past its centre.
         through_depth = r + (ball.host.material + h1 * c_l) / s_l
-    if through and (ball.dome or ball.standing) and strict:  # not where something is on the face it comes out of
+    if through and (ball.dome or ball.standing) and not hollowed and strict:  # not where something is on the face
+        # it comes out of
         for a in angles:
             out = ball.ways(a, latitude)[0]
             crossed = _crossings(part, ball.centre + r * out, out, h1, through_depth)
@@ -3193,8 +3224,8 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
         if cut:
             depth = (alls[k] if alls is not None else through_depth if through
                      else found[0] if found is not None else float(f.depth or 0.0))  # fmt: skip
-            if through and (ball.dome or ball.standing):  # where it comes out of its flat face, or what it stands
-                # on, it is taken there
+            if through and (ball.dome or ball.standing) and not hollowed:  # where it comes out of its flat face,
+                # or what it stands on, it is taken there
                 _taken_where_it_crosses(part, p, out, h1, depth)
             solid = Prism(_t(p), _t(east), _t(south), _t(out), (h1, h2), h1, -depth, 0.0)
             past = through or everything or (found is not None and found[1])  # out into air past its far end
@@ -3208,7 +3239,9 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
             lo, hi = bounds(replace(solid, low=0.0)) if not cut else bounds(solid)
             for earlier in (*part.steps, *part.late):
                 its_lo, its_hi = bounds(earlier.solid)
-                if earlier.item not in beside and np.all(lo <= its_hi) and np.all(its_lo <= hi):
+                # Its hollow, cut before anything is on it: what is on it goes into that air, or stands over it.
+                hollowing = hollowed and earlier.item in part.kinds and _draw(part.kinds[earlier.item]).hollows
+                if earlier.item not in beside and not hollowing and np.all(lo <= its_hi) and np.all(its_lo <= hi):
                     raise DoesNotFitError(f"{f.id} {'cuts' if cut else 'stands'} into {earlier.item}")
             if not cut:
                 _foot_in_ball(f, solid, ball, part)
@@ -3221,6 +3254,86 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
         made.append(Copy(f.id, copy_index, ball.key, _t(p), _t(out), None if cut else (east_name, meridian)))
     ball.taken += [(a, latitude, spread) for a in angles]
     return made
+
+
+def _through_curved_far(f: Feature, face: _Flat, p: Array, part: _Part, strict: bool) -> float:
+    """How far a hole right through the far face of a boss or a post standing on a ball's surface or a cone's side goes
+    from its point ``p`` (revision 28, step 4's twenty-first part): on its axis only (the face's middle), through its
+    height to where it stands and on through the ball or the cone as a hole there along that axis goes: across a free
+    ball, ``2R``, its far mouth clear of all else on the ball; out of a dome's flat face, ``R + r cot(latitude)``; on
+    through the level face a dome or a ball stands on; out of a cone that is the first body; on through the foot of
+    one standing on a level face (:func:`_on_through_foot`). Out across what it comes out of, clear of what is there,
+    and taken there; clear of all else made but what it goes through."""
+    assert face.far_of is not None
+    curved, base, out, slant, latitude, height = face.far_of
+    entry = _draw(f.kind)
+    if not (entry.cut_out and entry.on_curved) or f.pattern is not None or f.recess is not None:
+        raise DoesNotFitError(f"{f.id}: right through what stands on a ball or a cone, one plain hole")
+    if fs.hypot(fs.hypot(*(float(x) for x in (p - base - height * out)[:2])), float((p - base - height * out)[2])) > 1e-6:
+        raise DoesNotFitError(f"{f.id}: right through what stands on a ball or a cone, on its axis only")
+    r = f.sizes["diameter"] / 2
+    exits: list[tuple[_Flat | None, str]] = []  # where it comes out on faces kept: the face it comes out of
+    if isinstance(curved, _Cone):
+        assert slant is not None
+        if curved.standing:
+            through = _on_through_foot(f, curved, base, out, r)
+            exits.append((part.flats.get(curved.host.exit) if curved.host is not None and curved.host.exit else None,
+                          "what it stands on"))  # fmt: skip
+        else:
+            through = _through_cone(curved, base, out, slant, r)
+    else:
+        c_l, s_l = _cos_sin(latitude)
+        big = curved.radius
+        if curved.inner > 0.0:  # hollowed: into its hollow all across, as through its wall (step 4's 22nd part); the
+            # boss over the hollow by the gap (_on_ball), its axis's hole no wider
+            through = big - math.sqrt(max(curved.inner * curved.inner - r * r, 0.0))
+        elif curved.standing:
+            if curved.host is None or not curved.host.uniform or curved.host.turned or s_l < 0.2:
+                raise DoesNotFitError(f"{f.id}: right through a ball standing on a level face only, here")
+            through = big + (curved.host.material + r * c_l) / s_l
+            exits.append((part.flats.get(curved.host.exit) if curved.host.exit is not None else None,
+                          "what it stands on"))  # fmt: skip
+        elif curved.dome:
+            if s_l < 0.2:
+                raise DoesNotFitError(f"{f.id}: right through a dome near its rim")
+            through = big + r * c_l / s_l
+            exits.append((part.flats.get((curved.key[0], curved.key[1], "-end")), "its flat face"))
+        else:  # across a free ball: its far mouth, half a turn round from its point, clear of all else on it
+            through = 2 * big
+            spread = math.degrees(fs.asin(min(r / big, 1.0)))
+            margin = math.degrees(GAP / big)
+            far = -out
+            for a, lat, spread2 in curved.taken:
+                way = curved.ways(a, lat)[0]
+                apart = math.degrees(fs.acos(min(1.0, max(-1.0, float(fv.matmul(far, way))))))
+                if apart < spread + spread2 + 2 * margin:
+                    raise DoesNotFitError(f"{f.id} right through {curved.key[0]} comes out where something is on it")
+            ball_frame = curved.frame
+            curved.taken.append((math.degrees(fs.atan2(float(fv.matmul(far, ball_frame.v)), float(fv.matmul(far, ball_frame.u)))),
+                                 math.degrees(fs.asin(max(-1.0, min(1.0, float(fv.matmul(far, ball_frame.n)))))), spread))  # fmt: skip
+    depth = height + through
+    if strict:
+        crossed = _crossings(part, p, out, r, depth)
+        for g, spot in crossed:
+            if g.key == face.key or (isinstance(curved, (_Ball, _Cone)) and curved.host is not None
+                                     and g.key == curved.host.key):  # fmt: skip
+                continue  # its mouth; where what it goes through stands, within its foot there
+            if any(not spot.clear_of(other, GAP) for other in g.taken):
+                raise DoesNotFitError(f"{f.id} right through comes out where something is on {g.key[0]}")
+        for flat, what in exits:
+            there = [spot for g, spot in crossed if g is flat]
+            if flat is None or not there or not flat.holds(there[0]):
+                raise DoesNotFitError(f"{f.id} right through would come out of {what} other than across it")
+        lo, hi = bounds(Prism(_t(p), _t(face.frame.u), _t(face.frame.v), _t(out), (r, r), r, -(depth + REACH), 0.0))
+        beside = {face.key[0], curved.key[0], *(c.host[0] for c in part.copies.get(curved.key[0], []) if c.host)}
+        hollowed = isinstance(curved, _Ball) and curved.inner > 0.0
+        for earlier in (*part.steps, *part.late):
+            its_lo, its_hi = bounds(earlier.solid)
+            hollowing = hollowed and earlier.item in part.kinds and _draw(part.kinds[earlier.item]).hollows
+            if earlier.item not in beside and not hollowing and np.all(lo <= its_hi) and np.all(its_lo <= hi):
+                raise DoesNotFitError(f"{f.id} right through cuts into {earlier.item}")
+    _taken_where_it_crosses(part, p, out, r, depth)
+    return depth
 
 
 def _out_of_tab_foot(f: Feature, side: _Round, p: Array, out: Array, radius: float, depth: float, part: _Part) -> None:
@@ -3510,7 +3623,8 @@ def _cone_far(f: Feature, index: int, p: Array, ways: tuple[Array, Array, Array]
     key = (f.id, index, name)
     shape = "disc" if _draw(f.kind).round_foot else "rect"
     part.flats[key] = _Flat(key, p + height * normal, normal.copy(), faces, shape, (sizes[faces[0]], sizes[faces[1]]),
-                            height, None, oriented=(moved(faces[0]), moved(faces[1])))  # fmt: skip
+                            height, None, oriented=(moved(faces[0]), moved(faces[1])),
+                            far_of=(cone, p.copy(), normal.copy(), slant.copy(), 0.0, height))  # fmt: skip
 
 
 def _foot_in_cone(f: Feature, solid: Prism, cone: _Cone, part: _Part) -> None:
@@ -3548,6 +3662,8 @@ def _ball_far(f: Feature, index: int, p: Array, ways: tuple[Array, Array, Array]
     if ball.dome or ball.standing:
         c, sp = _cos_sin(latitude)
         least = min(least, r - reach * c / sp)
+    if ball.inner > 0.0:  # hollowed: its wall, to its hollow, on its axis (revision 28, step 4)
+        least = r - ball.inner
     frame = ball.frame
     up = ball.up
     name = "+end" if _draw(f.kind).round_foot else up
@@ -3564,7 +3680,8 @@ def _ball_far(f: Feature, index: int, p: Array, ways: tuple[Array, Array, Array]
     key = (f.id, index, name)
     height = f.sizes["height"]
     part.flats[key] = _Flat(key, p + height * out, out.copy(), axes, shape, (sizes[axes[0]], sizes[axes[1]]),
-                            height + least, None, oriented=(moved(axes[0]), moved(axes[1])))  # fmt: skip
+                            height + least, None, oriented=(moved(axes[0]), moved(axes[1])),
+                            far_of=(ball, p.copy(), out.copy(), None, latitude, height))  # fmt: skip
 
 
 def _foot_in_ball(f: Feature, solid: Prism, ball: _Ball, part: _Part) -> None:
@@ -6271,6 +6388,9 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
         if _onto_round_floor(random.Random(f"forge-eval round floors {seed} {k}"), k, plan, part):
             continue  # a hole into a pocket's floor round a rod's side (revision 28, step 4)
         if _onto_turned(onto, k, plan, part, len(plan) < size, random.Random(f"forge-eval profiles turned {seed} {k}")):
+            # Right through what stands on a ball or a cone now and then (revision 28, step 4), from a stream of its own.
+            _through_far_now_and_then(random.Random(f"forge-eval through curved far {seed} {k}"), len(plan) - 1, plan,
+                                      part)  # fmt: skip
             # Through the next face now and then (item 2b's third step), from a stream of its own.
             _next_now_and_then(random.Random(f"forge-eval through next round {seed} {k}"), len(plan) - 1, plan, part)
             _everything_now_and_then(random.Random(f"forge-eval through everything round {seed} {k}"), len(plan) - 1,
@@ -6803,6 +6923,30 @@ _ON_CONE = 0.6
 #: (revision 28, step 4); and so on a dome's surface, right through it (and on through what it stands on), and into a
 #: round-ended tab's end, out of its side.
 _THROUGH_CONE, _THROUGH_DOME, _THROUGH_END = 0.3, 0.3, 0.3
+
+
+#: How often a blind hole just drawn on the axis of the far face of what stands on a ball or a cone goes right through
+#: it, on through the ball or the cone (revision 28, step 4), from a stream of its own.
+_THROUGH_FAR = 0.4
+
+
+def _through_far_now_and_then(rng: random.Random, at: int, plan: list[Feature], part: _Part) -> None:
+    """Now and then (:data:`_THROUGH_FAR`) a blind hole just drawn alone on the far face of a boss or a post standing on
+    a ball's surface or a cone's side goes right through it on its axis, centred on the face, on through the ball or
+    the cone (revision 28, step 4's twenty-first part: :func:`_through_curved_far`), from a stream of its own. Where
+    that doesn't fit, it is as drawn."""
+    f = plan[at]
+    face = part.flats.get((f.on[0], 0, f.on[1])) if f.on is not None else None
+    if face is None or face.far_of is None or rng.random() >= _THROUGH_FAR or not _draw(f.kind).cut_out \
+            or f.depth is None or f.end is not None or f.pattern is not None or f.recess is not None:  # fmt: skip
+        return
+    trial = [*plan]
+    trial[at] = replace(f, depth=None, place={axis: Position("centred") for axis in face.axes})
+    try:
+        render(tuple(trial))
+    except DoesNotFitError:
+        return
+    plan[at] = trial[at]
 
 
 def _right_through_now_and_then(rng: random.Random, at: int, plan: list[Feature], often: float = _THROUGH_CONE) -> None:
@@ -7871,6 +8015,10 @@ def impossible(seed: int) -> Case:
         f = rng.choice(cuts)
         part = _build(case.plan[: case.plan.index(f)], True)
         face = part.flats[(f.on[0], 0, f.on[1])]  # type: ignore[index]
+        if face.far_of is not None and f.depth is None:
+            # Right through the far face of what stands on a ball or a cone: one plain hole on its axis only, never
+            # off it or in a row (revision 28, step 4's twenty-first part; generated part 10's impossible part).
+            continue
         # Deeper than the material under it only where that is known to the millimetre: through to the face a
         # cut right through comes out on. Elsewhere the face's material is only how deep cuts are drawn (a
         # boss's far end round a tube's side, its height: the tube's wall is under it too, generated

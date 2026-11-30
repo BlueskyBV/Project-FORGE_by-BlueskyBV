@@ -13,8 +13,8 @@ the boss's 5 and the dome's down to its flat plane, 25 less the 5 mm of its radi
   the pole, the post's 5, the ball's 20 and its far side's 19.36 past its
   centre.
 - **Said:** deeper than that is asked about; right through a flat face of
-  it, or of what stands on it, is a later step, and the judge refuses it
-  too.
+  it off its axis, or of what stands on it, is a later step, and the judge
+  refuses it too (on its axis: test_v2_plan_curvedfar.py).
 - **Built and judged:** each passes its own spec's judge, the second
   kernel agreeing.
 - **The generator draws it:** generated parts 31 and 148 put a pocket and a
@@ -122,18 +122,22 @@ class Said(unittest.TestCase):
         said = [p.message for p in _report(_part(DOME, _standing(50, 30), _hole(_a(30)))).problems]
         self.assertTrue(any("30 mm deep in 25.8045 mm of material" in m for m in said), said)
 
-    def test_right_through_is_a_later_step_and_refused(self) -> None:
+    def test_right_through_off_its_axis_or_what_stands_on_it_is_a_later_step_and_refused(self) -> None:
         from forge_checks.place import PlaceError, place
 
         through = {"through": True, "from": {"assumed": "through"}}
-        for d in (_part(DOME, _standing(50, 30), _hole(through)),
-                  _part(DOME, _standing(50, 30), ON_IT, {**_hole(through), "id": "g", "on": {"item": "h", "face": "+end"}})):  # fmt: skip
-            report = _report(d)
-            self.assertTrue(any(p.kind == "unable" and "stands on a ball's surface" in p.message for p in report.problems),
-                            [p.message for p in report.problems])  # fmt: skip
-            assert report.spec is not None
-            with self.assertRaisesRegex(PlaceError, "stands on a ball's surface"):
-                place(report.spec)
+        off = {**_hole(through), "place": {"u": {"offset": _a(2)}, "v": MIDDLE}}
+        for d, words in ((_part(DOME, _standing(50, 30), off), "off its axis"),
+                         (_part(DOME, _standing(50, 30), ON_IT,
+                                {**_hole(through), "id": "g", "on": {"item": "h", "face": "+end"}}),
+                          "stands on what stands on a ball's surface")):  # fmt: skip
+            with self.subTest(words):
+                report = _report(d)
+                self.assertTrue(any(p.kind == "unable" and words in p.message for p in report.problems),
+                                [p.message for p in report.problems])  # fmt: skip
+                assert report.spec is not None
+                with self.assertRaisesRegex(PlaceError, "off its axis" if "off" in words else "what stands on what"):
+                    place(report.spec)
 
 
 def _confirmed(d: dict[str, Any]) -> Any:
