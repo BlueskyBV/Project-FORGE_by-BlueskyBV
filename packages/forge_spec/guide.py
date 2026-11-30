@@ -81,7 +81,7 @@ __all__ = [
 
 #: Changes whenever what the writer is told changes, so a recorded answer is
 #: never replayed against instructions it wasn't written for.
-GUIDE_VERSION = 47
+GUIDE_VERSION = 48
 
 #: The worked example the writer is shown: a brief written for it (not from
 #: the corpus or a blind set), and a draft the checks pass with no problem,
@@ -834,9 +834,10 @@ free end (not on through the end the cone stands on). A boss's or a post's far f
 there takes things as on a ball, the material under it its own height \
 alone; its sides likewise. \
 A round-ended tab's far end (named by the way the tab sticks out) is a round \
-side over its half: a hole, a boss or a post goes on it within a quarter \
-turn of its tip (an "arc" of them, not a "circle"), a hole there with a \
-depth, through the next face or through everything, or up to a face; a \
+side over its half: a hole, a keyway, a pocket, a boss or a post goes on it \
+within a quarter turn of its tip (an "arc" of them, not a "circle"), a cut there with a \
+depth, through the next face or through everything, up to a face, or right \
+through, out of the tab's far flat side (not down the tab near its tip); a \
 turned tab's too, placed as with it upright, turned with it. \
 "concentric": {{"item": ..., "from": ...}} puts it on the axis \
 of a round item (a hole down a boss). A pocket may be a "hexagon" \
@@ -893,8 +894,8 @@ also go "through_next" from a round side's outside, a \
 ball's or a dome's surface, a cone's side or a round tab's end, along its \
 axis: right across a rod, through a tube's wall into its bore, out of a \
 dome's flat face (where "through" there can't say how far: a whole ball \
-standing on something, a cone through the end it stands on, a tab's end); \
-and "through_all" from the \
+standing on something, a cone through the end it stands on, a tab's end \
+down the tab); and "through_all" from the \
 same (round a rod and on past what is beside it); and any \
 cut through the next face or through everything on a turned item's face \
 or a leaning item's far face or side (out through a leaning boss and the \

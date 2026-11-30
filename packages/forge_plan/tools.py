@@ -379,6 +379,10 @@ def side_air_boxes(
         return mouth, _bounds_of_cylinder(add(w, d, copy.depth), d, radius, CARRY)
     if not _through(item):
         return mouth, None
+    if face.half is not None and copy.depth is not None:
+        # Right through a tab's round end (revision 28, step 4): out of its far flat side all across there, as the
+        # solver found it, and clear of the foot's plane (the tab is convex: past there, out of it).
+        return mouth, _bounds_of_cylinder(add(w, d, copy.depth), d, radius, CARRY)
     depth = face.most_material_under((disc(radius),))
     into = face.outward and face.wall < 2 * face.radius - EPS  # a bore or a hollow
     if into:
@@ -404,10 +408,13 @@ def _keyway_air_boxes(item: Item, copy: Instance, face: SideFace) -> tuple[tuple
     beyond a plane touching the side, as past a hole's. Through a tube's wall its far side isn't carried. Through the
     next face or through everything (revision 28, step 4), past where it comes out, as a hole's. The box round each is
     the box round the cylinder about its axis as wide as its outline's corner reaches."""
-    if face.half is not None:
-        return None, None
     reach = fs.hypot(*PLAN[item.kind].round_halves(item, face.axis))
     w, d = copy.origin, neg(copy.normal)
+    if face.half is not None:  # a tab's round end (revision 28, step 4): its section is convex, as a rod's
+        mouth = _bounds_of_cylinder(add(w, d, -CARRY), d, reach, CARRY)
+        if copy.depth is not None and (_comes_out(item) or _through(item)):  # out of the tab all across there
+            return mouth, _bounds_of_cylinder(add(w, d, copy.depth), d, reach, CARRY)
+        return mouth, None
     if not face.outward:  # out of a bore: from its axis, in its air; right through, past the plane touching the outside
         if copy.depth is not None and _comes_out(item):
             return None, _bounds_of_cylinder(add(w, d, copy.depth), d, reach, CARRY)

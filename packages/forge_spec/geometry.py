@@ -443,6 +443,22 @@ class SideFace:
         """How far a radial cut of that mouth through the side's wall goes: until it is out all across its mouth."""
         return side_most_material(self, _reach_of(footprint))
 
+    def half_through(self, r: float, angle: float) -> float | None:
+        """Right through a round-ended tab's end (revision 28, step 4): how far a radial hole ``r`` round at ``angle``
+        (degrees) goes until it is out of the tab all across, past its axis and out of its far flat side; None where
+        it would go on through the tab's foot into what it stands on (at its tip, or near it, down the tab). The tab is
+        the same all through its thickness and its section is convex, so its lines leave by the far side along a
+        straight function of where across the hole they start: the most at the hole's edge."""
+        c, s = cos_sin(angle - self.middle)  # off the half's middle: along it (y), across it (x)
+        starts = [(self.radius * s + side * c, self.radius * c - side * s) for side in (-r, r)]
+        found = [_tab_exit(self.radius, self.behind, x0, y0, -s, -c) for x0, y0 in starts]
+        depth = max(found)
+        # Each of its lines, out of the far side, stays clear of the foot's plane to that depth: none goes on through
+        # the foot, nor past the side down into what the tab stands on.
+        if any(y0 - depth * c <= -self.behind + EPS for _, y0 in starts):
+            return None
+        return depth
+
     def frame_at(self, turn: tuple[float, float], along: float) -> Frame:
         """The side's frame at a point on it (item 3a): ``turn`` the cosine and sine of its angle round the axis, ``along``
         how far from the middle along it.

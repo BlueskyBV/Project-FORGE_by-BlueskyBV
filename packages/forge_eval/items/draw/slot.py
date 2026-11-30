@@ -98,21 +98,25 @@ def round_floored(f: Feature, side: _Round, index: int, part: _Part, strict: boo
     everything = f.end is not None and f.end.face is None and not f.end.next
     if f.pattern is not None and (f.pattern.kind != "circle" or f.depth is None):
         raise DoesNotFitError(f"{f.id}: round a side, a {f.kind} goes round it in a circle, blind")
-    if side.half is not None or side.leans or (f.end is not None and not everything):
-        raise DoesNotFitError(f"{f.id}: a {f.kind} goes into a rod's whole side, blind, right through or through "
-                              "everything")  # fmt: skip
+    if side.leans or (f.end is not None and not everything):
+        raise DoesNotFitError(f"{f.id}: a {f.kind} goes into a rod's side or a tab's round end, blind, right through or "
+                              "through everything")  # fmt: skip
+    if side.half is not None and (f.pattern is not None or everything):
+        raise DoesNotFitError(f"{f.id}: into a tab's round end, one {f.kind}, blind or right through")
     if everything and side.bore > 0:
         raise DoesNotFitError(f"{f.id}: through everything round a rod's whole side, here")
     if set(f.place) - {side.axis}:
         raise DoesNotFitError(f"{f.id}: round a side, placed along its axis")
     w = side.frame.n
     zero, quarter = side.frame.u, side.frame.v
-    start = f.angle if f.angle is not None else 0.0
+    start = f.angle if f.angle is not None else (side.half if side.half is not None else 0.0)
     n = f.pattern.counts["count"] if f.pattern is not None else 1
     angles = [start + k * 360.0 / n for k in range(n)]
     along = _along(f.place.get(side.axis, Position("none")), side, long)
     if f.depth is not None:
         deep: float | None = f.depth
+    elif side.half is not None:  # right through a tab's round end, out of its far flat side (revision 28, step 4)
+        deep = side.through_end(f, angles[0], wide)
     elif side.bore > 0:
         if wide >= side.bore - GAP:
             raise DoesNotFitError(f"{f.id} is as wide as the bore it goes into")
@@ -144,6 +148,22 @@ def round_floored(f: Feature, side: _Round, index: int, part: _Part, strict: boo
         if f.depth is not None and f.depth < side.radius - math.sqrt(side.radius * side.radius - wide * wide) + GAP:
             # Its walls round the side would be in the air, past where the side falls away under its edges.
             raise DoesNotFitError(f"{f.id} is no deeper than the side falls away under its edges")
+        if side.half is not None:  # into a tab's round end: all of it on its half, in the tab under its edges
+            side.on_half(f, angles, wide)
+            if f.depth is not None and f.depth > min(side.end_exits(wide, angles[0])) - GAP:
+                raise DoesNotFitError(f"{f.id} is deeper than the tab under it")
+            if f.depth is None:  # out of its side into air: clear of all else made but the tab and what it stands on
+                radial = fs.cos(math.radians(angles[0])) * zero + fs.sin(math.radians(angles[0])) * quarter
+                p0 = side.frame_at(radial, along).origin
+                tool = Prism(_t(p0), _t(w), _t(np.cross(radial, w)), _t(radial), (long, wide), corner,
+                             -(float(deep or 0.0) + REACH), 0.0)  # fmt: skip
+                lo, hi = bounds(tool)
+                host = side.key[0]
+                beside = {host, *(c.host[0] for c in part.copies.get(host, []) if c.host is not None)}
+                for earlier in (*part.steps, *part.late):
+                    its_lo, its_hi = bounds(earlier.solid)
+                    if earlier.item not in beside and np.all(lo <= its_hi) and np.all(its_lo <= hi):
+                        raise DoesNotFitError(f"{f.id} right through {host}'s round end cuts into {earlier.item}")
         mine = [(along, a, reach, deep) for a in angles]
         for k, here in enumerate(mine):
             for other in side.taken + mine[:k]:

@@ -3531,6 +3531,46 @@ each designed when it is reached:
    and refused; the generator's own shape through one standing on a block,
    placed where drawn).
 
+13. *More on a round side: right through a tab's round end (designed and
+   built 30 November 2026).* A hole right through a round-ended tab's end
+   goes past the end's axis and on until it is out of the tab's far flat
+   side all across, where it was UNABLE: in the tab's section across its
+   thickness (the half-disc and the strip behind it down to its foot), the
+   farther of its edges' lines, `R + R / sin(a) + r cot(a)` at `a` from the
+   tip (the solver's `SideFace.half_through`, by `_tab_exit`; the judge's
+   `_tab_through`, by the side's own plane). Where any of its lines would go
+   on down the tab and through its foot, or past the side down into what the
+   tab stands on, to that depth (at or near its tip), it is UNABLE, for now.
+   The planner carries its tool past where it is out. The generator, where it
+   drew a blind hole into a tab's round end, now and then sends it right
+   through, from a stream of its own (`_right_through_now_and_then`;
+   `_Round.through_end`), its tool and the air past it above the tab's foot
+   and clear of all else made but the tab and what it stands on. Tests:
+   `tests/test_v2_plan_tabendmore.py` (right through at 60 and -70 degrees
+   round, and so on a turned tab: placed alike, as deep, built and judged;
+   at 30, down the tab, said and refused; the generator's own shape, placed
+   where drawn); `tests/test_v2_plan_tabend.py` as it reads now.
+
+14. *More on a round side: a keyway or a pocket into a tab's round end
+   (designed and built 30 November 2026).* A keyway (across the tab's
+   thickness, along the end's axis), a slot running round the end, or a
+   rectangular or round pocket goes into a round-ended tab's end as into a
+   rod's side, all of it on its half, where it was UNABLE: blind, held to
+   the least of what the tab holds under its edges' lines (`_half_exits`);
+   right through, out of the tab's far flat side as a hole there goes
+   (`half_through`, its half size round the end for the hole's radius; the
+   judge's `_tab_through`); through the next face, through everything and
+   up to a face as from any round side. The planner carries its tool past
+   its mouth and, right through, past where it is out (`_keyway_air_boxes`:
+   the tab's section is convex, as a rod's is). The generator, where it
+   would put something on a tab's round end, now and then cuts a keyway or
+   a pocket there instead, from a stream of its own (`_onto_end_flat`;
+   `round_floored` on a half, held to the tab's section, `end_exits`):
+   blind or right through. Tests: `tests/test_v2_plan_tabendmore.py` (a
+   keyway at its tip and right through at 60, a pocket at 30, a slot
+   running round it, a keyway on a turned tab: placed alike, as deep, built
+   and judged; the generator's own shape, placed where drawn).
+
 **What bc5e066's exit pairs found.** Besides 2624 and 4338 (above), seven
 parts had a body at its own place that the solver asked about, filling a
 cut made before it, where the generator had kept it a millimetre clear:

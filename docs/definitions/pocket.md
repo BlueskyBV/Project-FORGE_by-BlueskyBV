@@ -55,8 +55,11 @@ inside, as a keyway is (slot.md, "Round a side"). From outside, one no
 deeper than the side falls away under its edges round it is asked about,
 as a keyway is: its walls facing round the side would be in the air.
 
-Not yet: a hexagonal pocket or one of its own outline round a side, or one
-into a tab's round end; and its floor there takes nothing.
+It is cut into a round-ended tab's end so too, as a keyway is there
+(slot.md, "Round a side").
+
+Not yet: a hexagonal pocket or one of its own outline round a side; and its
+floor there takes nothing.
 
 ## Fields
 

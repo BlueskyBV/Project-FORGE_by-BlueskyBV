@@ -625,6 +625,8 @@ class _Round:
     #: A round-ended tab's end (item 3b's fourth step): the angle round it (degrees) of the middle of its half, the way
     #: the tab sticks out; None for a whole side.
     half: float | None = None
+    #: Behind such a half, how far the tab runs on, as wide as it, to its foot.
+    behind: float = 0.0
     #: A leaning boss's or cylinder's side (V2-stage4b-0c.md 3.3, a leaning item's sides): its ways out at 0 and 90
     #: degrees round it and its axis, as it leans; its start and length where it is clear of its foot. Only a hole goes
     #: into it, from a stream of its own (:func:`_onto_leaning_side`).
@@ -637,6 +639,46 @@ class _Round:
     def leans(self) -> bool:
         """Whether it is a leaning item's side."""
         return self.oriented is not None
+
+    def through_end(self, f: Feature, angle: float, r: float) -> float:
+        """Right through a round-ended tab's end (revision 28, step 4): how far a hole ``r`` round at ``angle`` goes,
+        past the end's axis, until it is out of the tab's far flat side all across (the farther of its edges' lines,
+        in the tab's section); it, and the air it is carried into past there, kept above the tab's foot by the gap."""
+        assert self.half is not None
+        c, s = _cos_sin(angle - self.half)  # along the way the half faces, and across it
+        if abs(s) < 0.2:
+            raise DoesNotFitError(f"{f.id} right through {self.key[0]}'s round end would run down the tab")
+        starts = [(self.radius * s + e * c, self.radius * c - e * s) for e in (-r, r)]  # in along (-s, -c)
+        depth = max((x0 + math.copysign(self.radius, s)) / s for x0, _ in starts)
+        if any(y0 - (depth + REACH) * c < -self.behind + GAP for _, y0 in starts):
+            raise DoesNotFitError(f"{f.id} right through {self.key[0]}'s round end would come out by its foot")
+        return depth
+
+    def end_exits(self, r: float, angle: float) -> list[float]:
+        """Into a round-ended tab's end at ``angle``: how far each of the lines ``r`` either side of its point, in along
+        its normal from the plane touching the end there, stays in the tab's section across its thickness (the
+        half-disc and the strip behind it down to its foot), asked a hundredth of a millimetre at a time and settled
+        to a micron."""
+        assert self.half is not None
+        c, s = _cos_sin(angle - self.half)
+
+        def inside(x: float, y: float) -> bool:
+            return abs(x) <= self.radius and y >= -self.behind and (y <= 0.0 or x * x + y * y <= self.radius * self.radius)
+
+        found = []
+        for e in (-r, r):
+            x0, y0 = self.radius * s + e * c, self.radius * c - e * s
+            t, last = 0.0, 0.0
+            while t < 4 * (self.radius + self.behind):
+                if inside(x0 - t * s, y0 - t * c):
+                    last = t
+                t += 0.01
+            lo, hi = last, last + 0.01
+            for _ in range(14):
+                mid = (lo + hi) / 2
+                lo, hi = (mid, hi) if inside(x0 - mid * s, y0 - mid * c) else (lo, mid)
+            found.append(lo)
+        return found
 
     def on_half(self, f: Feature, angles: Sequence[float], across: float) -> None:
         """On a round-ended tab's end, all of a copy stays on its half: within a quarter turn of its middle, its reach
@@ -3556,7 +3598,7 @@ def _round_tab(
         key = (f.id, index, up)
         u, v = TURN_AXES[thin]
         middle = {("+", u): 0.0, ("+", v): 90.0, ("-", u): 180.0, ("-", v): 270.0}[(up[0], up[1])]
-        part.ends[key] = _Round(key, thin, base + straight * n - t / 2 * e_thin, t, r, half=middle)
+        part.ends[key] = _Round(key, thin, base + straight * n - t / 2 * e_thin, t, r, half=middle, behind=straight)
     if straight <= 0:
         return  # all half-disc: no narrow side
     for sign in (1.0, -1.0):
@@ -6038,7 +6080,11 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
             # Right through it now and then (revision 28, step 4), from a stream of its own.
             _right_through_now_and_then(random.Random(f"forge-eval through cones {seed} {k}"), len(plan) - 1, plan)
             continue
-        if _onto_end(random.Random(f"forge-eval on round ends {seed} {k}"), k, plan, part, len(plan) < size):
+        if _onto_end(random.Random(f"forge-eval on round ends {seed} {k}"), k, plan, part, len(plan) < size,
+                     random.Random(f"forge-eval cut round ends {seed} {k}")):  # fmt: skip
+            # Right through it now and then (revision 28, step 4), from a stream of its own.
+            _right_through_now_and_then(random.Random(f"forge-eval through round ends {seed} {k}"), len(plan) - 1,
+                                        plan, _THROUGH_END)  # fmt: skip
             continue
         if _onto_leaning(random.Random(f"forge-eval leaning faces {seed} {k}"), k, plan, part, len(plan) < size):
             # Right through it now and then (revision 26, item 5), from a stream of its own.
@@ -6539,16 +6585,17 @@ def _ball_item(rng: random.Random, k: int, host: str, ball: _Ball, standing_ok: 
 #: How often the generator puts a hole, a boss or a post on a cone's side, where there is one (item 3b's third step).
 _ON_CONE = 0.6
 #: How often a blind hole just drawn there, one copy, not ended so already, goes right through the cone instead
-#: (revision 28, step 4); and so on a dome's surface, right through it (and on through what it stands on).
-_THROUGH_CONE, _THROUGH_DOME = 0.3, 0.3
+#: (revision 28, step 4); and so on a dome's surface, right through it (and on through what it stands on), and into a
+#: round-ended tab's end, out of its side.
+_THROUGH_CONE, _THROUGH_DOME, _THROUGH_END = 0.3, 0.3, 0.3
 
 
 def _right_through_now_and_then(rng: random.Random, at: int, plan: list[Feature], often: float = _THROUGH_CONE) -> None:
     """Now and then (``often``) a blind hole just drawn on a cone's side, one copy, not ended by a condition already,
     goes right through the cone (revision 28, step 4), from a stream of its own (a seed that sends none so stays as it
     was drawn): out of it all across, by its far side or an end, a cone that is the first body. On a dome's surface so
-    too, right through it, out of its flat face or on through the level face it stands on. Where that doesn't fit, it
-    is as drawn."""
+    too, right through it, out of its flat face or on through the level face it stands on; and into a round-ended
+    tab's end, out of the tab's far flat side. Where that doesn't fit, it is as drawn."""
     f = plan[at]
     if rng.random() >= often or not _draw(f.kind).cut_out or f.depth is None or f.end is not None \
             or f.pattern is not None:  # fmt: skip
@@ -6618,10 +6665,12 @@ def _cone_item(rng: random.Random, k: int, host: str, cone: _Cone, standing_ok: 
 _ON_END = 0.5
 
 
-def _onto_end(rng: random.Random, k: int, plan: list[Feature], part: _Part, standing_ok: bool) -> bool:
+def _onto_end(rng: random.Random, k: int, plan: list[Feature], part: _Part, standing_ok: bool,
+              flats: random.Random | None = None) -> bool:  # fmt: skip
     """Now and then, from a stream of its own, a hole, a boss or a post on a round-ended tab's end (item 3b's fourth
     step), where the part has one whose edges nothing rounds: at an angle round it within its half, halfway through
-    its thickness. Whether one was added to the plan."""
+    its thickness; now and then, from another (``flats``), a keyway or a pocket there instead (revision 28, step 4:
+    :func:`_onto_end_flat`), or the rest where none fits. Whether one was added to the plan."""
     rounded = {f.of for f in plan if _draw(f.kind).rounds_edges}
     ends = [key for key in part.ends if key[1] == 0 and key[0] not in rounded]
     if not ends or rng.random() >= _ON_END:
@@ -6629,11 +6678,46 @@ def _onto_end(rng: random.Random, k: int, plan: list[Feature], part: _Part, stan
     key = rng.choice(ends)
     end = part.ends[key]
     assert end.half is not None
+    if flats is not None and flats.random() < _END_FLAT and _onto_end_flat(flats, k, plan, key, end):
+        return True
     for _ in range(10):
         kind = rng.choice(_weighted("curved_weight", "curved_rank", None if standing_ok else (lambda e: e.cut_out)))
         sizes, depth, _ = _draw(kind).curved_sizes(rng, min(end.radius, end.length))
         angle = _q(end.half + rng.uniform(-60.0, 60.0), 0.5)
         candidate = Feature(f"i{k}", kind, sizes, key[::2], depth, {}, None, {}, angle)
+        try:
+            render((*plan, candidate))
+        except DoesNotFitError:
+            continue
+        plan.append(candidate)
+        return True
+    return False
+
+
+#: How often, where the generator puts something on a round-ended tab's end (:func:`_onto_end`), it cuts a keyway or a
+#: pocket there instead, from a stream of its own; and how often that goes right through.
+_END_FLAT, _END_FLAT_THROUGH = 0.3, 0.2
+
+
+def _onto_end_flat(rng: random.Random, k: int, plan: list[Feature], key: tuple[str, int, str], end: _Round) -> bool:
+    """A keyway or a pocket into a round-ended tab's end (slot.md, pocket.md, "Round a side"; V2-stage4b-0c.md 3.5,
+    revision 28, step 4), drawn from ``rng``: a slot along the end's axis (across the tab's thickness) or running round
+    it, or a rectangular pocket, at an angle round it within its half, blind or (now and then) right through, out of
+    the tab's far flat side. Whether one was added."""
+    assert end.half is not None
+    for _ in range(10):
+        wide = _q(rng.uniform(1.0, max(1.1, end.radius / 2.5)))
+        long = _q(wide + rng.uniform(0.5, max(0.6, min(end.length, 2 * end.radius) / 2)))
+        through = rng.random() < _END_FLAT_THROUGH
+        depth = None if through else _q(rng.uniform(0.6, max(0.7, 0.6 * end.radius)))
+        angle = _q(end.half + rng.uniform(-60.0, 60.0) if through else end.half + rng.uniform(-30.0, 30.0), 0.5)
+        if rng.random() < 0.6:
+            along = end.axis if rng.random() < 0.6 else rng.choice(TURN_AXES[end.axis])
+            candidate = Feature(f"i{k}", "slot", {"length": long, "width": wide}, key[::2], depth,
+                                {"along": along, "ends": "round" if rng.random() < 0.5 else "square"}, None, {}, angle)  # fmt: skip
+        else:
+            candidate = Feature(f"i{k}", "pocket", {"length": wide, "width": long}, key[::2], depth,
+                                {"shape": "rectangle"}, None, {}, angle)  # fmt: skip
         try:
             render((*plan, candidate))
         except DoesNotFitError:

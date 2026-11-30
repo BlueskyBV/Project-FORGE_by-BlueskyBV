@@ -354,12 +354,19 @@ that way (a tab standing on +z: its `+z` end).
 - All of it stays on the half: no further round from its middle than a
   quarter turn, its reach round it from its point included. Copies go in an
   `arc` (it gives a step), not a `circle`.
-- A hole is blind, no deeper than the tab holds under its mouth: on through
+- A blind hole is no deeper than the tab holds under its mouth: on through
   the half-disc and the tab's straight part behind it, until it would come
-  out of the tab's side or reach its foot. A hole right through waits, for
-  now.
-- Only holes, bosses and posts go on it, for now; a turned tab's end takes
-  nothing yet.
+  out of the tab's side or reach its foot. It goes through the next face,
+  through everything or up to a face as from any round side. **Right
+  through** (revision 28, step 4), it goes past the end's axis and on until
+  it is out of the tab's far flat side all across: in the tab's section
+  across its thickness, the farther of its edges' lines, `R + R / sin(a) +
+  r cot(a)` at `a` from its tip. Where it would run on down the tab and
+  through its foot, or past its side down into what it stands on (near its
+  tip), it waits, for now.
+- Holes, keyways and pockets (slot.md, pocket.md, "Round a side"), bosses
+  and posts go on it, for now; a turned tab's end takes them as with the tab
+  upright, turned with it.
 
 ## On a ball's surface
 

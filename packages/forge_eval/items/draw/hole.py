@@ -30,7 +30,7 @@ from forge_eval.generator import (
     _t,
 )
 from forge_eval.items.draw.protocol import DrawKind
-from forge_eval.truth import Copy, Prism, Step
+from forge_eval.truth import Copy, Prism, Step, bounds
 
 
 class Hole(DrawKind):
@@ -70,8 +70,6 @@ class Hole(DrawKind):
             )
         if row and (f.pattern is None or f.pattern.axis != side.axis):
             raise DoesNotFitError(f"{f.id}: round a side, a row runs along its axis")
-        if side.half is not None and f.depth is None:
-            raise DoesNotFitError(f"{f.id}: a hole into a tab's round end is blind")
         if set(f.place) - {side.axis} or f.recess is not None:
             raise DoesNotFitError(
                 f"{f.id}: round a side, a plain hole placed along its axis, here"
@@ -109,6 +107,19 @@ class Hole(DrawKind):
         # Through a tube's wall: until it is in the bore all across its mouth (hole.md); a solid rod's, across it.
         if f.depth is not None:
             deep: float | None = f.depth
+        elif side.half is not None and not everything:  # right through a tab's round end (revision 28, step 4)
+            deep = side.through_end(f, angles[0], r)
+            if strict:  # out of its side into air: clear of all else made but the tab and what it stands on
+                radial = radials[0]
+                p0 = side.frame_at(radial, along).origin
+                tool = Prism(_t(p0), _t(w), _t(np.cross(radial, w)), _t(radial), (r, r), r, -(deep + REACH), 0.0)
+                lo, hi = bounds(tool)
+                host = side.key[0]
+                beside = {host, *(c.host[0] for c in part.copies.get(host, []) if c.host is not None)}
+                for earlier in (*part.steps, *part.late):
+                    its_lo, its_hi = bounds(earlier.solid)
+                    if earlier.item not in beside and np.all(lo <= its_hi) and np.all(its_lo <= hi):
+                        raise DoesNotFitError(f"{f.id} right through {host}'s round end cuts into {earlier.item}")
         elif side.bore > 0:
             if r >= side.bore:
                 raise DoesNotFitError(f"{f.id} is as wide as the bore it goes into")

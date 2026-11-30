@@ -5,7 +5,8 @@ V2-stage4b-0c.md, 3.4, item 3b's fourth step).
   given, by its position along the tab's thickness and an angle round it;
   every program's layout agrees.
 - **What doesn't fit, or isn't built yet, is said:** a boss off the half, a
-  circle of copies, a hole right through, one deeper than the tab holds.
+  circle of copies, a hole right through it down the tab, one deeper than
+  the tab holds.
 - **What is built is what was placed.** A hole at its tip and at an angle,
   a boss, a post, an arc of holes, a tab thick along x, one on the plate's
   side, one all round end, a deep hole, a hole in each of a row of two tabs'
@@ -137,10 +138,10 @@ class WhatDoesntFitOrIsntBuiltYetIsSaid(unittest.TestCase):
             (lambda b: [_tab(b), _on(b, "boss", 200.0)], ("question", "fault"), "runs off the round end of tab"),
             (lambda b: [_tab(b), _arc(b, pattern="circle")], "fault", "copies go in an arc over its half"),
             (lambda b: [_tab(b), {**_on(b, "hole", 10.0), "depth": through}], "unable",
-             "a hole into a tab's round end to a depth"),
+             "would go on down the tab and through its foot"),
             (lambda b: [_tab(b, length=8.0), _on(b, "hole", 10.0, depth=30.0)], ("question", "fault"), "of material"),
-            # Through everything and up to a face, and a turned tab's end, since revision 28's step 4
-            # (test_v2_plan_tabendmore.py).
+            # Through everything and up to a face, right through out of its side, and a turned tab's end, since
+            # revision 28's step 4 (test_v2_plan_tabendmore.py).
         ):  # fmt: skip
             with self.subTest(words):
                 report = _report(make)

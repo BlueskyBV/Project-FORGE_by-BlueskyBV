@@ -2072,10 +2072,7 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
     flat_axes = (runs, axis) if runs is not None and runs != axis else (reference[0], axis)
     if flat:
         why = None
-        if face.half is not None:
-            why = (f"round a side, Forge cuts a {item.kind} into the side of a rod, a boss or a tube, or out of a bore, "
-                   "not into a tab's round end, for now")  # fmt: skip
-        elif entry.shape(item, layout, (face.reference[0], axis)) is not None:
+        if entry.shape(item, layout, (face.reference[0], axis)) is not None:
             why = (f"round a side, Forge cuts a rectangular or round {item.kind}, for now, not one of an outline of its "
                    "own")  # fmt: skip
         if why is not None:
@@ -2125,13 +2122,6 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
         layout.issue("fault", at + pointer("place", others[0]),
                      f"on a round side, position along {axis} and an angle only")  # fmt: skip
         return []
-    if face.half is not None and entry.cut and isinstance(end_of(item), ThroughAll) \
-            and not isinstance(end_of(item), ThroughNext):  # fmt: skip
-        # Through everything and up to a face are found where it is, as from any round side (revision 28, step 4).
-        layout.issue("unable", at + pointer("depth"),
-                     f"Forge cuts a hole into a tab's round end to a depth, through the next face or through "
-                     f"everything, or up to a face, for now: give the hole into {host[0]} a depth")  # fmt: skip
-        return []
     if place and place.angle is not None:
         angles = [degrees(place.angle)]
     elif face.half is not None:  # a round-ended tab's end: at its tip, the middle of its half
@@ -2157,6 +2147,18 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
             return []
         step = degrees(step_value) if step_value is not None else 360.0 / count.n
         angles = [angles[0] + step * k for k in range(count.n)]
+    # Right through a tab's round end (revision 28, step 4): past its axis and out of the tab's far flat side, each copy
+    # at its own angle; not on through the tab's foot into what it stands on.
+    tab_through = (face.half is not None and entry.cut and isinstance(end_of(item), ThroughAll)
+                   and not isinstance(end_of(item), ThroughNext))  # fmt: skip
+    # How far it reaches round the side from its point: a hole's radius, a keyway's or a pocket's half size round it.
+    round_half = bbox(_outline(item, layout, flat_axes))[0] if flat else layout.diameters.get(item.id, 0.0) / 2
+    if tab_through and any(face.half_through(round_half, a) is None for a in angles):
+        layout.issue("unable", at + pointer("depth"),
+                     f"right through {host[0]}'s round end, {item.id} would go on down the tab and through its foot "
+                     "into what it stands on: Forge cuts right through a tab's round end where it comes out of the "
+                     "tab's side, for now; give it a depth, or go through the next face or through everything")  # fmt: skip
+        return []
     # A row along the side (place.md, "On a round side"): copy k (k - (count - 1)/2) * pitch along its axis from the
     # row's centre, from its minus end; from an end, the position is to its nearest copy.
     steps = [0.0]
@@ -2252,14 +2254,16 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
                 return []
         origin = face.frame_at(turn, along).origin
         footprints.append((angle, along, across_size, along_size))
+        through = face.half_through(round_half, angle) if tab_through else None
         out.append(
             _Copy(
-                Instance(item.id, 0, origin, outward, host, face_axes, depth=_next_on(item)),
+                Instance(item.id, 0, origin, outward, host, face_axes,
+                         depth=through if through is not None else _next_on(item)),
                 face.wall,
                 face.depth_sources,
                 motion=motion,
             )
-        )
+        )  # fmt: skip
     if position is None:
         layout.assume(
             at, f"{item.id}: halfway along the {axis} axis; the brief doesn't say where"
@@ -2278,7 +2282,13 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
     if entry.cut:
         # Round a side, only how far the mouth reaches counts: any axes give it; on a round-ended tab's end, where. A
         # keyway's or a pocket's, how far it reaches round the side: along the axis the side is the same all the way.
-        if flat:
+        if flat and face.half is not None:  # into a tab's round end: its edges' lines through the tab's section
+            _check_depth(item, _outline(item, layout, flat_axes),
+                         lambda mouth: min(face.material_under((disc(bbox(mouth)[0]),), (angle, 0.0))
+                                           for angle in angles), layout, at, face.depth_sources,
+                         up_to=up_to, most_of=lambda mouth: min(_most_round_a_side(face, (disc(bbox(mouth)[0]),), angle)
+                                                                for angle in angles))  # fmt: skip
+        elif flat:
             _check_depth(item, _outline(item, layout, flat_axes),
                          lambda mouth: side_material(face, bbox(mouth)[0]), layout, at, face.depth_sources,
                          up_to=up_to, most_of=lambda mouth: side_most_material(face, bbox(mouth)[0]))  # fmt: skip

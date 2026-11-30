@@ -700,6 +700,8 @@ class RoundSide:
     #: A round-ended tab's end (item 3b's fourth step; tab.md): the half of the side facing this way; None for a whole
     #: side.
     half: str | None = None
+    #: Behind such a half, how far the tab runs on, as wide as it, to its foot.
+    behind: float = 0.0
 
     @property
     def middle(self) -> float:
@@ -2770,9 +2772,6 @@ def _round_copies(item: Item, side: RoundSide, host: tuple[str, int, str], layou
             item.id,
             f"on a round side, a position along its axis {axis} only, not {others[0]}",
         )
-    if side.half is not None and entry.taken and _through(item) and not isinstance(end_of(item), ThroughNext):
-        raise PlaceError(item.id, "a hole into a tab's round end goes to a depth, through the next face or through "
-                         "everything, or up to a face, for now")  # fmt: skip
     start = _angle(place.angle) if place and place.angle is not None else (0.0 if side.half is None else side.middle)
     angles = [start]
     steps = [0.0]  # a row's copies along the side, from its centre (place.md, "On a round side")
@@ -2835,7 +2834,8 @@ def _round_copies(item: Item, side: RoundSide, host: tuple[str, int, str], layou
         up, axes, reach_along = entry.round_frame(item, direction, axis, layout)
         if side.half is not None:  # on a round-ended tab's end, all of it on its half
             across = (_footprint(item, layout.diameters, axes).half[0] if axes is not None
-                      else entry.footprint(item, layout.diameters, (axis, axis)).farthest((0.0, 0.0)))  # fmt: skip
+                      else entry.footprint(item, layout.diameters, (axis, axis)).farthest((0.0, 0.0))
+                      if item.id in layout.diameters else _round_mouth(item, layout, axis).half[0])  # fmt: skip
             spread = math.degrees(fs.asin(min(across / side.radius, 1.0)))
             if abs(math.remainder(angle - side.middle, 360.0)) + spread > 90.0 + TOL:
                 raise PlaceError(item.id, f"at {angle:g} degrees, it runs off the round end it is on")
@@ -3114,9 +3114,36 @@ def _round_hole(item: Item, side: RoundSide, host: tuple[str, int, str], index: 
             depth = _next_round(item, point, direction, radius, layout)
         else:
             depth = _everything_at(point, direction, layout)
+    elif side.half is not None and _through(item):  # right through a tab's round end (revision 28, step 4)
+        depth = _tab_through(item, side, direction, radius)
     else:
         depth = _side_through(item, side, radius) if _through(item) else _mm(item, "depth")
     return Copy(item.id, index, host, point, direction, None, span=(begins, depth))
+
+
+def _tab_through(item: Item, side: RoundSide, direction: Vec, radius: float) -> float:
+    """How far a hole right through a round-ended tab's end goes from its point (revision 28, step 4), the judge's
+    way: in the tab's section across its thickness (the half-disc of its end, and the strip as wide behind it down to
+    its foot), the lines through its edges, past the end's axis, until each is out of the far flat side, ``x = -+R``;
+    the farther. A PlaceError where either would reach the foot first (down the tab, into what it stands on)."""
+    frame = side.frame
+    middle = side.middle
+    (cm, sm), (ca, sa) = turn(middle), turn(middle + 90.0)
+    along = _add(_scale(frame.u, cm), frame.v, sm)  # the way the half faces
+    across = _add(_scale(frame.u, ca), frame.v, sa)
+    c = direction[0] * along[0] + direction[1] * along[1] + direction[2] * along[2]
+    s = direction[0] * across[0] + direction[1] * across[1] + direction[2] * across[2]
+    if abs(s) <= TOL:
+        raise PlaceError(item.id, "right through a tab's round end at its tip, down the tab into what it stands on: "
+                         "not yet")  # fmt: skip
+    starts = [(side.radius * s + edge * c, side.radius * c - edge * s) for edge in (-radius, radius)]  # in: (-s, -c)
+    depth = max((x0 + math.copysign(side.radius, s)) / s for x0, _ in starts)
+    # Each line, out of the far side by then, still above the foot's plane: neither through the foot nor past the side
+    # down into what the tab stands on.
+    if any(y0 - depth * c <= -side.behind + TOL for _, y0 in starts):
+        raise PlaceError(item.id, "right through a tab's round end, it would go on through the tab's foot, or past its "
+                         "side, into what it stands on: not yet")  # fmt: skip
+    return depth
 
 
 def round_floored(item: Item, side: RoundSide, host: tuple[str, int, str], index: int, point: Vec, direction: Vec,
@@ -3127,9 +3154,6 @@ def round_floored(item: Item, side: RoundSide, host: tuple[str, int, str], index
     side; into a tube's bore, until it is in it all across). Through the next face, through everything or up to a face
     (revision 28, step 4): found where it is, as a hole's round a side is (round the side of what stands on a turned or
     leaning item's face, placed upright, where it is moved to: :func:`_on_hosts`)."""
-    if side.half is not None:
-        raise PlaceError(item.id, f"a {item.kind} goes into the side of a rod, a boss or a tube, or out of a bore, not "
-                         "into a tab's round end, for now")  # fmt: skip
     end = end_of(item)
     # Out of a bore (an inside keyway: revision 28, step 4), it is cut from the bore's axis, through its air, out past
     # where its outline leaves the bore's surface, as a hole from inside is.
@@ -3142,6 +3166,8 @@ def round_floored(item: Item, side: RoundSide, host: tuple[str, int, str], index
         depth = _next_floored(item, mouth, side.placed_frame.n, point, direction, layout)
     elif isinstance(end, ThroughEverything):
         depth = _everything_at(point, direction, layout)
+    elif _through(item) and side.half is not None:  # right through a tab's round end, out of its far side
+        depth = _tab_through(item, side, direction, mouth.half[0])
     else:
         depth = _side_through(item, side, mouth.half[0]) if _through(item) else _mm(item, "depth")
     return Copy(item.id, index, host, point, direction, None, span=(begins, depth))
@@ -3476,7 +3502,8 @@ def _round_tab(item: Item, faces: dict[str, Face], key: tuple[str, int], point: 
     k = _INDEX[thin]
     centre = _add(point, unit(up), straight)
     start = (*centre[:k], centre[k] - sizes[thin] / 2, *centre[k + 1 :])
-    faces[up] = RoundSide(up, thin, (start[0], start[1], start[2]), sizes[thin], radius, True, 0.0, half=up)
+    faces[up] = RoundSide(up, thin, (start[0], start[1], start[2]), sizes[thin], radius, True, 0.0, half=up,
+                          behind=straight)  # fmt: skip
     for side in ("+" + wide, "-" + wide):
         if straight <= TOL:
             faces.pop(side, None)

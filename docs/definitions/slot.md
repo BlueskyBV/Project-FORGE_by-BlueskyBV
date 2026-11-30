@@ -74,8 +74,15 @@ falls away under its edges round it, `R − √(R² − h²)` in (`h` half its
 size round the side): a slot no deeper than that would have them in the
 air, a flat narrower round the side than it says, and Forge asks.
 
-Not yet: one on a round-ended tab's end. Its `top` edge, where its walls
-and ends meet the side, is rounded or chamfered as any edge is.
+A keyway, or a slot running round it, is also cut into a round-ended tab's
+end (its half side: place.md, "On a round-ended tab's end"; revision 28,
+step 4), as into a rod's side, all of it on its half: its depth no more
+than the tab holds under its edges' lines, through the half-disc and the
+tab's straight part behind it; right through, out of the tab's far flat
+side all across, as a hole there goes (not down the tab, near its tip).
+
+Its `top` edge, where its walls and ends meet the side, is rounded or
+chamfered as any edge is.
 
 ## Fields
 
