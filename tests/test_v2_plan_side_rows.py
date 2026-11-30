@@ -150,8 +150,8 @@ class TheGeneratorDrawsThem(unittest.TestCase):
         from forge_spec.placement import solve
 
         # A rod's side, four holes along it (seed 51's, till holes inside a tube's bore took its draws: 2b's fourth
-        # step).
-        case = generate(78)
+        # step; 78's, till slots running round a side took its: revision 28, step 4).
+        case = generate(612)
         rows = [f for f in case.plan if f.pattern is not None and f.pattern.kind == "row" and f.on == ("body", "side")]
         self.assertEqual([(f.pattern.counts["count"], f.pattern.axis) for f in rows if f.pattern], [(4, "z")])
         spec, problems = read_draft(draft_of(case.items))

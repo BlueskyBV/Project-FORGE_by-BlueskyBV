@@ -35,7 +35,8 @@ class Pocket(PlaceKind):
 
     def round_frame(self, item: Item, direction: Vec, axis: str, layout: _Layout
                     ) -> tuple[str | None, tuple[str, str] | None, float]:  # fmt: skip
-        return None, None, self.round_mouth(item, layout, axis).half[1]
+        mouth = self.round_mouth(item, layout, axis)
+        return None, None, abs(mouth.centre[1]) + mouth.half[1]  # its reach along the axis, its own outline's off it too
 
     def round_copy(self, item: Item, side: RoundSide, host: tuple[str, int, str], index: int, point: Vec,
                    direction: Vec, up: str | None, axes: tuple[str, str] | None, layout: _Layout) -> Copy:  # fmt: skip
@@ -43,11 +44,8 @@ class Pocket(PlaceKind):
                              self.round_mouth(item, layout, side.axis))  # fmt: skip
 
     def round_mouth(self, item: Item, layout: _Layout, axis: str) -> Outline:
-        """Its length round the side, its width along its axis; a round one's diameter (pocket.md, "Round a side")."""
-        if _choice(item, "shape") == "circle":
-            return Outline.disc(_mm(item, "diameter") / 2)
-        if _choice(item, "shape") != "rectangle":
-            raise PlaceError(item.id, "round a side, a pocket is rectangular or round, for now")
+        """Its length round the side, its width along its axis; a round one's diameter; a hexagon's two corners round
+        it; one of its own outline's first axis round it, its second along its axis (pocket.md, "Round a side")."""
         return self.footprint(item, layout.diameters, ("", ""))
 
     def turnable(self, item: Item) -> bool:

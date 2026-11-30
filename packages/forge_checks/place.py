@@ -2835,7 +2835,8 @@ def _round_copies(item: Item, side: RoundSide, host: tuple[str, int, str], layou
         if side.half is not None:  # on a round-ended tab's end, all of it on its half
             across = (_footprint(item, layout.diameters, axes).half[0] if axes is not None
                       else entry.footprint(item, layout.diameters, (axis, axis)).farthest((0.0, 0.0))
-                      if item.id in layout.diameters else _round_mouth(item, layout, axis).half[0])  # fmt: skip
+                      if item.id in layout.diameters
+                      else abs(_round_mouth(item, layout, axis).centre[0]) + _round_mouth(item, layout, axis).half[0])  # fmt: skip
             spread = math.degrees(fs.asin(min(across / side.radius, 1.0)))
             if abs(math.remainder(angle - side.middle, 360.0)) + spread > 90.0 + TOL:
                 raise PlaceError(item.id, f"at {angle:g} degrees, it runs off the round end it is on")
@@ -3167,9 +3168,10 @@ def round_floored(item: Item, side: RoundSide, host: tuple[str, int, str], index
     elif isinstance(end, ThroughEverything):
         depth = _everything_at(point, direction, layout)
     elif _through(item) and side.half is not None:  # right through a tab's round end, out of its far side
-        depth = _tab_through(item, side, direction, mouth.half[0])
+        depth = _tab_through(item, side, direction, abs(mouth.centre[0]) + mouth.half[0])
     else:
-        depth = _side_through(item, side, mouth.half[0]) if _through(item) else _mm(item, "depth")
+        reach = abs(mouth.centre[0]) + mouth.half[0]  # round the side from its point: its own outline's off it too
+        depth = _side_through(item, side, reach) if _through(item) else _mm(item, "depth")
     return Copy(item.id, index, host, point, direction, None, span=(begins, depth))
 
 

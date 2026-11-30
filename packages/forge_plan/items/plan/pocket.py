@@ -11,7 +11,8 @@ from typing import TYPE_CHECKING
 
 from forge_spec.draft import Item
 from forge_spec.geometry import Face, FlatFace, Part, SideFace, disc, rounded_rect
-from forge_spec.placement import Instance
+from forge_spec.items.solve import SOLVE
+from forge_spec.placement import Instance, Layout
 from forge_spec.schema import DIRECTIONS
 
 from forge_plan.errors import PlanError
@@ -100,12 +101,20 @@ def _pocket(
     return tool
 
 
-def _round_pocket(chain: Chain, item: Item, copy: Instance, face: SideFace, mouth: float, far: float) -> str:
+def _round_pocket(chain: Chain, item: Item, copy: Instance, face: SideFace, mouth: float, far: float,
+                  layout: Layout) -> str:  # fmt: skip
     """A pocket round a side (pocket.md, "Round a side"): its outline on the plane touching the side along the line
-    through its point, its length round the side and its width along its axis, or a circle, in square to that plane
+    through its point, its length round the side and its width along its axis, or a circle, or a hexagon's or its own
+    outline (its first axis round the side), in square to that plane
     (:func:`~forge_plan.items.plan.slot.round_floored`)."""
     from forge_plan.items.plan.slot import keyway_frame, round_depth, round_floored
 
+    own = SOLVE[item.kind].shape(item, layout, (face.reference[0], face.axis))
+    if own is not None:  # a hexagon, or one of its own outline (revision 28, step 4)
+        (l1, l2), (h1, h2) = own.box()
+        reach = (max(-l1, h1), max(-l2, h2))
+        return round_floored(chain, item, copy, face, round_depth(item, copy, face, reach[0]), "", {}, reach, mouth,
+                             far, "bottom", own)  # fmt: skip
     halves = ENTRY.round_halves(item, face.axis)
     depth = round_depth(item, copy, face, halves[0])
     if _choice(item, "shape") == "circle":
@@ -140,7 +149,7 @@ class Pocket(CutPlan):
     def cut_tool(self, chain: Chain, ctx: Context, item: Item, copy: Instance, face: Face,
                  mouth: float, far: float) -> list[str]:  # fmt: skip
         if isinstance(face, SideFace):
-            return [_round_pocket(chain, item, copy, face, mouth, far)]
+            return [_round_pocket(chain, item, copy, face, mouth, far, ctx.layout)]
         if not isinstance(face, FlatFace):
             raise PlanError(f"a {item.kind} goes into flat faces and round sides only", item=item.id)
         return [_pocket(chain, item, copy, face, mouth, far)]
@@ -151,10 +160,16 @@ class Pocket(CutPlan):
                    for copy in ctx.layout.instances.get(item.id, []))  # fmt: skip
 
     def round_halves(self, item: Item, axis: str) -> tuple[float, float]:
-        """Its length round the side and its width along its axis, halved; a round one's radius."""
+        """Its length round the side and its width along its axis, halved; a round one's radius; a hexagon's or one of
+        its own outline's, the box round it about its point."""
         if _choice(item, "shape") == "circle":
             r = _mm(item, "diameter") / 2
             return r, r
+        if _choice(item, "shape") in ("hexagon", "profile"):
+            own = SOLVE[item.kind].shape(item, Layout(), ("", axis))  # its own outline alone: nothing placed
+            assert own is not None
+            (l1, l2), (h1, h2) = own.box()
+            return max(-l1, h1), max(-l2, h2)
         return _mm(item, "length") / 2, _mm(item, "width") / 2
 
     def outline_of(

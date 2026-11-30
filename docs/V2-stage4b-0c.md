@@ -3571,6 +3571,31 @@ each designed when it is reached:
    running round it, a keyway on a turned tab: placed alike, as deep, built
    and judged; the generator's own shape, placed where drawn).
 
+15. *More on a round side: a hexagonal pocket, or one of its own outline
+   (designed and built 30 November 2026).* A hexagonal pocket, or one of
+   its own outline, goes round a side as a rectangular one does, where it
+   was UNABLE: its outline on the plane touching the side along the line
+   through its point, its first axis round the side the way the side's
+   frame goes round there (the side's axis across its way out), its second
+   along the axis, a hexagon's two corners round it; its least material at
+   its outline's farthest reach round the side (the box round it). The
+   oracle's prism round a side now runs its first axis that way
+   (`round_side_axes`, as the compiler's `_round_ways` and the planner's way
+   round at the quarter turn always did: for a rectangle or a circle
+   either way is the same), and pushes one of its own outline's convex
+   pieces so (`_profile_node`); the planner draws its outline on the plane
+   it is made on upright (`_outline_along`, a `profile_outline`, each of the
+   outline's ways a frame axis's there). The compiler checks a hexagon's
+   across its flats, its depth and its place along the axis from its flats
+   facing along it; its angle round the side, and an outline's sizes and
+   place, are held by face accounting, as on a flat face. The generator,
+   where it would cut a pocket into a rod's side, now and then cuts a
+   hexagonal one or one of a drawn outline (an L, a T, a stadium, a plate's
+   corner) instead, from a stream of its own
+   (`_onto_outlined_round_pocket`; its truth pushed, `round_floored`'s
+   ``outline``): blind or right through. Tests:
+   `tests/test_v2_plan_roundoutlined.py`.
+
 **What bc5e066's exit pairs found.** Besides 2624 and 4338 (above), seven
 parts had a body at its own place that the solver asked about, filling a
 cut made before it, where the generator had kept it a millimetre clear:

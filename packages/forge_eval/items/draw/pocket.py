@@ -115,11 +115,15 @@ class Pocket(DrawKind):
         from forge_eval.items.draw.slot import round_floored
 
         shape = f.choices.get("shape")
-        if f.turn is not None or shape not in ("rectangle", "circle"):
-            raise DoesNotFitError(f"{f.id}: round a side, a rectangular or round pocket, unturned")
+        if f.turn is not None:
+            raise DoesNotFitError(f"{f.id}: round a side, a pocket unturned")
         if shape == "circle":
             r = f.sizes["diameter"] / 2
             return round_floored(f, side, index, part, strict, r, r, r)
+        own = self.own_outline(f, ("", ""))
+        if own is not None:  # a hexagon's, or a drawn outline's (revision 28, step 4): its first axis round the side
+            (l1, l2), (h1, h2) = own.box()
+            return round_floored(f, side, index, part, strict, max(-l2, h2), max(-l1, h1), 0.0, own)
         long, wide = f.sizes["width"] / 2, f.sizes["length"] / 2
         return round_floored(f, side, index, part, strict, long, wide, f.sizes.get("corner_radius", 0.0))
 

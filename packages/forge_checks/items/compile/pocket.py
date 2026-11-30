@@ -51,6 +51,9 @@ class Pocket(CompileKind):
             assert copy.span is not None
             n = _v(copy.direction)
             depth, side = copy.span[1], side_end(copy)
+            if copy.axes is None and shape == "hexagon":  # round a side, its corners round it (revision 28, step 4)
+                _round_hexagon_checks(c, item, copy)
+                continue
             if copy.axes is None and shape != "circle":  # round a side (pocket.md, "Round a side")
                 _round_checks(c, item, copy)
                 continue
@@ -138,6 +141,9 @@ class Pocket(CompileKind):
     def sides(
         self, c: CompileContext, item: Item, copy: Copy, axis: str
     ) -> tuple[Plane, Plane] | None:
+        if copy.span is not None and copy.axes is None and c._choice_value(item, "shape") == "hexagon":
+            walls = _round_hexagon_walls(c, item, copy)  # round a side: its flats square to the side's axis
+            return None if walls is None or axis != _side_axis(c, copy) else (walls[1], walls[4])
         if copy.span is not None and copy.axes is None:  # round a side: its walls square to the side's axis
             return _round_sides(c, item, copy, axis)
         if copy.span is None or copy.axes is None:
@@ -191,6 +197,9 @@ class Pocket(CompileKind):
         return ends[0], ends[1]
 
     def centre_ref(self, c: CompileContext, item: Item, copy: Copy, axis: str) -> Ref | None:
+        if copy.axes is None and copy.span is not None and c._choice_value(item, "shape") == "hexagon":
+            walls = self.sides(c, item, copy, axis)  # round a side: along its axis, between its flats facing along it
+            return Middle(*walls) if walls is not None else None
         if copy.axes is None and copy.span is not None and c._choice_value(item, "shape") == "rectangle":
             ends = _round_ends(c, item, copy, axis)  # round a side: along its axis, from its ends' fitted axes
             if ends is not None:
@@ -203,6 +212,9 @@ class Pocket(CompileKind):
         return super().centre_ref(c, item, copy, axis)
 
     def edge_ref(self, c: CompileContext, item: Item, copy: Copy, axis: str, sign: float) -> Ref | None:
+        if copy.axes is None and copy.span is not None and c._choice_value(item, "shape") == "hexagon":
+            walls = self.sides(c, item, copy, axis)  # round a side: along its axis, its flat facing that way
+            return None if walls is None else walls[0] if sign > 0 else walls[1]
         if copy.axes is None and copy.span is not None and c._choice_value(item, "shape") == "rectangle":
             ends = _round_ends(c, item, copy, axis)  # round a side: along its axis, its end on that side
             if ends is not None:
@@ -223,6 +235,8 @@ class Pocket(CompileKind):
         mouth in as far as the side's axis at most (as a keyway's); a round one's by its fitted axis."""
         if copy.axes is not None or copy.span is None or c._choice_value(item, "shape") == "circle":
             return super().round_copy(c, item, copy, side)
+        if not _rectangular(c, item):  # a hexagon's flats face no way round it square (a slot's, None, do)
+            return None
         a, round_ = _round_ways(c, copy)
         (h1, h2), corner = _round_halves(item), _corner(item)
         near = min(copy.span[1], side.radius)
@@ -240,6 +254,11 @@ class Pocket(CompileKind):
         return Middle(*walls), 2 * h1, reach
 
     def own_surface(self, c: CompileContext, item: Item, copy: Copy) -> Round | Plane | None:
+        if copy.span is not None and copy.axes is None and c._choice_value(item, "shape") == "hexagon":
+            walls = _round_hexagon_walls(c, item, copy)
+            return None if walls is None else walls[0]
+        if copy.span is not None and copy.axes is None and c._choice_value(item, "shape") == "profile":
+            return None
         if copy.span is not None and copy.axes is None and c._choice_value(item, "shape") != "circle":
             a, round_ = _round_ways(c, copy)
             (h1, h2), corner = _round_halves(item), _corner(item)
@@ -291,8 +310,12 @@ def _profile_checks(c: CompileContext, item: Item) -> None:
     inside = _well_within(section)
     reach = max(fs.hypot(p[0], p[1]) for side in section.pieces() for p in side.ends()) + max(section.half)
     for copy in c.copies(item):
-        assert copy.axes is not None and copy.span is not None
-        first, second = (_v(c.along(copy, a)) for a in copy.axes)
+        assert copy.span is not None
+        if copy.axes is None:  # round a side: its first axis round it, its second along it (revision 28, step 4)
+            along_axis, first = _round_ways(c, copy)
+            second = along_axis
+        else:
+            first, second = (_v(c.along(copy, a)) for a in copy.axes)
         n = _v(copy.direction)
         depth = copy.span[1]
         if isinstance(end_of(item), (ThroughAll, ThroughEverything)) or inside is None:
@@ -355,6 +378,47 @@ def _profile_wall(c: CompileContext, item: Item, copy: Copy) -> Plane | Round | 
 # ----------------------------------------------------------------------
 # Round a side (pocket.md, "Round a side")
 # ----------------------------------------------------------------------
+def _side_axis(c: CompileContext, copy: Copy) -> str:
+    """The axis of the round side a copy is cut round."""
+    from forge_checks.place import RoundSide
+
+    assert copy.host is not None
+    side = c.placed.face(copy.host)
+    assert isinstance(side, RoundSide)
+    return side.axis
+
+
+def _round_hexagon_walls(c: CompileContext, item: Item, copy: Copy) -> list[Plane] | None:
+    """A hexagonal pocket's six walls round a side (revision 28, step 4), as on a flat face (:func:`_hexagon_walls`), its
+    first axis round the side and its second along its axis, past its rim's rounding's zone; None where too little of
+    them lies past it."""
+    h = _mm(item.get("across_flats")) / 2
+    zone = _zone(c, item, copy, 2 * h / math.sqrt(3.0))
+    if zone is None:
+        return None
+    a, round_ = _round_ways(c, copy)
+    root = math.sqrt(3.0)
+    ways = [(root / 2, 0.5), (0.0, 1.0), (-root / 2, 0.5), (-root / 2, -0.5), (0.0, -1.0), (root / 2, -0.5)]
+    half = h / root / 2
+    return [c.cut_wall(copy, cw * round_ + sw * a, h, -sw * round_ + cw * a, half, zone) for cw, sw in ways]
+
+
+def _round_hexagon_checks(c: CompileContext, item: Item, copy: Copy) -> None:
+    """A hexagonal pocket round a side (pocket.md, "Round a side"): across its flats between each pair of opposite
+    walls, past its rim's rounding's zone, and its depth to its floor from the plane touching the side."""
+    assert copy.span is not None
+    h = _mm(item.get("across_flats")) / 2
+    walls = _round_hexagon_walls(c, item, copy)
+    if walls is None:
+        c.skip(item, "across_flats", IN_ITS_RIM)
+    else:
+        for j in range(3):
+            pair = Between(walls[j], walls[j + 3], _t(-_v(walls[j].normal)))
+            c.check(item, "across_flats", "size", 2 * h, c.tol(item.get("across_flats")), pair, copy.index * 3 + j)
+    c.size(item, h)
+    c._cut_depth(item, copy, h, h, copy.span[1], (_side_axis(c, copy), h, 2 * h / math.sqrt(3.0)))
+
+
 def _round_ways(c: CompileContext, copy: Copy) -> tuple[np.ndarray, np.ndarray]:
     """A pocket's way along the side's axis round a side, and its way round it, square to that and its way out."""
     from forge_checks.place import RoundSide

@@ -81,7 +81,7 @@ __all__ = [
 
 #: Changes whenever what the writer is told changes, so a recorded answer is
 #: never replayed against instructions it wasn't written for.
-GUIDE_VERSION = 48
+GUIDE_VERSION = 49
 
 #: The worked example the writer is shown: a brief written for it (not from
 #: the corpus or a blind set), and a draft the checks pass with no problem,
@@ -809,9 +809,10 @@ or "through" (a tube's wall into its bore, a solid rod across it), \
 hole there; at any "angle", a circle of them too; out of a tube's "bore" \
 too (a hub's keyseat), its depth from the bore's surface; or running round \
 the side, "along" an axis square to the side's, its "length" round it and \
-its "width" along it. A rectangular or round pocket goes round it so too, \
-its "length" round the side and its "width" along it (its floor there takes \
-nothing, for now). From outside, either is deeper than the side falls away \
+its "width" along it. A pocket goes round it so too: a rectangle's "length" \
+round the side and its "width" along it; a hexagon's two corners round it; \
+a "profile"'s first axis round it, its second along it (its floor there \
+takes nothing, for now). From outside, either is deeper than the side falls away \
 under its edges round it (R - sqrt(R^2 - h^2), h half its size round it). On \
 a ball's or a dome's "surface" ("schema_version": "1.6"), a hole, a boss or \
 a post is placed by "latitude" (from its equator towards its pole, which is \

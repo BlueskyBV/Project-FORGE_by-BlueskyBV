@@ -29,7 +29,7 @@ from forge_eval.generator import (
     _t,
 )
 from forge_eval.items.draw.protocol import DrawKind
-from forge_eval.truth import Copy, Prism, Step, bounds
+from forge_eval.truth import Copy, Outline2, Prism, Pushed, Step, bounds
 
 
 class Slot(DrawKind):
@@ -88,14 +88,18 @@ class Slot(DrawKind):
 
 
 def round_floored(f: Feature, side: _Round, index: int, part: _Part, strict: bool, long: float, wide: float,
-                  corner: float) -> list[Copy]:  # fmt: skip
+                  corner: float, outline: Outline2 | None = None) -> list[Copy]:  # fmt: skip
     """A flat-floored cut round a rod's side, a keyway or a pocket (slot.md, pocket.md, "Round a side"): its outline
     on the plane touching the side along the line through its point, ``long`` half along the side's axis and ``wide``
     half round it, its corners rounded to ``corner``; square to that plane, at an angle round it (a circle of them,
     blind), along it from its ends; blind, or right through (a tube's wall until it is in the bore all across; a solid
     rod's, across it), or, from a solid rod's side, through everything (revision 28, step 4: as far as all made before
-    it reaches behind its mouth, and on past it)."""
+    it reaches behind its mouth, and on past it). ``outline``: one of its own (a hexagonal pocket's, a pocket of a drawn
+    outline: revision 28, step 4) the box round which is that, its first axis round the side the way the side's frame's
+    ``u`` goes there (the axis across its way out), its second along the axis, pushed so; blind or right through."""
     everything = f.end is not None and f.end.face is None and not f.end.next
+    if outline is not None and everything:
+        raise DoesNotFitError(f"{f.id}: round a side, a {f.kind} of an outline of its own is blind or right through")
     if f.pattern is not None and (f.pattern.kind != "circle" or f.depth is None):
         raise DoesNotFitError(f"{f.id}: round a side, a {f.kind} goes round it in a circle, blind")
     if side.leans or (f.end is not None and not everything):
@@ -177,9 +181,10 @@ def round_floored(f: Feature, side: _Round, index: int, part: _Part, strict: boo
         made.append(Copy(f.id, copy_index, side.key, _t(p), _t(radial), None))
         depth = alls[k] if alls is not None else 2 * side.radius if deep is None else deep
         across = np.asarray(np.cross(radial, w), dtype=np.float64)
-        part.steps.append(Step(f.id, copy_index, False, Prism(_t(p), _t(w), _t(across), _t(radial), (long, wide),
-                                                            corner, -depth, 0.0),
-                               (REACH if f.depth is None else 0.0, REACH)))  # fmt: skip
+        solid: Prism | Pushed = (
+            Prism(_t(p), _t(w), _t(across), _t(radial), (long, wide), corner, -depth, 0.0) if outline is None
+            else Pushed(_t(p), _t(np.cross(w, radial)), _t(w), _t(radial), outline, -depth, 0.0))  # fmt: skip
+        part.steps.append(Step(f.id, copy_index, False, solid, (REACH if f.depth is None else 0.0, REACH)))
     side.taken += [(along, a, reach, deep) for a in angles]
     return made
 

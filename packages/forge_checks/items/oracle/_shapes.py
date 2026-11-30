@@ -617,16 +617,21 @@ def rod_node(
     return Prism(frame, Disc(radius), 0.0, height)
 
 
+def round_side_axes(copy: Copy, side: RoundSide) -> tuple[Array, Array]:
+    """The axes of a flat-floored cut's outline round a side (slot.md, pocket.md, "Round a side"): its first round the
+    side the way the side's frame's ``u`` goes there (the side's axis across its way out), its second along the axis;
+    the plane they span touches the side along the line through its point, its way out their cross product."""
+    a = np.asarray(side.placed_frame.n, dtype=float)
+    return np.cross(a, np.asarray(copy.direction, dtype=float)), a
+
+
 def round_side_prism(copy: Copy, side: RoundSide, outline: Shape2D) -> Node:
     """A flat-floored cut round a side, a keyway or a pocket (slot.md, pocket.md, "Round a side"): its outline on the
-    plane touching the side along the line through its point, its first axis round the side and its second along its
-    axis, from that plane in square to it to its depth."""
+    plane touching the side along the line through its point, along :func:`round_side_axes`, from that plane in square
+    to it to its depth (its frame's third axis out, so from ``-depth`` to ``-start`` along it)."""
     assert copy.span is not None
     start, depth = copy.span
-    a = side.placed_frame.n
-    w = (-copy.direction[0] + 0.0, -copy.direction[1] + 0.0, -copy.direction[2] + 0.0)
-    u = (a[1] * w[2] - a[2] * w[1], a[2] * w[0] - a[0] * w[2], a[0] * w[1] - a[1] * w[0])
-    return Prism(Frame(copy.point, u, a, w), outline, start, depth)
+    return Prism(_frame(copy.point, *round_side_axes(copy, side)), outline, -depth, -start)
 
 
 def flat_cut_node(
@@ -671,8 +676,7 @@ def flat_cut_chains(
     n_f = np.asarray(copy.direction, dtype=float)
     axes = copy.axes or ("", "")
     if fill and isinstance(face, RoundSide) and copy.axes is None:
-        a = np.asarray(face.placed_frame.n, dtype=float)
-        flat = _frame(copy.point, np.cross(a, -n_f), a)
+        flat = _frame(copy.point, *round_side_axes(copy, face))
         # Its first axis round the side (named by the axis a slot running round it runs along), its second its axis.
         runs = _choice(item, "along")
         axes = (runs if runs is not None and runs != face.axis else "", face.axis)

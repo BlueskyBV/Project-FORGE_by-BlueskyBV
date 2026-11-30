@@ -565,8 +565,8 @@ class OnARoundSide(unittest.TestCase):
         layout = layout_of(self.rod, hole("c", "side", 5, depth=a(40), place=radial))
         self.assertIn("40 mm deep in 29.7902 mm of material", issues(layout)[0][1])
 
-    def test_a_hexagonal_pocket_round_a_side_waits(self) -> None:
-        # A rectangular or round one is cut there (revision 28, step 4: test_v2_plan_roundpocket.py).
+    def test_a_hexagonal_pocket_round_a_side_is_placed(self) -> None:
+        # As a rectangular or round one is (revision 28, step 4: test_v2_plan_roundoutlined.py).
         pocket = item(
             "p",
             "pocket",
@@ -575,7 +575,7 @@ class OnARoundSide(unittest.TestCase):
             across_flats=a(4),
             depth=a(1),
         )
-        self.assertEqual(kinds(layout_of(self.collar, pocket)), ["unable"])
+        self.assertEqual(kinds(layout_of(self.collar, pocket)), [])
 
     def test_a_circle_round_the_side_takes_only_a_count(self) -> None:
         holes = hole("c", "side", 4, depth=a(6), count=n(2),

@@ -58,8 +58,14 @@ as a keyway is: its walls facing round the side would be in the air.
 It is cut into a round-ended tab's end so too, as a keyway is there
 (slot.md, "Round a side").
 
-Not yet: a hexagonal pocket or one of its own outline round a side; and its
-floor there takes nothing.
+A hexagonal pocket, or one of its own outline, goes round a side so too
+(revision 28, step 4): its outline on that plane, its first axis round the
+side the way the side's frame goes round at its point (the side's axis
+across its way out: place.md, "On a round side"), its second along the
+side's axis; a hexagon's two corners round the side. Its depth's least
+under it is at its outline's farthest reach round the side.
+
+Not yet: its floor round a side takes nothing.
 
 ## Fields
 

@@ -312,9 +312,12 @@ an angle round it.
   of a hollowed cylinder's wall. A hole goes in against that direction; a
   standing feature stands out along it. A slot (a keyway, slot.md, "Round a
   side") goes in against it too, its outline on the plane touching the side
-  along the line through its point, along the side's axis, at any angle; a
-  rectangular or round pocket so too (pocket.md, "Round a side"), its length
-  round the side and its width along its axis.
+  along the line through its point, along the side's axis or running round
+  it, at any angle; a pocket so too (pocket.md, "Round a side"), its length
+  round the side and its width along its axis. An outline's first axis on
+  that plane runs round the side the way the angle grows (the side's axis
+  across the way out at its point: at 0 degrees round a side along z, +y),
+  its second along the side's axis.
 - A standing feature round a side has its length running round the side
   (along the third frame axis, the one that is neither the side's axis nor
   its own direction) and its width along the side's axis. It stands at any

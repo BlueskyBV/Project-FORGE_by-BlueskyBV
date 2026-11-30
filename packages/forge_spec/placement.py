@@ -2070,14 +2070,6 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
     # Its outline's axes: the first round the side (named by the axis a slot running round it runs along), the
     # second along the side's axis.
     flat_axes = (runs, axis) if runs is not None and runs != axis else (reference[0], axis)
-    if flat:
-        why = None
-        if entry.shape(item, layout, (face.reference[0], axis)) is not None:
-            why = (f"round a side, Forge cuts a rectangular or round {item.kind}, for now, not one of an outline of its "
-                   "own")  # fmt: skip
-        if why is not None:
-            layout.issue("unable", at, why)
-            return []
     if place is not None and (
         (place.pattern and not PATTERN_SOLVE[place.pattern.kind].round
          and not (PATTERN_SOLVE[place.pattern.kind].along_a_side and face.half is None))

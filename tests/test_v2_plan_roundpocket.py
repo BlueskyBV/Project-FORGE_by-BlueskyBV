@@ -9,10 +9,10 @@ touching the side along the line through its point, its length round the side an
 goes in square to that plane, its floor flat, as a keyway does.
 
 - **Placed:** the solver and the judge each put each copy, as deep, where
-  the other does (a pocket went into flat faces only); a hexagonal one or
-  one of its own outline there is a later step, and the judge refuses it
-  too; its floor there takes nothing, for now; deeper than the material
-  under it is asked about.
+  the other does (a pocket went into flat faces only; a hexagonal one or
+  one of its own outline there: test_v2_plan_roundoutlined.py); its floor
+  there takes nothing, for now; deeper than the material under it is
+  asked about.
 - **Built and judged:** each passes its own spec's judge, its sizes, its
   corners, its depth and where it is each checked, the second kernel
   agreeing; turned five degrees round the side, or half a millimetre
@@ -146,15 +146,7 @@ class Placed(unittest.TestCase):
         (copy_,) = _plain(CASES["a pocket"][0]).layout.instances["p"]
         self.assertEqual((copy_.origin, copy_.normal), ((0.0, 10.0, 40.0), (0.0, 1.0, 0.0)))
 
-    def test_its_own_outline_waits_and_its_floor_takes_nothing(self) -> None:
-        from forge_checks.place import PlaceError, place
-
-        report = _plain([_shaft(), _pocket(_a(2.0), shape="hexagon")])
-        self.assertTrue(any(p.kind == "unable" and "rectangular or round pocket" in p.message for p in report.problems),
-                        [p.message for p in report.problems])  # fmt: skip
-        assert report.spec is not None
-        with self.assertRaisesRegex(PlaceError, "rectangular or round"):
-            place(report.spec)
+    def test_its_floor_takes_nothing(self) -> None:
         hole = {"id": "h", "kind": "hole", "words": [0], "diameter": _a(2), "depth": _a(1), "on": {"item": "p", "face": "bottom"},
                 "place": {"u": MIDDLE, "v": MIDDLE}}  # fmt: skip
         report = _plain([_shaft(), _pocket(_a(2.0)), hole])

@@ -228,7 +228,8 @@ class BuiltAndJudged(unittest.TestCase):
 
 #: Seeds whose generated parts have a hole inside a tube's bore, and how it ends: a circle of six through the next face;
 #: out through the wall; through everything; up to the +x face of the block the tube stands on, at a quarter turn.
-BORED = {11: "next", 82: "through", 142: "everything", 843: "up to"}
+BORED = {11: "next", 82: "through", 142: "everything", 1091: "up to"}  # 843's up to, till slots running round a rod took
+# its draws (revision 28, step 4)
 
 
 class TheGenerator(unittest.TestCase):
@@ -269,7 +270,7 @@ class TheGenerator(unittest.TestCase):
         from forge_plan import plan
         from forge_spec.lock import lock
 
-        for seed in (11, 843):
+        for seed in (11, 1091):
             with self.subTest(seed):
                 case, _ = self._bored(seed)
                 b = number_words(case.brief)

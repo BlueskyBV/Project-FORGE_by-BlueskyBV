@@ -11,6 +11,7 @@ from forge_spec.draft import Item
 from forge_checks import rounds
 from forge_checks.csg import Inter, Node
 from forge_checks.items.oracle._shapes import (
+    Array,
     OracleError,
     _choice,
     _frame,
@@ -21,6 +22,7 @@ from forge_checks.items.oracle._shapes import (
     copy_axes,
     flat_cut_chains,
     flat_cut_node,
+    round_side_axes,
     round_side_prism,
 )
 from forge_checks.items.oracle.protocol import OracleKind
@@ -36,9 +38,12 @@ class Pocket(OracleKind):
     ) -> Node:
         assert face is not None
         if isinstance(face, RoundSide):  # pocket.md, "Round a side"
+            if _choice(item, "shape") == "profile":
+                return _profile_node(item, copy, *round_side_axes(copy, face))
             return round_side_prism(copy, face, self.outline(item, ("", "")))
         if _choice(item, "shape") == "profile":
-            return _profile_node(item, copy, face)
+            assert copy.axes is not None and isinstance(face, FlatFace)
+            return _profile_node(item, copy, *copy_axes(copy))
         return flat_cut_node(self, item, copy, face)
 
     def outline(self, item: Item, axes: tuple[str, str]) -> Shape2D:
@@ -64,13 +69,13 @@ class Pocket(OracleKind):
         return flat_cut_chains(self, item, copy, which, placed, size)
 
 
-def _profile_node(item: Item, copy: Copy, face: Face) -> Node:
+def _profile_node(item: Item, copy: Copy, first: Array, second: Array) -> Node:
     """A pocket of its own outline (pocket.md): its convex pieces, each pushed from its mouth to its depth, and each
-    bulge a disc's prism meeting the half-space on the arc's side of its chord, about its point along its face's axes
-    (turned with it), as an extrusion's outline is made (docs/V2-stage4.md, 6.6)."""
-    assert copy.span is not None and copy.axes is not None and isinstance(face, FlatFace)
+    bulge a disc's prism meeting the half-space on the arc's side of its chord, about its point along ``first`` and
+    ``second`` (its face's axes, turned with it; round a side, :func:`round_side_axes`), as an extrusion's outline is
+    made (docs/V2-stage4.md, 6.6)."""
+    assert copy.span is not None
     start, depth = copy.span
-    first, second = copy_axes(copy)
     flat = _frame(copy.point, first, second)
     inward = -np.asarray(copy.direction, dtype=float)
     sign = float(fv.matmul(np.asarray(flat.w), inward))

@@ -15,6 +15,7 @@ from forge_spec.draft import Item
 from forge_spec.ends import ThroughAll, end_of
 from forge_spec.frames import Rigid
 from forge_spec.geometry import Face, FlatFace, SideFace, disc, rect, slot_outline
+from forge_spec.outline import Line, Shape
 from forge_spec.placement import Instance
 
 from forge_plan.errors import PlanError
@@ -25,6 +26,7 @@ from forge_plan.items.plan._tools import (
     _extrude_along,
     _extrude_into,
     _footprint_box,
+    _id,
 )
 from forge_plan.write import (
     DATUMS,
@@ -33,10 +35,13 @@ from forge_plan.write import (
     Chain,
     Ref,
     add,
+    along,
     axis_of,
     box_round,
     length,
     neg,
+    num,
+    unit,
 )
 
 if TYPE_CHECKING:
@@ -103,12 +108,14 @@ def keyway_frame(face: SideFace, copy: Instance) -> tuple[Vec, Vec, Rigid]:
 
 def round_floored(chain: Chain, item: Item, copy: Instance, face: SideFace, depth: float, op: str,
                   params: Mapping[str, object], halves: tuple[float, float], mouth: float, far: float,
-                  floor_name: str) -> str:  # fmt: skip
+                  floor_name: str, shape: Shape | None = None) -> str:  # fmt: skip
     """A flat-floored cut round a side, a keyway or a pocket (slot.md, pocket.md, "Round a side"): its outline (``op``,
-    ``params``, about its point on the plane it is drawn on, upright) on the plane touching the side along the line
-    through its point, ``halves`` its half sizes round the side and along its axis, in square to that plane to
-    ``depth``. Made upright, as at the quarter turn round the side at or below it (its way out a frame axis's), then
-    turned with the side about its axis by the rest; its walls named ``wall``, its floor ``floor_name``."""
+    ``params``, about its point on the plane it is drawn on, upright; or ``shape``, its own, its first axis round the
+    side the way the side's frame's ``u`` goes there and its second along its axis) on the plane touching the side
+    along the line through its point, ``halves`` its half sizes round the side and along its axis (the box round it),
+    in square to that plane to ``depth``. Made upright, as at the quarter turn round the side at or below it (its way
+    out a frame axis's), then turned with the side about its axis by the rest; its walls named ``wall``, its floor
+    ``floor_name``."""
     k = copy.index
     out, w, turn = keyway_frame(face, copy)
     axes = PLANE_AXES[DATUMS[axis_of(out)][0]]
@@ -116,8 +123,11 @@ def round_floored(chain: Chain, item: Item, copy: Instance, face: SideFace, dept
     # Out of a bore (an inside keyway: revision 28, step 4), from the bore's axis, through its air, as a hole from
     # inside is: past where its outline leaves the bore's surface either side.
     begins = 0.0 if face.outward else face.radius
-    made, _, floor = _extrude_along(chain, item, k, ("+" if out[i] > 0 else "-") + "xyz"[i], axes, w, depth, op,
-                                    params, mouth + begins, far)  # fmt: skip
+    normal_ = ("+" if out[i] > 0 else "-") + "xyz"[i]
+    if shape is None:
+        made, _, floor = _extrude_along(chain, item, k, normal_, axes, w, depth, op, params, mouth + begins, far)
+    else:
+        made, floor = _outline_along(chain, item, k, normal_, axes, w, depth, shape, face.frame.n, mouth + begins, far)
     chain.name(item.id, k, "wall", Ref(made, "side"))
     chain.name(item.id, k, floor_name, Ref(made, floor))
     along_axis = face.frame.n
@@ -130,6 +140,39 @@ def round_floored(chain: Chain, item: Item, copy: Instance, face: SideFace, dept
     from forge_plan.moved import transform_params
 
     return chain.step(f"{made}.about", "transform", transform_params(turn), item=item.id, inputs=(made,))
+
+
+def _outline_along(chain: Chain, item: Item, k: int, normal_: str, axes: tuple[str, str], w: Vec, depth: float,
+                   shape: Shape, along_axis: Vec, mouth: float, far: float) -> tuple[str, str]:  # fmt: skip
+    """As :func:`~forge_plan.items.plan._tools._extrude_along`, its outline ``shape`` its own: on the plane through
+    ``w`` square to ``normal_``, its first axis round the side (``along_axis`` across the way out) and its second along
+    ``along_axis``, each a frame axis's way as made upright, written along the plane's ``axes``; the made tool and its
+    floor's name."""
+    normal = unit(normal_)
+    axis = axis_of(normal)
+    plane = chain.datum(_id(item.id, k, "plane"), axis, along(add(w, normal, mouth), axis), item=item.id)
+    round_way = _cross(along_axis, normal)
+    e1, e2 = unit("+" + axes[0]), unit("+" + axes[1])
+    # Each way of the outline along the plane's axes: a frame axis's, so each coordinate is one of the outline's, or its
+    # negative.
+    m = ((_dot(round_way, e1), _dot(along_axis, e1)), (_dot(round_way, e2), _dot(along_axis, e2)))
+    ou, ov = along(w, axes[0]), along(w, axes[1])
+
+    def at(p: tuple[float, float]) -> list[float]:
+        return [num(ou + m[0][0] * p[0] + m[0][1] * p[1]), num(ov + m[1][0] * p[0] + m[1][1] * p[1])]
+
+    first = at(shape.pieces[0].ends()[0])
+    rows = [first]
+    for n, q in enumerate(shape.pieces):
+        end = first if n == len(shape.pieces) - 1 else at(q.ends()[1])
+        rows.append(end if isinstance(q, Line) else [*end, *at(q.at(0.5))])
+    profile = chain.profile(_id(item.id, k, "outline"), "profile_outline", plane,
+                            {"points": {"points": rows, "unit": "mm"}}, item=item.id)  # fmt: skip
+    _, datum_sign = DATUMS[axis]
+    inward = -normal["xyz".index(axis)]
+    mode = "normal" if inward == datum_sign else "reverse"
+    tool = chain.extrude(_id(item.id, k, "cut"), profile, mouth + depth + far, mode, item=item.id)
+    return tool, ("end_face" if mode == "normal" else "start_face")
 
 
 def round_depth(item: Item, copy: Instance, face: SideFace, half_round: float) -> float:
