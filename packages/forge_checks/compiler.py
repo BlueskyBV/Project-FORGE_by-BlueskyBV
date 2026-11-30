@@ -87,6 +87,7 @@ from .items.compile._common import (
     _RAYS,
     _STRAIGHT,
     _WALL_REACH,
+    IN_ITS_RIM,
     Buried,
     _deg,
     _mm,
@@ -569,8 +570,45 @@ class _Compiler:
             return found
         return (c * found[0] - s * along * n[0], c * found[1] - s * along * n[1], c * found[2] - s * along * n[2])
 
+    def rim_zone(self, item: Item, copy: Copy, across: float) -> float:
+        """How far in from its mouth a cut's side may lie in the zone its rim's rounding is bounded by, ``across`` from
+        its axis at most: round a side, on a ball's surface or on a cone's side, the oracle bounds a rounding of its
+        rim by a zone, not a surface of its own (within four times its size of the face, near the mouth:
+        ``oracle._rim_band``), where the spec says nothing of the part; 0 where its rim isn't rounded or its face is
+        flat; ``inf`` where all of it may.
+
+        A point of a side ``t`` in from the mouth along the cut's axis, ``u`` across it, is ``sqrt((R - t)^2 + u^2)``
+        from the axis of a rod (from the centre of a ball) its axis meets: past the zone once that is ``R - 4s``. Out
+        of a bore, it is past the zone ``4s`` in. Round a cone, past the zone's depth along the cut, four times its
+        size and the cone's fall under the mouth (generated briefs round no rim there)."""
+        if copy.host is None:
+            return 0.0
+        face = self.placed.face(copy.host)
+        if not isinstance(face, (RoundSide, RoundBall, RoundCone)):
+            return 0.0
+        size = 0.0
+        for other in self.spec.items:
+            edges = other.get("edges")
+            if isinstance(edges, EdgeSet) and edges.of == item.id and edges.which == "top":
+                value = other.get("radius") if other.get("radius") is not None else other.get("size")
+                if isinstance(value, Value):
+                    size = max(size, _mm(value))
+        if size <= 0.0:
+            return 0.0
+        reach = 4 * size
+        if isinstance(face, RoundCone):
+            from forge_checks.items.oracle._shapes import _sag_under
+
+            return reach + _sag_under(face, copy, across)
+        if isinstance(face, RoundSide) and not face.outward:
+            return reach
+        inner = face.radius - reach
+        if inner <= across:
+            return math.inf
+        return face.radius - math.sqrt(inner * inner - across * across)
+
     def cut_wall(
-        self, copy: Copy, way: Array, at: float, across: Array, half: float
+        self, copy: Copy, way: Array, at: float, across: Array, half: float, start: float = 0.0
     ) -> Plane:
         """A cut's flat wall ``at`` from its centre along ``way``, facing back into the cut, as its own rectangle: ``half`` each way along ``across``, and from its mouth down to its floor.
 
@@ -585,8 +623,8 @@ class _Compiler:
         """
         assert copy.span is not None
         n = _v(copy.direction)
-        depth = copy.span[1]
-        centre = _v(copy.point) - depth / 2 * n + at * way
+        depth = copy.span[1] - start  # from ``start`` in (past its rim's rounding's zone: :meth:`rim_zone`)
+        centre = _v(copy.point) - (start + depth / 2) * n + at * way
         if self._on_its_faces_edge(copy, way, at):
             # Behind it all over, from its mouth to its floor and from end to end: a cut on into a hollow, or
             # through what it stands on, has walls where it is in material.
@@ -1695,7 +1733,11 @@ class _Compiler:
                 else []
             )
             if any(f is None for f in found):
+                rim = any(f is None and self.rim_zone(item, copy, 0.0) > 0.0 for f, copy in zip(found, group, strict=True))
                 for name in names:
+                    if rim:  # where it is lies within its rim's rounding's zone: nothing tells it there
+                        self.skip(item, name, IN_ITS_RIM)
+                        continue
                     self.skip(
                         item,
                         name,

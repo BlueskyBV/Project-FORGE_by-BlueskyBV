@@ -59,6 +59,12 @@ _STRAIGHT = 0.5
 
 #: The least plain stretch of a threaded rod's side its diameter and centre are fitted on (mm); less, and its thread's check holds them.
 _PLAIN = 1.0
+#: The least stretch of a cut's side past its rim's rounding's zone (:meth:`CompileContext.rim_zone`) it is measured on
+#: (mm); less, and it isn't measured.
+PAST_RIM = 0.5
+#: Why a cut's size or place round a side isn't measured there (:data:`PAST_RIM`).
+IN_ITS_RIM = ("its side lies within its rim's rounding's zone, which the oracle bounds round a side, on a ball or on a "
+              "cone rather than making its surface: not measured, for now")  # fmt: skip
 
 
 def side_end(copy: Copy, start: float = 0.0) -> float:

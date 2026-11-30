@@ -11,7 +11,16 @@ from forge_spec.ends import ThroughAll, ThroughEverything, end_of
 from forge_spec.values import Value
 
 from forge_checks.classes import general, tolerance_of
-from forge_checks.items.compile._common import _PLAIN, _deg, _mm, _t, _v, side_end
+from forge_checks.items.compile._common import (
+    _PLAIN,
+    IN_ITS_RIM,
+    PAST_RIM,
+    _deg,
+    _mm,
+    _t,
+    _v,
+    side_end,
+)
 from forge_checks.items.compile.protocol import CompileKind
 from forge_checks.kinds.position import Centre, ConeRim, Ref, RoundEdge
 from forge_checks.kinds.surfaces import Cone, Plane, Round
@@ -76,11 +85,15 @@ class Hole(CompileKind):
                 c._leaning_rest(item, ("depth", "counterbore.depth") if isinstance(bore, Counterbore) else ("depth",))
                 continue
             axis = _t(-_v(copy.direction))
-            start, end = max(copy.span[0], recess), copy.span[1]
-            wall = Round(copy.point, axis, radius, start, side_end(copy, start), True)
-            c.check(
-                item, "diameter", "diameter", 2 * radius, tolerance, wall, copy.index
-            )
+            # Past its rim's rounding's zone round a side, on a ball or a cone (c.rim_zone).
+            start, end = max(copy.span[0], recess, c.rim_zone(item, copy, radius)), copy.span[1]
+            if start > side_end(copy, start) - PAST_RIM and start > max(copy.span[0], recess):
+                c.skip(item, "diameter", IN_ITS_RIM)
+            else:
+                wall = Round(copy.point, axis, radius, start, side_end(copy, start), True)
+                c.check(
+                    item, "diameter", "diameter", 2 * radius, tolerance, wall, copy.index
+                )
             c._cut_depth(item, copy, radius, radius, end)
             if isinstance(bore, Counterbore):
                 r = _mm(bore.diameter) / 2
@@ -134,6 +147,11 @@ class Hole(CompileKind):
             wall = leaning_wall(item, copy, r, c._recess(item, r))
             return Centre(wall) if wall is not None else None
         start = max(copy.span[0], c._recess(item, r))
+        zone = c.rim_zone(item, copy, r)  # past its rim's rounding's zone
+        if zone > start:
+            if zone > side_end(copy, zone) - PAST_RIM:
+                return None
+            start = zone
         return Centre(Round(copy.point, _t(-_v(copy.direction)), r, start, side_end(copy, start), True))
 
     def edge_ref(

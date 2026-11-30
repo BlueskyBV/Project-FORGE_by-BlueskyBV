@@ -660,22 +660,31 @@ def round_rim(
 def flat_cut_chains(
     entry: OracleKind, item: Item, copy: Copy, which: str, placed: Placed, size: float
 ) -> tuple[list[rounds.Chain], bool, list[Node], Node | None]:
-    """A slot's or a pocket's rim (its mouth's edge, taking material away) or a pocket's floor's edge (filling the corner): round its outline (``entry``'s)."""
-    found = round_rim(item, copy, which, placed, size)
-    if found is not None:
-        return found
+    """A slot's or a pocket's rim (its mouth's edge, taking material away) or a pocket's floor's edge (filling the corner): round its outline (``entry``'s).
+
+    Round a side its rim is bounded by a zone (:func:`round_rim`); its floor's edge is round its outline on its flat
+    floor, its first axis round the side, its second along its axis (pocket.md, "Round a side"; as
+    :func:`round_side_prism` makes it)."""
     assert copy.span is not None
+    face = placed.face(copy.host) if copy.host is not None else None
     fill = which == "bottom"
     n_f = np.asarray(copy.direction, dtype=float)
-    assert copy.axes is not None
-    flat = _frame(copy.point, *copy_axes(copy))
+    if fill and isinstance(face, RoundSide) and copy.axes is None:
+        a = np.asarray(face.placed_frame.n, dtype=float)
+        flat = _frame(copy.point, np.cross(a, -n_f), a)
+    else:
+        found = round_rim(item, copy, which, placed, size)
+        if found is not None:
+            return found
+        assert copy.axes is not None
+        flat = _frame(copy.point, *copy_axes(copy))
     sign = float(fv.matmul(np.asarray(flat.w), n_f))
     depth = copy.span[1]
     z = -depth * sign if fill else 0.0
     return (
         [
             _outline_chain(
-                flat, entry.outline(item, copy.axes).pieces(), z, sign, fill, fill
+                flat, entry.outline(item, copy.axes or ("", "")).pieces(), z, sign, fill, fill
             )
         ],
         fill,

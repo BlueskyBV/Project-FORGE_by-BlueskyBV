@@ -3378,6 +3378,24 @@ each designed when it is reached:
    outline, its floor and deeper than the material said; the generator's
    own shape, placed where drawn).
 
+7. *A cut's rim rounded round a side, measured past its zone (found and
+   fixed 30 November 2026).* The oracle bounds a rounding of a cut's rim
+   round a side, on a ball's surface or on a cone's side by a zone (within
+   four times its size of the face, near the mouth), not a surface of its
+   own. A keyway, a hole or a pocket shallow enough that its sides lay
+   wholly within the zone failed its own checks, its part correct (a keyway
+   6 wide and 1.5 deep round a rod 20 across, its rim rounded 0.5: no built
+   face where the spec could say one was). The compiler measures each such
+   side past the zone now (`rim_zone`: a point `t` in from the mouth and
+   `u` across the cut's axis is `sqrt((R - t)^2 + u^2)` from the rod's
+   axis, the ball's centre, past the zone once that is `R - 4s`; `4s` out
+   of a bore; round a cone, the zone's depth along the cut), and where less
+   than half a millimetre lies past it, says the field isn't measured, for
+   now (V2-gaps.md: 4b.3, roundings there made exactly), instead of failing
+   it. A pocket's floor's edge round a side was taken for its rim; it is
+   round its flat floor (`flat_cut_chains`). Tests:
+   `tests/test_v2_plan_rimzone.py`.
+
 **What bc5e066's exit pairs found.** Besides 2624 and 4338 (above), seven
 parts had a body at its own place that the solver asked about, filling a
 cut made before it, where the generator had kept it a millimetre clear:

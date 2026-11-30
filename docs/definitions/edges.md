@@ -95,7 +95,13 @@ ball or the cone, and a hole's `top` edge there, its mouth, are curves on
 the round surface, not in one plane: each is rounded or chamfered all
 along it. The judge holds such a rounding to
 the band round the curve, within four times its size of the surface, and
-doesn't measure its size there yet.
+doesn't measure its size there yet. A cut's sizes and where it is are
+measured on its sides past that band (a keyway's, a pocket's or a hole's
+side at most `u` across its axis is past it `R − √((R − 4s)² − u²)` in
+from its mouth round a rod's side or on a ball, `4s` out of a bore); where
+less than half a millimetre of them lies past it, they aren't measured
+(said, never failed), until roundings there are made exactly. A pocket's
+`bottom` edge round a side is round its flat floor, as on a face.
 
 ### `joint`
 

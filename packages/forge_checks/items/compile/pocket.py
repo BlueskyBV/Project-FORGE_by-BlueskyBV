@@ -16,6 +16,8 @@ from forge_checks.convex import convex_pieces
 from forge_checks.items.compile._common import (
     _RAYS,
     _STRAIGHT,
+    IN_ITS_RIM,
+    PAST_RIM,
     _mm,
     _t,
     _v,
@@ -54,8 +56,12 @@ class Pocket(CompileKind):
                 continue
             if shape == "circle":
                 r = _mm(item.get("diameter")) / 2
-                c.check(item, "diameter", "diameter", 2 * r, c.tol(item.get("diameter")),
-                           Round(copy.point, _t(-n), r, 0.0, side, True), copy.index)  # fmt: skip
+                zone = _zone(c, item, copy, r)  # past its rim's rounding's zone round a side (c.rim_zone)
+                if zone is None:
+                    c.skip(item, "diameter", IN_ITS_RIM)
+                else:
+                    c.check(item, "diameter", "diameter", 2 * r, c.tol(item.get("diameter")),
+                            Round(copy.point, _t(-n), r, zone, side_end(copy, zone), True), copy.index)  # fmt: skip
                 c.size(item, r)
                 c._cut_depth(item, copy, r, r, depth)
                 continue
@@ -122,8 +128,11 @@ class Pocket(CompileKind):
             return None
         assert copy.span is not None
         r = _mm(item.get("diameter")) / 2
+        zone = _zone(c, item, copy, r)
+        if zone is None:
+            return None
         return Centre(
-            Round(copy.point, _t(-_v(copy.direction)), r, 0.0, side_end(copy), True)
+            Round(copy.point, _t(-_v(copy.direction)), r, zone, side_end(copy, zone), True)
         )
 
     def sides(
@@ -218,11 +227,14 @@ class Pocket(CompileKind):
         (h1, h2), corner = _round_halves(item), _corner(item)
         near = min(copy.span[1], side.radius)
         reach = max(side.radius - near / 2, h1)
+        zone = _zone(c, item, copy, h1)
+        if zone is None or zone > near - PAST_RIM:
+            return None
         ends = _round_ends(c, item, copy, "")  # its ends round the side all arc: their middle
         if ends is not None:
             return Middle(Centre(ends[0]), Centre(ends[1])), 2 * h1, reach
-        walls = (_near_wall(c, copy, round_, h1, a, h2 - corner, near), _near_wall(c, copy, -round_, h1, a, h2 - corner,
-                                                                                   near))  # fmt: skip
+        walls = (_near_wall(c, copy, round_, h1, a, h2 - corner, near, zone),
+                 _near_wall(c, copy, -round_, h1, a, h2 - corner, near, zone))  # fmt: skip
         if not all(c.seen(w) for w in walls):
             return None
         return Middle(*walls), 2 * h1, reach
@@ -231,7 +243,8 @@ class Pocket(CompileKind):
         if copy.span is not None and copy.axes is None and c._choice_value(item, "shape") != "circle":
             a, round_ = _round_ways(c, copy)
             (h1, h2), corner = _round_halves(item), _corner(item)
-            return c.cut_wall(copy, round_, h1, a, max(h2 - corner, h2 / 2))
+            zone = _zone(c, item, copy, h1)
+            return None if zone is None else c.cut_wall(copy, round_, h1, a, max(h2 - corner, h2 / 2), zone)
         if copy.span is None:
             return None
         if c._choice_value(item, "shape") == "profile":
@@ -376,11 +389,12 @@ def _round_ends(c: CompileContext, item: Item, copy: Copy, axis: str) -> tuple[R
     side = c.placed.face(copy.host)
     assert isinstance(side, RoundSide)
     way, half, other_way, other = (a, h2, round_, h1) if axis == side.axis else (round_, h1, a, h2)
-    if r <= 0 or 2 * (other - r) >= _STRAIGHT:
+    zone = _zone(c, item, copy, h1)
+    if r <= 0 or 2 * (other - r) >= _STRAIGHT or zone is None:
         return None
     n = _v(copy.direction)
-    ends = [Round(_t(_v(copy.point) + s * (half - r) * way + (other - r) * other_way), _t(-n), r, 0.0, side_end(copy),
-                  True) for s in (-1, 1)]  # fmt: skip
+    ends = [Round(_t(_v(copy.point) + s * (half - r) * way + (other - r) * other_way), _t(-n), r, zone,
+                  side_end(copy, zone), True) for s in (-1, 1)]  # fmt: skip
     return ends[0], ends[1]
 
 
@@ -397,7 +411,10 @@ def _round_sides(c: CompileContext, item: Item, copy: Copy, axis: str) -> tuple[
         return None
     a, round_ = _round_ways(c, copy)
     (h1, h2), r = _round_halves(item), _corner(item)
-    return c.cut_wall(copy, a, h2, round_, h1 - r), c.cut_wall(copy, -a, h2, round_, h1 - r)
+    zone = _zone(c, item, copy, h1)
+    if zone is None:
+        return None
+    return c.cut_wall(copy, a, h2, round_, h1 - r, zone), c.cut_wall(copy, -a, h2, round_, h1 - r, zone)
 
 
 def _round_checks(c: CompileContext, item: Item, copy: Copy) -> None:
@@ -412,11 +429,17 @@ def _round_checks(c: CompileContext, item: Item, copy: Copy) -> None:
     a, round_ = _round_ways(c, copy)
     n = _v(copy.direction)
     (h1, h2), corner = _round_halves(item), _corner(item)
+    zone = _zone(c, item, copy, h1)  # past its rim's rounding's zone (c.rim_zone)
+    if zone is None:
+        for name in ("length", "width", *(("corner_radius",) if corner > 0 else ())):
+            c.skip(item, name, IN_ITS_RIM)
+        c._cut_depth(item, copy, min(h1, h2), min(h1, h2), copy.span[1], (side.axis, h2, h1))
+        return
     for name, way, half, other_way, other, axis in (("length", round_, h1, a, h2, ""), ("width", a, h2, round_, h1, side.axis)):
         ends = _round_ends(c, item, copy, axis)
         span: Between | Position
         if ends is None:
-            walls = [c.cut_wall(copy, s * way, half, other_way, other - corner) for s in (1, -1)]
+            walls = [c.cut_wall(copy, s * way, half, other_way, other - corner, zone) for s in (1, -1)]
             span = Between(walls[0], walls[1], _t(way))
         else:
             span = Position(_t(way), RoundEdge(ends[0], -1), RoundEdge(ends[1], 1))
@@ -426,9 +449,20 @@ def _round_checks(c: CompileContext, item: Item, copy: Copy) -> None:
         for k, (s1, s2) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
             centre = _v(copy.point) + s1 * (h1 - corner) * round_ + s2 * (h2 - corner) * a
             c.check(item, "corner_radius", "corner", corner, c.tol(item.get("corner_radius"), RADIUS),
-                    Round(_t(centre), _t(-n), corner, 0.0, side_end(copy), True), copy.index * 4 + k)  # fmt: skip
+                    Round(_t(centre), _t(-n), corner, zone, side_end(copy, zone), True), copy.index * 4 + k)  # fmt: skip
         c.size(item, corner)
     c._cut_depth(item, copy, min(h1, h2), min(h1, h2), copy.span[1], (side.axis, h2, h1))
+
+
+def _zone(c: CompileContext, item: Item, copy: Copy, across: float) -> float | None:
+    """How far in from its mouth a pocket's walls are measured from: past its rim's rounding's zone round a side
+    (:meth:`CompileContext.rim_zone`, ``across`` its reach round it), 0 elsewhere; None where too little of them lies
+    past it (:data:`PAST_RIM`)."""
+    assert copy.span is not None
+    zone = c.rim_zone(item, copy, across)
+    if zone > 0.0 and zone > copy.span[1] - PAST_RIM:
+        return None
+    return zone
 
 
 ENTRY = Pocket()

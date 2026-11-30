@@ -7,7 +7,15 @@ from typing import TYPE_CHECKING
 import numpy as np
 from forge_spec.draft import Item
 
-from forge_checks.items.compile._common import _STRAIGHT, _mm, _t, _v, side_end
+from forge_checks.items.compile._common import (
+    _STRAIGHT,
+    IN_ITS_RIM,
+    PAST_RIM,
+    _mm,
+    _t,
+    _v,
+    side_end,
+)
 from forge_checks.items.compile.protocol import CompileKind
 from forge_checks.kinds.position import Centre, Middle, Position, RoundEdge
 from forge_checks.kinds.size import Between
@@ -39,12 +47,18 @@ class Slot(CompileKind):
                 across_axis = copy.axes[1] if along == copy.axes[0] else copy.axes[0]
                 across = _v(c.along(copy, across_axis))
             depth = copy.span[1]
+            zone = _zone(c, item, copy)  # past its rim's rounding's zone round a side (c.rim_zone)
+            if zone is None:
+                c.skip(item, "width", IN_ITS_RIM)
+                c.skip(item, "length", IN_ITS_RIM)
+                c._cut_depth(item, copy, width / 2, width / 2, depth, (along, length / 2, width / 2))
+                continue
             straight = (length - width) / 2 if round_ends else length / 2
             circle = c._round_ends(item, copy, across_axis)
             breadth: Between | Position
             if circle is None:
                 walls = [
-                    c.cut_wall(copy, s * across, width / 2, a, straight)
+                    c.cut_wall(copy, s * across, width / 2, a, straight, zone)
                     for s in (1, -1)
                 ]
                 breadth = Between(walls[0], walls[1], _t(across))
@@ -55,8 +69,8 @@ class Slot(CompileKind):
                 )
             c.check(item, "width", "size", width, c.tol(item.get("width")), breadth, copy.index)  # fmt: skip
             if round_ends:
-                ends = [Round(_t(_v(copy.point) + s * (length - width) / 2 * a), _t(-n), width / 2, 0.0,
-                              side_end(copy), True) for s in (-1, 1)]  # fmt: skip
+                ends = [Round(_t(_v(copy.point) + s * (length - width) / 2 * a), _t(-n), width / 2, zone,
+                              side_end(copy, zone), True) for s in (-1, 1)]  # fmt: skip
                 span = Position(_t(a), RoundEdge(ends[0], -1), RoundEdge(ends[1], 1))
                 c.check(
                     item,
@@ -69,7 +83,7 @@ class Slot(CompileKind):
                 )
             else:
                 ends_planes = [
-                    c.cut_wall(copy, s * a, length / 2, across, width / 2)
+                    c.cut_wall(copy, s * a, length / 2, across, width / 2, zone)
                     for s in (1, -1)
                 ]
                 c.check(item, "length", "size", length, c.tol(item.get("length")),
@@ -89,7 +103,10 @@ class Slot(CompileKind):
                 return None
             a, across = _keyway_ways(c, item, copy)
             half, other = _mm(item.get("length")) / 2, _mm(item.get("width")) / 2
-            return c.cut_wall(copy, a, half, across, other), c.cut_wall(copy, -a, half, across, other)
+            zone = _zone(c, item, copy)
+            if zone is None:
+                return None
+            return c.cut_wall(copy, a, half, across, other, zone), c.cut_wall(copy, -a, half, across, other, zone)
         if copy.span is None or copy.axes is None:
             return None
         if c._round_ends(item, copy, axis) is not None:
@@ -122,8 +139,11 @@ class Slot(CompileKind):
         if axis != along and length - width >= _STRAIGHT:
             return None
         ahead = _v(c.along(copy, str(along)))
-        ends = [Round(_t(_v(copy.point) + s * (length - width) / 2 * ahead), _t(-n), width / 2, 0.0,
-                      side_end(copy), True) for s in (-1, 1)]  # fmt: skip
+        zone = _zone(c, item, copy)
+        if zone is None:
+            return None
+        ends = [Round(_t(_v(copy.point) + s * (length - width) / 2 * ahead), _t(-n), width / 2, zone,
+                      side_end(copy, zone), True) for s in (-1, 1)]  # fmt: skip
         return ends[0], ends[1]
 
 
@@ -161,29 +181,44 @@ class Slot(CompileKind):
         # through a rod has walls whose middle runs through the axis, which shows no turn about it as a whole
         # (generated part 7270: its angle measured from 0.76 mm out, ±1.04 degrees on its files, and blind to a turn).
         near = min(copy.span[1], side.radius)
-        walls = (_near_wall(c, copy, across, width / 2, a, straight, near),
-                 _near_wall(c, copy, -across, width / 2, a, straight, near))  # fmt: skip
+        zone = _zone(c, item, copy)
+        if zone is None or zone > near - PAST_RIM:
+            return None
+        walls = (_near_wall(c, copy, across, width / 2, a, straight, near, zone),
+                 _near_wall(c, copy, -across, width / 2, a, straight, near, zone))  # fmt: skip
         if not all(c.seen(w) for w in walls):
             return None
         return Middle(*walls), width, max(side.radius - near / 2, width / 2)
 
 
 def _near_wall(c: CompileContext, copy: Copy, way: np.ndarray, at: float, across: np.ndarray, half: float,
-               depth: float) -> Plane:  # fmt: skip
-    """A cut's wall round a side (:meth:`CompileContext.cut_wall`), from its mouth only ``depth`` in."""
+               depth: float, start: float = 0.0) -> Plane:  # fmt: skip
+    """A cut's wall round a side (:meth:`CompileContext.cut_wall`), from ``start`` in from its mouth (past its rim's
+    rounding's zone) only ``depth`` in."""
     assert copy.span is not None
     if depth >= copy.span[1]:
-        return c.cut_wall(copy, way, at, across, half)
-    centre = _v(copy.point) - depth / 2 * _v(copy.direction) + at * way
-    return Plane(_t(centre), _t(-way), first=_t(across), half=(half, depth / 2))
+        return c.cut_wall(copy, way, at, across, half, start)
+    centre = _v(copy.point) - (start + depth) / 2 * _v(copy.direction) + at * way
+    return Plane(_t(centre), _t(-way), first=_t(across), half=(half, (depth - start) / 2))
 
 
-def _keyway_wall(c: CompileContext, item: Item, copy: Copy) -> Plane:
-    """A keyway's wall on its + side round the side."""
+def _zone(c: CompileContext, item: Item, copy: Copy) -> float | None:
+    """How far in from its mouth a slot's walls are measured from: past its rim's rounding's zone round a side
+    (:meth:`CompileContext.rim_zone`), 0 elsewhere; None where too little of them lies past it (:data:`PAST_RIM`)."""
+    assert copy.span is not None
+    zone = c.rim_zone(item, copy, _mm(item.get("width")) / 2)
+    if zone > 0.0 and zone > copy.span[1] - PAST_RIM:
+        return None
+    return zone
+
+
+def _keyway_wall(c: CompileContext, item: Item, copy: Copy) -> Plane | None:
+    """A keyway's wall on its + side round the side; None where it lies within its rim's rounding's zone."""
     a, across = _keyway_ways(c, item, copy)
     width, length = _mm(item.get("width")), _mm(item.get("length"))
     straight = (length - width) / 2 if c._choice_value(item, "ends") == "round" else length / 2
-    return c.cut_wall(copy, across, width / 2, a, straight)
+    zone = _zone(c, item, copy)
+    return None if zone is None else c.cut_wall(copy, across, width / 2, a, straight, zone)
 
 
 def _keyway_ways(c: CompileContext, item: Item, copy: Copy) -> tuple[np.ndarray, np.ndarray]:

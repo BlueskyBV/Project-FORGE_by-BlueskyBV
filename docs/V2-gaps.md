@@ -136,10 +136,15 @@ its verdict; never VERIFIED.
 | `forge_checks/compiler.py:_height` (2) | A height where the item stands on no flat face, or its foot's face isn't seen | 4b.0d1 |
 | `forge_checks/compiler.py:_round_end` (1) | A round-ended item's length where the face round its foot isn't seen | 4b.0d1 |
 | `forge_checks/compiler.py:_floor` (3) | A cut's depth where its floor, or the face round its mouth, isn't on the part's surface | 4b.0d1 |
+| `forge_checks/compiler.py:_round_place` (1) | A cut's angle round a side, on a ball or a cone, where its side lies within its rim's rounding's zone (the oracle bounds a rounding there, not its surface: `rim_zone`) | 4b.3 (roundings on curved faces made exactly) |
 | `forge_checks/compiler.py:_rounding` (1) | A rounding none of whose stretches is along a straight edge between flat faces or round a rim | 4b.3 (rounding's checks on any edge, exact by construction) |
 | `forge_checks/compiler.py:_not_placed` (1) | An item's fields where the judge's placement couldn't place it | 4b.0d1 (placement and the oracle on the compiled core) |
 | `forge_checks/items/compile/extrusion.py:checks` (1) | An extrusion's length where it has no flat ends | 4b.0d1 |
+| `forge_checks/items/compile/hole.py:checks` (1) | A hole's diameter round a side, on a ball or a cone, where its side lies within its rim's rounding's zone (a shallow hole, its rim rounded) | 4b.3 (roundings on curved faces made exactly) |
+| `forge_checks/items/compile/pocket.py:_round_checks` (1) | A pocket's length, width and corners round a side where its walls lie within its rim's rounding's zone | 4b.3 |
+| `forge_checks/items/compile/pocket.py:checks` (1) | A round pocket's diameter round a side where its side lies within its rim's rounding's zone | 4b.3 |
 | `forge_checks/items/compile/shell.py:checks` (1) | A hollow's wall thickness where none of its walls is on the part's surface both sides | 4b.0d1 (a wall measured on the oracle's own shell) |
+| `forge_checks/items/compile/slot.py:checks` (2) | A keyway's width and length where its walls lie within its rim's rounding's zone | 4b.3 |
 | `forge_checks/items/compile/text.py:checks` (1) | Letters' depth where their tops, or the face round them, aren't on the part's surface | 4b.0d1 |
 | `forge_checks/oracle.py:_topology` (2) | Through-holes: not counted by the oracle (listed as not cross-checked; no ending changes) | 4b.0d2 (item 7: each body's through-holes counted by the oracle from its own shape, certified) |
 
