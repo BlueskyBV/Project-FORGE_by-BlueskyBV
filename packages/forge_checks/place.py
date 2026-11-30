@@ -1803,6 +1803,9 @@ def _on_hosts(item: Item, on: On, layout: _Layout) -> tuple[Copy, ...]:
             )
         host = (on.item, host_copy.index, on.face)
         _names_fit(item, face)
+        if isinstance(item.get("tilt"), Value) and not isinstance(face, FlatFace):
+            raise PlaceError(item.id, "a tilt leans an item from square to a flat face: round a side, on a ball or on a "
+                             "cone, it stands square to it")  # fmt: skip
         motion = face.local
         if motion is None:
             made += _HOSTS[type(face)](item, face, host, len(hosts), layout, len(made))
@@ -1812,14 +1815,6 @@ def _on_hosts(item: Item, on: On, layout: _Layout) -> tuple[Copy, ...]:
         if isinstance(end_of(item), UpToFace) and not isinstance(face, FlatFace):
             raise PlaceError(item.id, "round the side of what stands on a turned item's face, nothing is cut up to a "
                              "face, yet")  # fmt: skip
-        if isinstance(face, RoundSide) and isinstance(layout.items[on.item].get("tilt"), Value) \
-                and (not _entry(item.kind).taken or isinstance(item.get("tilt"), Value)):  # fmt: skip
-            # A leaning item's round side (V2-stage4b-0c.md 3.3): a hole square to it only, which stays clear of its foot.
-            raise PlaceError(item.id, "round a leaning item's side, only a hole square to it, yet")
-        if isinstance(face, FlatFace) and not isinstance(face.material, Slant) \
-                and isinstance(layout.items[on.item].get("tilt"), Value) and isinstance(item.get("tilt"), Value):  # fmt: skip
-            # A leaning box's side: what is cut into it or stands on it, square to it.
-            raise PlaceError(item.id, "on a leaning item's side, nothing leans, yet")
         upright = replace(face, local=None)
         layout.upright, layout.motion = True, motion
         try:

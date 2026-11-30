@@ -1073,7 +1073,9 @@ def _on_flat_leaning(f: Feature, face: _Flat, index: int, part: _Part, strict: b
     for axis in (f.pattern.axis if f.pattern is not None else None, *f.place):
         if axis and axis not in face.axes:
             raise DoesNotFitError(f"{f.id}: {axis} isn't one of {face.key}'s axes {face.axes}")
-    over = not face.uniform  # on a dome's flat face or a flared cone's top: the material along its lean, strip by strip
+    # On a dome's flat face or a flared cone's top: the material along its lean, strip by strip. A leaning box's side
+    # (revision 26, item 5) has the box's size across it under all of it.
+    over = not (face.uniform or face.leans)
     if over and not _leans_over(f, face):
         raise DoesNotFitError(f"{f.id} leans on {face.key}, which hasn't the same material under all of it")
     lean = _lean_of(f, face.axes)
@@ -1168,6 +1170,10 @@ def _on_flat_leaning(f: Feature, face: _Flat, index: int, part: _Part, strict: b
                          height)  # fmt: skip
             top = height * lean.c + along * lean.s + 1.0
             part.steps.append(Step(f.id, copy_index, True, Kept(body, _t(p), _t(n), 0.0, top), (REACH, 0.0)))
+            if strict and face.leans:  # on a leaning box's side: clear of the face the box leans on (revision 26)
+                ends = [p + s1 * along / lean.c * w + s2 * across * side for s1 in (-1, 1) for s2 in (-1, 1)]
+                ends += [p + height * u + s1 * along * tilted + s2 * across * side for s1 in (-1, 1) for s2 in (-1, 1)]
+                _leaning_side_clear(f, face, ends, part)
             # Leaning on a turned item's face, its faces take nothing yet, as the solver has them (generated part 5332:
             # a hole in the far face of a block leaning on a turned block's side).
             if f.turn is None and not face.turned:
@@ -1339,6 +1345,34 @@ def _clear_of_the_lean(f: Feature, side: _Flat, new: Sequence[Step], part: _Part
                 raise DoesNotFitError(f"{f.id} reaches down to the face {item} leans on")
 
 
+def _leaning_side_clear(f: Feature, face: _Flat, points: Sequence[Array], part: _Part) -> None:
+    """What leans on a leaning box's side stays clear of the face the box leans on, by the gap (revision 26, item 5),
+    as the solver asks (forge_spec.placement._clear_of_the_lean): every corner of the box round it as it leans on the
+    side with the box upright (here, the box round ``points``: its foot's and its top's corners, round what the
+    solver bounds), leaned with the box."""
+    item, index, name = face.key
+    leaner = next((c for c in part.copies.get(item, []) if c.index == index), None)
+    under = part.flats.get(leaner.host) if leaner is not None and leaner.host is not None else None
+    if under is None or leaner is None or face.oriented is None:
+        return
+    inner = name.startswith("inner ")
+    normal = _v(unit_of(name.removeprefix("inner ")))
+    upright = (_v(unit_of("+" + face.axes[0])), _v(unit_of("+" + face.axes[1])), -normal if inner else normal)
+    tipped = (_v(face.oriented[0]), _v(face.oriented[1]), _v(face.normal))
+    pivot = _v(leaner.point)
+
+    def turn(q: Array, src: tuple[Array, Array, Array], dst: tuple[Array, Array, Array]) -> Array:
+        d = q - pivot
+        return pivot + sum((float(fv.matmul(d, src[j])) * dst[j] for j in range(3)), _v((0.0, 0.0, 0.0)))
+
+    back = np.array([turn(q, tipped, upright) for q in points])
+    lo, hi = back.min(axis=0), back.max(axis=0)
+    for c in itertools.product(*zip(lo, hi, strict=True)):
+        corner = turn(np.array(c), upright, tipped)
+        if float(fv.matmul(corner - under.centre, under.normal)) < GAP:
+            raise DoesNotFitError(f"{f.id} reaches down to the face {item} leans on")
+
+
 def _leaned_now_and_then(rng: random.Random, f: Feature, face: _Flat) -> Feature | None:
     """Now and then a hole (plain or counterbored), a boss, a post, a block or a cylinder (turned or not; a body in schema
     1.5) on a face with the same material
@@ -1347,7 +1381,7 @@ def _leaned_now_and_then(rng: random.Random, f: Feature, face: _Flat) -> Feature
     None when it doesn't lean."""
     if rng.random() >= _LEANED or not _draw(f.kind).leans or f.on is None or f.on[1] == "side":
         return None
-    if not (face.uniform or _leans_over(f, face)) or f.angle is not None or (f.recess is not None
+    if not (face.uniform or face.leans or _leans_over(f, face)) or f.angle is not None or (f.recess is not None
                                                                               and f.recess[0] == "countersink"):
         return None
     tilt = rng.choice((10.0, 15.0, 20.0, 30.0, 45.0, 60.0)) if rng.random() < 0.5 else _q(rng.uniform(0.5, _MOST_LEAN), 0.5)
@@ -2553,14 +2587,24 @@ def _standing_round(f: Feature, side: _Round, index: int, part: _Part, strict: b
             for other in side.taken + mine[:k]:
                 if not _holes_apart(here, other, side.radius):
                     raise DoesNotFitError(f"{f.id} meets something else round the side")
-    w = side.frame.n
-    zero, quarter = side.frame.u, side.frame.v
+    # Round a leaning boss's or cylinder's side (revision 26, item 5): placed as round its side upright, its ways
+    # named so, then leaned with it (``leaned``: an upright direction as it leans).
+    names = TURN_AXES[side.axis]
+    upright = (_v(unit_of("+" + names[0])), _v(unit_of("+" + names[1])), _v(unit_of("+" + side.axis)))
+    tipped = (side.frame.u, side.frame.v, side.frame.n)
+
+    def leaned(d: Array) -> Array:
+        return sum((float(fv.matmul(d, upright[j])) * tipped[j] for j in range(3)), _v((0.0, 0.0, 0.0))) + 0.0
+
+    w_up, w = upright[2], tipped[2]
+    zero, quarter = upright[0], upright[1]
     # What else is on this side is kept apart above; the rod itself is what it stands on.
     beside = {
         c.item for copies in part.copies.values() for c in copies if c.host == side.key
     }
     beside.add(side.key[0])
     made = []
+    first = len(part.steps)
     for k, a in enumerate(angles):
         square = abs(a / 90.0 - round(a / 90.0)) <= 1e-9
         below = a if square else 90.0 * math.floor(a / 90.0)
@@ -2568,14 +2612,17 @@ def _standing_round(f: Feature, side: _Round, index: int, part: _Part, strict: b
             np.round(fs.cos(math.radians(below)) * zero + fs.sin(math.radians(below)) * quarter)
             + 0.0
         )
-        third = "xyz"[int(np.argmax(np.abs(np.cross(u, w))))]
+        third = "xyz"[int(np.argmax(np.abs(np.cross(u, w_up))))]
         e = _v(unit_of("+" + third))
         up = _named(u)
         oriented: tuple[Vec, Vec] | None = None
         if not square:  # its own ways turned with the side about its axis by the rest (item 3b's first step)
-            sign = float(fv.dot(e, np.cross(u, w)))
+            sign = float(fv.dot(e, np.cross(u, w_up)))
             u = fs.cos(math.radians(a)) * zero + fs.sin(math.radians(a)) * quarter + 0.0
-            e = sign * np.asarray(np.cross(u, w), dtype=np.float64) + 0.0
+            e = sign * np.asarray(np.cross(u, w_up), dtype=np.float64) + 0.0
+        if side.leans:
+            u, e = leaned(u), leaned(e)
+        if not square or side.leans:
             ways = {third: e, side.axis: w}
             oriented = (_t(ways[_flat_axes(up)[0]]), _t(ways[_flat_axes(up)[1]]))
         p = side.frame_at(u, along).origin
@@ -2634,8 +2681,44 @@ def _standing_round(f: Feature, side: _Round, index: int, part: _Part, strict: b
                         (f.id, copy_index, ("-" if sign > 0 else "+") + axis),
                         oriented=None if oriented is None else (_t(ways[b1]), _t(ways[b2])), footed=True)  # fmt: skip
     side.taken += [(along, a, fs.hypot(rounded, wide), carry) for a in angles]
+    if strict and side.leans:
+        _round_clear_of_the_lean(f, side, part.steps[first:], part, leaned)
     side.standing.append((along - wide, along + wide))
     return made
+
+
+def _round_clear_of_the_lean(f: Feature, side: _Round, new: Sequence[Step], part: _Part,
+                             leaned: Callable[[Array], Array]) -> None:  # fmt: skip
+    """What stands round a leaning boss's or cylinder's side stays clear of the face it leans on, by the gap (revision
+    26, item 5), as the solver asks it (forge_spec.placement._clear_of_the_lean): every corner of the box round it as
+    it stands round the side upright (round its axis at its angle, from its point out), moved with the item."""
+    item, index, _ = side.key
+    leaner = next((c for c in part.copies.get(item, []) if c.index == index), None)
+    under = part.flats.get(leaner.host) if leaner is not None and leaner.host is not None else None
+    if under is None or leaner is None:
+        return
+    pivot = _v(leaner.point)
+    tipped = (side.frame.u, side.frame.v, side.frame.n)
+    names = TURN_AXES[side.axis]
+    upright = (_v(unit_of("+" + names[0])), _v(unit_of("+" + names[1])), _v(unit_of("+" + side.axis)))
+
+    def back(q: Array) -> Array:  # a point as it is with the item upright
+        d = q - pivot
+        return pivot + sum((float(fv.matmul(d, tipped[j])) * upright[j] for j in range(3)), _v((0.0, 0.0, 0.0)))
+
+    for step in new:
+        solid = step.solid
+        if not step.add or not isinstance(solid, Prism):
+            continue
+        p, e1, e2, n = (_v(x) for x in (solid.centre, solid.first, solid.second, solid.normal))
+        (h1, h2), heights = solid.half, (max(solid.low, 0.0), solid.high)
+        corners = np.array([back(p + s1 * e1 + s2 * e2 + t * n)
+                            for s1, s2, t in itertools.product((-h1, h1), (-h2, h2), heights)])  # fmt: skip
+        lo, hi = corners.min(axis=0), corners.max(axis=0)
+        for c in itertools.product(*zip(lo, hi, strict=True)):
+            corner = pivot + leaned(np.array(c) - pivot)
+            if float(fv.matmul(corner - under.centre, under.normal)) < GAP:
+                raise DoesNotFitError(f"{f.id} reaches down to the face {item} leans on")
 
 
 #: Round a hole's mouth, how many points the generator asks whether it is out of the part (item 2b's third step).
@@ -2645,6 +2728,13 @@ _RIM_ASKED = 720
 #: Through the next face, past where it first comes out the air under all its mouth is twice REACH deep, or it isn't
 #: drawn: the planner carries its end on into it, and the preview asks that (V2-stage4.md, 5.2; generated part 4944).
 _TOO_LITTLE_AIR = "{} through the next face comes out where there is too little air past it"
+
+
+#: How much wider than its mouth the generator keeps a hole through the next face's way from a curved face or a
+#: turned item's (:func:`_comes_out_alike`): a tenth of a millimetre past the solver's box, which no difference in
+#: reckoning between them reaches; the gap there would keep what stands beside its mouth from where the solver lets it
+#: stand (generated part 4944: a post round a cone's side beside a hole through the next face from it).
+_WAY_WIDER = 0.1
 
 
 def _comes_out_alike(f: Feature, ways: Sequence[tuple[Array, Array, Array, Array]], radius: float,
@@ -2698,7 +2788,8 @@ def _comes_out_alike(f: Feature, ways: Sequence[tuple[Array, Array, Array, Array
     for k, (p, out, _, _) in enumerate(ways):  # where it crosses a flat face the generator keeps, it is taken there
         _taken_where_it_crosses(part, p, out, radius, depths[0])  # (as through all)
         ends = np.array([p, p - (deep + _NEXT_KEPT) * out])
-        across = (radius + GAP) * np.array([fs.hypot(float(out[(j + 1) % 3]), float(out[(j + 2) % 3])) for j in range(3)])
+        across = (radius + _WAY_WIDER) * np.array([fs.hypot(float(out[(j + 1) % 3]), float(out[(j + 2) % 3]))
+                                                   for j in range(3)])  # fmt: skip
         part.ways.append((f"{f.id} copy {first + k}", ends.min(axis=0) - across, ends.max(axis=0) + across))
     return deep, all(past for _, past in found)
 
@@ -5776,7 +5867,8 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
             _everything_now_and_then(random.Random(f"forge-eval through everything round {seed} {k}"), len(plan) - 1,
                                      plan, part)  # fmt: skip
             continue
-        if _onto_leaning_side(random.Random(f"forge-eval leaning sides {seed} {k}"), k, plan, part, len(plan) < size):
+        if _onto_leaning_side(random.Random(f"forge-eval leaning sides {seed} {k}"), k, plan, part, len(plan) < size,
+                              random.Random(f"forge-eval standing round leaning sides {seed} {k}")):  # fmt: skip
             _next_now_and_then(random.Random(f"forge-eval through next round {seed} {k}"), len(plan) - 1, plan, part)
             _everything_now_and_then(random.Random(f"forge-eval through everything round {seed} {k}"), len(plan) - 1,
                                      plan, part)  # fmt: skip
@@ -6416,11 +6508,15 @@ def _through_leaning_now_and_then(rng: random.Random, at: int, plan: list[Featur
 _ON_LEANING_SIDE = 0.5
 
 
-def _onto_leaning_side(rng: random.Random, k: int, plan: list[Feature], part: _Part, standing_ok: bool) -> bool:
+def _onto_leaning_side(rng: random.Random, k: int, plan: list[Feature], part: _Part, standing_ok: bool,
+                       around: random.Random | None = None) -> bool:  # fmt: skip
     """Now and then, from a stream of its own, a hole, a pocket or a slot on a leaning box's side, or what stands
-    there clear of the face it leans on, or a hole round a leaning boss's or cylinder's (V2-stage4b-0c.md 3.3, a
-    leaning item's sides): placed along the face's own axes, u and v, or along its axis and round it, as on its upright
-    side where that is clear of its foot; a cut blind or right through it. Whether one was added to the plan."""
+    there clear of the face it leans on, or a hole round a leaning boss's or cylinder's, or (from ``around``, a stream
+    of its own: revision 26, item 5) a boss or a post standing round it, at any angle now and then, or what goes on a
+    box's side leaning on it now and then, clear of the face it leans on (V2-stage4b-0c.md 3.3, a leaning item's
+    sides): placed along the face's own axes, u and v, or along its
+    axis and round it, as on its upright side where that is clear of its foot; a cut blind or right through it.
+    Whether one was added to the plan."""
     faces = [key for key, face in part.flats.items() if key[1] == 0 and face.leans]
     faces += [key for key, side in part.rounds.items() if key[1] == 0 and side.leans]  # a boss's or a cylinder's
     if not faces or rng.random() >= _ON_LEANING_SIDE:
@@ -6429,9 +6525,14 @@ def _onto_leaning_side(rng: random.Random, k: int, plan: list[Feature], part: _P
     for _ in range(10):
         if key in part.rounds:  # a hole round it, along its axis and at an angle round it
             candidate = _side_hole(rng, k, key[0], part.rounds[key])
+            if around is not None and standing_ok and _hosts_standing(part, key[0]) and around.random() < _AROUND:
+                candidate = _side_standing(around, k, key[0], part.rounds[key])
+                candidate = _angled_now_and_then(around, candidate) or candidate
         else:
             candidate = replace(_feature(rng, k, key[0], part.flats[key], standing_ok
                                          and _hosts_standing(part, key[0])), own_axes=part.flats[key].axes)
+            if around is not None:  # leaning on it now and then (revision 26, item 5), from the same stream of its own
+                candidate = _leaned_now_and_then(around, candidate, part.flats[key]) or candidate
         try:
             render((*plan, candidate))
         except DoesNotFitError:

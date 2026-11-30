@@ -262,9 +262,19 @@ side it leans towards, its radius times tan(`tilt`); its ends and its
 middle are that side's, and its angles are as with it upright, leaned with
 it.
 
-Nothing leans on a leaning item's side, and nothing stands round its round
-side, for now; and an item leaning so far that its foot reaches all the way up its sides
-has none to take anything.
+What stands round a side (below, "On a round side": a boss, a post, a tab
+or a rib) stands round a leaning boss's or cylinder's too, as round its
+upright side less that band, at any angle, then leaned with it: its far
+face and its flat sides take things as such an item's do, leaned so; and
+where any corner of the box round it as it stands upright, leaned with
+the item, comes down to the face the item leans on, Forge asks whether it
+should be shorter or stand higher up the side. A hole, a boss or a post
+leans on a leaning box's side as on that side upright (above, "Leaning on
+the face": the material under it the box's size across it, a hole right
+through coming out on the side across), then leaned with the box; what
+leans so is asked about where it comes down to the face the box leans on,
+as what stands there is. An item leaning so far that its foot reaches all
+the way up its sides has none to take anything.
 
 ## On a round side
 

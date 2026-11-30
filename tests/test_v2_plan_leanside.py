@@ -8,11 +8,11 @@ leaning item's sides).
   rises on the side it leans towards; a hole round a leaning boss's or
   cylinder's side, along its axis and at an angle round it, the band its
   radius times its tilt's tan; every program's layout agrees.
-- **What isn't yet is said:** something leaning on a side, or standing
-  round a round one; what stands on a side reaching down to the face the
-  box leans on; a cut reaching into the band, a box leaning so far that its
-  foot reaches all the way up its sides, and a turned leaning box's
-  sides.
+- **What isn't yet is said:** what stands on a side reaching down to the
+  face the box leans on; a cut reaching into the band, a box leaning so far
+  that its foot reaches all the way up its sides, and a turned leaning
+  box's sides (something leaning on a side, or standing round a round one,
+  is made since revision 26's item 5).
 - **What is built is what was placed.** Each part built by the build loop,
   every face accounted for both ways, every check its spec compiles to
   passing; a cut right through comes out on the side across.
@@ -205,14 +205,9 @@ class WhatIsntYetIsSaid(unittest.TestCase):
         from v2_drafts import draft
 
         short = {"height": assumed("tall", 5.0)}
+        # What stands round its round side, and what leans on its flat sides, is made since revision 26's item 5
+        # (test_v2_plan_leanround.py, test_v2_plan_leanonside.py).
         for make, words, judged in (
-            (lambda b: [_leaning(b), _boss(b, "side")], "stands or leans nothing round it", True),
-            (lambda b: [_leaning(b, "post"), {**_hole(b, "+y"), "tilt": assumed("leaning", 10.0, "deg"),
-                                              "tilt_towards": {"choose": "+u", "from": {"assumed": "that way"}}}],
-             "leans nothing on its side", True),
-            (lambda b: [_leaning(b, "post"), {**_boss(b, "+y"), "tilt": assumed("leaning", 10.0, "deg"),
-                                              "tilt_towards": {"choose": "+u", "from": {"assumed": "that way"}}}],
-             "leans nothing on its side", True),
             # Under the side it leans over, 5 mm down it and 30 mm tall: its far end reaches the plate.
             (lambda b: [_leaning(b, "post"), {**_boss(b, "+x"), "height": assumed("tall", 30.0),
                                               "place": {"v": {"offset": assumed("down", -5.0)}}}],

@@ -631,12 +631,18 @@ class AndKeepsItsWay(unittest.TestCase):
 
     def test_the_generator_keeps_it(self) -> None:
         import numpy as np
-        from forge_eval.generator import GAP, Feature, _comes_out_alike, _Part
+        from forge_eval.generator import (
+            _NEXT_KEPT,
+            _WAY_WIDER,
+            Feature,
+            _comes_out_alike,
+            _Part,
+        )
         from forge_eval.truth import Prism, Step
 
         # A hole 4 mm across from a 10 mm slab's top, at a slant, its way (0.6, 0, -0.8): out of the slab's bottom all
         # across 14 mm in (its mouth's disc 1.2 mm higher at one side). Its way kept, from its mouth to a millimetre and
-        # the gap past where it comes out, its disc and the gap reaching 0.8 as far along x, all of it along y, 0.6 as
+        # the gap past where it comes out, its disc a tenth wider reaching 0.8 as far along x, all of it along y, 0.6 as
         # far along z.
         part = _Part()
         slab = Prism((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (50.0, 50.0), 0.0, 0.0, 10.0)
@@ -649,10 +655,10 @@ class AndKeepsItsWay(unittest.TestCase):
         self.assertAlmostEqual(depth, 14.0, places=3)
         ((who, lo, hi),) = part.ways
         self.assertEqual(who, "hole copy 3")
-        end = p - (depth + 1.0 + GAP) * out
+        end = p - (depth + _NEXT_KEPT) * out
         for k, share in enumerate((0.8, 1.0, 0.6)):
-            self.assertAlmostEqual(lo[k], min(p[k], end[k]) - (2.0 + GAP) * share, places=9)
-            self.assertAlmostEqual(hi[k], max(p[k], end[k]) + (2.0 + GAP) * share, places=9)
+            self.assertAlmostEqual(lo[k], min(p[k], end[k]) - (2.0 + _WAY_WIDER) * share, places=9)
+            self.assertAlmostEqual(hi[k], max(p[k], end[k]) + (2.0 + _WAY_WIDER) * share, places=9)
 
 
 ALL = {"through_all": True, "from": {"assumed": "through everything"}}

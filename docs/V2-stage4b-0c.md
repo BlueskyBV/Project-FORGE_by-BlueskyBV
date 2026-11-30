@@ -2875,7 +2875,14 @@ weren't failing before, seven on seeds 0 to 4,999 and four on 5,000 to
   (`_check_closed_swept`, `past`; through everything, so too, its box no
   wider). The generator keeps such a cut's way so (`_comes_out_alike`
   keeps each copy's in `_Part.ways`, in place of `turned_ways`, which read
-  it as the solver had). Tests: `tests/test_v2_plan_throughnext.py`
+  it as the solver had), its mouth a tenth of a millimetre wider than the
+  solver's (`_WAY_WIDER`; the gap kept generated part 4944's post off the
+  cone's side beside its hole, which the solver lets stand). Generated
+  part 2356's plan, kept in `REFUSED` since revision 16 for a revolution
+  the solver asked about beside a hole from a turned tab's side, was
+  refused by the same misreading: the revolution is 10 mm off the hole's
+  way, the plan is a part now, and it is no longer kept. Tests:
+  `tests/test_v2_plan_throughnext.py`
   (`AndKeepsItsWay`: a block past a turned post's side asked about, beside
   the post, by its mouth outside or made before it not; a boss under a
   ball seated in a plate where its hole comes out asked about, away from
@@ -2974,6 +2981,55 @@ built, each designed (and its decisions written here) when it is reached:
    hollowed leaning block's inside floor and the plate, which was said).
    The generator draws it through a hollowed leaning block's floor too
    (its `leant`).
+
+   *Its second part, what stands round a leaning item's round side
+   (designed and built 30 November 2026).* A boss, a post, a tab or a rib
+   stands round a leaning boss's or cylinder's side as round its side
+   upright, less the band along its foot (the side as it already is for a
+   hole round it), at any angle, then is leaned with the item: its box,
+   its faces and what is on them moved so, as what stands on a turned or
+   leaning item's face is. Every program already places, builds and judges
+   it so once the UNABLE goes (the solver's `_place_on_hosts`, the judge's
+   `_on_hosts`): what stands round a side placed upright, then moved by
+   the face's motion. What reaches down to the face the item leans on is
+   asked about, as what stands on a leaning box's side (`_clear_of_the_lean`:
+   every corner of the box round it upright, leaned). Nothing leans round a
+   side at all (a tilt is square to a flat face): the solver said so; the
+   judge refuses it now too, round a side, on a ball or on a cone. The
+   generator stands a boss or a post round a leaning boss's or cylinder's
+   side now and then (`_onto_leaning_side`, stream "forge-eval standing
+   round leaning sides", at any angle now and then), placed as round its
+   side upright and leaned with it (`_standing_round`'s `leaned`), kept
+   clear of the face the item leans on as the solver asks
+   (`_round_clear_of_the_lean`). A keyway round a leaning cylinder's side,
+   or round the side of what stands on a turned item's face, which every
+   program placed alike, failed its judge: the oracle made it upright, then
+   moved, but read its axis from its side as moved already, so moved it
+   twice (`OracleKind.steps` now hands it the side as upright, as a flat
+   face). Tests: `tests/test_v2_plan_leanround.py` (a boss with a hole in
+   its far end, a post, a tab, a rib, a circle of bosses, a keyway; a post
+   round a leaning boss; a keyway round a shaft on a turned block's side:
+   placed alike, built and judged, the second kernel agreeing, leaned a
+   degree more caught; reaching down to the plate asked about; a tilt
+   round a side a fault, the judge refusing it).
+
+   *Its third part, what leans on a leaning box's side (designed and built
+   30 November 2026).* A hole, a boss or a post leans on a leaning box's
+   side (or on a hollowed one's inside walls) as on that side upright,
+   then is leaned with the box: its own lean placed upright on the side
+   (its foot, its material, the box's size across the side, a hole right
+   through coming out on the side across, where it comes out on it as on
+   any face), then moved, its faces with it. Every program already does
+   so once the UNABLE goes (`_place_on_hosts`, `_on_hosts`); what reaches
+   down to the face the box leans on is asked about, as what stands on the
+   side is. The generator leans what it draws on a leaning box's side now
+   and then (`_onto_leaning_side`, its `around` stream, `_leaned_now_and_then`
+   on a side that `leans`), as on any face with the same material under
+   all of it (`_on_flat_leaning`), kept clear of the face the box leans on
+   by the box round its foot's and its top's corners, upright, leaned with
+   the box (`_leaning_side_clear`). Tests:
+   `tests/test_v2_plan_leanonside.py`. Item 5 is done: V2-gaps.md's
+   `_place_on_hosts` row keeps an item standing at an angle and the bound.
 6. **A turned item's floors and far faces over material that isn't the same
    under all of it** (`_turned_floor`, `_far_material`): its host's
    material, read where its host is upright and moved, under it, as over

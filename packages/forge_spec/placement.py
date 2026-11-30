@@ -3907,22 +3907,9 @@ def _place_on_hosts(item: Item, placed_item: Item, on: On, hosts: list[tuple[int
             # placed on as that face upright, then moved.
             # Through the next face, through everything and up to a face too (item 2b's third step): placed upright,
             # how deep along its axis where it is moved to. Round the side of what stands on one, as round any side.
+            # A leaning item's faces so too: what stands round its round side, what leans on its flat sides (revision
+            # 26, item 5).
             face = _upright(face)
-            host_item = layout.items.get(on.item)
-            if isinstance(face, SideFace) and host_item is not None and leaning(host_item) \
-                    and (not SOLVE[item.kind].cut or leaning(item)):  # fmt: skip
-                # A leaning item's round side (V2-stage4b-0c.md 3.3): only a hole square to it, which stays where the
-                # side is clear of its foot.
-                layout.issue("unable", at + (pointer("tilt") if leaning(item) else ""),
-                             f"{on.item} leans: Forge only cuts into its round side, square to it, and stands or leans "
-                             "nothing round it, for now")  # fmt: skip
-                return []
-            if isinstance(face, FlatFace) and not isinstance(face.depth_model, Slant) and host_item is not None \
-                    and leaning(host_item) and leaning(item):  # fmt: skip
-                # A leaning box's side: what is cut into it or stands on it, square to it (step 5's sides).
-                layout.issue("unable", at + pointer("tilt"),
-                             f"{on.item} leans: Forge leans nothing on its side, for now")  # fmt: skip
-                return []
         kind = _HOSTS[type(face)]
         named = _in_its_axes(item, face) if isinstance(face, FlatFace) else face
         layout.motion = motion

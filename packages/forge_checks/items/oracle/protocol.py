@@ -60,9 +60,11 @@ class OracleKind:
                 from dataclasses import replace
 
                 from forge_checks.moved import moved_node
-                from forge_checks.place import FlatFace
+                from forge_checks.place import FlatFace, RoundSide
 
-                upright = replace(face, local=None) if isinstance(face, FlatFace) else face
+                # Its face as with its item upright too (a keyway round the side of what stands on a turned item's
+                # face, or round a leaning cylinder's, read its axis there: revision 26, item 5).
+                upright = replace(face, local=None) if isinstance(face, (FlatFace, RoundSide)) else face
                 found += [replace(s, node=moved_node(s.node, copy.frame))
                           for s in self.copy_steps(item, copy.local, upright, making)]  # fmt: skip
                 key = (item.id, copy.index)
