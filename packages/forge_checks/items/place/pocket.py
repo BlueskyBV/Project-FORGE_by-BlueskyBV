@@ -35,13 +35,14 @@ class Pocket(PlaceKind):
 
     def round_frame(self, item: Item, direction: Vec, axis: str, layout: _Layout
                     ) -> tuple[str | None, tuple[str, str] | None, float]:  # fmt: skip
-        return None, None, self.round_mouth(item, layout).half[1]
+        return None, None, self.round_mouth(item, layout, axis).half[1]
 
     def round_copy(self, item: Item, side: RoundSide, host: tuple[str, int, str], index: int, point: Vec,
                    direction: Vec, up: str | None, axes: tuple[str, str] | None, layout: _Layout) -> Copy:  # fmt: skip
-        return round_floored(item, side, host, index, point, direction, layout, self.round_mouth(item, layout))
+        return round_floored(item, side, host, index, point, direction, layout,
+                             self.round_mouth(item, layout, side.axis))  # fmt: skip
 
-    def round_mouth(self, item: Item, layout: _Layout) -> Outline:
+    def round_mouth(self, item: Item, layout: _Layout, axis: str) -> Outline:
         """Its length round the side, its width along its axis; a round one's diameter (pocket.md, "Round a side")."""
         if _choice(item, "shape") == "circle":
             return Outline.disc(_mm(item, "diameter") / 2)

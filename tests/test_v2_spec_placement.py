@@ -212,7 +212,9 @@ class EveryFaceHasOneName(unittest.TestCase):
             # Right through a dome standing on something (one standing on nothing: revision 28, step 4).
             ([PLATE, item("c", "sphere", diameter=a(20), portion=pick("upper_half"), on=on("plate", "+z"))], "surface",
              "unable"),
-            (EXAMPLES["cone"], "side", "unable"),
+            # Right through a cone's side on through the end it stands on (out of its far side: revision 28, step 4).
+            ([PLATE, item("c", "cone", base_diameter=a(20), top_diameter=a(10), length=a(10), on=on("plate", "+z"))],
+             "side", "unable"),
             ([item("c", "sphere", diameter=a(20), portion=pick("whole"))], "-end", "fault"),
             ([item("c", "cone", base_diameter=a(20), top_diameter=a(0), length=a(10))], "+end", "fault"),
             ([PLATE, item("c", "pocket", on=on("plate", "+z"), shape=pick("circle"), diameter=a(10),

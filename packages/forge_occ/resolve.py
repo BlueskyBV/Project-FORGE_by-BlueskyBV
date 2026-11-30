@@ -36,7 +36,7 @@ from typing import Any
 from forge_numeric import scalar as fs
 from forge_plan.planner import _plan
 from forge_plan.tools import CARRY
-from forge_spec.draft import Item, PartSpec, read_draft
+from forge_spec.draft import Choice, Item, PartSpec, read_draft
 from forge_spec.ends import ThroughNext, end_of
 from forge_spec.geometry import FlatFace, SideFace
 from forge_spec.items.solve import SOLVE
@@ -183,12 +183,15 @@ def _comes_out(made: Any, item: Item, instance: Instance, layout: Layout) -> flo
         e1, e2 = tuple(float(x) for x in frame.u), tuple(float(x) for x in frame.v)
         outline = _mouth(item, layout, face.axes)
     elif isinstance(face, SideFace) and item.id not in layout.diameters:
-        # A keyway (revision 28, step 4): its outline on the plane touching the side along the line through its point,
-        # its width round the side and its length along the side's axis (where it is: moved with what it stands on).
+        # A keyway or a pocket (revision 28, step 4): its outline on the plane touching the side along the line through
+        # its point, its first axis round the side (named by the axis a slot running round it runs along), its second
+        # along the side's axis (where it is: moved with what it stands on).
         axis = tuple(float(x) for x in face.frame.n)  # moved with it, where it is
         e1 = (axis[1] * n[2] - axis[2] * n[1], axis[2] * n[0] - axis[0] * n[2], axis[0] * n[1] - axis[1] * n[0])
         e2 = axis
-        outline = _mouth(item, layout, (face.reference[0], face.axis))
+        runs = item.get("along")
+        first = runs.value if isinstance(runs, Choice) and runs.value != face.axis else face.reference[0]
+        outline = _mouth(item, layout, (first, face.axis))
     else:  # round a side, on a ball's surface or a cone's side (item 2b's third step): a hole, its mouth a disc
         hole = layout.diameters.get(item.id)
         if hole is None:

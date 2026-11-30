@@ -59,9 +59,23 @@ its depth from the bore's surface there; no deeper than the least of the
 wall under it, at its long edges (`√(R² − (width/2)²) − r`, `R` the
 outside's radius, `r` the bore's); `through`, out through the wall.
 
-Not yet: one running round the side, or on a round-ended tab's end. Its
-`top` edge, where its walls and ends meet the side, is rounded or
-chamfered as any edge is.
+A slot may also run **round the side** (revision 28, step 4): `along` an
+axis square to the side's (either), its outline on the same plane, its
+`length` round the side and its `width` along the side's axis, as a
+rectangular pocket's there is, its ends round or square at its ends round
+the side. It is cut as a keyway is, to a depth, `through` (across a solid
+rod; out of a tube's wall until it is in the bore all across, `R −
+√(r² − (length/2)²)`), through the next face, through everything or up to
+a face, its copies in a circle; its depth's least under it at its ends
+round the side.
+
+From outside, a slot's walls facing round the side start where the side
+falls away under its edges round it, `R − √(R² − h²)` in (`h` half its
+size round the side): a slot no deeper than that would have them in the
+air, a flat narrower round the side than it says, and Forge asks.
+
+Not yet: one on a round-ended tab's end. Its `top` edge, where its walls
+and ends meet the side, is rounded or chamfered as any edge is.
 
 ## Fields
 

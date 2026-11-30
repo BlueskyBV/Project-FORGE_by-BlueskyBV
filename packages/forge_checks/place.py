@@ -1848,8 +1848,9 @@ def _on_hosts(item: Item, on: On, layout: _Layout) -> tuple[Copy, ...]:
                 # A keyway or a pocket round the side of what stands on one (revision 28, step 4): so, its side's axis
                 # moved too.
                 assert isinstance(upright, RoundSide)
-                moved = _with_depth(moved, _next_floored(item, _round_mouth(item, layout), motion.vector(upright.frame.n),
-                                                         moved.point, moved.direction, layout))  # fmt: skip
+                moved = _with_depth(moved, _next_floored(item, _round_mouth(item, layout, upright.axis),
+                                                         motion.vector(upright.frame.n), moved.point, moved.direction,
+                                                         layout))  # fmt: skip
             elif isinstance(end_of(item), ThroughNext) and _entry(item.kind).taken:
                 # Round the side of what stands on one: from where it is moved to, round its mouth.
                 moved = _with_depth(moved, _next_round(item, moved.point, moved.direction,
@@ -2566,9 +2567,9 @@ def _next_floored(item: Item, mouth: Outline, axis: Vec, point: Vec, direction: 
     return _comes_out(item, base, n, oracle(layout.spec, _made_so_far(layout)), layout)
 
 
-def _round_mouth(item: Item, layout: _Layout) -> Outline:
+def _round_mouth(item: Item, layout: _Layout, axis: str) -> Outline:
     """A keyway's or a pocket's outline round a side (:func:`round_floored`): as its kind places it."""
-    return _entry(item.kind).round_mouth(item, layout)
+    return _entry(item.kind).round_mouth(item, layout, axis)
 
 
 def _next_round(item: Item, point: Vec, direction: Vec, radius: float, layout: _Layout) -> float:
@@ -2944,9 +2945,7 @@ def _cone_copies(item: Item, cone: RoundCone, host: tuple[str, int, str], layout
     pattern = place.pattern if place else None
     if pattern is not None and not _pattern_entry(pattern.kind).round:
         raise PlaceError(item.id, f"round a cone, only a circle or arc of copies, not a {pattern.kind}")
-    if entry.taken and _through(item) and not isinstance(end_of(item), ThroughNext):
-        raise PlaceError(item.id, "a hole into a cone's side is blind, through the next face or through everything, "
-                         "for now")  # fmt: skip
+    right_through = entry.taken and _through(item) and not isinstance(end_of(item), ThroughNext)
     start = _angle(place.angle) if place is not None and place.angle is not None else 0.0
     angles = [start]
     if pattern is not None:
@@ -2973,6 +2972,13 @@ def _cone_copies(item: Item, cone: RoundCone, host: tuple[str, int, str], layout
     along = _anchor(item, positions.get(axis), cone.length / 2, (-reach_along, reach_along))
     if abs(along) + reach_along > cone.length / 2 + TOL:
         raise PlaceError(item.id, f"{along:g} mm along the cone from its middle, it runs past the side's end")
+    through = 0.0
+    if right_through:  # out of the cone all across, by its far side or a free end (revision 28, step 4)
+        through, (low, high) = _cone_through(cone, along, reach)
+        if (cone.joined == "start" and low < TOL) or (cone.joined == "end" and high > cone.length - TOL):
+            raise PlaceError(item.id, "right through a cone's side, it would go on through the end the cone stands "
+                             "on, into what it stands on; Forge cuts right through only out of its far side or a free "
+                             "end, for now")  # fmt: skip
     made = []
     for n, angle in enumerate(angles):
         index = first + n
@@ -2983,6 +2989,7 @@ def _cone_copies(item: Item, cone: RoundCone, host: tuple[str, int, str], layout
                      if isinstance(end_of(item), ThroughNext)
                      else _everything_at(here.origin, here.n, layout) if isinstance(end_of(item), ThroughEverything)
                      else _up_to_at(item, here.origin, here.n, layout) if isinstance(end_of(item), UpToFace)
+                     else through if right_through
                      else _mm(item, "depth"))  # fmt: skip
             made.append(Copy(item.id, index, host, here.origin, here.n, None, span=(0.0, depth)))
             continue
@@ -3002,6 +3009,45 @@ def _cone_copies(item: Item, cone: RoundCone, host: tuple[str, int, str], layout
             motion = turned if motion is None else turned.after(motion)
         made.append(copy if motion is None else _moved_copy(copy, motion, layout))
     return made
+
+
+def _cone_through(cone: RoundCone, along: float, radius: float) -> tuple[float, tuple[float, float]]:
+    """How deep a hole of ``radius`` right through a cone's side at ``along`` from its middle goes (revision 28, step 4;
+    hole.md, "On a cone's side"), and how far along its axis from its start the hole reaches, least and most.
+
+    In the plane through its point and the axis, the cone is the region ``-x - k z <= r0``, ``x - k z <= r0``, ``0 <= z
+    <= L`` (``x`` out along the radius, ``z`` along the axis from its start); the hole's lines there start on its side
+    (the plane touching it there runs along its slope) and leave by whichever boundary they meet first, a straight
+    function of where across the hole they start. Off that plane they leave sooner (the cone is convex and the same
+    either side of it), so the most of those least, at either edge of the hole or where two boundaries change over,
+    is how far in it is out all across."""
+    k = cone.slope
+    lc, ls = cone.lean
+    x0, z0 = cone.radius_at(along), cone.length / 2 + along
+    way = (-lc, ls)  # in, in that plane
+    bounds = [((-1.0, -k), cone.start_radius), ((1.0, -k), cone.start_radius), ((0.0, -1.0), 0.0),
+              ((0.0, 1.0), cone.length)]  # fmt: skip
+
+    def leaves(across: float) -> list[float]:
+        x, z = x0 + ls * across, z0 + lc * across  # up its slope
+        found = []
+        for (a, b), c in bounds:
+            heading = a * way[0] + b * way[1]
+            if heading > 1e-12:
+                found.append((c - a * x - b * z) / heading)
+        return found
+
+    lo, hi = leaves(-radius), leaves(radius)
+    candidates = [-radius, radius]
+    for i in range(len(lo)):
+        for j in range(i + 1, len(lo)):
+            # Each straight across the hole: where the two meet, if within it.
+            gap_lo, gap_hi = lo[i] - lo[j], hi[i] - hi[j]
+            if gap_lo * gap_hi < 0.0:
+                candidates.append(-radius + 2 * radius * gap_lo / (gap_lo - gap_hi))
+    depth = max(min(leaves(w)) for w in candidates)
+    near, far = z0 - radius * lc, z0 + radius * lc
+    return depth, (min(near, near + depth * ls), max(far, far + depth * ls))
 
 
 def _with_depth(copy: Copy, depth: float) -> Copy:

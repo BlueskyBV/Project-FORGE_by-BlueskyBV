@@ -719,6 +719,8 @@ class _Cone:
     #: What is on it: each copy's angle round it (degrees), how far round it its foot reaches either way from its point
     #: (degrees, at its narrowest), where along it (from its start) and how far along its axis either way.
     taken: list[tuple[float, float, float, float]] = field(default_factory=list)
+    #: Standing on something (not the first body): an end of it joined to what it stands on.
+    standing: bool = False
 
     @functools.cached_property
     def frame(self) -> _FaceFrame:
@@ -3088,8 +3090,9 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
     """A hole, a boss or a post on a cone's side (item 3b's third step; place.md, "On a cone's side"): at its angle round
     the axis and its place along it, as round a side, or a circle of them there; along the cone's normal, a hole's
     depth from its point, a standing one's height out of it, its foot carried into the cone twice as far as the side
-    falls away under its farthest reach, at its narrowest. Its faces take nothing, for now. A hole is blind. What it is
-    made of is kept clear of everything else made but the cone and what the cone stands on."""
+    falls away under its farthest reach, at its narrowest. Its faces take nothing, for now. A hole is blind, through the
+    next face or through everything, or, one alone, right through a cone that is the first body (revision 28, step 4).
+    What it is made of is kept clear of everything else made but the cone and what the cone stands on."""
     entry = _draw(f.kind)
     if not entry.on_curved:
         raise DoesNotFitError(f"{f.id}: on a cone's side, a hole, a boss or a post")
@@ -3102,8 +3105,9 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
     cut = entry.cut_out
     nxt = cut and f.end is not None and f.end.next  # through the next face (item 2b's third step)
     everything = cut and f.end is not None and f.end.face is None and not f.end.next  # through everything, too
-    if cut and f.depth is None and not nxt and not everything:
-        raise DoesNotFitError(f"{f.id}: a hole into a cone's side is blind, through the next face or through everything")
+    through = cut and f.depth is None and not nxt and not everything  # right through it (revision 28, step 4)
+    if through and f.pattern is not None:
+        raise DoesNotFitError(f"{f.id}: right through a cone's side, one hole")
     s = f.sizes
     if cut or entry.round_foot:
         h1 = h2 = s["diameter"] / 2
@@ -3129,12 +3133,30 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
         if strict and not found[1]:
             raise DoesNotFitError(_TOO_LITTLE_AIR.format(f.id))
     alls = _everything_round(f, [cone.ways(a, along) for a in angles], h1, part, strict) if everything else None
+    through_depth = 0.0
+    if through:
+        # Right through it (revision 28, step 4): out of the cone all across, by its far side or an end, the same all
+        # round it; a cone that is the first body only (its ends free: what it stands on, and what that is beside, aren't
+        # the generator's to keep clear). How far a line of it is in the cone is concave across it, most on the plane
+        # through its point and the axis, there up its slope: found by thirds, to a micron.
+        if cone.standing:
+            raise DoesNotFitError(f"{f.id}: right through a cone's side, a cone that is the first body only")
+        p, normal, around, slant = cone.ways(0.0, along)
+
+        def in_it(w: float) -> float:  # how far the line ``w`` up the slope from its point is in the cone
+            return float(cone.exit((p + w * slant)[None, :], -normal)[0])
+
+        lo_w, hi_w = -h1, h1
+        for _ in range(40):
+            a, b = lo_w + (hi_w - lo_w) / 3, hi_w - (hi_w - lo_w) / 3
+            lo_w, hi_w = (a, hi_w) if in_it(a) < in_it(b) else (lo_w, b)
+        through_depth = max(in_it(-h1), in_it(h1), in_it((lo_w + hi_w) / 2))
     if strict:
         foot = reach_along + carry * abs(ls)
         if along - foot < 2 * GAP or along + foot > cone.length - 2 * GAP:
             raise DoesNotFitError(f"{f.id} runs past the end of {cone.key[0]}'s side")
         margin = math.degrees(GAP / narrowest)
-        if cut and not nxt and not everything:
+        if cut and not nxt and not everything and not through:
             p, normal, around, slant = cone.ways(0.0, along)
             rim = [p + h1 * (c * around + si * slant) for c, si in (_cos_sin(a) for a in range(0, 360, 5))]
             least = float(np.min(cone.exit(np.asarray(rim), -normal)))
@@ -3142,7 +3164,7 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
                 raise DoesNotFitError(f"{f.id} is deeper than the cone under it")
         # Apart from the rest on the cone where they come closest: at their feet, and holes where they reach deepest.
         deep = (narrowest - (max(alls) if alls is not None else found[0] if found is not None
-                             else float(f.depth or 0.0)) * lc if cut else narrowest)  # fmt: skip
+                             else through_depth if through else float(f.depth or 0.0)) * lc if cut else narrowest)  # fmt: skip
         mine = [(a, spread, along, foot) for a in angles]
         for k, here in enumerate(mine):
             for other in cone.taken + mine[:k]:
@@ -3161,15 +3183,18 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
         copy_index = index + k
         corner = h1 if (cut or entry.round_foot) else 0.0
         if cut:
-            depth = alls[k] if alls is not None else found[0] if found is not None else float(f.depth or 0.0)
+            depth = (alls[k] if alls is not None else found[0] if found is not None else through_depth if through
+                     else float(f.depth or 0.0))  # fmt: skip
             solid = Prism(_t(p), _t(around), _t(slant), _t(normal), (h1, h2), corner, -depth, 0.0)
-            past = everything or (found is not None and found[1])  # out into air past its far end
+            past = everything or through or (found is not None and found[1])  # out into air past its far end
             step = Step(f.id, copy_index, False, solid, (REACH if past else 0.0, REACH))
         else:
             solid = Prism(_t(p), _t(around), _t(slant), _t(normal), (h1, h2), corner, -carry, s["height"])
             step = Step(f.id, copy_index, True, solid, (REACH, 0.0))
         if strict and not everything:  # through everything goes through what is behind it, all across (above)
-            lo, hi = bounds(replace(solid, low=0.0)) if not cut else bounds(solid)
+            # Right through, with the air it is carried into past it, which nothing else is in.
+            lo, hi = (bounds(replace(solid, low=0.0)) if not cut
+                      else bounds(replace(solid, low=-(depth + REACH))) if through else bounds(solid))  # fmt: skip
             for earlier in (*part.steps, *part.late):
                 its_lo, its_hi = bounds(earlier.solid)
                 if earlier.item not in beside and np.all(lo <= its_hi) and np.all(its_lo <= hi):
@@ -3386,7 +3411,7 @@ def _standing_cone(
         key = (f.id, index, "side")
         forward = way[0] == "+"
         part.cones[key] = _Cone(key, way[1], base.copy() if forward else base + length * n, length,
-                                rb if forward else rt, rt if forward else rb)  # fmt: skip
+                                rb if forward else rt, rt if forward else rb, standing=True)  # fmt: skip
 
 
 def _standing_profile(
@@ -5990,6 +6015,8 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
             _everything_now_and_then(random.Random(f"forge-eval through everything round {seed} {k}"), len(plan) - 1,
                                      plan, part)  # fmt: skip
             _curved_up_to_now_and_then(random.Random(f"forge-eval up to round {seed} {k}"), len(plan) - 1, plan)
+            # Right through it now and then (revision 28, step 4), from a stream of its own.
+            _through_cone_now_and_then(random.Random(f"forge-eval through cones {seed} {k}"), len(plan) - 1, plan)
             continue
         if _onto_end(random.Random(f"forge-eval on round ends {seed} {k}"), k, plan, part, len(plan) < size):
             continue
@@ -6011,7 +6038,8 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
             continue
         if _onto_keyway(random.Random(f"forge-eval keyways {seed} {k}"), k, plan, part,
                         random.Random(f"forge-eval keyway ends {seed} {k}"),
-                        random.Random(f"forge-eval round pockets {seed} {k}")):  # fmt: skip
+                        random.Random(f"forge-eval round pockets {seed} {k}"),
+                        random.Random(f"forge-eval slots round {seed} {k}")):  # fmt: skip
             continue
         if _onto_bore(random.Random(f"forge-eval bores {seed} {k}"), k, plan, part,
                       random.Random(f"forge-eval bore keyways {seed} {k}")):  # fmt: skip
@@ -6490,6 +6518,27 @@ def _ball_item(rng: random.Random, k: int, host: str, ball: _Ball, standing_ok: 
 
 #: How often the generator puts a hole, a boss or a post on a cone's side, where there is one (item 3b's third step).
 _ON_CONE = 0.6
+#: How often a blind hole just drawn there, one copy, not ended so already, goes right through the cone instead
+#: (revision 28, step 4).
+_THROUGH_CONE = 0.3
+
+
+def _through_cone_now_and_then(rng: random.Random, at: int, plan: list[Feature]) -> None:
+    """Now and then a blind hole just drawn on a cone's side, one copy, not ended by a condition already, goes right
+    through the cone (revision 28, step 4), from a stream of its own (a seed that sends none so stays as it was drawn):
+    out of it all across, by its far side or an end, a cone that is the first body. Where that doesn't fit, it is as
+    drawn."""
+    f = plan[at]
+    if rng.random() >= _THROUGH_CONE or not _draw(f.kind).cut_out or f.depth is None or f.end is not None \
+            or f.pattern is not None:  # fmt: skip
+        return
+    trial = [*plan]
+    trial[at] = replace(f, depth=None)
+    try:
+        render(tuple(trial))
+    except DoesNotFitError:
+        return
+    plan[at] = trial[at]
 
 
 def _onto_cone(rng: random.Random, k: int, plan: list[Feature], part: _Part, standing_ok: bool) -> bool:
@@ -6878,18 +6927,20 @@ _KEYWAY, _KEYWAY_EVERYTHING = 0.15, 0.3
 
 
 def _onto_keyway(rng: random.Random, k: int, plan: list[Feature], part: _Part, ends: random.Random | None = None,
-                 pockets: random.Random | None = None) -> bool:  # fmt: skip
+                 pockets: random.Random | None = None, rounds: random.Random | None = None) -> bool:  # fmt: skip
     """Now and then, from a stream of its own, a keyway along a rod's side (slot.md, "Round a side"): a slot along its
     axis, at an angle round it (now and then a circle of them), blind or right through; one through, now and then,
     from a stream of its own (``ends``), through everything (revision 28, step 4); now and then, from another
-    (``pockets``), a pocket there instead (:func:`_onto_round_pocket`), or the keyway where none fits. Whether one was
-    added."""
+    (``pockets``), a pocket there instead (:func:`_onto_round_pocket`), or, from another (``rounds``), a slot running
+    round the side (:func:`_onto_round_slot`), or the keyway where none fits. Whether one was added."""
     sides = [key for key, side in part.rounds.items() if key[1] == 0 and key[2] == "side" and not side.leans
              and side.half is None and not side.footed]  # fmt: skip
     if not sides or rng.random() >= _KEYWAY:
         return False
     key = rng.choice(sides)
     if pockets is not None and pockets.random() < _ROUND_POCKET and _onto_round_pocket(pockets, k, plan, part, key):
+        return True
+    if rounds is not None and rounds.random() < _SLOT_ROUND and _onto_round_slot(rounds, k, plan, part, key):
         return True
     side = part.rounds[key]
     for _ in range(10):
@@ -6903,6 +6954,36 @@ def _onto_keyway(rng: random.Random, k: int, plan: list[Feature], part: _Part, e
                             {"along": side.axis, "ends": "round" if rng.random() < 0.7 else "square"}, None,
                             {side.axis: _position(rng, side.axis, side.length * 0.25, False)},
                             _q(rng.uniform(0, 359), 0.5), pattern, end=end)  # fmt: skip
+        try:
+            render((*plan, candidate))
+        except DoesNotFitError:
+            continue
+        plan.append(candidate)
+        return True
+    return False
+
+
+#: How often, where a keyway would be cut (:func:`_onto_keyway`) and no pocket is, a slot running round the rod's side
+#: is cut instead (slot.md, "Round a side"), from a stream of its own; and how often it goes right through.
+_SLOT_ROUND, _SLOT_ROUND_THROUGH = 0.3, 0.3
+
+
+def _onto_round_slot(rng: random.Random, k: int, plan: list[Feature], part: _Part, key: tuple[str, int, str]) -> bool:
+    """A slot running round a rod's side (slot.md, "Round a side"; V2-stage4b-0c.md 3.5, revision 28, step 4), drawn
+    from ``rng``: along an axis square to the side's, its length round the side and its width along its axis, round or
+    square ended, at an angle round it (now and then a circle of them), blind or right through (across a solid rod; a
+    window in a tube's wall). Whether one was added."""
+    side = part.rounds[key]
+    for _ in range(10):
+        wide = _q(rng.uniform(1.5, max(1.6, min(side.length / 3, 8.0))))
+        long = _q(wide + rng.uniform(0.5, max(0.6, min(side.radius, 12.0))))
+        depth = None if rng.random() < _SLOT_ROUND_THROUGH else _q(rng.uniform(0.5, max(0.6, 0.5 * side.radius)))
+        pattern = Pattern("circle", {}, {"count": rng.choice([2, 3, 4])}) if depth is not None and rng.random() < 0.2 \
+            else None
+        candidate = Feature(f"i{k}", "slot", {"length": long, "width": wide}, (key[0], "side"), depth,
+                            {"along": rng.choice(TURN_AXES[side.axis]), "ends": "round" if rng.random() < 0.6 else "square"},
+                            None, {side.axis: _position(rng, side.axis, side.length * 0.25, False)},
+                            _q(rng.uniform(0, 359), 0.5), pattern)  # fmt: skip
         try:
             render((*plan, candidate))
         except DoesNotFitError:

@@ -11,7 +11,8 @@
 # mode pair:        the same seeds on this commit's code (fin) and on the branch named by base, one after
 #                   the other on the same runner, so both sides of every comparison come from one machine.
 # mode tests:       the test files named by tests (all: every tests/test_*.py), one pytest process each,
-#                   split over the shards, on this commit (and on base when given), each with its peak memory.
+#                   split over the shards by their seconds last time (.github/test_shard.py), on this commit
+#                   (and on base when given), each with its peak memory and its slowest tests.
 # mode pypair:      the same seeds on this commit's code under CPython 3.13.18 (base) and under the Python
 #                   named by python (fin), one after the other on the same runner (the fingerprint harness).
 # mode pyexit:      the same, with stage 4's exit harness (tests/v2_exit4.py) on a contiguous seed range
@@ -214,14 +215,13 @@ jobs:
           mkdir -p out
           [ "$TESTS" = "all" ] && TESTS=$(cd fin && ls tests/test_*.py)
           N=$SHARDS; [ "$N" -gt 20 ] && N=20; [ "$N" -lt 1 ] && N=1  # as the plan job caps them
-          MINE=""; i=0
-          for f in $TESTS; do [ $((i % N)) -eq "$SHARD" ] && MINE="$MINE $f"; i=$((i + 1)); done
+          MINE=$(cd fin && python .github/test_shard.py "$N" "$SHARD" $TESTS)  # by each file's seconds last time
           SIDES="fin"; [ -n "$BASE" ] && [ "$BASE" != "none" ] && SIDES="base fin"
           for side in $SIDES; do
             for f in $MINE; do
               [ -f "$side/$f" ] || { echo "$side $f absent" >> out/tests.txt; continue; }
               log="$GITHUB_WORKSPACE/out/$side-$(basename $f .py).log"
-              (cd $side && PYTHONPATH=packages python -c "import resource, subprocess, sys; rc = subprocess.call([sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider', sys.argv[1]], stdout=open(sys.argv[2], 'w'), stderr=subprocess.STDOUT); print(rc, resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss)" "$f" "$log") > out/rcrss.txt
+              (cd $side && PYTHONPATH=packages python -c "import resource, subprocess, sys; rc = subprocess.call([sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider', '--durations=30', sys.argv[1]], stdout=open(sys.argv[2], 'w'), stderr=subprocess.STDOUT); print(rc, resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss)" "$f" "$log") > out/rcrss.txt
               echo "$side $f rc_and_maxrss_kb $(cat out/rcrss.txt) $(tail -n 1 "$log")" >> out/tests.txt
             done
           done

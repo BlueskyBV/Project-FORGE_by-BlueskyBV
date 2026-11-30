@@ -669,9 +669,13 @@ def flat_cut_chains(
     face = placed.face(copy.host) if copy.host is not None else None
     fill = which == "bottom"
     n_f = np.asarray(copy.direction, dtype=float)
+    axes = copy.axes or ("", "")
     if fill and isinstance(face, RoundSide) and copy.axes is None:
         a = np.asarray(face.placed_frame.n, dtype=float)
         flat = _frame(copy.point, np.cross(a, -n_f), a)
+        # Its first axis round the side (named by the axis a slot running round it runs along), its second its axis.
+        runs = _choice(item, "along")
+        axes = (runs if runs is not None and runs != face.axis else "", face.axis)
     else:
         found = round_rim(item, copy, which, placed, size)
         if found is not None:
@@ -684,7 +688,7 @@ def flat_cut_chains(
     return (
         [
             _outline_chain(
-                flat, entry.outline(item, copy.axes or ("", "")).pieces(), z, sign, fill, fill
+                flat, entry.outline(item, axes).pieces(), z, sign, fill, fill
             )
         ],
         fill,

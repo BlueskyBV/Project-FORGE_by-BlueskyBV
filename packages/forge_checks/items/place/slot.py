@@ -35,20 +35,21 @@ class Slot(PlaceKind):
 
     def round_frame(self, item: Item, direction: Vec, axis: str, layout: _Layout
                     ) -> tuple[str | None, tuple[str, str] | None, float]:  # fmt: skip
-        along = _choice(item, "along")
-        if along != axis:
-            raise PlaceError(item.id, f"round a side, a slot runs along the side's axis {axis}, for now, not {along}")
-        return None, None, _mm(item, "length") / 2
+        return None, None, self.round_mouth(item, layout, axis).half[1]
 
     def round_copy(self, item: Item, side: RoundSide, host: tuple[str, int, str], index: int, point: Vec,
                    direction: Vec, up: str | None, axes: tuple[str, str] | None, layout: _Layout) -> Copy:  # fmt: skip
-        return round_floored(item, side, host, index, point, direction, layout, self.round_mouth(item, layout))
+        return round_floored(item, side, host, index, point, direction, layout,
+                             self.round_mouth(item, layout, side.axis))  # fmt: skip
 
-    def round_mouth(self, item: Item, layout: _Layout) -> Outline:
-        """A keyway's (slot.md, "Round a side"): its width round the side, its length along its axis."""
+    def round_mouth(self, item: Item, layout: _Layout, axis: str) -> Outline:
+        """Round a side (slot.md, "Round a side"): a keyway's width round the side, its length along its axis; one
+        running round it (along an axis square to the side's), its length round it, its width along its axis."""
         width, length = _mm(item, "width"), _mm(item, "length")
         r = width / 2 if _choice(item, "ends") == "round" else 0.0
-        return Outline.rect(width / 2, length / 2, corners=(r, r, r, r))
+        if _choice(item, "along") == axis:
+            return Outline.rect(width / 2, length / 2, corners=(r, r, r, r))
+        return Outline.rect(length / 2, width / 2, corners=(r, r, r, r))
 
     def footprint(
         self, item: Item, diameters: Mapping[str, float], axes: tuple[str, str]

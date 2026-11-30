@@ -431,10 +431,20 @@ along the cone's axis and an angle round it.
 - A `circle` or an `arc` of copies goes round the axis at its place along
   it.
 - What it covers must stay on the side, short of the cone's ends; it must
-  be narrower than the cone where it is; and a hole is blind, no deeper
+  be narrower than the cone where it is; and a blind hole is no deeper
   than the least material under its mouth (the cone is convex, so that is
-  at its rim, where the far side or an end comes first). A hole right
-  through a cone's side waits, for now.
+  at its rim, where the far side or an end comes first).
+- A hole **right through** a cone's side goes in until it is out of the
+  cone all across. In the plane through its point and the cone's axis its
+  lines go furthest (the cone is convex, and the same either side of that
+  plane); each starts on the side (the plane touching a cone touches it
+  all along its slope) and leaves by the far side or an end, a straight
+  function of where up the slope it starts, so the most of those is at an
+  edge of the hole or where the far side and an end change over: that is
+  its depth. It comes out of the cone's far side, or a free end; on
+  through the end the cone stands on, into what it stands on, waits, for
+  now (through the next face or through everything is how), and out of a
+  free end under what stands there is asked about.
 - Only holes, bosses and posts go on a cone's side, for now.
 
 ## Concentric

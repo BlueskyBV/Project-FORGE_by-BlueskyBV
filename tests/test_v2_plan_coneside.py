@@ -7,7 +7,7 @@ third step).
   slope and turned about the axis by the rest: its point, its direction;
   every program's layout agrees.
 - **What isn't built yet, or doesn't fit, is said:** a tab on a cone, a hole
-  right through its side, a latitude, the face's own u and v, a boss past
+  right through its side on into what it stands on, a latitude, the face's own u and v, a boss past
   its end, one as wide as the cone where it is, a hole deeper than the cone
   under it.
 - **What is built is what was placed.** A boss at 30 degrees, a post at 200
@@ -199,7 +199,8 @@ class WhatIsntBuiltYetOrDoesntFitIsSaid(unittest.TestCase):
         through = {"through": True, "from": {"assumed": "through"}}
         for make, kind, words in (
             (lambda b: [_cone(b), _on(b, "tab", 30.0)], "unable", "Forge cuts round holes and stands bosses and posts"),
-            (lambda b: [_cone(b), {**_on(b, "hole", 30.0), "depth": through}], "unable", "blind hole into a cone's side"),
+            (lambda b: [_plate(b), _cone(b, 24.0, 8.0, 25.0, on="plate"), {**_on(b, "hole", 160.0, -8.0), "depth": through}],
+             "unable", "would go on through the end it stands on"),
             (lambda b: [_cone(b), {**_on(b, "boss"), "place": {"latitude": assumed("up", 30.0, "deg")}}], "fault",
              "a latitude places on a ball's surface"),
             (lambda b: [_cone(b), {**_on(b, "boss"), "place": {"u": {"offset": assumed("o", 2.0)}}}], "fault",

@@ -106,7 +106,7 @@ def _round_pocket(chain: Chain, item: Item, copy: Instance, face: SideFace, mout
     (:func:`~forge_plan.items.plan.slot.round_floored`)."""
     from forge_plan.items.plan.slot import keyway_frame, round_depth, round_floored
 
-    halves = ENTRY.round_halves(item)
+    halves = ENTRY.round_halves(item, face.axis)
     depth = round_depth(item, copy, face, halves[0])
     if _choice(item, "shape") == "circle":
         op, params = "profile_circle", {"diameter": length(2 * halves[0])}
@@ -150,7 +150,7 @@ class Pocket(CutPlan):
         return any(isinstance(face := ctx.face(copy), SideFace) and face.outward
                    for copy in ctx.layout.instances.get(item.id, []))  # fmt: skip
 
-    def round_halves(self, item: Item) -> tuple[float, float]:
+    def round_halves(self, item: Item, axis: str) -> tuple[float, float]:
         """Its length round the side and its width along its axis, halved; a round one's radius."""
         if _choice(item, "shape") == "circle":
             r = _mm(item, "diameter") / 2

@@ -88,8 +88,9 @@ class PlanKind:
         """Whether it goes into a round side from outside, its definition's tool touching the side along a line (5.2)."""
         return False
 
-    def round_halves(self, item: Item) -> tuple[float, float]:
-        """A flat-floored cut's half sizes round a side (:attr:`flat_round`): round it, and along its axis."""
+    def round_halves(self, item: Item, axis: str) -> tuple[float, float]:
+        """A flat-floored cut's half sizes round a side (:attr:`flat_round`) whose axis is ``axis``: round it, and along
+        its axis."""
         raise PlanError(f"a {item.kind} isn't cut round a side square to the plane touching it", item=item.id)
 
     def body_tool(

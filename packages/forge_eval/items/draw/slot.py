@@ -69,12 +69,13 @@ class Slot(DrawKind):
 
 
     def on_round(self, f: Feature, side: _Round, index: int, part: _Part, strict: bool) -> list[Copy]:
-        """A keyway round a rod's side (slot.md, "Round a side"): along its axis, its width round it
-        (:func:`round_floored`)."""
-        if f.choices.get("along") != side.axis:
-            raise DoesNotFitError(f"{f.id}: a keyway runs along a rod's side")
-        long, wide = f.sizes["length"] / 2, f.sizes["width"] / 2
-        return round_floored(f, side, index, part, strict, long, wide, wide if f.choices["ends"] == "round" else 0.0)
+        """A slot round a rod's side (slot.md, "Round a side"): a keyway, along its axis, its width round it; or one
+        running round it, along an axis square to the side's, its length round it (:func:`round_floored`)."""
+        length, width = f.sizes["length"] / 2, f.sizes["width"] / 2
+        corner = width if f.choices["ends"] == "round" else 0.0
+        if f.choices.get("along") == side.axis:
+            return round_floored(f, side, index, part, strict, length, width, corner)
+        return round_floored(f, side, index, part, strict, width, length, corner)
 
     def on_bore(self, f: Feature, key: tuple[str, int, str], side: _Round, index: int, part: _Part,
                 strict: bool) -> list[Copy]:  # fmt: skip
@@ -140,6 +141,9 @@ def round_floored(f: Feature, side: _Round, index: int, part: _Part, strict: boo
             raise DoesNotFitError(f"{f.id} is deeper than the rod or its wall, here")
         if wide > side.radius / 2:
             raise DoesNotFitError(f"{f.id} is too wide for the rod, here")
+        if f.depth is not None and f.depth < side.radius - math.sqrt(side.radius * side.radius - wide * wide) + GAP:
+            # Its walls round the side would be in the air, past where the side falls away under its edges.
+            raise DoesNotFitError(f"{f.id} is no deeper than the side falls away under its edges")
         mine = [(along, a, reach, deep) for a in angles]
         for k, here in enumerate(mine):
             for other in side.taken + mine[:k]:

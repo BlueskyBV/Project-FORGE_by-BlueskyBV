@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 from forge_numeric import scalar as fs
 from forge_numeric import vector as fv
-from forge_spec.draft import Item
+from forge_spec.draft import Choice, Item
 from forge_spec.ends import ThroughAll, ThroughEverything, UpToFace, end_of
 
 from forge_checks.classes import RADIUS, general
@@ -367,19 +367,31 @@ def _round_ways(c: CompileContext, copy: Copy) -> tuple[np.ndarray, np.ndarray]:
 
 
 def _round_halves(item: Item) -> tuple[float, float]:
-    """A rectangular pocket's half sizes round a side: its length round it, its width along its axis."""
+    """A rectangular pocket's half sizes round a side, or a slot's running round it (slot.md, "Round a side"): its
+    length round it, its width along its axis."""
     return _mm(item.get("length")) / 2, _mm(item.get("width")) / 2
 
 
 def _corner(item: Item) -> float:
+    """A rectangular pocket's corners' radius; a slot's running round a side, its ends' (round all across, or
+    square)."""
+    ends = item.get("ends")
+    if isinstance(ends, Choice):
+        return _mm(item.get("width")) / 2 if ends.value == "round" else 0.0
     corner = item.get("corner_radius")
     return _mm(corner) if corner is not None else 0.0
 
 
+def _rectangular(c: CompileContext, item: Item) -> bool:
+    """A rectangular pocket, or a slot (a slot has no shape: round a side, one running round it)."""
+    return c._choice_value(item, "shape") in ("rectangle", None)
+
+
 def _round_ends(c: CompileContext, item: Item, copy: Copy, axis: str) -> tuple[Round, Round] | None:
     """A rectangular pocket's two ends round a side across ``axis`` (round it, or along the side's axis: the -axis one
-    first), where its corners round each all across (all but :data:`_STRAIGHT`); else None."""
-    if c._choice_value(item, "shape") != "rectangle":
+    first), where its corners round each all across (all but :data:`_STRAIGHT`); else None. A slot's running round it
+    so too."""
+    if not _rectangular(c, item):
         return None
     a, round_ = _round_ways(c, copy)
     (h1, h2), r = _round_halves(item), _corner(item)
@@ -405,7 +417,7 @@ def _round_sides(c: CompileContext, item: Item, copy: Copy, axis: str) -> tuple[
 
     assert copy.host is not None
     side = c.placed.face(copy.host)
-    if not isinstance(side, RoundSide) or axis != side.axis or c._choice_value(item, "shape") != "rectangle":
+    if not isinstance(side, RoundSide) or axis != side.axis or not _rectangular(c, item):
         return None
     if _round_ends(c, item, copy, axis) is not None:
         return None
@@ -430,8 +442,9 @@ def _round_checks(c: CompileContext, item: Item, copy: Copy) -> None:
     n = _v(copy.direction)
     (h1, h2), corner = _round_halves(item), _corner(item)
     zone = _zone(c, item, copy, h1)  # past its rim's rounding's zone (c.rim_zone)
+    cornered = corner > 0 and item.get("corner_radius") is not None  # a slot's round ends are its length's
     if zone is None:
-        for name in ("length", "width", *(("corner_radius",) if corner > 0 else ())):
+        for name in ("length", "width", *(("corner_radius",) if cornered else ())):
             c.skip(item, name, IN_ITS_RIM)
         c._cut_depth(item, copy, min(h1, h2), min(h1, h2), copy.span[1], (side.axis, h2, h1))
         return
@@ -445,7 +458,7 @@ def _round_checks(c: CompileContext, item: Item, copy: Copy) -> None:
             span = Position(_t(way), RoundEdge(ends[0], -1), RoundEdge(ends[1], 1))
         c.check(item, name, "size", 2 * half, c.tol(item.get(name)), span, copy.index)
         c.size(item, half)
-    if corner > 0:
+    if cornered:
         for k, (s1, s2) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
             centre = _v(copy.point) + s1 * (h1 - corner) * round_ + s2 * (h2 - corner) * a
             c.check(item, "corner_radius", "corner", corner, c.tol(item.get("corner_radius"), RADIUS),

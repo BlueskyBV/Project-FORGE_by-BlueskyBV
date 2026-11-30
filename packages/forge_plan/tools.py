@@ -342,7 +342,9 @@ def side_air_boxes(
     On a ball's surface, or a cone's side (item 3b), from outside: past its
     mouth, every point of ``E`` is beyond the plane touching the surface at
     its point, which is beyond the ball or the cone; and past a whole ball's
-    far side alike. Its definition's tool's end touches a ball's surface at
+    far side alike, and past where a hole right through a cone's side is out
+    of it all across (each line of it is in the convex cone along one
+    stretch, ended by then). Its definition's tool's end touches a ball's surface at
     the mouth's middle, and a cone's along a line, as a round side's does
     (generated part 2947: a hole's tool's end touching a dome at a point,
     OpenCascade made the hole a solid of its own).
@@ -354,6 +356,9 @@ def side_air_boxes(
         w, d = copy.origin, neg(copy.normal)
         mouth = _bounds_of_cylinder(add(w, d, -CARRY), d, widest, CARRY)
         if copy.depth is not None and _comes_out(item):  # out of the part all across there (2b's third step)
+            return mouth, _bounds_of_cylinder(add(w, d, copy.depth), d, radius, CARRY)
+        if _through(item) and isinstance(face, ConeFace) and copy.depth is not None:
+            # Right through a cone's side (revision 28, step 4): out of it all across there, as the solver found it.
             return mouth, _bounds_of_cylinder(add(w, d, copy.depth), d, radius, CARRY)
         if not _through(item) or not isinstance(face, BallFace) or face.dome:
             return mouth, None
@@ -399,7 +404,7 @@ def _keyway_air_boxes(item: Item, copy: Instance, face: SideFace) -> tuple[tuple
     the box round the cylinder about its axis as wide as its outline's corner reaches."""
     if face.half is not None:
         return None, None
-    reach = fs.hypot(*PLAN[item.kind].round_halves(item))
+    reach = fs.hypot(*PLAN[item.kind].round_halves(item, face.axis))
     w, d = copy.origin, neg(copy.normal)
     if not face.outward:  # out of a bore: from its axis, in its air; right through, past the plane touching the outside
         if copy.depth is not None and _comes_out(item):

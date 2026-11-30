@@ -20,12 +20,11 @@ from forge_checks.items.compile.protocol import CompileKind
 from forge_checks.kinds.position import Centre, Middle, Position, RoundEdge
 from forge_checks.kinds.size import Between
 from forge_checks.kinds.surfaces import Plane, Round
-from forge_checks.place import Copy
+from forge_checks.place import Copy, RoundSide
 
 if TYPE_CHECKING:
     from forge_checks.items.compile._context import CompileContext
     from forge_checks.kinds.position import Ref
-    from forge_checks.place import RoundSide
 
 
 class Slot(CompileKind):
@@ -39,6 +38,11 @@ class Slot(CompileKind):
         c.size(item, width / 2)
         for copy in c.copies(item):
             assert copy.span is not None
+            if _runs_round(c, item, copy):  # round a side, running round it: as a rectangular pocket there is
+                from forge_checks.items.compile.pocket import _round_checks
+
+                _round_checks(c, item, copy)
+                continue
             a, n = _v(c.along(copy, along)), _v(copy.direction)
             if copy.axes is None:  # a keyway round a side (slot.md, "Round a side"): across it round the side
                 across_axis = ""
@@ -98,6 +102,10 @@ class Slot(CompileKind):
     def sides(
         self, c: CompileContext, item: Item, copy: Copy, axis: str
     ) -> tuple[Plane, Plane] | None:
+        if _runs_round(c, item, copy):  # running round a side: its walls square to the side's axis
+            from forge_checks.items.compile.pocket import _round_sides
+
+            return _round_sides(c, item, copy, axis)
         if copy.span is not None and copy.axes is None:  # a keyway: its square ends along the side's axis
             if axis != c._choice_value(item, "along") or c._choice_value(item, "ends") == "round":
                 return None
@@ -131,6 +139,10 @@ class Slot(CompileKind):
         """A round-ended slot's ends, along it; across it too, when it is about as long as it is wide."""
         if copy.span is None:
             return None
+        if _runs_round(c, item, copy):  # running round a side: its ends round it
+            from forge_checks.items.compile.pocket import _round_ends
+
+            return _round_ends(c, item, copy, axis)
         n = _v(copy.direction)
         if c._choice_value(item, "ends") != "round":
             return None
@@ -149,6 +161,9 @@ class Slot(CompileKind):
 
     # A keyway round a side (slot.md, "Round a side"): its copies have no frame axes round the side, only along it.
     def centre_ref(self, c: CompileContext, item: Item, copy: Copy, axis: str) -> Ref | None:
+        if _runs_round(c, item, copy):  # running round a side: along its axis, between its walls facing along it
+            walls = self.sides(c, item, copy, axis)
+            return Middle(*walls) if walls is not None else None
         if copy.axes is not None or axis != c._choice_value(item, "along"):
             return super().centre_ref(c, item, copy, axis)
         ends = self.round_ends(c, item, copy, axis)
@@ -158,6 +173,9 @@ class Slot(CompileKind):
         return Middle(*walls) if walls is not None else None
 
     def edge_ref(self, c: CompileContext, item: Item, copy: Copy, axis: str, sign: float) -> Ref | None:
+        if _runs_round(c, item, copy):  # running round a side: along its axis, its wall facing that way
+            walls = self.sides(c, item, copy, axis)
+            return None if walls is None else walls[0] if sign > 0 else walls[1]
         if copy.axes is not None or axis != c._choice_value(item, "along"):
             return super().edge_ref(c, item, copy, axis, sign)
         ends = self.round_ends(c, item, copy, axis)
@@ -167,13 +185,25 @@ class Slot(CompileKind):
         return None if walls is None else walls[0] if sign > 0 else walls[1]
 
     def own_surface(self, c: CompileContext, item: Item, copy: Copy) -> Round | Plane | None:
+        if _runs_round(c, item, copy):  # its wall facing along the side's axis
+            from forge_checks.items.compile.pocket import _round_sides
+
+            assert copy.host is not None
+            side = c.placed.face(copy.host)
+            walls = _round_sides(c, item, copy, getattr(side, "axis", ""))
+            return None if walls is None else walls[0]
         return _keyway_wall(c, item, copy) if copy.axes is None and copy.span is not None else None
 
     def round_copy(self, c: CompileContext, item: Item, copy: Copy, side: RoundSide
                    ) -> tuple[Round | Middle, float, float] | None:  # fmt: skip
-        """Its angle round the side as the middle of its two walls; its width; their middle's distance from the axis."""
+        """Its angle round the side as the middle of its two walls; its width; their middle's distance from the axis.
+        Running round the side, the middle of its ends round it."""
         if copy.axes is not None or copy.span is None:
             return super().round_copy(c, item, copy, side)
+        if _runs_round(c, item, copy):
+            from forge_checks.items.compile.pocket import ENTRY as POCKET
+
+            return POCKET.round_copy(c, item, copy, side)
         a, across = _keyway_ways(c, item, copy)
         width, length = _mm(item.get("width")), _mm(item.get("length"))
         straight = (length - width) / 2 if c._choice_value(item, "ends") == "round" else length / 2
@@ -189,6 +219,14 @@ class Slot(CompileKind):
         if not all(c.seen(w) for w in walls):
             return None
         return Middle(*walls), width, max((side.radius - near / 2 if side.outward else side.radius + near / 2), width / 2)
+
+
+def _runs_round(c: CompileContext, item: Item, copy: Copy) -> bool:
+    """A slot round a side running round it, along an axis square to the side's (slot.md, "Round a side")."""
+    if copy.axes is not None or copy.span is None or copy.host is None:
+        return False
+    side = c.placed.face(copy.host)
+    return isinstance(side, RoundSide) and c._choice_value(item, "along") != side.axis
 
 
 def _near_wall(c: CompileContext, copy: Copy, way: np.ndarray, at: float, across: np.ndarray, half: float,

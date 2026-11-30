@@ -17,10 +17,10 @@
 - **A wrong keyway is caught:** one cut half a millimetre shallower, or
   turned five degrees round the side, fails the judge.
 - **The second kernel agrees** with the exact part.
-- **What isn't yet is said:** a slot round a side running round it (one
-  through the next face, through everything and up to a face:
-  test_v2_plan_keywaydepths.py; one out of a bore:
-  test_v2_plan_borekeyway.py).
+- **Running round it** (test_v2_plan_slotround.py), one as long round the
+  side as the shaft is across is asked about (one through the next face,
+  through everything and up to a face: test_v2_plan_keywaydepths.py; one
+  out of a bore: test_v2_plan_borekeyway.py).
 - **The generator draws it:** a keyway into a rod's side, blind or right
   through, as its own shape.
 """
@@ -148,18 +148,11 @@ class AlongTheSidesAxisSquareToThePlaneTouchingIt(unittest.TestCase):
                 self.assertEqual(compare_layouts(place(spec.spec), solve(spec.spec)), ())
 
 
-class WhatIsntYetIsSaid(unittest.TestCase):
-    def test_each(self) -> None:
-        from forge_checks.place import PlaceError, place
-
-        for make, words in (
-            (lambda b: [_shaft(b), _keyway(b, along="x")], "along the side's axis (z)"),
-        ):  # fmt: skip
-            with self.subTest(words):
-                report = _report(make)
-                self.assertTrue(any(words in p.message for p in report.problems), [p.message for p in report.problems])
-                with self.assertRaises(PlaceError):
-                    place(report.spec)
+class RunningRoundIt(unittest.TestCase):
+    def test_as_long_round_it_as_the_shaft_is_across_is_asked(self) -> None:
+        report = _report(lambda b: [_shaft(b), _keyway(b, along="x")])  # 20 long round a shaft 20 across
+        self.assertTrue(any("(20 mm across) is as wide as the round side it is on" in p.message
+                            for p in report.problems), [p.message for p in report.problems])  # fmt: skip
 
 
 @needs_occ

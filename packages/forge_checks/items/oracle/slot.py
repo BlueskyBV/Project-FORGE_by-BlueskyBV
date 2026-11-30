@@ -43,10 +43,12 @@ class Slot(OracleKind):
 
 def _keyway(item: Item, copy: Copy, side: RoundSide) -> Node:
     """A slot round a side (slot.md, "Round a side"): its outline on the plane touching the side along the line through
-    its point, its width round the side and its length along its axis, from that plane in square to it to its depth."""
+    its point, a keyway's width round the side and its length along its axis (one running round it, the other way),
+    from that plane in square to it to its depth."""
     length, width = _mm(item.get("length")), _mm(item.get("width"))
     r = width / 2 if _choice(item, "ends") == "round" else 0.0
-    return round_side_prism(copy, side, RoundRect(width / 2, length / 2, (r, r, r, r)))
+    h1, h2 = (width / 2, length / 2) if _choice(item, "along") == side.axis else (length / 2, width / 2)
+    return round_side_prism(copy, side, RoundRect(h1, h2, (r, r, r, r)))
 
 
 ENTRY = Slot()

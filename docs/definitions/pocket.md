@@ -51,7 +51,9 @@ holes do. Round the side of what stands on a turned or leaning item's
 face, it is cut as on that item upright, then moved with it.
 
 It is also cut out of a tube's bore, or a hollowed cylinder's hollow, from
-inside, as a keyway is (slot.md, "Round a side").
+inside, as a keyway is (slot.md, "Round a side"). From outside, one no
+deeper than the side falls away under its edges round it is asked about,
+as a keyway is: its walls facing round the side would be in the air.
 
 Not yet: a hexagonal pocket or one of its own outline round a side, or one
 into a tab's round end; and its floor there takes nothing.

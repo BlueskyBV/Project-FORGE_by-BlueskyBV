@@ -3442,6 +3442,68 @@ each designed when it is reached:
    through the wall, a circle of them. Tests:
    `tests/test_v2_plan_borekeyway.py`.
 
+10. *More on a cone: a hole right through its side (designed and built 30
+   November 2026).* A hole right through a cone's side goes in along its
+   normal until it is out of the cone all across, where it was UNABLE. The
+   cone is convex and the same either side of the plane through the
+   hole's point and its axis, so how far each line of the hole is in it is
+   concave across the hole and most on that plane; there each line starts
+   on the side (the plane touching a cone touches it all along its slope)
+   and leaves by the far side's line or an end's, each a straight function
+   of where up the slope it starts: the most of their least, at an edge of
+   the hole or where two change over, is its depth (the solver's
+   `ConeFace.through`; the judge's `_cone_through`, from the cone's section
+   as half-planes). It comes out of the far side or a free end; where its
+   tool would go on through the end the cone stands on, into what it stands
+   on, it is UNABLE, for now (through the next face or through everything
+   is how), and out of a free end under what stands there is asked about
+   (`_check_cone_exit`, the disc ``r / |sin|`` round where its axis crosses
+   that end, its half angle's sine). The planner builds it as deep as the
+   solver found it, its tool carried past where it is out all across
+   (`side_air_boxes`). The generator, where it has drawn a blind hole alone
+   on the side of a cone that is the first body, now and then sends it
+   right through instead, from a stream of its own
+   (`_through_cone_now_and_then`): out of its far side or an end, as deep
+   as the most of its lines up the slope, found by thirds. Tests:
+   `tests/test_v2_plan_conethrough.py` (at the middle of a cone that is the
+   first body, under its middle out of its free foot too, a circle of
+   three, on a cone widening upwards, near the top of one standing on a
+   plate, on one pointing down: placed alike, as deep as the most of a
+   thousand of its lines, built and judged, the second kernel agreeing, a
+   millimetre short caught; near the end it stands on said and refused;
+   under a boss on its free foot asked, beside it not; the generator's own
+   shape, placed where drawn).
+
+11. *More on a round side: a slot running round it, and a cut too shallow
+   there (designed and built 30 November 2026).* A slot round a side
+   `along` an axis square to the side's runs round it, where it was
+   UNABLE: its outline on the plane touching the side along the line
+   through its point, its length round the side and its width along its
+   axis, as a rectangular pocket's there (its ends round all across, or
+   square); to a depth, right through, through the next face, through
+   everything or up to a face, a circle of them, as a keyway is (the
+   solver's flat-floored branch, its outline's first axis named by the axis
+   it runs along; the judge's `round_mouth`, given the side's axis; the
+   oracle's prism and floor's edge so; the planner's `round_halves` and
+   `_keyway`, its length along the way round at the quarter turn it is
+   made at; the preview's mouth so; the compiler's checks as a rectangular
+   pocket's round a side, `_runs_round`). From outside, a keyway's, a
+   pocket's or such a slot's walls facing round the side start where the
+   side falls away under its edges round it, `R - sqrt(R^2 - h^2)` in
+   (`h` half its size round it): one no deeper than that has them in the
+   air, a flat narrower round the side than it says, and failed its own
+   checks, its part as made (a keyway 6 wide and 0.3 deep round a shaft 20
+   across: no built face where its walls would be). The solver asks now,
+   and the generator keeps every such cut deeper than that. The generator,
+   where it would cut a keyway into a rod's side and no pocket, now and
+   then cuts a slot running round it, from a stream of its own
+   (`_onto_round_slot`): blind or right through, now and then a circle of
+   them. Tests: `tests/test_v2_plan_slotround.py` (six parts: placed
+   alike, as deep, built and judged, every field checked, the second
+   kernel agreeing, turned five degrees or half a millimetre shallower
+   caught; too shallow asked, of a keyway and a pocket too; the
+   generator's own shape, placed where drawn).
+
 **What bc5e066's exit pairs found.** Besides 2624 and 4338 (above), seven
 parts had a body at its own place that the solver asked about, filling a
 cut made before it, where the generator had kept it a millimetre clear:

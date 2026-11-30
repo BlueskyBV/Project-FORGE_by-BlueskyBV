@@ -2060,19 +2060,21 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
                      f"ribs; not a {item.kind}, for now (a round leg or peg there is a post, a square lug a tab)")  # fmt: skip
         return []
     # A slot round a side (slot.md, "Round a side"): a keyway, along the side's axis, square to the plane touching it;
-    # to a depth, right through, through the next face, through everything or up to a face (revision 28, step 4). A
-    # pocket so too, its length round the side and its width along it (pocket.md, "Round a side"). Round the side of
-    # what stands on a turned or leaning item's face, as on that face upright (its face is so here).
+    # to a depth, right through, through the next face, through everything or up to a face (revision 28, step 4); or
+    # one running round the side, its length round it, along an axis square to the side's. A pocket so too, its length
+    # round the side and its width along it (pocket.md, "Round a side"). Round the side of what stands on a turned or
+    # leaning item's face, as on that face upright (its face is so here).
     flat = entry.cut and not entry.round_foot  # its floor flat: a keyway's or a pocket's
+    reference = face.reference
+    runs = _choice_of(item, "along") if flat else None
+    # Its outline's axes: the first round the side (named by the axis a slot running round it runs along), the
+    # second along the side's axis.
+    flat_axes = (runs, axis) if runs is not None and runs != axis else (reference[0], axis)
     if flat:
         why = None
-        runs = _choice_of(item, "along")
         if face.half is not None:
             why = (f"round a side, Forge cuts a {item.kind} into the side of a rod, a boss or a tube, or out of a bore, "
                    "not into a tab's round end, for now")  # fmt: skip
-        elif runs is not None and runs != axis:
-            why = (f"round a side, Forge cuts a slot along the side's axis ({axis}), a keyway, for now, not along "
-                   f"{runs}")  # fmt: skip
         elif entry.shape(item, layout, (face.reference[0], axis)) is not None:
             why = (f"round a side, Forge cuts a rectangular or round {item.kind}, for now, not one of an outline of its "
                    "own")  # fmt: skip
@@ -2167,13 +2169,12 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
     nearest = 0.0
     if position is not None and position.mode == "side":
         nearest = min(steps) if (position.side or "+").startswith("-") else max(steps)
-    reference = face.reference
     half = face.length / 2
     # Blame only what binds: the item's size across and the side's radius for
     # "as wide as"; its size along, its place and the side's length for the rest.
-    across_values = [*_item_values(item, *_outline_fields(item, (reference[0], axis), 0)),
+    across_values = [*_item_values(item, *_outline_fields(item, flat_axes, 0)),
                      *layout.values_of(face.radius_sources)]  # fmt: skip
-    along_values = [*_item_values(item, *_outline_fields(item, (reference[0], axis), 1)),
+    along_values = [*_item_values(item, *_outline_fields(item, flat_axes, 1)),
                     *_place_values(item, axis), *layout.values_of(face.length_sources)]  # fmt: skip
     severs = entry.cut and _is_through(item)
     out: list[_Copy] = []
@@ -2213,7 +2214,7 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
                     return []
             across_size, along_size = bbox(_outline(item, layout, face_axes))
         elif flat:  # a keyway's width round the side, its length along it; a pocket's length round it, its width along
-            across_size, along_size = bbox(_outline(item, layout, (reference[0], axis)))
+            across_size, along_size = bbox(_outline(item, layout, flat_axes))
         else:
             across_size = along_size = reach(_outline(item, layout, (axis, axis)))
         if 2 * across_size >= 2 * face.radius - EPS:
@@ -2278,9 +2279,23 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
         # Round a side, only how far the mouth reaches counts: any axes give it; on a round-ended tab's end, where. A
         # keyway's or a pocket's, how far it reaches round the side: along the axis the side is the same all the way.
         if flat:
-            _check_depth(item, _outline(item, layout, (reference[0], axis)),
+            _check_depth(item, _outline(item, layout, flat_axes),
                          lambda mouth: side_material(face, bbox(mouth)[0]), layout, at, face.depth_sources,
                          up_to=up_to, most_of=lambda mouth: side_most_material(face, bbox(mouth)[0]))  # fmt: skip
+            # From outside, its walls facing round the side start where the side falls away under its edges round it:
+            # no deeper than that, they are in the air, the cut a flat narrower round it than it says (its size round
+            # the side would do nothing).
+            end = end_of(item)
+            shallow = min(depths) if depths else mm(end.depth) if isinstance(end, Blind) else None
+            round_half = bbox(_outline(item, layout, flat_axes))[0]
+            sag = face.radius - math.sqrt(max(face.radius * face.radius - round_half * round_half, 0.0))
+            if face.outward and shallow is not None and shallow <= sag + EPS:
+                chord = 2 * math.sqrt(max(shallow * (2 * face.radius - shallow), 0.0))
+                layout.problem("question", at + pointer("depth"),
+                               f"{item.id} ({shallow:g} mm deep) is no deeper than {host[0]}'s side falls away under "
+                               f"its edges round it ({sag:.3g} mm): they would be in the air, the cut a flat "
+                               f"{chord:.3g} mm across; deeper, or narrower round the side?",
+                               [*_flatten(item.get("depth")), *across_values])  # fmt: skip
         else:
             _check_depth(item, _outline(item, layout, ("x", "y")),
                          lambda mouth: min(face.material_under(mouth, (angle, 0.0)) for angle in angles), layout, at,
@@ -2300,7 +2315,7 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
             layout.problem("question", at + pointer("depth"),
                            f"{item.id} ({2 * across_size:g} mm wide) is as wide as the bore of {host[0]} "
                            f"(\u00d8{2 * bore:g} mm): through one wall only, or right across through both?",
-                           [item.get("width"), *layout.values_of(face.radius_sources)])  # fmt: skip
+                           across_values)  # fmt: skip
     if entry.adds and not face.outward:
         height = height_of(item)
         if height is not None and height[0] >= 2 * face.radius - EPS:
@@ -2599,12 +2614,6 @@ def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layo
     if position is not None and position.mode == "side" and not position.to_given:
         layout.assume(at, f"{item.id}: measured from the {position.side} end to its centre, along {axis}; "
                       "the brief doesn't say to its centre or its near edge")  # fmt: skip
-    if entry.cut and _is_through(item) and not isinstance(end_of(item), (ThroughNext, ThroughEverything)):
-        layout.issue("unable", at + pointer("depth"),
-                     "Forge cuts a blind hole into a cone's side, or one through the next face or through "
-                     f"everything, for now: give the hole into {host[0]} a depth, or go through the next face or "
-                     "through everything")  # fmt: skip
-        return []
     if place and place.angle is not None:
         angles = [degrees(place.angle)]
     else:
@@ -2658,6 +2667,18 @@ def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layo
     if abs(along) + foot > half + EPS:
         layout.problem("question", at, f"{item.id} runs past the end of {host[0]}'s side", along_values)
         return []
+    # Right through it (revision 28, step 4; hole.md, "On a cone's side"): until it is out of the cone all across, by
+    # its far side or a free end, the same all round it; not on through the end it stands on, into what it stands on.
+    through_cone: float | None = None
+    if entry.cut and _is_through(item) and not isinstance(end_of(item), (ThroughNext, ThroughEverything)):
+        through_cone, low, high = face.through(along, across_size)
+        if (face.joined == "start" and low < EPS) or (face.joined == "end" and high > face.length - EPS):
+            layout.issue("unable", at + pointer("depth"),
+                         f"right through {host[0]}'s side there, {item.id} would go on through the end it stands on, "
+                         "into what it stands on: Forge cuts right through a cone's side only where it comes out of "
+                         "its far side or a free end, for now; go through the next face or through everything, or "
+                         f"give the hole into {host[0]} a depth")  # fmt: skip
+            return []
     depths: list[float] = []
     if entry.cut:  # a hole up to a face, each copy from its own point (item 2b's fourth step)
         found = _curved_up_to(item, [(here.origin, here.n) for here in (face.frame_at(_turn(a), along) for a in angles)],
@@ -2676,8 +2697,8 @@ def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layo
     for k, angle in enumerate(angles):
         here = face.frame_at(_turn(angle), along)
         if entry.cut:
-            out.append(_Copy(Instance(item.id, 0, here.origin, here.n, host, None,
-                                      depth=depths[k] if depths else _next_on(item)), material,
+            depth = depths[k] if depths else through_cone if through_cone is not None else _next_on(item)
+            out.append(_Copy(Instance(item.id, 0, here.origin, here.n, host, None, depth=depth), material,
                              face.depth_sources))  # fmt: skip
             continue
         below = 90.0 * math.floor(angle / 90.0 + EPS)
@@ -3427,6 +3448,46 @@ def _check_dome_exit(item: Item, cut: Instance, ball: BallFace, standing: Mappin
         return
 
 
+def _check_cone_exit(item: Item, cut: Instance, cone: ConeFace, standing: Mapping[tuple[str, int, str], list[Instance]],
+                     layout: Layout, position: int) -> None:  # fmt: skip
+    """Right through a cone's side (revision 28, step 4), a hole's tool reaching past a free end comes out of it there:
+    where it crosses that end's plane, within ``r / |sin|`` of where its axis does (``sin`` the sine of the cone's half
+    angle, its way in to the plane). Not under what stands on that end there: asked about, as on any face across
+    (:func:`_check_exits`). On a cone moved with what it stands on, under anything standing on that end."""
+    if cut.host is None or cut.depth is None:
+        return
+    host, index, _ = cut.host
+    radius = layout.diameters.get(item.id, 0.0) / 2
+    frame = cone.frame
+    way = (-cut.normal[0], -cut.normal[1], -cut.normal[2])
+    sine = sum(way[k] * frame.n[k] for k in range(3))
+    if abs(sine) <= EPS:
+        return
+    height = sum((cut.origin[k] - frame.origin[k]) * frame.n[k] for k in range(3))
+    _, low, high = cone.through(height - cone.length / 2, radius)
+    for name, plane, crosses in ((cone.ends[0], 0.0, low < EPS and cone.joined != "start"),
+                                 (cone.ends[1], cone.length, high > cone.length - EPS and cone.joined != "end")):  # fmt: skip
+        flat = layout.faces.get((host, index), {}).get(name)
+        if not crosses or not isinstance(flat, FlatFace):
+            continue
+        t = (plane - height) / sine
+        centre = (cut.origin[0] + way[0] * t, cut.origin[1] + way[1] * t, cut.origin[2] + way[2] * t)
+        out = (disc(radius / abs(sine)),)
+        for there in standing.get((host, index, name), []):
+            stood = layout.items[there.item]
+            if cone.local is None and flat.local is None:
+                over = _in_plane(flat, there.origin, _outline(stood, layout, flat.axes))
+                if not any(_meet(m, o, flat.axes, flat.axes) for m in _in_plane(flat, centre, out) for o in over):
+                    continue
+            values = [*_item_values(item, *_outline_fields(item)), *_place_values(item),
+                      *_item_values(stood, *_outline_fields(stood)), *_place_values(stood)]  # fmt: skip
+            layout.problem("question", pointer("items", position),
+                           f"{item.id} copy {cut.index + 1} goes right through {host}'s side and comes out of its "
+                           f"{name} under {stood.id} copy {there.index + 1}: should it go on through {stood.id}, or "
+                           "stop?", values)  # fmt: skip
+            return
+
+
 def _check_exits(spec: PartSpec, layout: Layout) -> None:
     """A cut right through its body comes out on the face across from it: not under something standing there.
 
@@ -3460,6 +3521,9 @@ def _check_exits(spec: PartSpec, layout: Layout) -> None:
             ball = layout.faces.get((host, index), {}).get(face_name)
             if isinstance(ball, BallFace):
                 _check_dome_exit(item, cut, ball, standing, layout, position[item.id])
+                continue
+            if isinstance(ball, ConeFace):
+                _check_cone_exit(item, cut, ball, standing, layout, position[item.id])
                 continue
             out = _out_of_its_host(item, cut, layout)
             if out is not None:

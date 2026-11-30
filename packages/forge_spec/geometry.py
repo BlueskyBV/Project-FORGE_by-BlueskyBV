@@ -564,7 +564,8 @@ class ConeFace:
     ``u``) and a distance from its middle along it; its normal leans from the radius there towards the narrower end by
     the cone's half angle.
 
-    ``joined`` is the end it stands on (``"start"`` or ``"end"``), None for the first body.
+    ``joined`` is the end it stands on (``"start"`` or ``"end"``), None for the first body; ``ends`` the names of its
+    end faces at ``start`` and at its other end.
     """
 
     name: str
@@ -574,6 +575,7 @@ class ConeFace:
     start_radius: float
     end_radius: float
     joined: str | None = None
+    ends: tuple[str, str] = ("-end", "+end")
     radius_sources: tuple[Source, ...] = ()
     length_sources: tuple[Source, ...] = ()
     depth_sources: tuple[Source, ...] = ()
@@ -673,6 +675,37 @@ class ConeFace:
             if t1 - t0 > 1e-12 and inside((t0 + t1) / 2):
                 last = t1
         return last
+
+    def through(self, along: float, radius: float) -> tuple[float, float, float]:
+        """Right through it (revision 28, step 4; hole.md, "On a cone's side"): how far a hole of ``radius`` along its
+        normal at ``along`` from its middle (the same all round it) goes in until it is out of the cone all across;
+        and how far along its axis from ``start`` its tool, to that depth, reaches at least and at most.
+
+        The cone is convex, so how far each line of the hole is in it is concave across the hole, and the same either
+        side of the plane through its point and the axis: the most is on that plane. There, a line ``w`` up the slope
+        from its point starts on the side itself (the plane touching a cone touches it all along its slope) and stays
+        in the cone's section until it crosses the far side's line or an end's, each ``a + b w`` from its mouth: the
+        most of their least is at ``w = -r`` or ``r``, or where two of them meet."""
+        k = self.slope
+        q = math.sqrt(1.0 + k * k)
+        c, s = 1.0 / q, k / q  # the way in is -c out along the radius and s along the axis
+        z = self.length / 2 + along
+        rho = self.radius_at(along)
+        lines: list[tuple[float, float]] = []
+        if k * k < 1.0:  # the far side's line, x = -(start_radius + k z): out of it unless as steep as the way in
+            lines.append((2.0 * rho * q / (1.0 - k * k), 2.0 * k / (1.0 - k * k)))
+        if s > 0.0:  # towards its end
+            lines.append(((self.length - z) / s, -c / s))
+        elif s < 0.0:  # towards its start
+            lines.append((-z / s, -c / s))
+        ws = [-radius, radius]
+        for i, (a1, b1) in enumerate(lines):
+            for a2, b2 in lines[i + 1 :]:
+                if abs(b1 - b2) > 1e-15 and -radius < (a2 - a1) / (b1 - b2) < radius:
+                    ws.append((a2 - a1) / (b1 - b2))
+        depth = max(min(a + b * w for a, b in lines) for w in ws)
+        reach = radius * c
+        return depth, z - reach + min(0.0, depth * s), z + reach + max(0.0, depth * s)
 
     def _rim_exits(self, footprint: Footprint, along: float) -> list[float]:
         """How far a cut of that mouth along the normal at ``along`` (from its middle; at 0 degrees round it, the same

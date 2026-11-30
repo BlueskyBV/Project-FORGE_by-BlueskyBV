@@ -110,7 +110,7 @@ class Cone(SolveKind):
         layout.faces[key]["side"] = ConeFace(
             "side", up[1], base if forward else _add(base, _dir(up), length), length,
             outer if forward else top_r, top_r if forward else outer,
-            None if host is None else ("start" if forward else "end"),
+            None if host is None else ("start" if forward else "end"), ("-end", "+end") if forward else ("+end", "-end"),
             radius_sources=diameters, length_sources=lengths, depth_sources=diameters + lengths)  # fmt: skip
         if "+end" not in layout.faces[key]:
             layout.close(
