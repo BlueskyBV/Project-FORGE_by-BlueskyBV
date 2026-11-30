@@ -3935,6 +3935,39 @@ each designed when it is reached:
    generator's hole into its floor and right through it, a boss on it);
    `tests/test_v2_plan_conepocket.py` (the generator's, likewise).
 
+**What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
+parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
+hollowed or not (pockets and holes blind or right through, things on
+pockets' floors and on bosses' far faces), each solved where drawn,
+judged, built and graded as the exit harness does it: one failed. Its part 136, a hole 1.6 across right through the far face of
+a boss on a hollowed cone's side, cut to just where it is in the hollow all
+across (its end touching the hollow at its rim), was built with nothing
+removed: OpenCascade's cut left the part as it was, and only the judge
+said so. Now:
+
+- A planned item's cut of the part that removes nothing of it is refused,
+  as one that leaves it more than one solid is (`forge_occ.planned`,
+  `_cuts_removed`): the solver places every cut into material, so
+  OpenCascade has misread it, and the item's next construction is tried.
+  (A tool that misses the body stays a step's note, not a kernel fault,
+  V2-stage3.md, 4; of a planned cut, it is a refusal.)
+- A cut right through the far face of what stands on a hollowed ball or
+  cone, into its hollow, is carried past its end there (5.2): where the
+  stretch `CARRY` (0.05 mm) past is in the hollow (`in_hollow_past`: the hollow
+  is convex, and the cut's lines are in it from its depth on, so all of
+  that stretch is in it where the polygon round its end that far on is,
+  each corner in it), and its box meets no other tool added but the ball's
+  or the cone's (`forge_plan.tools._into_hollow_past`). A cut right through
+  a hollowed ball's surface or cone's side is carried past its end so only
+  where that holds too (before, always: near a closed end's wall it could
+  have reached it), and a pocket there is carried as a hole as wide as its
+  reach is, where it wasn't carried at all.
+
+Tests: `tests/test_v2_plan_hollowcone.py` (that part, placed: its stretch
+past in the hollow, short of it in the wall and far past it out; built and
+judged, its hole removing what it cuts; a cut that removes nothing
+refused).
+
 **What bc5e066's exit pairs found.** Besides 2624 and 4338 (above), seven
 parts had a body at its own place that the solver asked about, filling a
 cut made before it, where the generator had kept it a millimetre clear:

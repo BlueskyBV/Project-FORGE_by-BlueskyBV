@@ -1,7 +1,8 @@
 """V2 stage 3's exit test: the hybrid kernel on everything Forge has (docs/V2-stage3.md, section 16).
 
 1. **Both kernels.** Every V1 golden and zoo shape (the golden clevis and the
-   34 zoo documents), then every other recorded document: converted to v2,
+   34 zoo documents), then every other recorded document (half of them in
+   tests/test_v2_occ_exit_rest.py, run apart to share the time): converted to v2,
    built exactly by OpenCascade (every step after-checked), built again by
    V1's implicit kernel, and held to each other by the agreement test
    (13.4). Every not-applicable zone and every tolerance used is written to
@@ -62,9 +63,18 @@ _REPORT: dict[str, Any] = {}
 
 
 def _write_report() -> None:
+    """The report, with what another file's run wrote to it before (tests/test_v2_occ_exit_rest.py's half)."""
     OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "report.json").write_text(json.dumps(_REPORT, indent=2, sort_keys=True, default=str) + "\n",
-                                     encoding="utf-8")  # fmt: skip
+    path = OUT / "report.json"
+    before = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    path.write_text(json.dumps({**before, **_REPORT}, indent=2, sort_keys=True, default=str) + "\n",
+                    encoding="utf-8")  # fmt: skip
+
+
+def others() -> list[tuple[str, str]]:
+    """Every recorded document but the golden clevis and the zoo's, by name."""
+    shapes = zoo()
+    return sorted((name, text) for name, text in corpus().items() if name not in shapes)
 
 
 def _freecad_agrees(
@@ -90,6 +100,35 @@ def _freecad_agrees(
     return found
 
 
+def check(case: unittest.TestCase, name: str, text: str) -> None:
+    """One recorded document built both ways, agreeing, exported and re-opened, its part written to the report."""
+    document = converted(text)
+    for component in document.components:
+        started = time.perf_counter()
+        if name in REFUSED:
+            with case.assertRaises(AfterCheckError) as caught:
+                OccBackend().build(document, component.identifier)
+            case.assertIn(REFUSED[name], caught.exception.message)
+            _REPORT[name] = {"refused": str(caught.exception)}
+            continue
+        exact = OccBackend().build(document, component.identifier)
+        report = agree(document, component.identifier, exact=exact)
+        case.assertTrue(report.holds, json.dumps(report.as_dict(), default=str)[:3000])
+        part = (
+            f"{name}.{component.identifier}" if len(document.components) > 1 else name
+        )
+        data = write_step([StepPart(part, exact.shape)])
+        _, reopened = check_step(data, [StepPart(part, exact.shape)])
+        freecad = _freecad_agrees(case, data, exact.shape, exact.solids)
+        OUT.mkdir(parents=True, exist_ok=True)
+        (OUT / f"{part}.step").write_bytes(data)
+        _REPORT[part] = {
+            "agreement": report.as_dict(), "seconds": round(time.perf_counter() - started, 1),
+            "tolerances": {t.step: t.tolerance for t in exact.traces if t.tolerance},
+            "step_read_back": reopened.parts[part], "freecad": freecad,
+        }  # fmt: skip
+
+
 @needs_occ
 class BothKernelsAgreeAndEveryPartReopens(unittest.TestCase):
     """Items 1 and 2: built both ways, agreeing, exported and re-opened."""
@@ -99,35 +138,7 @@ class BothKernelsAgreeAndEveryPartReopens(unittest.TestCase):
         _write_report()
 
     def check(self, name: str, text: str) -> None:
-        document = converted(text)
-        for component in document.components:
-            started = time.perf_counter()
-            if name in REFUSED:
-                with self.assertRaises(AfterCheckError) as caught:
-                    OccBackend().build(document, component.identifier)
-                self.assertIn(REFUSED[name], caught.exception.message)
-                _REPORT[name] = {"refused": str(caught.exception)}
-                continue
-            exact = OccBackend().build(document, component.identifier)
-            report = agree(document, component.identifier, exact=exact)
-            self.assertTrue(
-                report.holds, json.dumps(report.as_dict(), default=str)[:3000]
-            )
-            part = (
-                f"{name}.{component.identifier}"
-                if len(document.components) > 1
-                else name
-            )
-            data = write_step([StepPart(part, exact.shape)])
-            _, reopened = check_step(data, [StepPart(part, exact.shape)])
-            freecad = _freecad_agrees(self, data, exact.shape, exact.solids)
-            OUT.mkdir(parents=True, exist_ok=True)
-            (OUT / f"{part}.step").write_bytes(data)
-            _REPORT[part] = {
-                "agreement": report.as_dict(), "seconds": round(time.perf_counter() - started, 1),
-                "tolerances": {t.step: t.tolerance for t in exact.traces if t.tolerance},
-                "step_read_back": reopened.parts[part], "freecad": freecad,
-            }  # fmt: skip
+        check(self, name, text)
 
     def test_the_golden_clevis_and_the_zoo(self) -> None:
         shapes = zoo()
@@ -137,10 +148,9 @@ class BothKernelsAgreeAndEveryPartReopens(unittest.TestCase):
                 self.check(name, text)
 
     def test_every_other_recorded_document(self) -> None:
-        shapes = zoo()
-        rest = {name: text for name, text in corpus().items() if name not in shapes}
-        self.assertGreaterEqual(len(rest) + len(shapes), 149)
-        for name, text in sorted(rest.items()):
+        """Every other recorded document, its first half (every second, from the first, by name); the second is tests/test_v2_occ_exit_rest.py's, run apart to share the time."""
+        self.assertGreaterEqual(len(others()) + len(zoo()), 149)
+        for name, text in others()[0::2]:
             with self.subTest(name):
                 self.check(name, text)
 

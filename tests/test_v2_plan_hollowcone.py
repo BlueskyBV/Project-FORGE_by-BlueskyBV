@@ -15,6 +15,11 @@ far face on its axis, its height and on into the hollow.
   hollow, it waits; deeper than the wall is asked about.
 - **Built and judged:** each passes its own spec's judge, the second
   kernel agreeing; a millimetre short of through, it fails it.
+- **Its end touching the hollow:** a hole 1.6 across right through a
+  boss's far face on a hollowed cone (a fuzz's part 136), cut to just
+  where it is in the hollow all across, its end touching it at its rim:
+  OpenCascade's cut so removed nothing, which is refused, and its tool is
+  carried past its end into the hollow's air, where that stretch is in it.
 - **The generator draws it:** on a hollowed cone, closed or open at its
   top, a hole or a pocket blind or right through, a circle of holes, a
   boss and a hole right through its far face, as its own shape, where the
@@ -215,6 +220,70 @@ class BuiltAndJudged(unittest.TestCase):
                 built, accounting, failed = judged_plan(confirmed.spec, plan(confirmed))
                 self.assertIsNone(built.gap)
                 self.assertTrue(accounting.verdict is Verdict.FAIL or failed, failed)
+
+
+#: A fuzz of revision 28 step 4's newest parts, its part 136: a cone 68 across its base, 17 at its top and 26 long,
+#: hollowed 3.5 thick, its base open; a boss 7.2 across and 2.3 tall at 250 degrees round, 7.5 below its middle; a hole
+#: 1.6 across right through its far face, on into the hollow, to just where it is in it all across.
+TOUCHING = [
+    {"id": "d", "kind": "cone", "words": [0], "base_diameter": _a(68), "top_diameter": _a(17), "length": _a(26)},
+    {**_shell("-end"), "thickness": _a(3.5)},
+    {"id": "b", "kind": "boss", "words": [0], "diameter": _a(7.2), "height": _a(2.3), "on": {"item": "d", "face": "side"},
+     "place": {"angle": _a(250, "deg"), "z": {"offset": _a(-7.5)}}},
+    {"id": "h", "kind": "hole", "words": [0], "diameter": _a(1.6), "depth": THROUGH, "on": {"item": "b", "face": "+end"},
+     "place": {"u": MIDDLE, "v": MIDDLE}},
+]  # fmt: skip
+
+
+class ItsEndTouchingTheHollow(unittest.TestCase):
+    """Cut to just where it is in the hollow all across, a hole's end touches the hollow at its rim: OpenCascade's cut
+    of fuzzed part 136 so removed nothing. Its tool is carried past its end into the hollow's air (5.2) where that
+    stretch is in the hollow (``in_hollow_past``), and a planned cut that removes nothing is refused."""
+
+    def test_its_stretch_past_is_in_the_hollow(self) -> None:
+        from forge_plan.items.plan._tools import CARRY
+        from forge_spec.geometry import in_hollow_past
+
+        report = _report(TOUCHING)
+        self.assertEqual([p.message for p in report.problems], [])
+        hole, boss = report.layout.instances["h"][0], report.layout.instances["b"][0]
+        assert boss.host is not None and hole.depth is not None
+        face = report.layout.faces[(boss.host[0], boss.host[1])][boss.host[2]]
+        inward = (-hole.normal[0], -hole.normal[1], -hole.normal[2])
+        self.assertTrue(in_hollow_past(face, hole.origin, inward, 0.8, hole.depth, CARRY))
+        self.assertFalse(in_hollow_past(face, hole.origin, inward, 0.8, hole.depth - 0.05, 0.0))  # still in the wall
+        self.assertFalse(in_hollow_past(face, hole.origin, inward, 0.8, hole.depth, 60.0))  # out past its far side
+
+    @needs_occ
+    def test_a_cut_that_removes_nothing_is_refused(self) -> None:
+        from types import SimpleNamespace
+
+        from forge_occ.errors import AfterCheckError
+        from forge_occ.planned import _cuts_removed
+        from forge_occ.products import SolidProduct
+
+        missed = SolidProduct(None, None, notes=("removed nothing: the tools don't meet the body",))  # type: ignore[arg-type]
+        result = SimpleNamespace(products={"h.cut": missed, "s.cut": SolidProduct(None, None)})  # type: ignore[arg-type]
+        _cuts_removed(result, ["s.cut"], {"s.cut": "s"})  # type: ignore[arg-type]
+        _cuts_removed(result, ["h.cut"], {})  # type: ignore[arg-type]  # a step no item owns: the plan's own
+        with self.assertRaises(AfterCheckError) as caught:
+            _cuts_removed(result, ["s.cut", "h.cut"], {"s.cut": "s", "h.cut": "h"})  # type: ignore[arg-type]
+        self.assertEqual(caught.exception.detail.get("step"), "h.cut")
+
+    @needs_occ
+    def test_built_and_judged(self) -> None:
+        from forge_checks.classes import Verdict
+        from forge_plan import plan
+        from test_v2_plan_build import judged_plan
+
+        confirmed = _confirmed(TOUCHING)
+        built, accounting, failed = judged_plan(confirmed.spec, plan(confirmed))
+        self.assertIsNone(built.gap, built.refusals)
+        self.assertIs(accounting.verdict, Verdict.PASS, accounting.misses[:3])
+        self.assertEqual(failed, [])
+        assert built.result is not None
+        cut = next(t for t in built.result.traces if t.step == "h.cut")
+        self.assertFalse(any(n.startswith("removed nothing") for n in cut.notes), cut.notes)
 
 
 class TheGeneratorDrawsIt(unittest.TestCase):

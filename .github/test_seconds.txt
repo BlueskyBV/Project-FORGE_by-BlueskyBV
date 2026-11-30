@@ -1,4 +1,4 @@
-# Each test file's seconds on a runner (tests mode, run 46419969934, 30 Nov 2026): .github/test_shard.py splits by them.
+# Each test file's seconds on a runner (tests mode, run 46419969934, 30 Nov 2026; test_v2_eval_truth.py and test_v2_occ_exit.py split since, theirs shared out as estimated): .github/test_shard.py splits by them.
 0 tests/test_ci_shares.py
 10 tests/test_claude_runs.py
 52 tests/test_cli_design.py
@@ -61,8 +61,10 @@
 111 tests/test_v2_eval_grade.py
 4 tests/test_v2_eval_held_out_drafts.py
 0 tests/test_v2_eval_keys.py
+900 tests/test_v2_eval_mutants.py
+1400 tests/test_v2_eval_reference.py
 1 tests/test_v2_eval_spec.py
-3433 tests/test_v2_eval_truth.py
+1300 tests/test_v2_eval_truth.py
 258 tests/test_v2_exit4.py
 350 tests/test_v2_false_passes.py
 0 tests/test_v2_fingerprint.py
@@ -76,7 +78,8 @@
 60 tests/test_v2_occ_apart.py
 3 tests/test_v2_occ_assembly.py
 4 tests/test_v2_occ_cache.py
-2938 tests/test_v2_occ_exit.py
+1700 tests/test_v2_occ_exit.py
+1300 tests/test_v2_occ_exit_rest.py
 191 tests/test_v2_occ_export.py
 56 tests/test_v2_occ_ops.py
 106 tests/test_v2_occ_properties.py

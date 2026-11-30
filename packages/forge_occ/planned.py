@@ -8,7 +8,9 @@
    item's next construction whose proof holds is tried. So does a join or
    cut of the part that leaves it more than one solid: the part is one
    solid all the way, and more is OpenCascade misreading the step (a hole's
-   plug kept beside the part: held-out seed 10,517).
+   plug kept beside the part: held-out seed 10,517). So does a planned
+   item's cut of the part that removes nothing of it: the solver places every
+   cut into material.
 3. When it has none left, the earlier items whose boxes meet the refused
    item's are tried, latest first, each through its own constructions, with
    the refused item's tried again from its first after each: a refusal can
@@ -31,11 +33,13 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from forge_plan import Gap, Plan
+from forge_plan.items.plan import PLAN
 
 from .backend import BuildResult, OccBackend
 from .cache import StepCache
 from .errors import AfterCheckError, OccError
 from .occt import solids
+from .products import SolidProduct
 
 __all__ = ["MOST", "PlannedBuild", "Refusal", "build_plan"]
 
@@ -87,6 +91,27 @@ def _one_solid(result: BuildResult, parts: list[str]) -> None:
             )
 
 
+def _cuts_removed(result: BuildResult, parts: list[str], cuts: Mapping[str, str]) -> None:
+    """Each planned cut's step that takes it from the part made so far (``cuts``: a hole's, a pocket's, a slot's, and
+    the planned item each is written for) removes some of it: the first that removes nothing is refused.
+
+    The solver places every cut into material, so its tool meets the part; OpenCascade's cut leaving the part as it was
+    is OpenCascade misreading the step (a fuzz of 4b.0c's newest parts, its part 136: a hole right through a boss's far
+    face on a hollowed cone, its end touching the hollow at its rim, removed nothing), and the item's next construction
+    is tried (its tool carried past its far end into the hollow's air, 5.2). A tool that misses the body is a step's
+    note, not a kernel fault (V2-stage3.md, 4): of a planned item's cut, it is a refusal.
+    """
+    for step in parts:
+        product = result.products.get(step)
+        if not isinstance(product, SolidProduct) or step not in cuts:
+            continue
+        if any(note.startswith("removed nothing") for note in product.notes):
+            raise AfterCheckError(
+                "the cut removed nothing from the part made so far, where its tool meets it: OpenCascade misread it",
+                step=step,
+            )
+
+
 class _Search:
     def __init__(self, plan: Plan, cache: StepCache, most: int) -> None:
         self.plan = plan
@@ -103,6 +128,8 @@ class _Search:
         try:
             result = self.backend.build(written.document, "part", cache=self.cache)
             _one_solid(result, written.chain.parts)
+            cuts = {step: key for step, key in written.owners.items() if PLAN[self.plan.planned(key).kind].taken}
+            _cuts_removed(result, written.chain.parts, cuts)
             return result, None
         except OccError as error:
             step = str(error.detail.get("step", ""))

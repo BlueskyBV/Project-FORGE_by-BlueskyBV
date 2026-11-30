@@ -70,6 +70,7 @@ __all__ = [
     "first_close_pair",
     "fits_somewhere",
     "footprint_on_face",
+    "in_hollow_past",
     "inside_hole",
     "least_material_under",
     "material_at",
@@ -609,6 +610,17 @@ class BallFace:
         c, s = cos_sin(latitude)
         return s * math.sqrt(self.inner * self.inner - reach_ * reach_) - reach_ * c >= self.floor + EPS
 
+    def in_hollow(self, point: Vec) -> bool:
+        """Whether a point is in a hollowed ball's hollow, clear of its sphere and a dome's floor by ``EPS`` (a dome's
+        flat face open, of the plane through its centre)."""
+        if self.inner <= 0.0:
+            return False
+        frame = self.frame
+        d = (point[0] - frame.origin[0], point[1] - frame.origin[1], point[2] - frame.origin[2])
+        if math.sqrt(_dot3(d, d)) > self.inner - EPS:
+            return False
+        return not self.dome or _dot3(d, frame.n) >= self.floor + EPS
+
     @property
     def sources(self) -> tuple[Source, ...]:
         return self.radius_sources
@@ -723,6 +735,18 @@ class ConeFace:
                        start_radius=self.start_radius + self.slope * lo - self.wall_t * q,
                        end_radius=self.start_radius + self.slope * hi - self.wall_t * q, joined=None, wall_t=0.0,
                        hollow=None)  # fmt: skip
+
+    def in_hollow(self, point: Vec) -> bool:
+        """Whether a point is in a hollowed cone's hollow, clear of its side and of its ends' planes by ``EPS`` (an end
+        open, of the cone's end's plane)."""
+        if self.hollow is None:
+            return False
+        inner = self.inner()
+        frame = inner.frame
+        d = (point[0] - frame.origin[0], point[1] - frame.origin[1], point[2] - frame.origin[2])
+        at = _dot3(d, frame.n)
+        w = _plus(d, frame.n, -at)
+        return EPS <= at <= inner.length - EPS and math.sqrt(_dot3(w, w)) <= inner.radius_at(at - inner.length / 2) - EPS
 
     def into_hollow(self, along: float, radius: float) -> bool:
         """Whether every line of a cut ``radius`` round along its normal at ``along`` (from its middle) comes into a
@@ -942,6 +966,32 @@ def cone_sag(face: ConeFace, radius: float, across: float) -> float:
 
 #: At how many points all round a cut's rim a cone's material under it is asked.
 _RIM_POINTS = 180
+#: How many corners the polygon round a cut's end has where it is asked to be in a hollow (:func:`in_hollow_past`).
+_HOLLOW_CORNERS = 32
+
+
+def in_hollow_past(face: BallFace | ConeFace, origin: Vec, inward: Vec, radius: float, depth: float,
+                   past: float) -> bool:  # fmt: skip
+    """Whether a cut ``radius`` round from ``origin`` along the unit ``inward``, in a hollowed ball's or cone's hollow
+    all across from ``depth`` (each of its lines in it from there: the most of their ways in, as the solver finds
+    ``depth``), is in it still ``past`` further: the hollow is convex, so all of that stretch is in it where the
+    polygon round its end ``past`` on is, each of its corners in it (its bottom, where its lines come in, the
+    hollow's own). A tool carried so far past where it is in the hollow stays in its air (the planner's 5.2)."""
+    k = min(range(3), key=lambda i: abs(inward[i]))
+    other = tuple(1.0 if i == k else 0.0 for i in range(3))
+    e1 = (inward[1] * other[2] - inward[2] * other[1], inward[2] * other[0] - inward[0] * other[2],
+          inward[0] * other[1] - inward[1] * other[0])  # fmt: skip
+    size = math.sqrt(_dot3(e1, e1))
+    e1 = (e1[0] / size, e1[1] / size, e1[2] / size)
+    e2 = (inward[1] * e1[2] - inward[2] * e1[1], inward[2] * e1[0] - inward[0] * e1[2],
+          inward[0] * e1[1] - inward[1] * e1[0])  # fmt: skip
+    end = _plus(origin, inward, depth + past)
+    corner = radius / cos_sin(180.0 / _HOLLOW_CORNERS)[0]
+    for i in range(_HOLLOW_CORNERS):
+        c, s = cos_sin(360.0 * i / _HOLLOW_CORNERS)
+        if not face.in_hollow(_plus(_plus(end, e1, corner * c), e2, corner * s)):
+            return False
+    return True
 
 
 def _dot3(a: Vec, b: Vec) -> float:

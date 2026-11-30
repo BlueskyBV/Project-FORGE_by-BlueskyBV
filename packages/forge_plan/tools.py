@@ -36,7 +36,12 @@ from forge_spec.geometry import (
     SideFace,
     cone_sag,
     disc,
+    in_hollow_past,
 )
+from forge_spec.geometry import (
+    reach as outline_reach,
+)
+from forge_spec.items.solve import SOLVE
 from forge_spec.outline import Shape
 from forge_spec.placement import Instance, Layout
 from forge_spec.values import Value
@@ -197,14 +202,15 @@ def _corner_region(own: Box, f1: str, f2: str, size: float) -> tuple[Box, Box]:
 
 
 def clear_of(
-    chain: Chain, box: tuple[Vec, Vec], *, but: tuple[str, int] | None = None
+    chain: Chain, box: tuple[Vec, Vec], *, but: tuple[str, int] | None = None, nor: tuple[str, int] | None = None
 ) -> bool:
     """Whether a box meets no tool added so far (its interior meets none of theirs, by more than :data:`_WRITTEN`): all of the part made so far is within those.
 
-    ``but``: an item copy whose own boxes are left out, an exact test standing for them (5.2, a round side's host).
+    ``but``: an item copy whose own boxes are left out, an exact test standing for them (5.2, a round side's host);
+    ``nor``: another, so (a hollowed ball or cone that what a cut is in stands on, its hollow's own test).
     """
     probe = Box(box[0], box[1], "", -1)
-    return not any(probe.meets(b, by=-_WRITTEN) for b in chain.added if (b.item, b.copy) != but)
+    return not any(probe.meets(b, by=-_WRITTEN) for b in chain.added if (b.item, b.copy) not in (but, nor))
 
 
 # ----------------------------------------------------------------------
@@ -347,22 +353,37 @@ def side_air_boxes(
     stretch, ended by then). Its definition's tool's end touches a ball's surface at
     the mouth's middle, and a cone's along a line, as a round side's does
     (generated part 2947: a hole's tool's end touching a dome at a point,
-    OpenCascade made the hole a solid of its own).
+    OpenCascade made the hole a solid of its own). Right through into a
+    hollowed ball's or cone's hollow, where its stretch past is in it still
+    (:func:`in_hollow_past`). A pocket's so too, as far round as its outline
+    reaches.
     """
     face = ctx.face(copy)
     mouth: tuple[Vec, Vec] | None
-    if isinstance(face, (BallFace, ConeFace)) and PLAN[item.kind].goes_round_side:
-        radius, widest = PLAN[item.kind].widest(ctx, item)
+    if isinstance(face, (BallFace, ConeFace)) and (PLAN[item.kind].goes_round_side or PLAN[item.kind].flat_round):
+        if PLAN[item.kind].goes_round_side:
+            radius, widest = PLAN[item.kind].widest(ctx, item)
+        else:  # a pocket: as far as its outline reaches round its point, as the solver takes it right through
+            assert copy.face_axes is not None
+            radius = widest = outline_reach(SOLVE[item.kind].outline(item, ctx.layout, copy.face_axes))
         w, d = copy.origin, neg(copy.normal)
         mouth = _bounds_of_cylinder(add(w, d, -CARRY), d, widest, CARRY)
         if copy.depth is not None and _comes_out(item):  # out of the part all across there (2b's third step)
             return mouth, _bounds_of_cylinder(add(w, d, copy.depth), d, radius, CARRY)
-        if _through(item) and copy.depth is not None and (isinstance(face, ConeFace)
-                                                          or (isinstance(face, BallFace) and face.standing)):
+        if not _through(item):
+            return mouth, None
+        if _hollowed(face) and (copy.depth is not None or isinstance(face, BallFace)):
+            # Into a hollowed ball's or cone's hollow all across (revision 28, step 4), as the solver found it: where
+            # its stretch past that is in it still.
+            depth = copy.depth if copy.depth is not None else face.most_material_under((disc(radius),))
+            if not in_hollow_past(face, w, d, radius, depth, CARRY):
+                return mouth, None
+            return mouth, _bounds_of_cylinder(add(w, d, depth), d, radius, CARRY)
+        if copy.depth is not None and (isinstance(face, ConeFace) or (isinstance(face, BallFace) and face.standing)):
             # Right through a cone's side, or a dome standing on a face and on through that (revision 28, step 4):
             # out of it all across there, as the solver found it.
             return mouth, _bounds_of_cylinder(add(w, d, copy.depth), d, radius, CARRY)
-        if not _through(item) or not isinstance(face, BallFace) or face.dome:
+        if not isinstance(face, BallFace) or face.dome:
             return mouth, None
         depth = face.most_material_under((disc(radius),))
         return mouth, _bounds_of_cylinder(add(w, d, depth), d, radius, CARRY)
@@ -392,6 +413,42 @@ def side_air_boxes(
         if not _inside_holds(ctx, copy, face, radius):
             return mouth, None
     return mouth, _bounds_of_cylinder(add(w, d, depth), d, radius, CARRY)
+
+
+def _hollowed(face: BallFace | ConeFace) -> bool:
+    """Whether a ball or a cone is hollowed (its hollow takes what is cut right through it: revision 28, step 4)."""
+    return face.inner > 0.0 if isinstance(face, BallFace) else face.hollow is not None
+
+
+def _into_hollow_past(chain: Chain, ctx: Context, item: Item, copy: Instance, box: tuple[Vec, Vec],
+                      standing: tuple[str, int]) -> bool:  # fmt: skip
+    """Whether a cut right through the far face of what stands on a hollowed ball or cone, on into its hollow all
+    across (the solver's ``_through_curved_far``), may be carried past its far end there (5.2): where its stretch
+    :data:`CARRY` past is in the hollow still (:func:`in_hollow_past`, the cut's outline's reach round), and its box
+    meets no other tool added so far but the ball's or the cone's (generated part 136 of a fuzz of 4b.0c's newest
+    parts: a hole right through a boss's far face on a hollowed cone, cut to just where it is in its hollow all
+    across, OpenCascade's cut removed nothing, its end touching the hollow at its rim)."""
+    if not _through(item) or copy.depth is None:
+        return False
+    holder = next((c for c in ctx.layout.instances.get(standing[0], []) if c.index == standing[1]), None)
+    if holder is None or holder.host is None:
+        return False
+    host, index, name = holder.host
+    face = ctx.layout.faces.get((host, index), {}).get(name)  # as it is on the part, moved where it is
+    if not isinstance(face, (BallFace, ConeFace)) or not _hollowed(face):
+        return False
+    assert copy.local is not None
+    flat = ctx.face(copy.local)
+    turned = turned_on(ctx.layout, item, flat)
+    if turned is not None:
+        radius = fs.hypot(*turned_halves(turned))
+    elif isinstance(flat, FlatFace):
+        radius = outline_reach(PLAN[item.kind].air_outline(ctx, item, flat)[2])
+    else:
+        return False
+    if not in_hollow_past(face, copy.origin, neg(copy.normal), radius, copy.depth, CARRY):
+        return False
+    return clear_of(chain, box, but=standing, nor=(host, index))
 
 
 def _comes_out(item: Item) -> bool:
@@ -466,7 +523,8 @@ def carried_ways(
         standing = (upright.host[0], upright.host[1])
         return (
             mouth is not None and clear_of(chain, motion.box(*mouth), but=standing),
-            far is not None and (shown or clear_of(chain, motion.box(*far), but=standing)),
+            far is not None and (shown or clear_of(chain, motion.box(*far), but=standing)
+                                 or _into_hollow_past(chain, ctx, item, copy, motion.box(*far), standing)),
         )
     face = ctx.face(copy)
     host: tuple[str, int] | None
