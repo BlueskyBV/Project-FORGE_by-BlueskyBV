@@ -34,9 +34,9 @@ from forge_checks.place import (
     RoundCone,
     RoundSide,
     _turned_end,
+    bore_carried,
     cone_curve,
     section_of,
-    taper_carried,
     turned_rim_slopes,
 )
 from forge_checks.shapes import Disc, Frame, Frustum, Polygon, Revolved, Torus
@@ -66,21 +66,25 @@ class Revolution(OracleKind):
             raise OracleError(f"{item.id}: it has no flat -end to stand on")
         _, inner, outer = end
         slopes = turned_rim_slopes(section_of(item))
-        k = slopes[0][1] if slopes else 0.0
-        if k != 0.0 and isinstance(face, (RoundSide, RoundCone)):
-            # Round a side or on a cone's side, its side leaving its outer rim other than square (its thirty-ninth
-            # part): its foot following it, the cone along its tangent there, carried just past where it meets the
-            # side all round, outside what it stands on (a flaring one, narrowing, to short of its apex).
+        if slopes and any(k != 0.0 for _, k in slopes) and isinstance(face, (RoundSide, RoundCone)):
+            # Round a side or on a cone's side, its side leaving its outer rim, or its bore its inner rim, other than
+            # square (its thirty-ninth and fortieth parts): its foot following them, the cones along their tangents
+            # there, carried just past where both meet the side all round, outside what it stands on (a flaring one,
+            # narrowing, to short of its apex).
+            k = slopes[0][1]
+            bored = slopes[-1][1] if inner > 1e-9 else 0.0
             curve = face.radius if isinstance(face, RoundSide) else cone_curve(face, copy.point, outer)
-            deep = taper_carried(outer, outer - k, 1.0, curve)
+            deep = bore_carried((outer, outer - k, 1.0), (inner, inner - bored, 1.0) if inner > 1e-9 else None, curve)
             if deep is None:
                 raise OracleError(f"{item.id}: its foot, following its side, doesn't meet what it stands on all round")
             if k < 0.0:
                 deep = min(deep, 0.99 * outer / -k)
             frame = Frame.along(copy.point, np.asarray(copy.direction, dtype=float))
             foot = outside_host(Frustum(frame, -deep, 0.0, outer + k * deep, outer), copy, face)
-        else:
-            foot = _standing_prism(copy, Disc(outer), 0.0, face)
+            if inner > 1e-9:
+                foot = Minus(foot, Frustum(frame, -deep, 0.0, inner + bored * deep, inner))
+            return Union((made, foot))
+        foot = _standing_prism(copy, Disc(outer), 0.0, face)
         if inner > 1e-9:
             foot = Minus(foot, _standing_prism(copy, Disc(inner), 0.0, face))
         return Union((made, foot))

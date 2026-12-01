@@ -4634,6 +4634,64 @@ each designed when it is reached:
    slopes waits there, where a cone's outline did.
    `.github/test_seconds.txt`: the new file estimated.
 
+40. *A ring whose bore slopes away from its -end, round a side and on a cone
+   (designed and built 1 December 2026).* A revolution whose ring's bore
+   leaves its -end's inner rim sloping (widening up its axis, or
+   narrowing) stands round a round side and on a cone's side, where it was
+   UNABLE (revolution.md; place.md): its foot's bore, a rod as wide as the
+   rim carried down, had a crease at the rim the side touched along its
+   axis; it follows the bore's own slope from that rim instead, the cone
+   along its tangent there, as its outer rim's foot follows a sloping side
+   (its thirty-ninth part: each kind's `bore_taper` beside its
+   `taper_foot`, the outer rim's now wherever either slopes, square ones
+   included, a rod or a tube's bore as wide). It is carried 0.05 mm past
+   where the deeper of the two meets the side all round (the solver's
+   `bore_meets`, the judge's `bore_carried`, the planner's `taper_reach`,
+   the generator's `_bored_carry`), where it was carried past where its
+   side met it alone. Where the bore doesn't meet the side, or closes, or
+   runs out through the foot's wall first (a thin wall flaring out so its
+   foot, narrowing, passes its bore), it waits (`_BORE_PAST`). What still
+   waits there is a side leaving the -end's rim along it (a lip curling out: `rim_on_straight`, the solver's and the
+   judge's, now that alone; the generator's is gone). The planner's half
+   outline carries the bore down its tangent in the same revolve, a
+   straight bore one line on down where it starts at that rim too (two,
+   OpenCascade cutting a ring's flaring bore from a cone held it 1.08e-4 mm
+   loosely); a round body standing round a side or on a cone's side has a
+   last construction too, as a hole there has, its round tools turned about
+   their axes, a revolution's revolve among them (`_turned`, `_stands_round`:
+   a fuzz's socket round a rod at 10.5 degrees, OpenCascade's union warning
+   of a self-intersection, which 10 and 11 degrees didn't); the oracle
+   takes that cone from its foot. The generator draws
+   a socket (a new turned outline, its side and its bore each sloping from
+   its -end's rims) where it is asked to, not from its streams, its truth's
+   straight side and bore one line on down too (two, the exact model's
+   union of a socket with a cone held it 0.006 mm loosely, its volume
+   0.6 mm3 off: a fuzz's; a spire's so too now). The exact model
+   (`tests/v2_truth_occ.py`) makes again any turned solid its union leaves
+   apart, its seam turned, as it did a whole ball (a fuzz's socket on a
+   cone's side, 16 mm3 twice over).
+   Of seeds 0 to 499, none changes (the generator draws no socket from its
+   streams); 230 and 369 (spires) pass the exit harness, their exact
+   model's foot one line on down.
+   A fuzz of this part (sockets, and spires, round rods and tubes, on
+   cones and cones on blocks, on domes and balls on blocks, hollowed hosts
+   or not, a hole into what they stand on before or after them, two to
+   four in a circle now and then): 239 parts of 300 seeds drawn, every one
+   solved where drawn, judged, built and graded as its own shape; four had
+   failed, before the exact model's straight foot and its turned seam and
+   the planner's last construction above (5, 11, 209, 289).
+   The guide: GUIDE_VERSION 66.
+   Tests: `tests/test_v2_plan_curvedslope.py` (a ring whose bore slopes
+   round a rod, a tube and on a cone, one whose bore alone slopes: placed
+   alike, built and judged; the bore's slope each program's way; how deep
+   the planner carries it, past where the deeper of its side and its bore
+   meets the side, worked out by hand; a lip curling out, and a ring whose
+   wall flares so its foot's bore would run out through it, said; the
+   generator's socket round a rod and a tube, on a cone and on a dome, as
+   its own shape, and two of the fuzz's, its exact model fused and its last
+   construction); `test_v2_plan_curvedrevolution.py` says a lip curling out
+   waits there, where a ring whose bore slopes did.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

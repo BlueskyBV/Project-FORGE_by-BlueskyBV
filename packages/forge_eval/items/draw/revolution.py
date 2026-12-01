@@ -47,53 +47,70 @@ class Revolution(DrawKind):
         assert f.outline is not None
         return _turned_ends(f.outline[0], dict(f.outline[1]))["-end"][2]
 
-    def taper_foot(self, f: Feature) -> tuple[float, float, float] | None:
-        """Round a side or on a cone's side, where its side leaves its -end's outer rim sloping (a spire's), its foot
-        follows it as a cone's its taper (revision 28, step 4's thirty-ninth part): its -end's radius, the tangent
-        cone's 1 mm up and 1."""
-        assert f.outline is not None
-        outer = _turned_ends(f.outline[0], dict(f.outline[1]))["-end"][2]
-        k = _rim_slope(outline_of(f.outline[0], dict(f.outline[1])), outer)
-        return None if k == 0.0 else (outer, outer - k, 1.0)
-
-    def side_truth(self, f: Feature, rod: Any) -> Any:
-        """Round a side or on a cone's side: as on a ball (:meth:`standing_truth`), its foot following its side from
-        its -end's outer rim where that slopes (a flaring one's to short of its apex: its thirty-ninth part)."""
-        taper = self.taper_foot(f)
-        if taper is None:
-            return self.standing_truth(f, rod)
-        k = taper[0] - taper[1]
-        deep = -rod.low if k >= 0.0 else min(-rod.low, 0.99 * taper[0] / -k)
-        return self.standing_truth(f, rod, (k * deep, -deep))
-
-    def standing_truth(self, f: Feature, rod: Any, foot: tuple[float, float] | None = None) -> Any:
-        """Its half outline, its -end's piece carried down to the rod's foot (a rod or a tube as wide as its -end),
-        turned about the rod's axis (``foot``: its outer rim's spread there and how deep, following its side:
-        :meth:`side_truth`)."""
+    def _slopes(self, f: Feature) -> tuple[float, float] | None:
+        """How fast its side, leaving its -end's outer rim, and its bore, leaving its inner rim, narrow up its axis,
+        where either slopes (revision 28, step 4's thirty-ninth and fortieth parts); None where both leave them
+        square."""
         assert f.outline is not None
         shape = outline_of(f.outline[0], dict(f.outline[1]))
         _, inner, outer, _, _ = _turned_ends(f.outline[0], dict(f.outline[1]))["-end"]
-        spread, low = foot if foot is not None else (0.0, rod.low)
+        found = (_rim_slope(shape, outer), _rim_slope(shape, inner) if inner > 0.0 else 0.0)
+        return found if found != (0.0, 0.0) else None
+
+    def taper_foot(self, f: Feature) -> tuple[float, float, float] | None:
+        """Round a side or on a cone's side, where its side leaves its -end's outer rim, or its bore its inner rim,
+        sloping (a spire's), its foot follows them as a cone's its taper (revision 28, step 4's thirty-ninth and
+        fortieth parts): its outer rim's, its -end's radius, the tangent cone's 1 mm up and 1 (square: a rod)."""
+        slopes = self._slopes(f)
+        if slopes is None:
+            return None
+        outer = self.foot_radius(f)
+        return outer, outer - slopes[0], 1.0
+
+    def bore_taper(self, f: Feature) -> tuple[float, float, float] | None:
+        """Where its foot follows its sides (:meth:`taper_foot`), its ring's bore's at its inner rim (its fortieth
+        part); None for none."""
+        assert f.outline is not None
+        slopes = self._slopes(f)
+        inner = _turned_ends(f.outline[0], dict(f.outline[1]))["-end"][1]
+        return None if slopes is None or inner <= 0.0 else (inner, inner - slopes[1], 1.0)
+
+    def side_truth(self, f: Feature, rod: Any) -> Any:
+        """Round a side or on a cone's side: as on a ball (:meth:`standing_truth`), its foot following its side from
+        its -end's outer rim, and its bore from its inner rim, where either slopes (a flaring one's to short of its
+        apex: its thirty-ninth and fortieth parts)."""
+        slopes = self._slopes(f)
+        if slopes is None:
+            return self.standing_truth(f, rod)
+        k, bored = slopes
+        deep = -rod.low if k >= 0.0 else min(-rod.low, 0.99 * self.foot_radius(f) / -k)
+        return self.standing_truth(f, rod, (k * deep, bored * deep, -deep))
+
+    def standing_truth(self, f: Feature, rod: Any, foot: tuple[float, float, float] | None = None) -> Any:
+        """Its half outline, its -end's piece carried down to the rod's foot (a rod or a tube as wide as its -end),
+        turned about the rod's axis (``foot``: its outer rim's spread there, its inner rim's and how deep, following
+        its side and its bore: :meth:`side_truth`)."""
+        assert f.outline is not None
+        shape = outline_of(f.outline[0], dict(f.outline[1]))
+        _, inner, outer, _, _ = _turned_ends(f.outline[0], dict(f.outline[1]))["-end"]
+        spread, bored, low = foot if foot is not None else (0.0, 0.0, rod.low)
         rims = {(round(inner, 9), 0.0), (round(outer, 9), 0.0)}
         here, sides = shape.start, list(shape.sides)
 
         def out(x: float) -> float:
-            return x + spread if abs(x - outer) <= 1e-9 else x
+            return x + spread if abs(x - outer) <= 1e-9 else x + bored if abs(x - inner) <= 1e-9 and x > 0.0 else x
 
         for n, (to, centre, clockwise) in enumerate(sides):
             if centre is None and {(round(here[0], 9), round(here[1], 9)), (round(to[0], 9), round(to[1], 9))} == rims:
                 down = [((out(here[0]), low), None, False), ((out(to[0]), low), None, False), (to, None, clockwise)]
-                return Turned(rod.centre, rod.normal, Outline2(shape.start, (*sides[:n], *down, *sides[n + 1:])),
-                              math.pi / 4)
+                carried = Outline2(shape.start, (*sides[:n], *down, *sides[n + 1:]))
+                for rim, moved in ((outer, spread), (inner, bored)):
+                    if moved != 0.0:  # a straight side or bore one line on down (two, the exact model's union of a
+                        # socket with a cone held it 0.006 mm loosely, its volume 0.6 mm3 off: a fuzz's)
+                        carried = _straightened(carried, (rim, 0.0))
+                return Turned(rod.centre, rod.normal, carried, math.pi / 4)
             here = to
         raise AssertionError(f"{f.id}: its outline has no -end across its axis at height 0")
-
-    def rim_on_straight(self, f: Feature) -> bool:
-        """Where its ring's bore leaves its -end's inner rim sloping, that rim lies on the plane touching what it
-        stands on at its point (its outer rim's foot follows its side there: :meth:`taper_foot`)."""
-        assert f.outline is not None
-        inner = _turned_ends(f.outline[0], dict(f.outline[1]))["-end"][1]
-        return inner > 0.0 and _rim_slope(outline_of(f.outline[0], dict(f.outline[1])), inner) != 0.0
 
     def far_end(self, f: Feature) -> tuple[str, float, float] | None:
         return None  # its far end takes nothing the generator draws there, for now
@@ -158,3 +175,25 @@ def _rim_slope(shape: Outline2, rim: float) -> float:
             raise DoesNotFitError("a revolution's side leaves its -end's rim along it")
         return -along[0] / along[1]
     return 0.0
+
+
+def _straightened(outline: Outline2, corner: tuple[float, float]) -> Outline2:
+    """``outline`` without its corner at ``corner`` where the lines either side of it run on straight through it (a
+    straight side carried on down its slope: one face, not two), the generator's own (revision 28, step 4's fortieth
+    part)."""
+    sides = list(outline.sides)
+    points = [outline.start, *(to for to, _, _ in sides)]
+    for n, (at, centre, _) in enumerate(sides):
+        if fs.dist(at, corner) > 1e-9:
+            continue
+        after = (n + 1) % len(sides)
+        before, beyond = points[n], sides[after][0]
+        if centre is not None or sides[after][1] is not None:
+            return outline
+        cross = (at[0] - before[0]) * (beyond[1] - at[1]) - (at[1] - before[1]) * (beyond[0] - at[0])
+        if abs(cross) > 1e-9 * fs.dist(at, before) * fs.dist(beyond, at):
+            return outline
+        if after == 0:  # the corner is where it starts: it starts at the next one instead
+            return Outline2(sides[0][0], (*sides[1:n], (sides[0][0], None, False)))
+        return Outline2(outline.start, (*sides[:n], *sides[n + 1:]))
+    return outline

@@ -1724,6 +1724,25 @@ def taper_meets(base: float, top: float, length: float, radius: float) -> float 
     return (b - math.sqrt(c)) / (1.0 + k * k)
 
 
+def bore_carried(taper: tuple[float, float, float], bore: tuple[float, float, float] | None,
+                 radius: float) -> float | None:  # fmt: skip
+    """How deep a foot following its taper (``taper``), with a ring's bore following its own (``bore``: a
+    revolution's, revision 28, step 4's fortieth part), is carried into a round side or a cone's side ``radius`` from
+    its axis, the judge's way: :data:`_TAPER_ROOM` past the deeper of where each meets it all round; None where one
+    doesn't, or the bore closes, or runs out through the foot's wall, there."""
+    outer = taper_meets(*taper, radius)
+    inner = taper_meets(*bore, radius) if bore is not None else None
+    if outer is None or (bore is not None and inner is None):
+        return None
+    deep = max(outer, inner or 0.0) + _TAPER_ROOM
+    if bore is not None:
+        reach = taper[0] + (taper[0] - taper[1]) / taper[2] * deep
+        bored = bore[0] + (bore[0] - bore[1]) / bore[2] * deep
+        if not _TAPER_ROOM <= bored <= reach - _TAPER_ROOM:
+            return None
+    return deep
+
+
 def taper_carried(base: float, top: float, length: float, radius: float) -> float | None:
     """How deep a cone's foot, following its taper, is carried into a round side or a cone's side ``radius`` from its
     axis (revision 28, step 4's thirty-seventh part), the judge's way: :data:`_TAPER_ROOM` past where it meets the side
@@ -3058,6 +3077,10 @@ def _round_copies(item: Item, side: RoundSide, host: tuple[str, int, str], layou
     if taper is not None and side.outward and taper_meets(*taper, side.radius) is None:
         raise PlaceError(item.id, "round a side, its foot, following its taper, would run out past it before meeting "
                          "it all round, or all but along it")  # fmt: skip
+    bore = entry.bore_taper(item)
+    if taper is not None and bore is not None and side.outward and bore_carried(taper, bore, side.radius) is None:
+        raise PlaceError(item.id, "round a side, its bore, following its slope down into its foot, would run out past "
+                         "it before meeting it all round, or close, or run through the foot's wall")  # fmt: skip
     place = _place(item)
     if place is not None and place.turn is not None:
         raise PlaceError(
@@ -3358,6 +3381,12 @@ def _cone_copies(item: Item, cone: RoundCone, host: tuple[str, int, str], layout
     if taper is not None and taper_meets(*taper, min(cone.start_radius, cone.end_radius)) is None:
         raise PlaceError(item.id, "on a cone's side, its foot, following its taper, would run out past it before "
                          "meeting it all round, or all but along it, where it is narrowest")  # fmt: skip
+    bore = entry.bore_taper(item)
+    if taper is not None and bore is not None \
+            and bore_carried(taper, bore, min(cone.start_radius, cone.end_radius)) is None:  # fmt: skip
+        raise PlaceError(item.id, "on a cone's side, its bore, following its slope down into its foot, would run out "
+                         "past it before meeting it all round, or close, or run through the foot's wall, where it is "
+                         "narrowest")  # fmt: skip
     # A cut of its own outline, its floor flat (a pocket's: revision 28, step 4's twenty-fourth part): placed as what
     # stands there is, cut in as into the plane square to the radius at the frame axis, then leaned and turned.
     floored = entry.taken and not entry.goes_on_curved

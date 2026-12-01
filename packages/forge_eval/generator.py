@@ -1865,7 +1865,9 @@ def outline_of(shape: str, p: Mapping[str, float]) -> Outline2:
       half its height, a bore ``rb`` in radius;
     - ``spire`` (turned): a foot ``R`` in radius narrowing straight up to ``rt`` at ``h1``, a stem that wide on
       up to ``h`` (its side leaving its -end's rim sloping: V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-ninth
-      part).
+      part);
+    - ``socket`` (turned): a ring ``h`` high, ``R`` in radius at its -end and ``rt`` at its +end, its bore ``rb`` and
+      ``rbt`` there, its side and its bore straight between (each sloping from its -end's rim: its fortieth part).
     """
 
     def need(*conditions: bool) -> None:
@@ -1923,6 +1925,10 @@ def outline_of(shape: str, p: Mapping[str, float]) -> Outline2:
         big, rt, h1, h = p["R"], p["rt"], p["h1"], p["h"]
         need(0.5 < rt < big - 0.5, 0.5 < h1 < h - 0.5)
         return Outline2((0.0, 0.0), straight((big, 0.0), (rt, h1), (rt, h), (0.0, h), (0.0, 0.0)))
+    if shape == "socket":
+        big, rt, rb, rbt, h = p["R"], p["rt"], p["rb"], p["rbt"], p["h"]
+        need(0.3 < rb < big - 0.5, 0.3 < rbt < rt - 0.5, h > 0.5)
+        return Outline2((rb, 0.0), straight((big, 0.0), (rt, h), (rbt, h), (rb, 0.0)))
     raise DoesNotFitError(f"no outline {shape!r}")
 
 
@@ -1940,6 +1946,8 @@ def _turned_ends(
                 "-end": (0.0, 0.0, p["rs"], p["h2"], True)}  # fmt: skip
     if shape == "spire":  # its -end's rim has its sloping foot over it, nothing under its edge
         return {"+end": (p["h"], 0.0, p["rt"], p["h"], True), "-end": (0.0, 0.0, p["R"], 0.0, False)}
+    if shape == "socket":  # its ends' rims have its sloping side or bore over or under them
+        return {"+end": (p["h"], p["rbt"], p["rt"], 0.0, False), "-end": (0.0, p["rb"], p["R"], 0.0, False)}
     least = p["h"] / 2 - p["g"]
     return {
         "+end": (p["h"], p["rb"], p["R"], least, False),
@@ -2803,8 +2811,6 @@ def _standing_round(f: Feature, side: _Round, index: int, part: _Part, strict: b
         raise DoesNotFitError(f"{f.id}: round a side, placed along its axis")
     s = f.sizes
     entry = _draw(f.kind)
-    if entry.rim_on_straight(f):  # its foot's rim would touch the side along its axis (revision 28, step 4's 33rd)
-        raise DoesNotFitError(f"{f.id}: round a side, its foot's rim would touch it")
     if entry.round_foot:  # a boss's, a cylinder's, a tube's or a cone's (revision 28, step 4's 30th and 32nd parts)
         rounded = wide = entry.foot_radius(f)
         height = entry.rise(f)
@@ -2834,6 +2840,7 @@ def _standing_round(f: Feature, side: _Round, index: int, part: _Part, strict: b
         max(side.radius * side.radius - rounded * rounded, 0.0)
     )
     carry = max(sag, entry.side_foot_depth(f)) + REACH  # a whole ball's lower half (its thirty-third part), a dome's
+    carry = _bored_carry(f, entry, carry, side.radius)
     if strict:
         if (
             along - wide < GAP + side.margin[0]
@@ -3613,8 +3620,6 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
     entry = _draw(f.kind)
     if not (entry.on_curved or entry.outlined_on_curved):
         raise DoesNotFitError(f"{f.id}: on a cone's side, a hole, a pocket, a slot, a boss or a post")
-    if entry.rim_on_straight(f):  # its foot's rim would touch the side along its slope (revision 28, step 4's 32nd)
-        raise DoesNotFitError(f"{f.id}: on a cone's side, its foot's rim would touch it")
     if f.pattern is not None and not _pattern_draw(f.pattern.kind).round_whole:
         raise DoesNotFitError(f"{f.id}: round a cone, copies go round it (a circle)")
     if set(f.place) - {cone.axis} or f.turn is not None or f.tilt is not None or f.recess is not None:
@@ -3672,7 +3677,7 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
         meets = _taper_meets(*taper, curve)
         if meets is None:
             raise DoesNotFitError(f"{f.id}: on a cone's side, its foot following its taper would outgrow it")
-        carry = meets + REACH
+        carry = _bored_carry(f, entry, meets + REACH, curve)
     start = f.angle or 0.0
     n = f.pattern.counts["count"] if f.pattern is not None else 1
     angles = [start + k * 360.0 / n for k in range(n)]
@@ -4291,7 +4296,7 @@ _MEASURES = {"length": "long", "width": "wide", "height": "tall", "diameter": "a
 _OUTLINE_WORDS = {"L": "an L-shaped outline", "T": "a T-shaped outline", "stadium": "a stadium-shaped outline",
                   "corner": "a plate outline with a corner rounded and a corner cut back",
                   "flange": "a flange's outline", "knob": "a knob's outline", "pulley": "a pulley's outline",
-                  "spire": "a spire's outline"}  # fmt: skip
+                  "spire": "a spire's outline", "socket": "a socket's outline"}  # fmt: skip
 #: Each edge set in words (edges.md).
 _EDGE_WORDS = {"all": "all the edges of {of}", "top": "the top edges of {of}", "bottom": "the bottom edges of {of}",
                "vertical": "the vertical edges of {of}", "both": "the edges at each end of {of}",
@@ -7448,6 +7453,27 @@ def _as_revolution(f: Feature, pick: float) -> Feature | None:
             continue
         return replace(f, kind="revolution", sizes={}, outline=("flange", outline), choices={})
     return None
+
+
+def _bored_carry(f: Feature, entry: Any, carry: float, radius: float) -> float:
+    """How deep what stands round a side or on a cone's side ``radius`` across its curve is carried, its foot's bore
+    following its slope from its inner rim too (a revolution's: revision 28, step 4's fortieth part): ``carry``, or
+    :data:`REACH` past where that bore meets the side all round, deeper; a :class:`DoesNotFitError` where it doesn't, or
+    closes, or runs out through the foot's wall, there."""
+    bore = entry.bore_taper(f)
+    taper = entry.taper_foot(f)
+    if bore is None or taper is None:
+        return carry
+    inner, narrower, along = bore
+    meets = _taper_meets(inner, narrower, along, radius)
+    if meets is None:
+        raise DoesNotFitError(f"{f.id}: its bore following its slope into its foot would outgrow what it stands on")
+    deep = max(carry, meets + REACH)
+    reach = taper[0] + (taper[0] - taper[1]) / taper[2] * deep
+    bored = bore[0] + (bore[0] - bore[1]) / bore[2] * deep
+    if not REACH <= bored <= reach - REACH:
+        raise DoesNotFitError(f"{f.id}: its bore following its slope into its foot closes or runs through its wall")
+    return deep
 
 
 def _taper_meets(base: float, top: float, length: float, radius: float) -> float | None:

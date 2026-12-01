@@ -116,6 +116,7 @@ from .items.solve._common import (
     _place_of,
     _size,
     _turn,
+    bore_meets,
     degrees,
     mm,
     route,
@@ -2105,7 +2106,7 @@ def _one(kind: str) -> str:
 
 
 #: Round a side or on a cone's side, straight along their axis, what stands with its foot's rim on the plane touching
-#: it at its point (a revolution's -end's, its side sloping away: SolveKind.rim_on_straight) would touch it there,
+#: it at its point (a revolution's -end's, its side leaving it along it: SolveKind.rim_on_straight) would touch it there,
 #: where its foot has no height: a touch OpenCascade doesn't join (V2-stage4b-0c.md 3.5, revision 28, step 4's
 #: thirty-second part; place.md).
 _RIM_ON_STRAIGHT = ("{} would stand {}, its foot's rim touching the side where its foot has no height: Forge stands "
@@ -2117,6 +2118,10 @@ _RIM_ON_STRAIGHT = ("{} would stand {}, its foot's rim touching the side where i
 #: revision 28, step 4's thirty-seventh part).
 _TAPER_PAST = ("{}'s foot, following its taper, would run out past the {} before meeting it all round, or all but "
                "along it (a steep one on a thin one): Forge stands it so where it crosses it, for now")  # fmt: skip
+#: So where a ring's bore following its own slope into its foot (a revolution's: its fortieth part) would, or would
+#: close or run out through the foot's wall first.
+_BORE_PAST = ("{}'s bore, following its slope down into its foot, would run out past the {} before meeting it all "
+              "round, or close, or run through the foot's wall first: Forge stands it so where it meets it, for now")  # fmt: skip
 
 
 def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layout: Layout,
@@ -2137,6 +2142,10 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
     meets = taper_meets(*taper, face.radius) if taper is not None and face.outward else None
     if taper is not None and face.outward and meets is None:
         layout.issue("unable", at + pointer("on"), _TAPER_PAST.format(item.id, "round side"))
+        return []
+    bore_foot = entry.bore_taper(item)
+    if taper is not None and bore_foot is not None and face.outward and not bore_meets(taper, bore_foot, face.radius):
+        layout.issue("unable", at + pointer("on"), _BORE_PAST.format(item.id, "round side"))
         return []
     # How much wider its foot is where it meets the side, following its taper (a cone's: its 37th part), round it.
     spread = max((taper[0] - taper[1]) / taper[2], 0.0) * meets if taper is not None and meets is not None else 0.0
@@ -2819,6 +2828,11 @@ def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layo
         # Its foot following its taper (a cone's: its 37th part) meets the side all round where it is narrowest: a
         # guard, where it is, as round a side.
         layout.issue("unable", at + pointer("on"), _TAPER_PAST.format(item.id, "cone's side, where it is narrowest,"))
+        return []
+    bore_foot = entry.bore_taper(item)
+    if taper is not None and bore_foot is not None \
+            and not bore_meets(taper, bore_foot, min(face.start_radius, face.end_radius)):  # fmt: skip
+        layout.issue("unable", at + pointer("on"), _BORE_PAST.format(item.id, "cone's side, where it is narrowest,"))
         return []
     floored = entry.cut and not entry.on_curved  # a cut of its own outline, its floor flat (a pocket's)
     if place is not None and ((place.pattern and not PATTERN_SOLVE[place.pattern.kind].round) or place.concentric):

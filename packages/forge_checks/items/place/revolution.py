@@ -39,7 +39,8 @@ class Revolution(PlaceKind):
         """It stands round a round side, on a ball's surface and on a cone's side as a cylinder there does (revision
         28, step 4's thirty-fifth part), its -end's disc or ring carried into what it stands on; round a side and on a
         cone's side, where its side leaves its -end's rim other than square, its foot following it (taper_foot: its
-        thirty-ninth part); but where its ring's bore so leaves it (rim_on_straight)."""
+        thirty-ninth part), its ring's bore so too (bore_taper: its fortieth); but where a side leaves a rim along the
+        -end's plane (rim_on_straight)."""
         return True
 
     @property
@@ -47,20 +48,29 @@ class Revolution(PlaceKind):
         return True
 
     def rim_on_straight(self, item: Item) -> bool:
-        """Where its ring's bore leaves its -end's inner rim other than square to it (its outer rim's foot follows its
-        side there: taper_foot)."""
-        slopes = turned_rim_slopes(section_of(item))
-        return slopes is None or any(k != 0.0 for _, k in slopes[1:])
+        """Where a side leaves its -end's rim along the -end's plane (a sloping side's foot follows it there:
+        taper_foot, bore_taper)."""
+        return turned_rim_slopes(section_of(item)) is None
 
     def taper_foot(self, item: Item) -> tuple[float, float, float] | None:
-        """Round a side or on a cone's side, where its side leaves its -end's outer rim other than square, its foot
-        follows it there as a cone's its taper (revision 28, step 4's thirty-ninth part): the cone along its side's
-        tangent there, as wide as its -end, its radius 1 mm up it and 1."""
-        slopes = turned_rim_slopes(section_of(item))
-        if not slopes or slopes[0][1] == 0.0:
+        """Round a side or on a cone's side, where its side leaves its -end's outer rim, or its bore its inner rim,
+        other than square, its foot follows them there as a cone's its taper (revision 28, step 4's thirty-ninth and
+        fortieth parts): its outer rim's, the cone along its side's tangent there (square: a rod), as wide as its
+        -end, its radius 1 mm up it and 1."""
+        slopes = _sloped(item)
+        if slopes is None:
             return None
         outer, k = slopes[0]
         return outer, outer - k, 1.0
+
+    def bore_taper(self, item: Item) -> tuple[float, float, float] | None:
+        """Where its foot follows its sides (:meth:`taper_foot`), its ring's bore's at its -end's inner rim (its
+        fortieth part); None for none."""
+        slopes = _sloped(item)
+        if slopes is None or len(slopes) < 2:
+            return None
+        inner, k = slopes[-1]
+        return inner, inner - k, 1.0
 
     def far(self, up: str) -> str:
         """Its far end, where it stands round a side, on a ball or on a cone."""
@@ -140,3 +150,10 @@ class Revolution(PlaceKind):
 
 
 ENTRY = Revolution()
+
+
+def _sloped(item: Item) -> tuple[tuple[float, float], ...] | None:
+    """A revolution's -end's rims and their sides' slopes there, outermost first, where any slopes (revision 28, step
+    4's thirty-ninth and fortieth parts); None where all leave them square."""
+    slopes = turned_rim_slopes(section_of(item))
+    return slopes if slopes and any(k != 0.0 for _, k in slopes) else None

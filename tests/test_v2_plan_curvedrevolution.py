@@ -21,9 +21,8 @@ its -end's disc or ring carried into what it stands on, a rod or a tube as wide,
   the ways worked out by hand.
 - **Edges:** its far end's rim rounded on a dome, a ring's bevelled round
   a rod.
-- **Said:** a ring whose bore slopes from its foot round a rod (its inner
-  rim would touch it: its outer rim's foot follows a sloping side,
-  test_v2_plan_curvedslope.py), its
+- **Said:** a lip curling out from its foot round a rod (its rim would
+  touch it: a foot follows a sloping side or bore, test_v2_plan_curvedslope.py), its
   base's edges (it has none there, nor a joint to round instead, for now),
   hollowed (not hollowable yet), one as wide as the rod; a knob's far end, wider than its foot,
   takes nothing there; text there waits.
@@ -69,8 +68,9 @@ FLANGE = _lines((0, 0), (4, 0), (4, 2), (2, 2), (2, 6), (0, 6), (0, 0))
 RING = _lines((1, 0), (4, 0), (4, 2), (2, 2), (2, 6), (1, 6), (1, 0))
 KNOB = _lines((0, 0), (2, 0), (2, 3), (4, 3), (4, 6), (0, 6), (0, 0))
 SLOPED = _lines((0, 0), (4, 0), (2, 5), (0, 5), (0, 0))
-#: A ring whose bore leaves its -end's inner rim sloping (from 1 off its axis to 2, 5 up).
-INNER = _lines((1, 0), (4, 0), (3, 5), (2, 5), (1, 0))
+#: A lip curling out from its -end's rim, along it there (an arc about (4, 1) out to (5, 1)).
+LIP = {"start": [0, 0], "segments": [{"line_to": [4, 0]}, {"arc_to": [5, 1], "centre": [4, 1], "clockwise": False},
+                                     {"line_to": [0, 1]}, {"line_to": [0, 0]}], "from": {"assumed": "so"}}  # fmt: skip
 WIDE = _lines((0, 0), (15, 0), (15, 2), (0, 2), (0, 0))
 #: A flange half as big, to stand in the tube's bore.
 SMALL = _lines((0, 0), (2, 0), (2, 1), (1, 1), (1, 3), (0, 3), (0, 0))
@@ -170,7 +170,7 @@ class Placed(unittest.TestCase):
                     "on": {"item": "d", "face": "surface"}, "place": _place("surface", 30.0, None)}  # fmt: skip
         into_knob = {**DEEP, "depth": _a(1)}
         for items, kinds, words in (
-            ([ROD, _turned("side", profile=INNER)], ("unable",),
+            ([ROD, _turned("side", profile=LIP)], ("unable",),
              "its foot's rim touching the side where its foot has no height"),
             ([DOME, _turned(), _round("fillet", "bottom", 0.4)], ("fault",),
              "r stands on d's surface, its foot carried into it, so its base has no edges"),

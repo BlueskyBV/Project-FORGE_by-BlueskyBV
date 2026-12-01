@@ -29,10 +29,14 @@ from the axis and height along it lie inside the outline.
   doesn't join): its foot follows its side there instead, the cone along
   its tangent at the rim (an arc's too), carried 0.05 mm past where it
   meets them all round, as a cone's foot follows its taper (cone.md;
-  V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-ninth part); where it
-  doesn't meet them (a steep one on a thin rod), or a ring's bore slopes
-  away from its inner rim, it waits there (on a ball it stands, its foot a
-  rod or a tube as wide as its -end). Its +end, no wider than its
+  V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-ninth part), and a
+  ring's bore follows its own slope from its inner rim so too (its
+  fortieth), carried past where the deeper of them meets them; where one
+  doesn't meet them (a steep one on a thin rod), or the bore would close
+  or run out through the foot's wall first, or a side leaves its rim along
+  the -end (a lip curling out from it), it waits there (on a ball it
+  stands, its foot a rod or a tube as wide as its -end). Its +end, no
+  wider than its
   -end, takes things as a cylinder's far end does there, the material under
   it its outline's own and, where the line runs right down through it, what
   it stands on's; its side takes nothing, its -end is none there, and

@@ -123,6 +123,11 @@ class SolveKind:
         step 4's twenty-fourth part)."""
         return self.on_ball
 
+    def bore_taper(self, item: Item) -> tuple[float, float, float] | None:
+        """Where its foot follows its taper (:meth:`taper_foot`) and it has a ring's bore, the bore's, as its outer
+        rim's (a revolution's: V2-stage4b-0c.md 3.5, revision 28, step 4's fortieth part); None where not."""
+        return None
+
     def taper_foot(self, item: Item) -> tuple[float, float, float] | None:
         """Round a side or on a cone's side, its foot follows its taper (a cone's: V2-stage4b-0c.md 3.5, revision 28,
         step 4's thirty-seventh part): its base's radius, its top's and its length; None where it doesn't."""

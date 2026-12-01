@@ -301,10 +301,24 @@ def _item_constructions(ctx: Context, item: Item) -> tuple[Construction, ...]:
         # Carried first, the definition's after: each pair of all at once and one by one swapped. Through the next face
         # too: its definition's end touches the face it first comes out of, by what that means.
         found = [found[i ^ 1] for i in range(len(found))]
-    if PLAN[item.kind].goes_round_side:  # a hole: its definition's, its round tools turned about their axes, last
+    if PLAN[item.kind].goes_round_side or (PLAN[item.kind].round_section and _stands_round(ctx, item)):
+        # A hole, or a round body standing round a side or on a cone's side (V2-stage4b-0c.md 3.5, revision 28, step
+        # 4's fortieth part: a socket round a rod at 10.5 degrees, its union warned of a self-intersection): its
+        # definition's, its round tools turned about their axes, last.
         definition = found[0] if found[0].name == "flush" else found[1]
         found.append(_turned(definition, PLAN[item.kind].turned_by(ctx, item)))
     return tuple(found)
+
+
+def _stands_round(ctx: Context, item: Item) -> bool:
+    """Whether a copy of ``item`` stands round a round side, from its outside, or on a cone's side."""
+    for copy in ctx.layout.instances.get(item.id, []):
+        if copy.host is None:
+            continue
+        face = ctx.face(copy)
+        if (isinstance(face, SideFace) and face.outward) or isinstance(face, ConeFace):
+            return True
+    return False
 
 
 def _turned(made: Construction, turn: tuple[float, float]) -> Construction:

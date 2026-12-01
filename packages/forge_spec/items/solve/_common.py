@@ -398,3 +398,17 @@ def taper_meets(base: float, top: float, length: float, radius: float) -> float 
     if near <= 0.0 or disc < 0.0 or math.sqrt(disc) < TAPER_ROOM * (1.0 + k * k):
         return None
     return (near - math.sqrt(disc)) / (1.0 + k * k)
+
+
+def bore_meets(taper: tuple[float, float, float], bore: tuple[float, float, float], radius: float) -> bool:
+    """Whether a foot following its taper (``taper``) with a ring's bore following its own (``bore``: a revolution's,
+    V2-stage4b-0c.md 3.5, revision 28, step 4's fortieth part) meets a round side or a cone's side ``radius`` from its
+    axis all round, each of them (:func:`taper_meets`), and stays a ring as deep as it is carried, :data:`TAPER_ROOM`
+    past the deeper of the two: its bore no narrower than that, nor its wall, there."""
+    outer, inner = taper_meets(*taper, radius), taper_meets(*bore, radius)
+    if outer is None or inner is None:
+        return False
+    deep = max(outer, inner) + TAPER_ROOM
+    reach = taper[0] + (taper[0] - taper[1]) / taper[2] * deep
+    bored = bore[0] + (bore[0] - bore[1]) / bore[2] * deep
+    return TAPER_ROOM <= bored <= reach - TAPER_ROOM
