@@ -168,12 +168,24 @@ class PlanKind:
         halves, _ = self.section(item, _axes(copy))
         return (rect(halves[face.axes[0]], halves[face.axes[1]]),), halves
 
-    def foot_radius(self, item: Item) -> float:
+    def foot_radius(self, item: Item, depth: float = 0.0) -> float:
         """A round section's (:attr:`round_section`) foot's radius: how far it reaches from its axis where it stands
-        round a side, on a ball or on a cone (a boss's, a cylinder's: its diameter's half)."""
+        round a side, on a ball or on a cone, ``depth`` behind its point (a boss's, a cylinder's: its diameter's half;
+        a cone's on a cone, widening down its taper)."""
         from forge_plan.items.plan._tools import _mm
 
         return _mm(item, "diameter") / 2
+
+    def taper_reach(self, item: Item, radius: float) -> float | None:
+        """How far behind its point what stands round a side or on a cone's side ``radius`` across its curve there is
+        carried where its foot follows its taper (a cone's: V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-seventh
+        part), or None (as far as the side asks)."""
+        return None
+
+    def side_prism(self, chain: Chain, item: Item, copy: Instance, reach: float) -> tuple[str, Vec, Vec]:
+        """Round a side or on a cone's side: as on a ball (:meth:`round_side_prism`), but where its foot follows its
+        taper there (a cone's: V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-seventh part)."""
+        return self.round_side_prism(chain, item, copy, reach)
 
     def round_side_prism(
         self, chain: Chain, item: Item, copy: Instance, reach: float

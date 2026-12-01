@@ -698,7 +698,14 @@ def _on_cone(chain: Chain, ctx: Context, item: Item, copy: Instance, face: ConeF
     lean, _ = face.lean
     at = sum((copy.origin[i] - frame.origin[i]) * frame.n[i] for i in range(3)) - face.length / 2
     narrowest = min(face.radius_at(at - along_half * lean), face.radius_at(at + along_half * lean))
-    prism, lo, hi = PLAN[item.kind].round_side_prism(chain, item, copy, 2 * cone_sag(face, narrowest, far))
+    reach = 2 * cone_sag(face, narrowest, far)
+    if PLAN[item.kind].round_section:  # a foot widening down its taper (a cone's: its 37th part), as wide there
+        along_half = far = PLAN[item.kind].foot_radius(item, reach)
+        narrowest = min(face.radius_at(at - along_half * lean), face.radius_at(at + along_half * lean))
+        reach = 2 * cone_sag(face, narrowest, far)
+        # Its foot following its taper (a cone's: its 37th part), just past where it meets the side.
+        reach = PLAN[item.kind].taper_reach(item, narrowest / lean) or reach
+    prism, lo, hi = PLAN[item.kind].side_prism(chain, item, copy, reach)
     if PLAN[item.kind].round_section:
         # A round section turned an eighth about its own axis, its seam off the cone's (as on a ball).
         turned = Rigid.turn_about(copy.origin, copy.normal, 0.7071067811865476, 0.7071067811865476)
@@ -727,7 +734,10 @@ def _round_side(chain: Chain, item: Item, copy: Instance, face: SideFace) -> str
     # the side at its point (every point of the bore is in front of it, so where behind it the
     # prism starts changes nothing, and its face never touches the bore's surface).
     reach = radius if face.outward else _SIDE_PAST
-    prism, lo, hi = PLAN[item.kind].round_side_prism(chain, item, copy, reach)
+    taper = PLAN[item.kind].taper_reach(item, radius) if face.outward else None
+    if taper is not None:  # its foot following its taper, just past where it meets the side (its 37th part)
+        reach = taper
+    prism, lo, hi = PLAN[item.kind].side_prism(chain, item, copy, reach)
     side = chain.cylinder(_id(item.id, k, "side"), add(face.start, run, -_SIDE_PAST), run, 2 * radius,
                           face.length + 2 * _SIDE_PAST, item=item.id)  # fmt: skip
     op = "subtract" if face.outward else "intersect"

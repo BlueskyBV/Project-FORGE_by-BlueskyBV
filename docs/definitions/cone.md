@@ -21,9 +21,15 @@ may be the wider one; a `top_diameter` of 0 makes a point.
   ([place.md](place.md), "On a ball's surface"), its axis out along the
   radius, its foot as wide as its base carried into the ball and following
   its curve, with no gap under it. Round a side and on a cone's side, which
-  are straight along their axis, its foot's rim would touch them there,
-  where its foot has no height (a touch OpenCascade doesn't join): it
-  waits there, for now (UNABLE). Its `+end` takes things as a
+  are straight along their axis, a foot as wide as its base would have its
+  rim touch them there, where it has no height (a touch OpenCascade
+  doesn't join): there its foot follows its taper instead, one cone with
+  it carried down 0.05 mm past where it meets them all round
+  (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-seventh part), where
+  it does: a steep one on a thin rod would outgrow the side first, or all
+  but run along it (where it meets it and where it would come out of it
+  again less than 0.1 mm apart), and waits (UNABLE). Its
+  `+end` takes things as a
   cylinder's does there, where it is no wider than its base; wider (its
   rim over its own flare, not over what it stands on), it takes nothing
   there, for now, nor does its side. Hollowed, it is hollowed as on a flat

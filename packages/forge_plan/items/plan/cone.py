@@ -7,6 +7,7 @@ cone's branches here (V2-stage4b-0b.md, 7).
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING
 
 from forge_numeric import scalar as fs
@@ -26,6 +27,11 @@ if TYPE_CHECKING:
     from forge_plan.write import Chain
 
 Vec = tuple[float, float, float]
+
+#: How far past where its foot, following its taper, meets a round side or a cone's side all round a cone standing
+#: there is carried (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-seventh part: the solver and the judge have it
+#: go on in at least so far before it would come out again).
+_TAPER_PAST = 0.05
 
 
 class Cone(BodyPlan):
@@ -51,6 +57,43 @@ class Cone(BodyPlan):
         chain.name(item.id, k, "side", Ref(made, "lateral"), Ref(foot, "lateral"))
         lo, hi = _bounds_of_cylinder(start, u, max(base, top) / 2, reach + long)
         return tool, lo, hi
+
+    def side_prism(self, chain: Chain, item: Item, copy: Instance, reach: float) -> tuple[str, Vec, Vec]:
+        """Round a side or on a cone's side (revision 28, step 4's thirty-seventh part): itself, its foot following its
+        taper from ``reach`` behind its point (a flared one's, narrowing, to short of where it would come to a point),
+        one cone, out to its length, its far end its +end (none where it comes to a point); its side all one face, down
+        to what it stands on, where its joint is."""
+        k, w, u = copy.index, copy.origin, copy.normal
+        base, top, long = _mm(item, "base_diameter"), _mm(item, "top_diameter"), _mm(item, "length")
+        deep = reach if top <= base else min(reach, 0.99 * base * long / (top - base))
+        start = add(w, u, -deep)
+        wide = base + (base - top) * deep / long
+        made = chain.cone(_id(item.id, k, "carried"), start, u, wide, top, deep + long, item=item.id)
+        if top > 0.0:
+            chain.name(item.id, k, "+end", Ref(made, "top"))
+        chain.name(item.id, k, "side", Ref(made, "lateral"))
+        lo, hi = _bounds_of_cylinder(start, u, max(wide, top) / 2, deep + long)
+        return made, lo, hi
+
+    def taper_reach(self, item: Item, radius: float) -> float | None:
+        """Its foot following its taper, carried :data:`_TAPER_PAST` past where it meets the side all round, the
+        smaller root of ``(1 + k^2) d^2 - 2 (radius - b k) d + b^2`` (its base's radius ``b``, its taper ``k``), short
+        of where a widening one would come out of it again, the larger: carried to a rod's axis, a steep one's foot
+        hung out past the rod's sides (a fuzz's, round a tube); past where it meets a cone's side, out past its end
+        (one near it). None where it doesn't meet it (the solver's and the judge's UNABLE)."""
+        base, top, long = _mm(item, "base_diameter") / 2, _mm(item, "top_diameter") / 2, _mm(item, "length")
+        k = (base - top) / long
+        near = radius - base * k
+        disc = near * near - (1.0 + k * k) * base * base
+        if near <= 0.0 or disc < 0.0:
+            return None
+        return (near - math.sqrt(disc)) / (1.0 + k * k) + _TAPER_PAST
+
+    def foot_radius(self, item: Item, depth: float = 0.0) -> float:
+        """Its foot's radius ``depth`` behind its point, following its taper (a flared one's no less than its base's:
+        how far it reaches round is from its base)."""
+        base, top, long = _mm(item, "base_diameter"), _mm(item, "top_diameter"), _mm(item, "length")
+        return max(base, base + (base - top) * depth / long) / 2
 
     def body_tool(
         self, chain: Chain, ctx: Context, item: Item, copy: Instance, dome_cut: bool

@@ -8,6 +8,7 @@ placing a profiled body and hollowing a body several kinds share.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
@@ -375,3 +376,25 @@ def profiled(item: Item, base: Vec, up: str, axes: tuple[str, str], key: tuple[s
 def _turn(degrees: float) -> tuple[float, float]:
     """The cosine and sine of an angle in degrees, exact where they are 0 or 1 (:func:`forge_spec.frames.cos_sin`)."""
     return cos_sin(degrees)
+
+
+#: How much deeper than where a cone's foot, following its taper, first meets a side all round it is carried, and goes
+#: on in at the least before it would come out again (half the way between the two), so it crosses the side
+#: (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-seventh part).
+TAPER_ROOM = 0.05
+
+
+def taper_meets(base: float, top: float, length: float, radius: float) -> float | None:
+    """How far below its point a cone's foot, following its taper (``base`` and ``top`` its radii, ``length`` its
+    length), first meets all round a round side or a cone's side ``radius`` from its axis (V2-stage4b-0c.md 3.5,
+    revision 28, step 4's thirty-seventh part): where it runs round the side, the side falls away ``radius - sqrt(
+    radius^2 - r^2)`` at ``r`` off its axis and the foot reaches ``base + k d`` off its own ``d`` down (``k`` its
+    taper), so the smaller root of ``(1 + k^2) d^2 - 2 (radius - base k) d + base^2 = 0``, the larger where a
+    widening one would come out of it again; None where there is none (a steep one on a thin rod outgrows it first),
+    or the two are less than twice :data:`TAPER_ROOM` apart (it all but runs along the side there)."""
+    k = (base - top) / length
+    near = radius - base * k
+    disc = near * near - (1.0 + k * k) * base * base
+    if near <= 0.0 or disc < 0.0 or math.sqrt(disc) < TAPER_ROOM * (1.0 + k * k):
+        return None
+    return (near - math.sqrt(disc)) / (1.0 + k * k)

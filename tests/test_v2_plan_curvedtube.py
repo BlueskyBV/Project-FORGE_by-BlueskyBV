@@ -6,7 +6,8 @@ A dome 50 across, a cone 50 across its base, 20 at its top and 40 long, or a rod
 across with a 4 mm bore and 7 long, or a cone 8 across its base, 4 at its top (or come to a point, or 10: wider at its
 top) and 7 long; on the dome at latitude 50, 30 degrees round, on the cone and round the rod halfway along. Each stands
 as a cylinder there does, its axis out along the radius, its foot carried into what it stands on and following its
-curve: a tube's bore open down to it (what it stands on shows there), a cone's foot as wide as its base.
+curve: a tube's bore open down to it (what it stands on shows there), a cone's foot as wide as its base on a ball (round
+a side and on a cone's side it follows its taper: test_v2_plan_curvedcone.py).
 
 - **Placed:** the solver and the judge each put each copy where the other
   does (it was UNABLE); a hole into a tube's ring and into a cone's top,
@@ -17,8 +18,7 @@ curve: a tube's bore open down to it (what it stands on shows there), a cone's f
   there and air past it, the ways worked out by hand.
 - **Said:** a cone wider at its top than its base stands there, its far end
   taking nothing (its rim over its flare, not over what it stands on);
-  hollowed, its foot left open (it has none there); round a side and on a cone, its rim touching them,
-  it waits; its joint rounded past its foot's side, over the crease onto
+  hollowed, its foot left open (it has none there); its joint rounded past its foot's side, over the crease onto
   its own, waits (the thirty-third part), up it it is made.
 - **Built and judged:** each passes its own spec's judge, the second
   kernel agreeing.
@@ -127,9 +127,6 @@ class Placed(unittest.TestCase):
             ([DOME, _cone(top=10.0), _hole({"u": MIDDLE, "v": MIDDLE})], "unable", "its faces take nothing, for now"),
             ([DOME, _cone(), {**SHELL, "of": "r", "open": {"faces": ["-end"], "from": {"assumed": "so"}}}], "fault",
              "its foot carried into it: it has no -end to leave open"),
-            # Round a side and on a cone's side, straight along their axis, its foot's rim would touch them there.
-            ([ROD, _cone("side", 0.0)], "unable", "r would stand round a side, along its axis, its foot's rim touching"),
-            ([CONE, _cone("side", 10.0)], "unable", "r would stand on a cone's side, up its slope, its foot's rim"),
             # Its joint rounded past its foot's side, 0.322 mm high (25 - sqrt(25^2 - 4^2)), over the crease onto its
             # own (the thirty-third part).
             ([DOME, _cone(), _joint(1.0)], "unable", "carried down to the ball and 0.322 mm high at the least, over "

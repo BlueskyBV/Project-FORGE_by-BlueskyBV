@@ -15,6 +15,8 @@ from forge_checks.items.oracle._shapes import (
     _mm,
     _rim_chains,
     _unit2,
+    carried_depth,
+    outside_host,
     rod_node,
     round_footprint,
 )
@@ -27,6 +29,8 @@ from forge_checks.place import (
     RoundBall,
     RoundCone,
     RoundSide,
+    cone_curve,
+    taper_carried,
 )
 from forge_checks.shapes import Complement, Frame, Frustum, Halfspace
 
@@ -46,11 +50,27 @@ class Cone(OracleKind):
             _mm(item.get("base_diameter")) / 2,
             _mm(item.get("top_diameter")) / 2,
         )
-        frustum = Frustum(frame, 0.0, _mm(item.get("length")), base, top)
-        if isinstance(face, (RoundSide, RoundBall, RoundCone)):
-            # Round a side, on a ball or on a cone (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-second part):
-            # its foot, as wide as its base, carried from as deep as it goes to its point, outside what it stands on.
+        long = _mm(item.get("length"))
+        frustum = Frustum(frame, 0.0, long, base, top)
+        if isinstance(face, RoundBall):
+            # On a ball (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-second part): its foot, as wide as its
+            # base, carried from as deep as it goes to its point, outside what it stands on.
             return Union((frustum, rod_node(copy, face, base, 0.0)))
+        if isinstance(face, (RoundSide, RoundCone)):
+            # Round a side or on a cone (its thirty-seventh part): its foot following its taper, one cone with it, from
+            # as deep as it is carried, outside what it stands on (a flared one, narrowing, to short of where it would
+            # come to a point, past where it meets the side): just past where it meets the side all round, short of
+            # where a steep one would come out again (to a rod's axis, it hung out past its sides: a fuzz's).
+            deep = carried_depth(copy, face)
+            curve = face.radius if isinstance(face, RoundSide) else cone_curve(face, copy.point, base)
+            taper = taper_carried(base, top, long, curve)
+            if deep > 0.0 and taper is not None:
+                deep = taper
+            if top > base:
+                deep = min(deep, 0.99 * base * long / (top - base))
+            if deep <= 0.0:
+                return outside_host(frustum, copy, face)
+            return outside_host(Frustum(frame, -deep, long, base + (base - top) * deep / long, top), copy, face)
         return frustum
 
     def hollow(self, item: Item, copy: Copy, placed: Placed) -> Node:

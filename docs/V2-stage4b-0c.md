@@ -4471,6 +4471,74 @@ each designed when it is reached:
    `test_v2_plan_curvedrevolution.py` say what they say now;
    `tests/test_v2_eval_pairfinds.py` (2211's exact model one solid).
 
+37. *A cone round a side and on a cone, its foot following its taper
+   (designed and built 1 December 2026).* A cone stands round a round side
+   and on a cone's side, where it was UNABLE (cone.md; place.md), as a
+   cylinder there does but for its foot: one as wide as its base had its
+   rim on the plane touching the side at its point, touching the side
+   along its axis there, where it has no height (a touch OpenCascade
+   doesn't join); its foot follows its taper instead, one cone with it
+   carried down until it meets the side all round, `d` below its point,
+   the smaller root of `(1 + k^2) d^2 - 2 (R - r k) d + r^2 = 0` (its
+   base's radius `r`, its taper `k`, the side's radius `R`; each program's
+   own `taper_meets`: the solver's `solve._common`, the judge's `place`,
+   the generator's `_taper_meets`; each kind's `taper_foot`). Where there
+   is none, a steep one on a thin rod, its foot outgrowing the side before
+   it meets it all round, or it all but runs along it (the two roots, where
+   it meets the side and where a widening one would come out of it again,
+   less than 0.1 mm apart), it waits (UNABLE), as on a cone's side where it
+   is narrowest over its foot; a flared one's, narrowing, always meets it.
+   It is carried 0.05 mm past where it meets the side (the planner's
+   `taper_reach`, the judge's `taper_carried`, the generator's truth):
+   carried to a rod's axis, as a cylinder's foot is, a steep one's taper
+   came out of the rod again and hung down past its sides (a fuzz's, round
+   a tube: the part made 3 solids, or graded wrong), and carried halfway on
+   to where it would come out again, a cone on a cone near its end came
+   out past that end (another).
+   What it covers round the side is as wide as its foot is there (the
+   solver's `_side_instances`). On a ball it keeps its foot as wide as its
+   base (its thirty-second and thirty-third parts: the crease round its
+   base, and a rounding of its joint up its foot's side no further, there
+   alone); in a tube's bore, from the plane touching it, it carries nothing
+   (a flared one too). A dome, and a revolution whose side slopes away from
+   its -end, still wait there (`_RIM_ON_STRAIGHT`). The planner makes it one
+   cone from as deep as it is carried (each kind's `side_prism`, a
+   cylinder's or a revolution's its `round_side_prism`; on a cone's side
+   the narrowest curve under its foot found with it as wide as it is
+   carried: each kind's `foot_radius(item, depth)`); the oracle carries its
+   taper down outside what it stands on (a flared one's no further than its
+   apex). The generator's stream that made a boss standing round a side
+   or on a cone a cylinder or a tube makes it a cone a third of the time
+   now, as on a ball (`_as_body`), where its taper meets the side (its own
+   check), its truth its taper carried 0.05 mm past where it does (each
+   kind's `side_truth`).
+   Of seeds 0 to 499, 24 changes (a tube round a rod a cone now), passing
+   the exit harness.
+   A fuzz of this part (cones, tapering, come to a point or flared, round
+   rods and tubes, on cones and cones on blocks, on domes and balls on
+   blocks, hollowed hosts or not, a hole into what they stand on before or
+   after them, one into their top now and then, two to four in a circle
+   now and then): 257 parts of 300 seeds drawn, every one solved where
+   drawn, judged, built and graded as its own shape; three had failed,
+   before its foot was carried just past where it meets the side.
+   The guide: GUIDE_VERSION 63.
+   Tests: `tests/test_v2_plan_curvedcone.py` (a cone round a rod at 30 and
+   90 degrees, come to a point, flared and steep, round a tube (steep too)
+   and in its bore (flared too), on a cone, three round a cone, a row along
+   a rod, on a hollowed rod, hollowed round a rod (open or not) and on a
+   cone, its joint and its top rounded, a hole into its top and one through
+   everything: placed alike, built and judged, the second kernel agreeing;
+   each program's meeting depth the one worked out by hand, the first, a
+   flared one's too, and none for a steep one on a thin rod nor for one all
+   but along it; how deep the planner and the judge carry it; built, come
+   to a point round the rod, material past its base's rim down its taper
+   and air past that, a steep one's foot not hanging out past the rod's
+   sides, the ways worked out by hand; a steep one on a thin rod and on a
+   cone's side said; the generator's own shape, round a rod, a tube and a
+   cone, steep ones too, where the solver places it);
+   `test_v2_plan_curvedtube.py` no longer says a cone waits there.
+   `.github/test_seconds.txt`: the new file estimated.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

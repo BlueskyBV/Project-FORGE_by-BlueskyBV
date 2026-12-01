@@ -123,7 +123,7 @@ class Revolution(BodyPlan):
     #: thirty-fifth part): turned an eighth about it there, its seam off theirs.
     round_section = True
 
-    def foot_radius(self, item: Item) -> float:
+    def foot_radius(self, item: Item, depth: float = 0.0) -> float:
         """Its -end's outer radius."""
         end = turned_extremes(Shape.of_profile(_profile(item)), False)
         if end is None:

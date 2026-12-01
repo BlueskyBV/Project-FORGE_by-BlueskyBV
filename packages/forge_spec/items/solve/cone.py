@@ -80,15 +80,18 @@ class Cone(SolveKind):
     @property
     def on_round_side(self) -> bool:
         """It stands round a round side, on a ball's surface and on a cone's side as a boss there does (V2-stage4b-0c.md
-        3.5, revision 28, step 4's thirty-second part), but where its base's rim would touch it (rim_on_straight)."""
+        3.5, revision 28, step 4's thirty-second part); round a side and on a cone's side its foot follows its taper,
+        where that meets them all round (taper_foot; its thirty-seventh part)."""
         return True
 
     @property
     def on_ball(self) -> bool:
         return True
 
-    def rim_on_straight(self, item: Item) -> bool:
-        return True
+    def taper_foot(self, item: Item) -> tuple[float, float, float] | None:
+        """Round a side or on a cone's side, its foot follows its taper: one cone with it, its side running on down to
+        what it stands on (as wide as its base, its rim touched them along their axis, where its foot had no height)."""
+        return _size(item, "base_diameter") / 2, _size(item, "top_diameter") / 2, _size(item, "length")
 
     def far_face(self, up: str) -> str:
         """Its far end, where it stands round a side, on a ball or on a cone."""

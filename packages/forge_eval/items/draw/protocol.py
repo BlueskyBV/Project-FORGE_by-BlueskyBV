@@ -263,6 +263,16 @@ class DrawKind:
         as wide as its foot, carried from as deep as it goes out to its far end: that rod (a boss's, a cylinder's)."""
         return rod
 
+    def side_truth(self, f: Feature, rod: Any) -> Any:
+        """Round a side or on a cone's side: as on a ball (:meth:`standing_truth`), but where its foot follows its taper
+        there (a cone's: revision 28, step 4's thirty-seventh part)."""
+        return self.standing_truth(f, rod)
+
+    def taper_foot(self, f: Feature) -> tuple[float, float, float] | None:
+        """Round a side or on a cone's side, its foot follows its taper: its base's radius, its top's and its length
+        (a cone's); None where it doesn't (the solver's own)."""
+        return None
+
     def far_end(self, f: Feature) -> tuple[str, float, float] | None:
         """Its far end standing round a side, on a ball or on a cone with its foot round: its shape, its radius and
         its bore's (a disc, as wide as its foot); None where it has none (a cone come to a point)."""

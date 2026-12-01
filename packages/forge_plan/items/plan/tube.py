@@ -32,7 +32,7 @@ class Tube(BodyPlan):
     bored = True
     round_section = True
 
-    def foot_radius(self, item: Item) -> float:
+    def foot_radius(self, item: Item, depth: float = 0.0) -> float:
         return _mm(item, "outer_diameter") / 2
 
     def round_side_prism(

@@ -2799,6 +2799,12 @@ def _standing_round(f: Feature, side: _Round, index: int, part: _Part, strict: b
     if entry.round_foot:  # a boss's, a cylinder's, a tube's or a cone's (revision 28, step 4's 30th and 32nd parts)
         rounded = wide = entry.foot_radius(f)
         height = entry.rise(f)
+        taper = entry.taper_foot(f)  # a cone's foot following its taper (its 37th part), as wide round it where it meets
+        if taper is not None:
+            meets = _taper_meets(*taper, side.radius)
+            if meets is None:
+                raise DoesNotFitError(f"{f.id}: round a side, its foot following its taper would outgrow it")
+            rounded += max((taper[0] - taper[1]) / taper[2], 0.0) * meets
     elif entry.flat_outline:  # an extrusion's outline as on a flat face facing its way out (its 34th part), the same
         # facing any of the four ways out round the side: round it and along it
         out_way = next(a for a in "xyz" if a != side.axis)
@@ -2896,7 +2902,7 @@ def _standing_round(f: Feature, side: _Round, index: int, part: _Part, strict: b
                 c, d = bounds(earlier.solid)
                 if earlier.item not in beside and np.all(lo <= d) and np.all(c <= hi):
                     raise DoesNotFitError(f"{f.id} stands into {earlier.item}")
-        truth = (entry.standing_truth(f, solid) if entry.round_foot  # a tube's bore, a cone's taper
+        truth = (entry.side_truth(f, solid) if entry.round_foot  # a tube's bore, a cone's taper
                  else entry.curved_truth(f, solid, np.asarray(solid.first), np.asarray(solid.second))
                  if entry.flat_outline else solid)  # fmt: skip
         part.steps.append(Step(f.id, copy_index, True, truth, (REACH, 0.0)))
@@ -3629,6 +3635,9 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
         h1 = h2 = s["diameter"] / 2
     elif entry.round_foot:  # a boss's, a cylinder's, a tube's or a cone's (revision 28, step 4's 30th and 32nd parts)
         h1 = h2 = entry.foot_radius(f)
+        taper = entry.taper_foot(f)  # a cone's foot following its taper (its 37th part), where it meets the side
+        if taper is not None and _taper_meets(*taper, min(cone.start_radius, cone.end_radius)) is None:
+            raise DoesNotFitError(f"{f.id}: on a cone's side, its foot following its taper would outgrow it")
     elif entry.flat_outline:  # an extrusion's outline as on a flat face facing its way out at the frame axis at or
         # below its angle (its 34th part): round the cone and along it, the most either of those ways may have
         others = [a for a in "xyz" if a != cone.axis]
@@ -3648,6 +3657,13 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
     curve = narrowest / lc
     sag = curve - math.sqrt(max(curve * curve - reach * reach, 0.0))
     carry = max(2 * sag, entry.foot_depth(f)) + REACH  # a whole ball's lower half (its thirty-third part)
+    taper = entry.taper_foot(f) if entry.round_foot and not cut else None
+    if taper is not None:  # its foot following its taper (its 37th part): just past where it meets the side all round,
+        # short of where a steep one's would come out again
+        meets = _taper_meets(*taper, curve)
+        if meets is None:
+            raise DoesNotFitError(f"{f.id}: on a cone's side, its foot following its taper would outgrow it")
+        carry = meets + REACH
     start = f.angle or 0.0
     n = f.pattern.counts["count"] if f.pattern is not None else 1
     angles = [start + k * 360.0 / n for k in range(n)]
@@ -3738,7 +3754,7 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
             step = Step(f.id, copy_index, False, solid, (REACH if past else 0.0, REACH))
         else:
             solid = Prism(_t(p), _t(around), _t(slant), _t(normal), (h1, h2), rounded, -carry, entry.rise(f))
-            truth = entry.standing_truth(f, solid) if entry.round_foot else solid  # a tube's bore, a cone's taper
+            truth = entry.side_truth(f, solid) if entry.round_foot else solid  # a tube's bore, a cone's taper
             if entry.flat_outline:  # its outline's axes as at the frame axis at or below its angle, moved (34th part)
                 way = _cone_way(cone, a, (normal, around, slant))
                 up_there = _named(way("+"))
@@ -7357,7 +7373,7 @@ def _body_now_and_then(rng: random.Random, at: int, plan: list[Feature], cones: 
         else:
             body = None
     else:
-        body = _as_body(f, rng.random(), cones)
+        body = _as_body(f, rng.random())
     if body is None:
         return
     trial = [*plan]
@@ -7378,7 +7394,7 @@ def _round_body_now_and_then(rng: random.Random, f: Feature) -> Feature:
             return f
         pick = rng.random()
         return _as_revolution(f, pick) or _as_ball(f, pick, False) or _as_extrusion(f) or f
-    return _as_body(f, rng.random(), False) or f
+    return _as_body(f, rng.random()) or f
 
 
 def _as_extrusion(f: Feature) -> Feature | None:
@@ -7415,6 +7431,19 @@ def _as_revolution(f: Feature, pick: float) -> Feature | None:
     return None
 
 
+def _taper_meets(base: float, top: float, length: float, radius: float) -> float | None:
+    """How far below its point a cone's foot, following its taper, first meets all round a round side ``radius`` from its
+    axis (revision 28, step 4's thirty-seventh part), the generator's way: the depth ``d`` where the side has fallen
+    away as far as the foot reaches off its axis there, ``base + k d``; None where the foot outgrows the side first,
+    or would come out of it again within twice :data:`REACH` (all but along it)."""
+    k = (base - top) / length
+    b = radius - base * k
+    c = b * b - (1.0 + k * k) * base * base
+    if b <= 0.0 or c < 0.0 or math.sqrt(c) < REACH * (1.0 + k * k):
+        return None
+    return (b - math.sqrt(c)) / (1.0 + k * k)
+
+
 def _as_ball(f: Feature, pick: float, domes: bool) -> Feature | None:
     """A boss drawn standing round a side, on a ball or on a cone as a ball of its diameter centred on its point
     (revision 28, step 4's thirty-third part), or by ``pick``, on a ball (``domes``), a dome, its flat face's disc
@@ -7426,11 +7455,12 @@ def _as_ball(f: Feature, pick: float, domes: bool) -> Feature | None:
     return replace(f, kind="sphere", sizes={"diameter": f.sizes["diameter"]}, choices={"portion": portion})
 
 
-def _as_body(f: Feature, pick: float, cones: bool) -> Feature | None:
+def _as_body(f: Feature, pick: float) -> Feature | None:
     """A post or a boss drawn standing round a side, on a ball or on a cone, as a body standing there as it does
-    (revision 28, step 4's thirtieth and thirty-second parts), or None: a post (its foot a box) a block as long, as
-    wide and as tall; a boss (its foot round), by ``pick``, a cylinder as wide, as long as it was tall, or one 3 mm
-    across or more a tube, its bore half as wide, or (on a ball, ``cones``) a cone, its top half as wide."""
+    (revision 28, step 4's thirtieth, thirty-second and thirty-seventh parts), or None: a post (its foot a box) a block
+    as long, as wide and as tall; a boss (its foot round), by ``pick``, a cylinder as wide, as long as it was tall, or
+    one 3 mm across or more a tube, its bore half as wide, or a cone, its top half as wide (on a ball alone, before its
+    foot followed its taper round a side and on a cone)."""
     entry = _draw(f.kind)
     if not entry.on_curved or entry.cut_out:
         return None
@@ -7438,7 +7468,7 @@ def _as_body(f: Feature, pick: float, cones: bool) -> Feature | None:
         across, long = f.sizes["diameter"], f.sizes["height"]
         if pick < 1 / 3 or across < 3.0:
             return replace(f, kind="cylinder", sizes={"diameter": across, "length": long})
-        if pick < 2 / 3 or not cones:
+        if pick < 2 / 3:
             return replace(f, kind="tube", sizes={"outer_diameter": across, "inner_diameter": _q(across / 2),
                                                   "length": long})  # fmt: skip
         return replace(f, kind="cone", sizes={"base_diameter": across, "top_diameter": _q(across / 2), "length": long})

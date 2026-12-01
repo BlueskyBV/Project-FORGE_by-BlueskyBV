@@ -119,6 +119,7 @@ from .items.solve._common import (
     degrees,
     mm,
     route,
+    taper_meets,
 )
 from .items.solve.pattern import PATTERN_SOLVE
 from .lean import MOST, Lean, along_in, ellipse, lean_of, leaning, through_in
@@ -2104,11 +2105,18 @@ def _one(kind: str) -> str:
 
 
 #: Round a side or on a cone's side, straight along their axis, what stands with its foot's rim on the plane touching
-#: it at its point (a cone's base, a dome's flat face: SolveKind.rim_on_straight) would touch it there, where its
-#: foot has no height: a touch OpenCascade doesn't join (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-second
-#: part; place.md).
+#: it at its point (a dome's flat face, a revolution's sloping away: SolveKind.rim_on_straight) would touch it there,
+#: where its foot has no height: a touch OpenCascade doesn't join (V2-stage4b-0c.md 3.5, revision 28, step 4's
+#: thirty-second part; place.md).
 _RIM_ON_STRAIGHT = ("{} would stand {}, its foot's rim touching the side where its foot has no height: Forge stands "
                     "it so on a ball, not there, for now")  # fmt: skip
+
+
+#: Round a side or on a cone's side, what stands with its foot following its taper (a cone's) where that would outgrow
+#: the side before meeting it all round, or all but run along it (solve._common.taper_meets: V2-stage4b-0c.md 3.5,
+#: revision 28, step 4's thirty-seventh part).
+_TAPER_PAST = ("{}'s foot, following its taper, would run out past the {} before meeting it all round, or all but "
+               "along it (a steep one on a thin one): Forge stands it so where it crosses it, for now")  # fmt: skip
 
 
 def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layout: Layout,
@@ -2125,6 +2133,13 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
     if entry.rim_on_straight(item):
         layout.issue("unable", at + pointer("on"), _RIM_ON_STRAIGHT.format(item.id, "round a side, along its axis"))
         return []
+    taper = entry.taper_foot(item)
+    meets = taper_meets(*taper, face.radius) if taper is not None and face.outward else None
+    if taper is not None and face.outward and meets is None:
+        layout.issue("unable", at + pointer("on"), _TAPER_PAST.format(item.id, "round side"))
+        return []
+    # How much wider its foot is where it meets the side, following its taper (a cone's: its 37th part), round it.
+    spread = max((taper[0] - taper[1]) / taper[2], 0.0) * meets if taper is not None and meets is not None else 0.0
     # A slot round a side (slot.md, "Round a side"): a keyway, along the side's axis, square to the plane touching it;
     # to a depth, right through, through the next face, through everything or up to a face (revision 28, step 4); or
     # one running round the side, its length round it, along an axis square to the side's. A pocket so too, its length
@@ -2266,7 +2281,7 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
                                  f"{around} (around) or {axis} (along the axis)")  # fmt: skip
                     return []
             sizes = dict(zip(face_axes, bbox(_standing_outline(item, layout, face_axes)), strict=True))
-            across_size, along_size = sizes[around], sizes[axis]
+            across_size, along_size = sizes[around] + spread, sizes[axis]
         elif flat:  # a keyway's width round the side, its length along it; a pocket's length round it, its width along
             across_size, along_size = bbox(_outline(item, layout, flat_axes))
         else:
@@ -2798,6 +2813,12 @@ def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layo
         return []
     if entry.rim_on_straight(item):
         layout.issue("unable", at + pointer("on"), _RIM_ON_STRAIGHT.format(item.id, "on a cone's side, up its slope"))
+        return []
+    taper = entry.taper_foot(item)
+    if taper is not None and taper_meets(*taper, min(face.start_radius, face.end_radius)) is None:
+        # Its foot following its taper (a cone's: its 37th part) meets the side all round where it is narrowest: a
+        # guard, where it is, as round a side.
+        layout.issue("unable", at + pointer("on"), _TAPER_PAST.format(item.id, "cone's side, where it is narrowest,"))
         return []
     floored = entry.cut and not entry.on_curved  # a cut of its own outline, its floor flat (a pocket's)
     if place is not None and ((place.pattern and not PATTERN_SOLVE[place.pattern.kind].round) or place.concentric):

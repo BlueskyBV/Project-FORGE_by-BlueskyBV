@@ -191,6 +191,17 @@ def _standing_prism(
     return Prism(frame, outline, t0, t1)
 
 
+def carried_depth(copy: Copy, face: RoundSide | RoundBall | RoundCone) -> float:
+    """How far behind its point what stands round a side, on a ball or on a cone is carried, as
+    :func:`_standing_prism` carries a prism: to the plane through a rod's axis or a ball's centre, as deep as its foot
+    goes on a cone; in a bore, nothing (the bore's wall is behind it all but the line it touches)."""
+    if isinstance(face, RoundSide):
+        return face.radius if face.outward else 0.0
+    if isinstance(face, RoundBall):
+        return face.radius
+    return copy.foot
+
+
 def outside_host(node: Node, copy: Copy, face: RoundSide | RoundBall | RoundCone) -> Node:
     """What of a solid is outside what it stands on round a side, on a ball or on a cone (a whole ball centred on its
     point: V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-third part), as :func:`_standing_prism` keeps a prism's."""

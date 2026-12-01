@@ -24,7 +24,9 @@ from forge_eval.generator import (
     _hollow_cone,
     _Part,
     _q,
+    _Round,
     _standing_cone,
+    _standing_round,
     _v,
 )
 from forge_eval.items.draw.protocol import DrawKind
@@ -39,16 +41,33 @@ class Cone(DrawKind):
     openable = ("+end", "-end")
     shelled = 0.5  # a cup, a funnel: half the time
     first_hosts_standing = True
-    #: On a ball's surface, a boss just drawn there now and then (revision 28, step 4's thirty-second part:
-    #: generator._body_now_and_then), its foot round, no wider at its top; not round a side nor on a cone's side, where
-    #: its foot's rim would touch them along their axis (rim_on_straight).
+    #: Round a side, on a ball's surface or on a cone's side, a boss just drawn there now and then (revision 28, step
+    #: 4's thirty-second and thirty-seventh parts: generator._body_now_and_then), its foot round, no wider at its top;
+    #: round a side and on a cone's side its foot following its taper, where it meets them all round.
     on_curved = True
     round_foot = True
     round_far_end = True
     side_is_round = False
 
-    def rim_on_straight(self, f: Feature) -> bool:
-        return True
+    def on_round(self, f: Feature, side: _Round, index: int, part: _Part, strict: bool) -> list[Copy]:
+        """Standing round a rod's side as a cylinder there does, its foot following its taper (revision 28, step 4's
+        thirty-seventh part)."""
+        return _standing_round(f, side, index, part, strict)
+
+    def taper_foot(self, f: Feature) -> tuple[float, float, float] | None:
+        s = f.sizes
+        return s["base_diameter"] / 2, s["top_diameter"] / 2, s["length"]
+
+    def side_truth(self, f: Feature, rod: Any) -> Any:
+        """Itself, its foot following its taper down to the rod's foot (a flared one's, narrowing, to short of where it
+        would come to a point), one cone."""
+        rb, rt, long = self.taper_foot(f) or (0.0, 0.0, 1.0)
+        deep = -rod.low if rt <= rb else min(-rod.low, 0.99 * rb * long / (rt - rb))
+        corners: tuple[tuple[float, float], ...] = ((0.0, -deep), (rb + (rb - rt) * deep / long, -deep), (rt, rod.high),
+                                                    (0.0, rod.high))  # fmt: skip
+        if rt <= 0.0:  # come to a point
+            corners = corners[:2] + corners[3:]
+        return Turned(rod.centre, rod.normal, Outline2(corners[0], tuple((c, None, False) for c in (*corners[1:], corners[0]))))
 
     def foot_radius(self, f: Feature) -> float:
         return f.sizes["base_diameter"] / 2

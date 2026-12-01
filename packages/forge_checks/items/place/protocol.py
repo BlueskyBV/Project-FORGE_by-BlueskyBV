@@ -200,6 +200,11 @@ class PlaceKind:
         """The face that takes things where it stands round a side: its far one."""
         return up
 
+    def taper_foot(self, item: Item) -> tuple[float, float, float] | None:
+        """Round a side or on a cone's side, its foot follows its taper (a cone's: revision 28, step 4's thirty-seventh
+        part): its base's radius, its top's and its length; None where it doesn't."""
+        return None
+
     def rim_on_straight(self, item: Item) -> bool:
         """Whether its foot's rim lies on the plane touching what it stands on at its point (a cone's base, a dome's
         flat face), so that round a side or on a cone's side, straight along their axis, it would touch them there."""

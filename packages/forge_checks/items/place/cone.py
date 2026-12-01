@@ -36,15 +36,18 @@ class Cone(PlaceKind):
     @property
     def goes_round_side(self) -> bool:
         """It stands round a round side, on a ball's surface or a cone's side, as a boss there does (revision 28, step
-        4's thirty-second part), but where its base's rim would touch it (rim_on_straight)."""
+        4's thirty-second part); round a side and on a cone's side its foot follows its taper, where that meets them
+        all round (taper_foot; its thirty-seventh part)."""
         return True
 
     @property
     def goes_on_ball(self) -> bool:
         return True
 
-    def rim_on_straight(self, item: Item) -> bool:
-        return True
+    def taper_foot(self, item: Item) -> tuple[float, float, float] | None:
+        """Round a side or on a cone's side, its foot follows its taper, one cone with it (as wide as its base, its rim
+        touched them along their axis, where its foot had no height)."""
+        return _mm(item, "base_diameter") / 2, _mm(item, "top_diameter", zero=True) / 2, _mm(item, "length")
 
     rise = "length"
 

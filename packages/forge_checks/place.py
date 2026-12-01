@@ -1704,6 +1704,35 @@ def _turned_end(section: Outline, top: bool) -> tuple[float, float, float] | Non
     return height, max(inner, 0.0), outer
 
 
+#: How much deeper than where a cone's foot, following its taper, first meets a side all round it is carried, and goes
+#: on in at the least before it would come out again (half the way between the two), the judge's (revision 28, step
+#: 4's thirty-seventh part).
+_TAPER_ROOM = 0.05
+
+
+def taper_meets(base: float, top: float, length: float, radius: float) -> float | None:
+    """How far below its point a cone's foot, following its taper, first meets all round a round side or a cone's side
+    ``radius`` from its axis (revision 28, step 4's thirty-seventh part), the judge's way: down ``d`` the foot reaches
+    ``base + k d`` off its axis (``k`` its taper) and the side falls away ``radius - sqrt(radius^2 - r^2)`` at ``r`` off
+    its axis, where they are the same; None where the foot outgrows the side first, or comes out of it again within
+    twice :data:`_TAPER_ROOM` (all but along it)."""
+    k = (base - top) / length
+    b = radius - base * k
+    c = b * b - (1.0 + k * k) * base * base
+    if b <= 0.0 or c < 0.0 or math.sqrt(c) < _TAPER_ROOM * (1.0 + k * k):
+        return None
+    return (b - math.sqrt(c)) / (1.0 + k * k)
+
+
+def taper_carried(base: float, top: float, length: float, radius: float) -> float | None:
+    """How deep a cone's foot, following its taper, is carried into a round side or a cone's side ``radius`` from its
+    axis (revision 28, step 4's thirty-seventh part), the judge's way: :data:`_TAPER_ROOM` past where it meets the side
+    all round, short of where a widening one would come out of it again (carried to a rod's axis, a steep one's hung
+    out past its sides; past a cone's end, out of it); None where it doesn't meet it (:func:`taper_meets`)."""
+    found = taper_meets(base, top, length, radius)
+    return None if found is None else found + _TAPER_ROOM
+
+
 def turned_foot_square(section: Outline) -> bool:
     """Whether a revolution's sides leave its -end's rims square to it, along its axis (revision 28, step 4's
     thirty-fifth part): standing round a side, on a ball or on a cone, its foot carried down along them runs on from
@@ -3018,6 +3047,10 @@ def _round_copies(item: Item, side: RoundSide, host: tuple[str, int, str], layou
     if entry.rim_on_straight(item):
         raise PlaceError(item.id, "round a side, along its axis, its foot's rim would touch it where its foot has no "
                          "height")  # fmt: skip
+    taper = entry.taper_foot(item)
+    if taper is not None and side.outward and taper_meets(*taper, side.radius) is None:
+        raise PlaceError(item.id, "round a side, its foot, following its taper, would run out past it before meeting "
+                         "it all round, or all but along it")  # fmt: skip
     place = _place(item)
     if place is not None and place.turn is not None:
         raise PlaceError(
@@ -3314,6 +3347,10 @@ def _cone_copies(item: Item, cone: RoundCone, host: tuple[str, int, str], layout
     if entry.rim_on_straight(item):
         raise PlaceError(item.id, "on a cone's side, up its slope, its foot's rim would touch it where its foot has no "
                          "height")  # fmt: skip
+    taper = entry.taper_foot(item)
+    if taper is not None and taper_meets(*taper, min(cone.start_radius, cone.end_radius)) is None:
+        raise PlaceError(item.id, "on a cone's side, its foot, following its taper, would run out past it before "
+                         "meeting it all round, or all but along it, where it is narrowest")  # fmt: skip
     # A cut of its own outline, its floor flat (a pocket's: revision 28, step 4's twenty-fourth part): placed as what
     # stands there is, cut in as into the plane square to the radius at the frame axis, then leaned and turned.
     floored = entry.taken and not entry.goes_on_curved
@@ -3818,11 +3855,17 @@ def _curve_sag(face: RoundBall | RoundCone, point: Vec, across: float, along: fl
     if isinstance(face, RoundBall):
         r = face.radius
         return r - math.sqrt(max(r * r - across * across, 0.0))
+    r = cone_curve(face, point, along)
+    return 2 * (r - math.sqrt(max(r * r - across * across, 0.0)))
+
+
+def cone_curve(face: RoundCone, point: Vec, along: float) -> float:
+    """The radius of a cone's side's curve round it, square to its slope, at its narrowest under a foot reaching
+    ``along`` up and down its slope from ``point``: the cone's radius there over the cosine of its half angle."""
     lc, _ = face.lean
     frame = face.frame
     at = sum((point[k] - frame.origin[k]) * frame.n[k] for k in range(3)) - face.length / 2
-    r = min(face.radius_at(at - along * lc), face.radius_at(at + along * lc)) / lc
-    return 2 * (r - math.sqrt(max(r * r - across * across, 0.0)))
+    return min(face.radius_at(at - along * lc), face.radius_at(at + along * lc)) / lc
 
 
 def _host_material(face: Face | None) -> tuple[tuple[Outline, ...], Material] | None:
