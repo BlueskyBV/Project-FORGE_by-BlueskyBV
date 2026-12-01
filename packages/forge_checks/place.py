@@ -553,6 +553,19 @@ class Across:
         return self.inward and near < self.inner - TOL and far > self.inner + TOL
 
 
+def _over_bore_and_past(material: Material, mouth: Outline) -> bool:
+    """Whether the material under a mouth comes down to the plane a cut round a side is measured from (an
+    :class:`Across`: a pocket's floor round a tube's or a hollowed body's side) where some of it is over the bore and
+    some past it, round the side or along it (revision 28, step 4's twenty-eighth part): there right through comes out
+    into the bore and goes on through the far wall at once."""
+    while isinstance(material, Less):
+        mouth, material = _host_outline(material, mouth), material.base
+    if not isinstance(material, Across):
+        return False
+    bored, astride = material.bored(*_first_run(mouth, True))
+    return astride or bored.crosses(*_first_run(mouth))
+
+
 def _run_off(low: float, high: float) -> tuple[float, float]:
     """The nearest and the farthest of the run from ``low`` to ``high`` from 0."""
     return (0.0 if low <= 0.0 <= high else min(abs(low), abs(high))), max(abs(low), abs(high))
@@ -2828,6 +2841,9 @@ def _flat_cut(item: Item, face: FlatFace, host: tuple[str, int, str], index: int
         depth = resolved
     elif _through(item):
         entry.cut_through(item)
+        if _over_bore_and_past(face.material, mouth):
+            raise PlaceError(item.id, "right through a pocket's floor round a tube's side where some of it is over the "
+                             "bore and some past it: not yet")  # fmt: skip
         depth = face.most_under([mouth])
         if depth <= TOL:
             raise PlaceError(
@@ -2902,8 +2918,10 @@ def round_floor(item: Item, side: RoundSide, host: tuple[str, int, str], copy: C
     judge's way: made as a pocket's floor on a flat face is (:func:`_pocket_floor`), on the plane touching the side
     along the line through its point as with that point at the side's frame's first axis's angle (out of a bore, half
     a turn round), the material under that plane read across the side's section (:class:`Across`); then turned with
-    the side about its axis to its own angle. Into a round-ended tab's end or a hollowed body's side, or over a tube's
-    bore and past it round the side, it has none it takes anything on (not yet)."""
+    the side about its axis to its own angle. Over a tube's bore and past it, round the side or along it, it takes
+    things, right through where all of it is over the bore or all past it (revision 28, step 4's twenty-eighth part:
+    :func:`_over_bore_and_past`). Into a round-ended tab's end or a hollowed body's side, it has none it takes anything
+    on (not yet)."""
     key = (item.id, copy.index)
     hollow = layout.faces.get((host[0], host[1]), {}).get("inner side") if host[0] in layout.shells else None
     if side.half is not None or (host[0] in layout.shells and side.outward and not isinstance(hollow, RoundSide)) \
@@ -2933,10 +2951,6 @@ def round_floor(item: Item, side: RoundSide, host: tuple[str, int, str], copy: C
     _pocket_floor(item, plane, copy.index, point, mouth, copy.span[1], layout)
     floor = layout.faces.get(key, {}).get("bottom")
     if not isinstance(floor, FlatFace):
-        return
-    bored, astride = material.bored(*_first_run(mouth, True))
-    if astride or bored.crosses(*_first_run(mouth)):
-        layout.close(key, "bottom", "over a tube's bore or a hollow and past it, round the side or along it: not yet")
         return
     if abs(math.remainder(angle - base, 360.0)) > TOL:
         layout.faces[key]["bottom"] = replace(floor, local=Motion.about(frame.origin, a, turn(angle - base)))

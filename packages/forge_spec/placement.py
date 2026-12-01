@@ -83,6 +83,7 @@ from .geometry import (
     _across_run,
     _parts_overlap,
     _point_in_parts,
+    across_astride,
     add_material,
     bbox,
     centred,
@@ -4346,6 +4347,7 @@ def _place_on_hosts(item: Item, placed_item: Item, on: On, hosts: list[tuple[int
     motions: list[Rigid | None] = []
     rounded: list[bool] = []  # each copy's host face curved (round a side, on a ball or a cone)
     slanted: list[bool] = []  # each copy's host face a leaning item's far face, the material under it its own
+    astride: list[bool] = []  # each copy over a tube's bore and past it, on a pocket's floor round its side
     for host_index, face in hosts:
         host = (on.item, host_index, on.face)
         motion = face.local
@@ -4390,8 +4392,21 @@ def _place_on_hosts(item: Item, placed_item: Item, on: On, hosts: list[tuple[int
             # Down to a leaning item's far face: on it, or on what stands on it or is cut into it (revision 26, item 5).
             slanted.append(isinstance(face, FlatFace) and SOLVE[item.kind].cut and reaches_slant(
                 face, _outline(item, layout, face.axes), *face.frame.on(copy.instance.origin)) is not None)  # fmt: skip
+            # On a pocket's floor round a tube's side, over its bore and past it (revision 28, step 4's 28th part).
+            astride.append(isinstance(face, FlatFace) and SOLVE[item.kind].cut and across_astride(
+                face, _outline(item, layout, face.axes), *face.frame.on(copy.instance.origin)))  # fmt: skip
     if not SOLVE[item.kind].stands:
         found_cuts = [_moved_instance(c.instance, m) for c, m in zip(copies, motions, strict=True)]
+        if isinstance(end_of(item), ThroughAll) and not isinstance(end_of(item), ThroughNext) and any(astride):
+            # Right through a pocket's floor round a tube's side where some of it is over the bore and some past it
+            # (revision 28, step 4's twenty-eighth part): over the bore it comes out into it, past it it goes on
+            # through the wall, and out of the part all across at once nowhere.
+            layout.issue("unable", at + pointer("depth"),
+                         f"{item.id} goes right through {on.item}'s {on.face} where some of it is over the bore under "
+                         "it and some past it: "
+                         "Forge cuts right through there where all of it is over the bore or all past it, for now; "
+                         "give it a depth, or go through the next face or through everything")  # fmt: skip
+            return []
         if isinstance(end_of(item), ThroughAll) and not isinstance(end_of(item), ThroughNext) and any(slanted):
             # Right through a leaning item's far face (V2-stage4b-0c.md 3.5, revision 26, item 5), or what stands on
             # it or is cut into it: through its own material along its axis and on through what it leans on, as
@@ -4910,8 +4925,10 @@ def _side_numbered(item: Item, placed: Instance, face: Face, host: tuple[str, in
     falling away round it. Made as with its point at the side's frame's first axis's angle (out of a bore, half a turn
     round), where its outline's first axis round the side is a frame axis's way, then turned with the side about its
     axis by the rest, as a turned item's faces are moved. A hollowed body's side is bored only along its hollow (its
-    inner side's stretch). Into a round-ended tab's end, or into a tube's or a hollowed body's from outside where its
-    floor is some over the bore and some past it (round the side or along it), it takes nothing, for now."""
+    inner side's stretch). Where its floor is some over a tube's bore and some past it (round the side or along it),
+    it takes things, right through only where all of it is over the bore or all past it (revision 28, step 4's
+    twenty-eighth part: :func:`~forge_spec.geometry.across_astride`, said where the copies are found). Into a
+    round-ended tab's end it takes nothing, for now."""
     if not SOLVE[item.kind].cut or not KINDS[item.kind].faces:
         return  # what stands round a side has its faces (_round_footed); no other cut has any
     assert isinstance(face, SideFace)
@@ -4953,14 +4970,6 @@ def _side_numbered(item: Item, placed: Instance, face: Face, host: tuple[str, in
     floor = layout.faces.get(key, {}).get("bottom")
     if not isinstance(floor, FlatFace):
         return  # through, or as deep as the material: it has none (said)
-    middle, level = plane.frame.on(floor.centre)
-    bored, astride = model.bored(level - floor.half[1], level + floor.half[1])
-    if astride or bored.crosses(middle - floor.half[0], middle + floor.half[0]):
-        layout.close(key, "bottom", "unable",
-                     f"{item.id}'s bottom is over {host[0]}'s bore and past it, round the side or along it: what is "
-                     "cut into it would come out into the bore and through the far wall at once; it takes nothing, for "
-                     "now")  # fmt: skip
-        return
     if abs(math.remainder(angle - base, 360.0)) > EPS:
         layout.faces[key]["bottom"] = _moved(floor, Rigid.turn_about(frame.origin, a, *_turn(angle - base)))
 

@@ -59,6 +59,7 @@ __all__ = [
     "Taper",
     "Turned",
     "Vec",
+    "across_astride",
     "add_material",
     "bbox",
     "centred",
@@ -1735,6 +1736,20 @@ def least_material_under(
             past = step.face.over.past(found) if step.face.over is not None else found
             found = _depth_range(add_material(step.face, past), step.near, step.far)[0]
     return found
+
+
+def across_astride(face: FlatFace, footprint: Footprint, p1: float, p2: float) -> bool:
+    """Whether the material under a footprint at (p1, p2) comes down to the plane a cut round a side is measured from
+    (an :class:`Across`: a pocket's floor round a tube's or a hollowed body's side, revision 28, step 4's twenty-eighth
+    part) where some of it is over the bore and some past it, round the side or along it: there right through goes
+    into the bore and on through the far wall at once."""
+    while face.less is not None and face.less.turn == 0.0:
+        p1, p2, face = p1 + face.less.at[0], p2 + face.less.at[1], face.less.base
+    model = face.depth_model
+    if face.less is not None or not isinstance(model, Across):
+        return False
+    found, astride = model.bored(*_across_run(footprint, p1, p2, True))
+    return astride or found.crosses(*_across_run(footprint, p1, p2))
 
 
 def reaches_slant(face: FlatFace, footprint: Footprint, p1: float, p2: float) -> int | None:

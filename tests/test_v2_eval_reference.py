@@ -4,7 +4,8 @@ Built with manifold3d from the truth, a generated part is a **reference
 part**: its mesh passes face accounting at its honest deflection, and every
 check compiled from its spec passes. The first twelve parts are built, and
 each kept plan that once found a fault in the judge (tests/v2_regressions.py)
-but those whose truth's mesh strays (``STRAYING_MESHES``). A mesh the mesh
+but those whose truth's mesh strays (``STRAYING_MESHES``): every second of
+them here from the first, the rest in tests/test_v2_eval_reference_rest.py. A mesh the mesh
 library makes unsoundly is no fair reference: such parts are counted and
 skipped, and must stay rare. Apart from tests/test_v2_eval_truth.py, as a
 file of its own, so that the two share the time over two runners.
@@ -22,20 +23,26 @@ from test_v2_eval_truth import BUILT, case, generated, judged, view_of
 from v2_meshes import HAVE_MANIFOLD
 
 
+def built(test: unittest.TestCase, seed: int) -> None:
+    """A generated part built with manifold3d from its truth: accounted for, and every check compiled from its spec
+    passes (skipped where the mesh library made its mesh unsoundly)."""
+    suite, part = judged(seed)
+    view = view_of(case(seed))
+    if not view.topology().sound:
+        test.skipTest("the mesh library made this part's mesh unsoundly")
+    found = account_faces(part, view, 1.0)
+    test.assertIs(found.verdict, Verdict.PASS, found.misses[:3])
+    probe = Probe(view, part, suite.resolution)
+    for check in suite.checks:
+        with test.subTest(seed=seed, check=check.id):
+            evidence = check.run(probe)
+            test.assertIs(evidence.verdict, Verdict.PASS, evidence)
+
+
 @unittest.skipUnless(HAVE_MANIFOLD, "the generated parts are built with manifold3d")
 class GeneratedReferenceParts(unittest.TestCase):
     def built(self, seed: int) -> None:
-        suite, part = judged(seed)
-        view = view_of(case(seed))
-        if not view.topology().sound:
-            self.skipTest("the mesh library made this part's mesh unsoundly")
-        found = account_faces(part, view, 1.0)
-        self.assertIs(found.verdict, Verdict.PASS, found.misses[:3])
-        probe = Probe(view, part, suite.resolution)
-        for check in suite.checks:
-            with self.subTest(seed=seed, check=check.id):
-                evidence = check.run(probe)
-                self.assertIs(evidence.verdict, Verdict.PASS, evidence)
+        built(self, seed)
 
     def test_meshes_are_seldom_unsound(self) -> None:
         unsound = [
@@ -52,7 +59,8 @@ def _built_test(seed: int) -> Any:
     return test
 
 
-for _seed in BUILT:
+# Every second from the first; the rest, tests/test_v2_eval_reference_rest.py's.
+for _seed in BUILT[0::2]:
     setattr(GeneratedReferenceParts, f"test_part_{_seed}", _built_test(_seed))
 
 

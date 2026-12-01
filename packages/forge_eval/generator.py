@@ -788,7 +788,8 @@ class _RoundFloor:
     axes, as the solver names them, are the side's frame's second reference axis and the side's axis (the floor made at
     the frame's first axis's angle, then turned with the side). The material under a point of it, ``s`` round the side
     from its middle: from a solid rod's, ``R - depth + sqrt(R^2 - s^2)``; over a tube's bore or a hollowed cylinder's
-    hollow (all of it, along the side too), ``R - depth - sqrt(r^2 - s^2)``."""
+    hollow (all of it along the side), ``R - depth - sqrt(r^2 - s^2)``, and past it round the side as a solid rod's
+    (revision 28, step 4's twenty-eighth part)."""
 
     key: tuple[str, int, str]
     side: _Round
@@ -808,23 +809,24 @@ class _RoundFloor:
         return np.asarray(np.cross(self.side.frame.n, self.radial), dtype=np.float64)
 
     def under(self, s: float) -> float:
-        """The material under the line ``s`` round the side from its middle."""
+        """The material under the line ``s`` round the side from its middle: over a bore, to it; past it, across."""
         r, bore = self.side.radius, self.side.bore
         a = abs(s)
-        if bore > 0.0:
-            return r - self.depth - math.sqrt(max(bore * bore - a * a, 0.0))
+        if a < bore:
+            return r - self.depth - math.sqrt(bore * bore - a * a)
         return r - self.depth + math.sqrt(max(r * r - a * a, 0.0))
 
     def least(self, s: float, radius: float) -> float:
-        """The least material under a hole ``radius`` round at ``s``: over a bore, nearest its middle; else farthest."""
+        """The least material under a hole ``radius`` round at ``s``: over a bore, nearest its middle; past it, or into
+        a solid rod, farthest (the material grows to the bore's edge, then falls away: least at an end of its run)."""
         near, far = (0.0 if abs(s) <= radius else abs(s) - radius), abs(s) + radius
-        return self.under(near if self.side.bore > 0.0 else far)
+        return min(self.under(near), self.under(far))
 
     def most(self, s: float, radius: float) -> float:
-        """How far a hole ``radius`` round at ``s`` right through goes: out all across it (into the bore, or out of the
-        rod's far side)."""
+        """How far a hole ``radius`` round at ``s`` right through goes: out all across it (into the bore, all of it over
+        it; or out of the rod's far side)."""
         near, far = (0.0 if abs(s) <= radius else abs(s) - radius), abs(s) + radius
-        return self.under(far if self.side.bore > 0.0 else near)
+        return self.under(far if far < self.side.bore else near)
 
 
 @dataclass
@@ -3469,6 +3471,10 @@ def _on_round_floor(f: Feature, floor: _RoundFloor, index: int, part: _Part, str
             raise DoesNotFitError(f"{f.id} runs off {floor.key[0]}'s floor")
         if through and side.bore <= 0.0 and abs(u) > 1e-9:
             raise DoesNotFitError(f"{f.id}: right through a rod from a pocket's floor, at its middle round the side")
+        if through and side.bore > 0.0 and abs(u) + r > side.bore - GAP:
+            # Over the bore all across (revision 28, step 4's twenty-eighth part): some of it past the bore, it would
+            # come out into it and go on through the wall at once.
+            raise DoesNotFitError(f"{f.id}: right through a tube from a pocket's floor, all of it over the bore")
         if f.depth is not None and f.depth > floor.least(u, r) - GAP:
             raise DoesNotFitError(f"{f.id} is deeper than the material under {floor.key[0]}'s floor")
         if any(fs.hypot(u - u2, v - v2) < r + r2 + GAP for u2, v2, r2 in floor.taken):

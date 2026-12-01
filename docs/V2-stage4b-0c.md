@@ -3973,6 +3973,34 @@ each designed when it is reached:
    the ways worked out by hand; too shallow and ``u`` said; the generator's
    own shape).
 
+28. *More on a round side: a pocket's floor over a tube's bore and past it
+   (designed and built 1 December 2026).* A pocket's floor round a tube's
+   side wider round it than the bore (a flat on a thick-walled hollow
+   shaft), or round a hollowed cylinder's over its hollow and past its
+   end, takes things, where it took nothing (pocket.md, "Round a side"):
+   each line under it is read as it is, over the bore to it and past it
+   across the section (`Across`, as before). A blind cut into it fits in
+   the least under its outline, which is at an end of its run round the
+   side (the material grows to the bore's edge, then falls away). Right
+   through goes as far as the most where all of it is over the bore or all
+   past it; where some of it is over the bore and some past it, it would
+   come out into the bore and go on through the wall at once, out of the
+   part all across nowhere, and is UNABLE (V2-gaps.md: depth by geometry,
+   4b.1): the solver's `across_astride`, said where the copies are found;
+   the judge's `_over_bore_and_past`. The generator keeps such a floor
+   (its edge clear of the bore's by the gap), and what it draws into it
+   right through is all over the bore (`_RoundFloor`: past the bore its
+   lines are read across the section). Of seeds 0 to 499, none change (a
+   pocket wider round a tube than its bore is drawn rarely).
+   Tests: `tests/test_v2_plan_roundfloor.py` (a thick tube 30 across with
+   a 12 mm bore, a pocket 16 round it and 4 deep: a hole 2 deep at its
+   floor's middle and over the bore's edge, right through into the bore
+   from its middle and, 1.5 across, out of the tube's far side 7 round from
+   it; a hole 1 deep in a hollowed cylinder's floor over its end's wall and
+   its hollow: placed alike, as deep, by hand, built and judged; right
+   through over the bore and past it said and refused; the generator's own
+   shape).
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

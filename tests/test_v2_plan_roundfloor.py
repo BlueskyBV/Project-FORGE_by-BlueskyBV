@@ -15,14 +15,19 @@ across right through the floor of a pocket 2 deep at 30 into the hollow (``13 - 
 
 - **Placed:** the solver and the judge each put each copy, as deep, where
   the other does (it took nothing); deeper than the material under it
-  asked about; a tube's floor over its bore and past it round the side,
-  or a hollowed cylinder's over its hollow and past its end, still takes
-  nothing.
+  asked about. A thick tube's floor (30 across, a 12 mm bore; a pocket 16
+  round it, 4 deep) over its bore and past it round the side, or a
+  hollowed cylinder's over its hollow and past its end, takes things
+  (revision 28, step 4's twenty-eighth part): a hole 2 deep at its middle
+  or over the bore's edge, right through into the bore at its middle
+  (``11 - sqrt(6^2 - 1.5^2)``) or, 1.5 across, out of the tube's far side 7
+  round from it (``11 + sqrt(15^2 - 6.25^2)``); right through over the bore
+  and past it waits.
 - **Built and judged:** each passes its own spec's judge, the second
   kernel agreeing; a millimetre short of through, it fails it.
 - **The generator draws it:** a hole into a pocket's floor round a rod's
-  side or a tube's, blind or right through, as its own shape, where the
-  solver places it.
+  side or a tube's, blind or right through, over the bore and past it too,
+  as its own shape, where the solver places it.
 """
 
 from __future__ import annotations
@@ -67,14 +72,22 @@ def _pocket(angle: float, depth: float = 2.0, face: str = "side", length: float 
             "depth": _a(depth), "place": {"angle": _a(angle, "deg"), "z": {"offset": _a(10)}}}  # fmt: skip
 
 
+#: A thick tube, 30 across with a 12 mm bore, and a pocket 16 round it and 12 along it, 4 deep at 70 degrees: its floor
+#: 11 from the axis and 8 round from its middle, past the bore's 6 (revision 28, step 4's twenty-eighth part).
+THICK = {"id": "shaft", "kind": "tube", "words": [0], "length": _a(60), "outer_diameter": _a(30), "inner_diameter": _a(12)}
+WIDE = _pocket(70.0, 4.0, length=16.0, width=12.0)
+#: The hollowed cylinder's pocket near its end, 4 along it from 1 to 5 there: over its end's wall, 4 thick, and its
+#: hollow.
+NEAR_END = {**_pocket(30.0, width=4.0), "place": {"angle": _a(30, "deg"), "z": {"offset": _a(-27)}}}
 HOLLOWED = [{"id": "shaft", "kind": "cylinder", "words": [0], "length": _a(60), "diameter": _a(30)},
             {"id": "hollow", "kind": "shell", "words": [0], "of": "shaft", "thickness": _a(4),
              "open": {"faces": [], "from": {"assumed": "sealed"}}}]  # fmt: skip
 
 
-def _on_floor(kind: str, depth: dict[str, Any] | None = None, **sizes: float) -> dict[str, Any]:
+def _on_floor(kind: str, depth: dict[str, Any] | None = None, u: float = 0.0, **sizes: float) -> dict[str, Any]:
     found: dict[str, Any] = {"id": "h", "kind": kind, "words": [0], "on": {"item": "p", "face": "bottom"},
-                             "place": {"u": MIDDLE, "v": MIDDLE}, **{k: _a(v) for k, v in sizes.items()}}  # fmt: skip
+                             "place": {"u": {"offset": _a(u)} if u else MIDDLE, "v": MIDDLE},
+                             **{k: _a(v) for k, v in sizes.items()}}  # fmt: skip
     if depth is not None:
         found["depth"] = depth
     if kind == "pocket":
@@ -97,6 +110,14 @@ CASES: dict[str, tuple[list[dict[str, Any]], float | None]] = {
     "into a hollowed cylinder's hollow at 30": ([*HOLLOWED, _pocket(30.0), _on_floor("hole", THROUGH, diameter=3)],
                                                 13.0 - math.sqrt(121.0 - 2.25)),
     "1.5 deep in a hollowed cylinder's wall": ([*HOLLOWED, _pocket(30.0), _on_floor("hole", _a(1.5), diameter=3)], 1.5),
+    # Over a tube's bore and past it, round the side or along it (revision 28, step 4's twenty-eighth part).
+    "2 deep, its floor over the bore and past it": ([THICK, WIDE, _on_floor("hole", _a(2), diameter=3)], 2.0),
+    "2 deep over the bore's edge": ([THICK, WIDE, _on_floor("hole", _a(2), 6.0, diameter=2)], 2.0),
+    "into the bore from there": ([THICK, WIDE, _on_floor("hole", THROUGH, diameter=3)], 11.0 - math.sqrt(36.0 - 2.25)),
+    "out of the tube's far side from past the bore": ([THICK, WIDE, _on_floor("hole", THROUGH, 7.0, diameter=1.5)],
+                                                      11.0 + math.sqrt(225.0 - 6.25 * 6.25)),
+    "1 deep over a hollowed cylinder's end wall and its hollow": ([*HOLLOWED, NEAR_END,
+                                                                   _on_floor("hole", _a(1), diameter=3)], 1.0),
 }
 
 
@@ -137,17 +158,22 @@ class Placed(unittest.TestCase):
         self.assertTrue(any(f"18 mm deep in {under:g} mm of material" in p.message for p in report.problems),
                         [p.message for p in report.problems])  # fmt: skip
 
-    def test_over_a_bore_and_past_it_takes_nothing(self) -> None:
-        # 22 round the tube's side, 4.9 deep: 10.1 from the axis, out past the bore's 10 round it. 4 along the hollowed
-        # cylinder from 1 to 5 along it, 27 under its middle: over its end's wall, 4 thick, and its hollow.
-        near_end = _pocket(30.0, width=4.0)
-        near_end["place"]["z"] = {"offset": _a(-27)}
-        for items in ([_shaft("tube"), _pocket(45.0, 4.9, length=22.0), _on_floor("hole", _a(1), diameter=2)],
-                      [*HOLLOWED, near_end, _on_floor("hole", THROUGH, diameter=2)]):  # fmt: skip
+    def test_right_through_over_a_bore_and_past_it_waits(self) -> None:
+        # Its floor over the thick tube's bore and past it round the side takes things (revision 28, step 4's
+        # twenty-eighth part), but a hole right through it 6 round from its middle, 3 across, over the bore's edge,
+        # would come out into the bore and go on through the wall at once; so one in the hollowed cylinder's floor over
+        # its end's wall and its hollow.
+        from forge_checks.place import PlaceError, place
+
+        for items in ([THICK, WIDE, _on_floor("hole", THROUGH, 6.0, diameter=3)],
+                      [*HOLLOWED, NEAR_END, _on_floor("hole", THROUGH, diameter=3)]):  # fmt: skip
             with self.subTest(items[0]["kind"]):
                 report = _report(items)
-                self.assertTrue(any(p.kind == "unable" and "is over shaft's bore and past it" in p.message
-                                    for p in report.problems), [p.message for p in report.problems])  # fmt: skip
+                self.assertTrue(any(p.kind == "unable" and "some of it is over the bore under it and some past it"
+                                    in p.message for p in report.problems), [p.message for p in report.problems])  # fmt: skip
+                if report.spec is not None:  # the judge, reading the same spec, refuses it too
+                    with self.assertRaises(PlaceError):
+                        place(report.spec)
 
 
 def _confirmed(items: list[dict[str, Any]]) -> Any:
@@ -214,8 +240,8 @@ class TheGeneratorDrawsIt(unittest.TestCase):
         rod = Feature("body", "cylinder", {"diameter": 24.0, "length": 50.0})
         tube = Feature("body", "tube", {"outer_diameter": 30.0, "inner_diameter": 20.0, "length": 50.0})
 
-        def pocket(angle: float, depth: float = 2.5, shape: str = "rectangle") -> Any:
-            sizes = {"length": 8.0, "width": 12.0} if shape == "rectangle" else {"diameter": 9.0}
+        def pocket(angle: float, depth: float = 2.5, shape: str = "rectangle", length: float = 8.0) -> Any:
+            sizes = {"length": length, "width": 12.0} if shape == "rectangle" else {"diameter": 9.0}
             return Feature("i0", "pocket", sizes, ("body", "side"), depth, {"shape": shape}, None,
                            {"z": Position("offset", 6.0)}, angle)  # fmt: skip
 
@@ -226,9 +252,12 @@ class TheGeneratorDrawsIt(unittest.TestCase):
 
         hollowed = Feature("body", "cylinder", {"diameter": 30.0, "length": 50.0})
         shell = Feature("i9", "shell", {"thickness": 3.0}, of="body", faces=())
+        thick = Feature("body", "tube", {"outer_diameter": 30.0, "inner_diameter": 12.0, "length": 50.0})
         return [(rod, pocket(40.0), hole(None)), (rod, pocket(200.0), hole(4.0, 1.0, 2.0)),
                 (tube, pocket(120.0, 2.0), hole(None, 0.5, -1.0)), (rod, pocket(0.0, 2.0, "circle"), hole(5.0)),
-                (hollowed, shell, pocket(40.0, 2.0), hole(None))]  # fmt: skip
+                (hollowed, shell, pocket(40.0, 2.0), hole(None)),
+                # Its floor over the bore and past it round the side (revision 28, step 4's twenty-eighth part).
+                (thick, pocket(70.0, 4.0, length=14.0), hole(2.0, 4.75)), (thick, pocket(70.0, 4.0, length=14.0), hole(None))]  # fmt: skip
 
     def test_where_the_solver_places_it(self) -> None:
         from forge_eval.generator import render

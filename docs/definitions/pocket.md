@@ -77,13 +77,17 @@ from a solid rod's floor `d` deep, `s` round the side from its point,
 `R − d + √(R² − s²)`; over a tube's bore, or a hollowed cylinder's
 hollow, `R − d − √(r² − s²)`, to the bore; out of a bore, `√(R² − s²) −
 (r + d)`, to the outside. A hollowed cylinder is bored only along its
-hollow; past it, its side is solid. A cut into it fits in the least of
-that under its outline, and right through goes as far as the most. Not
-yet: into a round-ended tab's end, up to a face round the side of what
-stands on a turned or leaning item's face, or into a tube's or a
-hollowed cylinder's from outside where it is over the bore and past it,
-round the side or along it (what is cut into it would come out into the
-bore and through the far wall at once), its floor takes nothing.
+hollow; past it, its side is solid. Over a tube's bore and past it
+round the side (wider round it than the bore), or over a hollowed
+cylinder's hollow and past its end, each line under it is read as it is,
+to the bore or across (revision 28, step 4's twenty-eighth part). A cut
+into it fits in the least of that under its outline, and right through
+goes as far as the most, where all of it is over the bore or all past
+it; some of each, it would come out into the bore and go on through the
+wall at once, and right through waits (give it a depth, or go through
+the next face or through everything). Not yet: into a round-ended tab's
+end, or up to a face round the side of what stands on a turned or
+leaning item's face, its floor takes nothing.
 
 ## On a ball's surface
 
