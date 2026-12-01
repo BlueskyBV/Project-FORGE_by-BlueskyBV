@@ -444,8 +444,11 @@ pole**:
 - A pocket goes there too, its outline on the plane touching the ball at
   its point, its length round the pole and its width along its meridian,
   in along the ball's radius to a flat floor (pocket.md, "On a ball's
-  surface"; revision 28, step 4).
-- Only holes, pockets, bosses and posts go on a ball's surface, for now.
+  surface"; revision 28, step 4). A slot so too, along its meridian
+  where it runs along the pole's axis, round the pole where along either
+  other (slot.md, "On a ball's surface").
+- Only holes, pockets, slots, bosses and posts go on a ball's surface, for
+  now.
 
 ## On a cone's side
 
@@ -513,7 +516,11 @@ along the cone's axis and an angle round it.
   the plane touching the side along its slope through its point, its length
   round the cone and its width up its slope, in square to that plane to a
   flat floor (pocket.md, "On a cone's side"; revision 28, step 4).
-- Only holes, pockets, bosses and posts go on a cone's side, for now.
+- A slot goes there too, as a pocket does, up its slope where it runs
+  along the cone's axis, round the cone where along either other (slot.md,
+  "On a cone's side").
+- Only holes, pockets, slots, bosses and posts go on a cone's side, for
+  now.
 
 ## Concentric
 

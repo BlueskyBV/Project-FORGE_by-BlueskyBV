@@ -14,7 +14,16 @@ from forge_checks.items.oracle._shapes import (
     round_side_prism,
 )
 from forge_checks.items.oracle.protocol import OracleKind
-from forge_checks.place import Copy, Face, Placed, RoundSide, in_axes
+from forge_checks.place import (
+    Copy,
+    Face,
+    Placed,
+    RoundBall,
+    RoundCone,
+    RoundSide,
+    _runs_round,
+    in_axes,
+)
 from forge_checks.shapes import RoundRect, Shape2D
 
 
@@ -27,6 +36,13 @@ class Slot(OracleKind):
         assert face is not None
         if isinstance(face, RoundSide):
             return _keyway(item, copy, face)
+        if isinstance(face, (RoundBall, RoundCone)):
+            # On a ball's surface or a cone's side (slot.md; revision 28, step 4's twenty-seventh part), as a pocket
+            # there: along its meridian (up its slope) where it runs along the host's axis, round it where along either
+            # other.
+            assert copy.axes is not None
+            axis = face.up[1] if isinstance(face, RoundBall) else face.axis
+            return flat_cut_node(self, item, copy, face, _runs_round(item, copy.axes, axis))
         return flat_cut_node(self, item, copy, face)
 
     def outline(self, item: Item, axes: tuple[str, str]) -> Shape2D:

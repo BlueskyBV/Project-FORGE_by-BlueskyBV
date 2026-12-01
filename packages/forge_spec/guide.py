@@ -81,7 +81,7 @@ __all__ = [
 
 #: Changes whenever what the writer is told changes, so a recorded answer is
 #: never replayed against instructions it wasn't written for.
-GUIDE_VERSION = 54
+GUIDE_VERSION = 55
 
 #: The worked example the writer is shown: a brief written for it (not from
 #: the corpus or a blind set), and a draft the checks pass with no problem,
@@ -832,7 +832,9 @@ on the plane touching the ball at its point ("length" round the pole, \
 "width" along its meridian, or a "diameter"), in along the radius to a flat \
 floor, deeper than the ball falls away under its corners; right through, as \
 a hole as wide as it reaches goes; its "bottom" takes things as a far face \
-there does. A boss's or a post's far \
+there does. A slot goes there as a pocket does, its ends round or square, \
+"along" the ball's pole's axis (along its meridian) or either other (round \
+the pole); its floor takes nothing. A boss's or a post's far \
 face there takes things, named as with it at the pole and placed along its \
 own "u" and "v": the material under it is its own height and the ball's \
 along its axis, the least of it over all of it (on a dome, less towards its \
@@ -852,7 +854,8 @@ alone, right through on its axis on through the cone; its sides likewise. \
 A pocket goes there too, placed so: its outline on the plane touching the \
 side along its slope ("length" round the cone, "width" up its slope, or a \
 "diameter"), in square to that plane to a flat floor, deeper than the side \
-falls away under its edges round it; its "bottom" takes things. On a \
+falls away under its edges round it; its "bottom" takes things. A slot \
+too, "along" the cone's axis (up its slope) or either other (round it). On a \
 hollowed cone's side, all of a cut is over the hollow (not near an end's \
 wall): blind, no deeper than the shell's thickness, or right through into \
 the hollow. \

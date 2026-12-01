@@ -42,6 +42,8 @@ class Slot(DrawKind):
     flat_rank = 2
     cut_out = True
     cuts_turned_faces = True
+    #: On a ball's surface or a cone's side, as a pocket there (slot.md; revision 28, step 4's twenty-seventh part).
+    outlined_on_curved = True
 
     def footprint(
         self, f: Feature, axes: tuple[str, str]

@@ -35,6 +35,7 @@ class Pocket(DrawKind):
     cuts_turned_faces = True
     misfits = True
     outlined_on_curved = True
+    curved_floor = True
 
     def footprint(
         self, f: Feature, axes: tuple[str, str]

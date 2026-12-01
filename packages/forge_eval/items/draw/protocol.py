@@ -85,8 +85,10 @@ class DrawKind:
     curved_weight = 0
     curved_rank = 0
     #: It is cut into a ball's or a dome's surface or a cone's side, its outline on the plane touching it at its point
-    #: and its floor flat (a pocket's: revision 28, step 4's twenty-third and twenty-fourth parts).
+    #: and its floor flat (a pocket's: revision 28, step 4's twenty-third and twenty-fourth parts; a slot's, its
+    #: twenty-seventh); ``curved_floor``, that floor takes things (a pocket's: its twenty-sixth).
     outlined_on_curved = False
+    curved_floor = False
     #: It may stand flush with a face's edge (one box or boss).
     stands_flush = False
     #: Published: a thread may go on it, ``rod_length`` the size its length is.

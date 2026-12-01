@@ -3935,6 +3935,44 @@ each designed when it is reached:
    generator's hole into its floor and right through it, a boss on it);
    `tests/test_v2_plan_conepocket.py` (the generator's, likewise).
 
+27. *More kinds on a ball and a cone: a slot (designed and built 30 November
+   2026).* A slot goes on a ball's or a dome's surface and on a cone's side,
+   where it was UNABLE (slot.md, "On a ball's surface", "On a cone's side"),
+   as a pocket there does: placed so, its outline on the plane touching the
+   ball at its point (the side along its slope through its point), cut in
+   square to it to a flat floor, its ends round or square. `along` names the
+   way it runs as round a side: the ball's pole's axis (the cone's), along
+   its meridian (up its slope); either other axis, round the pole (the
+   cone), whichever it is (a circle of them round a cone crosses the frame
+   axes, and at each a different one of the two runs round it). Each
+   program draws its outline along the axes it runs
+   along, the first round the pole and the second along the host's axis,
+   and reads them as its copy's (the solver's and the judge's
+   `_runs_round`; the oracle's `flat_cut_node`, given them; the planner's
+   `_ball_slot`; the generator's `_drawn_on_curved`). Its depth fits as a
+   pocket's, by how far its outline reaches (half its length with round
+   ends, to a corner with square ones); no deeper than the ball (the side)
+   falls away under that, it is asked about; right through, it goes as a
+   hole as wide as its reach. Its floor takes nothing (slot.md, "Faces"),
+   and its rim is rounded or chamfered as a pocket's there is. ``u`` and
+   ``v`` name a flat face's own axes, and on a ball's surface are a fault
+   now too, as round a side or a cone's (`_names_fit`). The planner's pocket
+   and slot there are one way now (`curved_cut`, on `curved_plane`). The
+   generator, now and then from a stream of its own, draws a slot in the
+   place of a blind hole on a ball's surface or a cone's side that the
+   streams before it left a hole (a pocket's among them:
+   `_slot_now_and_then`), as wide as the hole, along the host's axis or
+   round it, and now and then, one alone, right through. Of seeds 0 to 499,
+   13, 68, 119, 133, 142, 172, 178, 395, 456 and 492 change, each passing
+   the exit harness. Tests: `tests/test_v2_plan_curvedslot.py` (along a
+   dome's meridian, round its pole by x and by y, square-ended, right
+   through a dome, a free ball, into a hollowed dome's hollow; up a cone's
+   slope, round it, right through it: placed alike, as deep, by hand, built
+   and judged, its rim rounded, the second kernel agreeing, a millimetre
+   short caught; built, air along the way it runs and material across it,
+   the ways worked out by hand; too shallow and ``u`` said; the generator's
+   own shape).
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

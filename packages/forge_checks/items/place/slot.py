@@ -33,6 +33,12 @@ class Slot(PlaceKind):
         """A keyway (slot.md, "Round a side")."""
         return True
 
+    @property
+    def goes_on_ball(self) -> bool:
+        """On a ball's surface, or a cone's side, as a pocket there is (slot.md, "On a ball's surface"; revision 28,
+        step 4's twenty-seventh part)."""
+        return True
+
     def round_frame(self, item: Item, direction: Vec, axis: str, layout: _Layout
                     ) -> tuple[str | None, tuple[str, str] | None, float]:  # fmt: skip
         return None, None, self.round_mouth(item, layout, axis).half[1]

@@ -34,7 +34,8 @@ from forge_plan.items.plan._tools import (
     _id,
     _mm_or,
     _span_box,
-    turned_cut,
+    curved_cut,
+    curved_plane,
 )
 from forge_plan.write import (
     DATUMS,
@@ -155,24 +156,17 @@ def _ball_pocket(chain: Chain, item: Item, copy: Instance, face: BallFace | Cone
     """A pocket on a ball's or a dome's surface (pocket.md, "On a ball's surface"; revision 28, step 4's twenty-third
     part), as at the ball's pole: its outline on the plane touching the ball there, its length round the pole and its
     width along its meridian (the copy's axes; a hexagon's or its own outline's first axis round the pole), drawn on the
-    standard plane there and cut in square to it as a turned outline is (:func:`turned_cut`), then moved with it. Right
+    standard plane there and cut in square to it as a turned outline is (:func:`curved_cut`), then moved with it. Right
     through, as deep as the solver found it, or across a free ball on its axis. On a cone's side so too (its
     twenty-fourth part), as at the frame axis at or below its angle, on the plane square to the radius there, its
     length round the cone and its width along its axis, then leaned with the slope and turned round it."""
     from forge_spec.outline import Shape
 
-    assert copy.face_axes is not None
-    sign = "+" if copy.normal[["x", "y", "z"].index(axis_of(copy.normal))] > 0 else "-"
-    up = face.up if isinstance(face, BallFace) else sign + axis_of(copy.normal)
-    axes = PLANE_AXES[DATUMS[up[1]][0]]
-    most = (face.most_material_under((disc(0.0),)) if isinstance(face, BallFace)
-            else 2 * max(face.start_radius, face.end_radius))  # fmt: skip
-    plane = FlatFace("plane", copy.origin, up, axes, "disc", (most, most), depth_below=most,
-                     depth_sources=face.depth_sources)  # fmt: skip
     if _choice(item, "shape") == "circle":
         # As a hole is: a cylinder, its seam turned off the plane of its meridian (Chain.cylinder). Drawn as a circle
         # on the plane, its seam there would run, moved, through where it comes out of a dome's flat face (generated
         # part 196: OpenCascade left a shell open).
+        plane = curved_plane(copy, face)
         r = _mm(item, "diameter") / 2
         k, w, d = copy.index, copy.origin, neg(unit(plane.normal))
         depth = _cut_depth(item, plane, (disc(r),), copy)
@@ -181,13 +175,13 @@ def _ball_pocket(chain: Chain, item: Item, copy: Instance, face: BallFace | Cone
         chain.name(item.id, k, "bottom", Ref(tool, "top"))
         chain.cut_box(Box(*_footprint_box(plane, w, (r, r), depth), item.id, k))
         return tool
+    assert copy.face_axes is not None
     own = SOLVE[item.kind].shape(item, layout, copy.face_axes)
     if own is None:
         h1, h2 = _mm(item, "length") / 2, _mm(item, "width") / 2
         r = min(_mm_or(item, "corner_radius", 0.0), h1, h2)
         own = Shape.rect((0.0, 0.0), (h1, h2), (r, r, r, r))
-    shape = own if tuple(copy.face_axes) == tuple(axes) else own.swapped()  # seen along the plane's own axes
-    return turned_cut(chain, item, copy, plane, shape, mouth, far, "bottom")
+    return curved_cut(chain, item, copy, face, own, mouth, far, "bottom")
 
 
 class Pocket(CutPlan):

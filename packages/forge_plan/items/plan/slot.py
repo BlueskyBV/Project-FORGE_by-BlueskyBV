@@ -14,7 +14,16 @@ from forge_numeric import scalar as fs
 from forge_spec.draft import Item
 from forge_spec.ends import ThroughAll, end_of
 from forge_spec.frames import Rigid
-from forge_spec.geometry import Face, FlatFace, SideFace, disc, rect, slot_outline
+from forge_spec.geometry import (
+    BallFace,
+    ConeFace,
+    Face,
+    FlatFace,
+    SideFace,
+    disc,
+    rect,
+    slot_outline,
+)
 from forge_spec.outline import Line, Shape
 from forge_spec.placement import Instance
 
@@ -27,6 +36,7 @@ from forge_plan.items.plan._tools import (
     _extrude_into,
     _footprint_box,
     _id,
+    curved_cut,
 )
 from forge_plan.write import (
     DATUMS,
@@ -207,6 +217,20 @@ def _keyway(chain: Chain, item: Item, copy: Instance, face: SideFace, mouth: flo
     return round_floored(chain, item, copy, face, depth, op, params, halves, mouth, far, "floor")
 
 
+def _ball_slot(chain: Chain, item: Item, copy: Instance, face: BallFace | ConeFace, mouth: float, far: float) -> str:
+    """A slot on a ball's or a dome's surface, or a cone's side (slot.md, "On a ball's surface", "On a cone's side";
+    V2-stage4b-0c.md 3.5, revision 28, step 4's twenty-seventh part), as a pocket there is: its outline on the plane
+    touching it at its point, along its meridian (up its slope) where it runs along the ball's pole's axis (the cone's),
+    round the pole (the cone) where along either other, its ends round or square; cut in square to that plane as at the
+    ball's pole (the cone's frame axis at or below its angle), then moved with it (:func:`curved_cut`)."""
+    long, wide = _mm(item, "length"), _mm(item, "width")
+    runs = _choice(item, "along")
+    round_first = runs is not None and runs != (face.up[1] if isinstance(face, BallFace) else face.axis)
+    h1, h2 = (long / 2, wide / 2) if round_first else (wide / 2, long / 2)
+    r = wide / 2 if _choice(item, "ends") == "round" else 0.0
+    return curved_cut(chain, item, copy, face, Shape.rect((0.0, 0.0), (h1, h2), (r, r, r, r)), mouth, far, "floor")
+
+
 class Slot(CutPlan):
     key = "slot"
     flat_round = True
@@ -215,8 +239,11 @@ class Slot(CutPlan):
                  mouth: float, far: float) -> list[str]:  # fmt: skip
         if isinstance(face, SideFace):
             return [_keyway(chain, item, copy, face, mouth, far)]
+        if isinstance(face, (BallFace, ConeFace)):  # as a pocket there (revision 28, step 4's twenty-seventh part)
+            return [_ball_slot(chain, item, copy, face, mouth, far)]
         if not isinstance(face, FlatFace):
-            raise PlanError(f"a {item.kind} goes into flat faces and round sides only", item=item.id)
+            raise PlanError(f"a {item.kind} goes into flat faces, round sides, balls' surfaces and cones' sides only",
+                            item=item.id)  # fmt: skip
         return [_slot(chain, item, copy, face, mouth, far)]
 
     def into_round_side(self, ctx: Context, item: Item) -> bool:

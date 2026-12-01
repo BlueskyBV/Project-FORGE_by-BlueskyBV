@@ -150,7 +150,7 @@ class Placed(unittest.TestCase):
         for items, kinds, words in (
             ([DOME, _pocket(50.0, _a(0.5))], ("question", "fault"), "is no deeper than d's surface falls away"),
             ([DOME, _pocket(50.0, _a(25))], ("question", "fault"), "25 mm deep in 20.4083 mm of material"),
-            ([DOME, block], ("unable",), "Forge cuts round holes and pockets and stands bosses and posts"),
+            ([DOME, block], ("unable",), "Forge cuts round holes, pockets and slots and stands bosses and posts"),
         ):  # fmt: skip
             with self.subTest(words):
                 said = [(p.kind, p.message) for p in _report(items).problems]

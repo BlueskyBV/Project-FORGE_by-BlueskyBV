@@ -10,10 +10,13 @@ from forge_numeric import scalar as fs
 from forge_spec.draft import Choice, Item, Place, Profile
 from forge_spec.ends import Blind, ThroughAll, end_of
 from forge_spec.geometry import (
+    BallFace,
+    ConeFace,
     Face,
     FlatFace,
     Footprint,
     SideFace,
+    disc,
 )
 from forge_spec.items.solve._common import _turn, degrees
 from forge_spec.outline import Line, Shape
@@ -402,6 +405,33 @@ def turned_cut(chain: Chain, item: Item, copy: Instance, face: FlatFace, shape: 
     h1, h2 = turned_halves(shape)
     chain.cut_box(Box(*_span_box(w, neg(normal), 0.0, depth, {a1: h1, a2: h2}), item.id, k))
     return tool
+
+
+def curved_plane(copy: Instance, face: BallFace | ConeFace) -> FlatFace:
+    """The plane a flat-floored cut on a ball's surface or a cone's side is drawn on, as at the ball's pole (the cone's
+    frame axis at or below its angle): through its point, square to the way it is cut in, along the standard plane's
+    axes there; as deep as the ball's (the cone's) most material under a point of it."""
+    sign = "+" if copy.normal[["x", "y", "z"].index(axis_of(copy.normal))] > 0 else "-"
+    up = face.up if isinstance(face, BallFace) else sign + axis_of(copy.normal)
+    axes = PLANE_AXES[DATUMS[up[1]][0]]
+    most = (face.most_material_under((disc(0.0),)) if isinstance(face, BallFace)
+            else 2 * max(face.start_radius, face.end_radius))  # fmt: skip
+    return FlatFace("plane", copy.origin, up, axes, "disc", (most, most), depth_below=most,
+                    depth_sources=face.depth_sources)  # fmt: skip
+
+
+def curved_cut(chain: Chain, item: Item, copy: Instance, face: BallFace | ConeFace, shape: Shape, mouth: float,
+               far: float, floor_name: str) -> str:  # fmt: skip
+    """A flat-floored cut of an outline of its own on a ball's or a dome's surface, or a cone's side (pocket.md,
+    slot.md, "On a ball's surface", "On a cone's side"; V2-stage4b-0c.md 3.5, revision 28, step 4's twenty-third,
+    twenty-fourth and twenty-seventh parts), as at the ball's pole (the cone's frame axis at or below its angle):
+    ``shape`` along the copy's axes there, its first round the pole (the cone), drawn on the standard plane there
+    (:func:`curved_plane`; seen swapped where its axes run the other way) and cut in square to it as a turned outline is
+    (:func:`turned_cut`), then moved with it."""
+    assert copy.face_axes is not None
+    plane = curved_plane(copy, face)
+    seen = shape if tuple(copy.face_axes) == tuple(plane.axes) else shape.swapped()  # along the plane's own axes
+    return turned_cut(chain, item, copy, plane, seen, mouth, far, floor_name)
 
 
 def turned_prism(chain: Chain, item: Item, copy: Instance, axes: tuple[str, str], shape: Shape, height: float,

@@ -635,10 +635,11 @@ def round_side_prism(copy: Copy, side: RoundSide, outline: Shape2D) -> Node:
 
 
 def flat_cut_node(
-    entry: OracleKind, item: Item, copy: Copy, face: Face
+    entry: OracleKind, item: Item, copy: Copy, face: Face, drawn: tuple[str, str] | None = None
 ) -> Node:
-    """What a slot or a pocket takes away: its outline (``entry``'s), from its mouth to its depth; on a ball's
-    surface, from the plane touching it at its point (pocket.md, "On a ball's surface"; revision 28, step 4)."""
+    """What a slot or a pocket takes away: its outline (``entry``'s, drawn along ``drawn``, its copy's axes unless
+    said), from its mouth to its depth; on a ball's surface, from the plane touching it at its point (pocket.md, "On a
+    ball's surface"; revision 28, step 4)."""
     assert copy.span is not None
     start, depth = copy.span
     inward = -np.asarray(copy.direction, dtype=float)
@@ -647,7 +648,7 @@ def flat_cut_node(
     flat = _frame(copy.point, first, second)
     sign = float(fv.matmul(np.asarray(flat.w), inward))
     t0, t1 = sorted((sign * start, sign * depth))
-    return Prism(flat, entry.outline(item, copy.axes), t0, t1)
+    return Prism(flat, entry.outline(item, drawn or copy.axes), t0, t1)
 
 
 def round_rim(

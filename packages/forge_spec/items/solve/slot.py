@@ -27,6 +27,13 @@ class Slot(SolveKind):
     #: A keyway (slot.md, "Round a side"): along the side's axis, square to the plane touching it.
     on_round_side = True
 
+    @property
+    def on_ball(self) -> bool:
+        """On a ball's surface, or a cone's side, as a pocket there is (slot.md, "On a ball's surface"; V2-stage4b-0c.md
+        3.5, revision 28, step 4's twenty-seventh part): along the ball's pole's axis (the cone's), along its meridian
+        (up its slope); along either other, round it."""
+        return True
+
     def outline_fields(
         self, item: Item, axes: tuple[str, str] | None = None, k: int | None = None
     ) -> tuple[str, ...]:

@@ -3158,7 +3158,7 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
     kept clear of everything else made but the ball and what the ball stands on."""
     entry = _draw(f.kind)
     if not (entry.on_curved or entry.outlined_on_curved):
-        raise DoesNotFitError(f"{f.id}: on a ball's surface, a hole, a pocket, a boss or a post")
+        raise DoesNotFitError(f"{f.id}: on a ball's surface, a hole, a pocket, a slot, a boss or a post")
     if f.pattern is not None and not _pattern_draw(f.pattern.kind).round_whole:
         raise DoesNotFitError(f"{f.id}: round a ball's pole, copies go round it (a circle)")
     if f.place or f.turn is not None or f.tilt is not None or f.recess is not None:
@@ -3176,7 +3176,7 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
     if floored:
         if entry.corners(f, ("x", "y")) is not None or entry.own_outline(f, ("x", "y")) is not None:
             raise DoesNotFitError(f"{f.id}: on a ball's surface, the generator cuts rectangular and round pockets")
-        (h1, h2), corner = _footprint(f, ("x", "y"))
+        (h1, h2), corner = _footprint(f, _drawn_on_curved(f, ball.up[1]))
         corner = min(corner, h1, h2)
     elif cut or entry.round_foot:
         h1 = h2 = s["diameter"] / 2
@@ -3309,7 +3309,7 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
             if not cut:
                 _foot_in_ball(f, solid, ball, part)
         part.steps.append(step)
-        if floored and not through and f.depth is not None:  # its floor takes things (revision 28, step 4)
+        if floored and entry.curved_floor and not through and f.depth is not None:  # its floor takes things
             _ball_floor(f, copy_index, p, (out, east, south), ball, latitude, (h1, h2), corner, reach, f.depth, part)
         if not cut:
             lo, hi = bounds(replace(solid, low=0.0))
@@ -3320,6 +3320,17 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
                          None if cut and not floored else (east_name, meridian)))  # fmt: skip
     ball.taken += [(a, latitude, spread) for a in angles]
     return made
+
+
+def _drawn_on_curved(f: Feature, axis: str) -> tuple[str, str]:
+    """The axes an outline on a ball's surface or a cone's side is drawn along, its first round the pole (the cone),
+    its second along its meridian (up its slope): of one that runs along one of them (a slot's ``along``: slot.md,
+    "On a ball's surface"; revision 28, step 4's twenty-seventh part), along the host's own axis ``axis`` (the ball's
+    pole's, the cone's) the second, along either other the first, named by it; of any other, x and y."""
+    runs = f.choices.get("along")
+    if runs is None:
+        return ("x", "y")
+    return (runs, axis) if runs != axis else (next(a for a in "xyz" if a != axis), axis)
 
 
 def _through_curved_far(f: Feature, face: _Flat, p: Array, part: _Part, strict: bool) -> float:
@@ -3539,7 +3550,7 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
     part). What it is made of is kept clear of everything else made but the cone and what the cone stands on."""
     entry = _draw(f.kind)
     if not (entry.on_curved or entry.outlined_on_curved):
-        raise DoesNotFitError(f"{f.id}: on a cone's side, a hole, a pocket, a boss or a post")
+        raise DoesNotFitError(f"{f.id}: on a cone's side, a hole, a pocket, a slot, a boss or a post")
     if f.pattern is not None and not _pattern_draw(f.pattern.kind).round_whole:
         raise DoesNotFitError(f"{f.id}: round a cone, copies go round it (a circle)")
     if set(f.place) - {cone.axis} or f.turn is not None or f.tilt is not None or f.recess is not None:
@@ -3563,7 +3574,7 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
             raise DoesNotFitError(f"{f.id}: on a cone's side, the generator cuts rectangular and round pockets")
         if f.end is not None:
             raise DoesNotFitError(f"{f.id}: a pocket on a cone's side, blind or right through")
-        (h1, h2), corner = _footprint(f, ("x", "y"))
+        (h1, h2), corner = _footprint(f, _drawn_on_curved(f, cone.axis))
         corner = min(corner, h1, h2)
     elif cut or entry.round_foot:
         h1 = h2 = s["diameter"] / 2
@@ -3690,7 +3701,7 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
         axes = (next(x for x in "xyz" if x not in (up[1], cone.axis)), cone.axis)
         if not cut:
             _cone_far(f, copy_index, p, (normal, around, slant), cone, below, axes, (h1, h2), part)
-        elif floored and not through and f.depth is not None:  # its floor takes things (revision 28, step 4)
+        elif floored and entry.curved_floor and not through and f.depth is not None:  # its floor takes things
             _cone_floor(f, copy_index, p, (normal, around, slant), cone, below, axes, (h1, h2), corner, rad, f.depth,
                         part)  # fmt: skip
         made.append(Copy(f.id, copy_index, cone.key, _t(p), _t(normal), None if cut and not floored else axes))
@@ -6572,8 +6583,10 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
             # Right through a dome now and then (revision 28, step 4), from a stream of its own.
             _right_through_now_and_then(random.Random(f"forge-eval through domes {seed} {k}"), len(plan) - 1, plan,
                                        _THROUGH_DOME)  # fmt: skip
-            # A pocket in a blind hole's place now and then (revision 28, step 4's twenty-third part).
+            # A pocket in a blind hole's place now and then (revision 28, step 4's twenty-third part); a slot (its
+            # twenty-seventh).
             _pocket_now_and_then(random.Random(f"forge-eval pockets on balls {seed} {k}"), len(plan) - 1, plan)
+            _slot_now_and_then(random.Random(f"forge-eval slots on balls {seed} {k}"), len(plan) - 1, plan, part)
             continue
         if _onto_cone(random.Random(f"forge-eval on cones {seed} {k}"), k, plan, part, len(plan) < size):
             _next_now_and_then(random.Random(f"forge-eval through next round {seed} {k}"), len(plan) - 1, plan, part)
@@ -6582,8 +6595,10 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
             _curved_up_to_now_and_then(random.Random(f"forge-eval up to round {seed} {k}"), len(plan) - 1, plan)
             # Right through it now and then (revision 28, step 4), from a stream of its own.
             _right_through_now_and_then(random.Random(f"forge-eval through cones {seed} {k}"), len(plan) - 1, plan)
-            # A pocket in a blind hole's place now and then (revision 28, step 4's twenty-fourth part).
+            # A pocket in a blind hole's place now and then (revision 28, step 4's twenty-fourth part); a slot (its
+            # twenty-seventh).
             _pocket_now_and_then(random.Random(f"forge-eval pockets on cones {seed} {k}"), len(plan) - 1, plan)
+            _slot_now_and_then(random.Random(f"forge-eval slots on cones {seed} {k}"), len(plan) - 1, plan, part)
             continue
         if _onto_end(random.Random(f"forge-eval on round ends {seed} {k}"), k, plan, part, len(plan) < size,
                      random.Random(f"forge-eval cut round ends {seed} {k}")):  # fmt: skip
@@ -7115,6 +7130,46 @@ def _pocket_now_and_then(rng: random.Random, at: int, plan: list[Feature]) -> No
             sizes["corner_radius"] = _q(rng.uniform(0.1 * wide, 0.45 * wide))
     trial = [*plan]
     trial[at] = replace(f, kind="pocket", sizes=sizes, choices={"shape": shape})
+    try:
+        render(tuple(trial))
+    except DoesNotFitError:
+        return
+    plan[at] = trial[at]
+    if rng.random() < _THROUGH_POCKET and f.pattern is None:
+        trial[at] = replace(trial[at], depth=None)
+        try:
+            render(tuple(trial))
+        except DoesNotFitError:
+            return
+        plan[at] = trial[at]
+
+
+#: How often a blind hole just drawn on a ball's or a dome's surface, or a cone's side, left a hole by the streams before
+#: it, is a slot instead (revision 28, step 4's twenty-seventh part); it goes right through as a pocket there does.
+_SLOT_ON_CURVED = 0.3
+
+
+def _slot_now_and_then(rng: random.Random, at: int, plan: list[Feature], part: _Part) -> None:
+    """Now and then (:data:`_SLOT_ON_CURVED`) a blind hole just drawn on a ball's or a dome's surface, or on a cone's
+    side, its copies as drawn, left a hole by the streams before it (a pocket's among them), is a slot instead, from a
+    stream of its own (a seed that makes none so stays as it was drawn): as wide as the hole, one and a quarter to two
+    and a half times as long, its ends round or square, running along the host's axis (along its meridian, up its
+    slope) or round it; as deep, or (now and then, one alone) right through. Where that doesn't fit, it is as drawn."""
+    f = plan[at]
+    entry = _draw(f.kind)
+    if rng.random() >= _SLOT_ON_CURVED or not (entry.cut_out and entry.on_curved) or f.on is None \
+            or f.depth is None or f.end is not None or f.recess is not None:  # fmt: skip
+        return
+    key = (f.on[0], 0, f.on[1])
+    ball, cone = part.balls.get(key), part.cones.get(key)
+    axis = ball.up[1] if ball is not None else cone.axis if cone is not None else None
+    if axis is None:
+        return
+    d = f.sizes["diameter"]
+    runs = axis if rng.random() < 0.5 else rng.choice([a for a in "xyz" if a != axis])
+    trial = [*plan]
+    trial[at] = replace(f, kind="slot", sizes={"length": _q(rng.uniform(1.25 * d, 2.5 * d)), "width": d},
+                        choices={"along": runs, "ends": rng.choice(["round", "square"])})  # fmt: skip
     try:
         render(tuple(trial))
     except DoesNotFitError:

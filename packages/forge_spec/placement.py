@@ -2451,7 +2451,7 @@ def _ball_instances(item: Item, face: BallFace, host: tuple[str, int, str], layo
     entry = SOLVE[item.kind]
     if not entry.on_ball:
         layout.issue("unable", at + pointer("on"),
-                     f"on a ball's surface, Forge cuts round holes and pockets and stands bosses and posts; not a "
+                     f"on a ball's surface, Forge cuts round holes, pockets and slots and stands bosses and posts; not a "
                      f"{item.kind}, for now")  # fmt: skip
         return []
     if place is not None and ((place.pattern and not PATTERN_SOLVE[place.pattern.kind].round) or place.concentric):
@@ -2508,10 +2508,11 @@ def _ball_instances(item: Item, face: BallFace, host: tuple[str, int, str], layo
         angles = [angles[0] + step * k for k in range(count.n)]
     up = face.up
     # Its length round the pole (east at its point), its width along its meridian: as round a side. A pocket's so too,
-    # its outline on the plane touching the ball at its point, its floor square to the ball's radius there.
+    # its outline on the plane touching the ball at its point, its floor square to the ball's radius there; a slot's
+    # along its meridian, running along the pole's axis, or round the pole (revision 28, step 4's twenty-seventh part).
     meridian, east = _REFERENCE[up[1]]
     axes = (east, meridian)
-    outline = _outline(item, layout, axes)
+    outline = _outline(item, layout, _runs_round(item, axes, up[1]))
     far = reach(outline)
     sizes = [*_item_values(item, *_outline_fields(item, axes)), *layout.values_of(face.radius_sources)]
     severs = entry.cut and _is_through(item)
@@ -2596,6 +2597,18 @@ def _ball_instances(item: Item, face: BallFace, host: tuple[str, int, str], layo
         out.append(_Copy(Instance(item.id, 0, pole.origin, pole.n, host, axes if entry.adds or floored else None,
                                   depth=depth), face.wall, face.depth_sources, motion=motion))  # fmt: skip
     return out
+
+
+def _runs_round(item: Item, axes: tuple[str, str], axis: str) -> tuple[str, str]:
+    """The axes an outline on a ball's surface or a cone's side is drawn along, its first round the ball's pole (the
+    cone) and its second along its meridian (up its slope), ``axes``, named for what runs along one of them (a slot's
+    ``along``: slot.md, "On a ball's surface", "On a cone's side"): along the host's own axis (``axis``: the ball's
+    pole's, the cone's), along the second; along either other axis, round it, along the first, named by it (as round
+    a side)."""
+    runs = _choice_of(item, "along")
+    if runs is None:
+        return axes
+    return (runs, axis) if runs != axis else (axes[0], axis)
 
 
 def _through_standing_dome(item: Item, face: BallFace, host: tuple[str, int, str], copies: Sequence[tuple[Vec, Vec]],
@@ -2708,7 +2721,7 @@ def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layo
     axis = face.axis
     if not entry.on_cone:
         layout.issue("unable", at + pointer("on"),
-                     f"on a cone's side, Forge cuts round holes and pockets and stands bosses and posts; not a "
+                     f"on a cone's side, Forge cuts round holes, pockets and slots and stands bosses and posts; not a "
                      f"{item.kind}, for now")  # fmt: skip
         return []
     floored = entry.cut and not entry.on_curved  # a cut of its own outline, its floor flat (a pocket's)
@@ -2766,16 +2779,16 @@ def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layo
     c, s = face.lean
     frame = face.frame
     # As round a side: its length round the cone, its width along it (up its slope, once leaned).
-    across_values = [*_item_values(item, *_outline_fields(item, (reference[0], axis), 0)),
+    across_values = [*_item_values(item, *_outline_fields(item, _runs_round(item, (reference[0], axis), axis), 0)),
                      *layout.values_of(face.radius_sources)]  # fmt: skip
-    along_values = [*_item_values(item, *_outline_fields(item, (reference[0], axis), 1)),
+    along_values = [*_item_values(item, *_outline_fields(item, _runs_round(item, (reference[0], axis), axis), 1)),
                     *_place_values(item, axis), *layout.values_of(face.length_sources)]  # fmt: skip
     face_axes = (axis, axis)
     if entry.adds or floored:
         up = _direction_of(frame.radial(1.0, 0.0))
         assert up is not None
         face_axes = (next(a for a in "xyz" if a not in (up[1], axis)), axis)
-        across_size, along_size = bbox(_outline(item, layout, face_axes))
+        across_size, along_size = bbox(_outline(item, layout, _runs_round(item, face_axes, axis)))
     else:
         across_size = along_size = reach(_outline(item, layout, face_axes))
     # Along the axis its foot reaches its width up and down the slope (measured from an end, to its edge so), and
@@ -3278,6 +3291,11 @@ def _names_fit(item: Item, on: On, face: Face, layout: Layout, at: str) -> bool:
         layout.issue("fault", at + where,
                      f"u and v name a flat face's own axes; round the {on.face} of {on.item}, place along its axis "
                      f"({face.axis}) and by angle")  # fmt: skip
+        return False
+    if isinstance(face, BallFace) and spelled == "uv":
+        layout.issue("fault", at + where,
+                     f"u and v name a flat face's own axes; on the {on.face} of {on.item}, place by a latitude and an "
+                     f"angle round its pole, and run along its pole's axis ({face.up[1]}) or round it")  # fmt: skip
         return False
     return True
 

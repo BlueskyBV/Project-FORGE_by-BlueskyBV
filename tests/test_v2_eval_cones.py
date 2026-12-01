@@ -39,7 +39,10 @@ class TheGeneratorsCones(unittest.TestCase):
         self.assertEqual((floor.material, floor.exit), (shell.sizes["floor"], inner.key))
         self.assertFalse(inner.takes)  # the hollow's section takes nothing else
         self.assertNotIn(("body", 0, "+end"), part.flats)  # its open end's rim takes nothing yet
-        self.assertNotIn(("body", 0, "side"), part.cones)  # nor its side
+        # Its side takes things over its hollow (revision 28, step 4's twenty-fifth part): its wall, the hollow's span.
+        side = part.cones[("body", 0, "side")]
+        self.assertEqual((side.wall, side.hollow), (shell.sizes["thickness"], (shell.sizes["floor"], body.sizes["length"])))
+        self.assertTrue(side.taken)
         through = [f for f in case.plan if f.kind == "hole" and f.depth is None]
         self.assertEqual([f.on for f in through], [("body", "-end")])
         self.assertTrue(all(f.on is None or not f.on[1].startswith("inner") for f in case.plan))

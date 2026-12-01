@@ -61,8 +61,8 @@ alone, turned so about its own origin before it is moved there (schema
   face, a dome is joined by it, and it can't be used.
 - `surface`: its curved surface. A hole, a boss or a post goes on it, at a
   latitude and an angle round its pole ([place.md](place.md), "On a ball's
-  surface"; schema 1.6), and a pocket (pocket.md, "On a ball's surface";
-  revision 28, step 4); on a hollowed ball's, where all of it is over the
+  surface"; schema 1.6), and a pocket or a slot (pocket.md, slot.md, "On a
+  ball's surface"; revision 28, step 4); on a hollowed ball's, where all of it is over the
   hollow, into its wall or right through into the hollow (revision 28, step
   4).
 

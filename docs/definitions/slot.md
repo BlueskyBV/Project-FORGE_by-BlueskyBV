@@ -84,6 +84,42 @@ side all across, as a hole there goes (not down the tab, near its tip).
 Its `top` edge, where its walls and ends meet the side, is rounded or
 chamfered as any edge is.
 
+## On a ball's surface
+
+A slot is also cut into a ball's or a dome's surface (V2-stage4b-0c.md
+3.5, revision 28, step 4's twenty-seventh part), as a pocket there is
+(pocket.md, "On a ball's surface"): placed by a `latitude` and an `angle`
+round the ball's pole, or a circle of them round it; its outline on the
+plane that touches the ball at its point, centred there, `length` long
+and `width` wide, its ends round or square. `along` names the way it runs
+as round a side: the ball's pole's axis (the axis of the way it stands, z
+for a ball standing up), along its meridian, towards its pole; either
+other axis, round the pole (east at its point). It is placed as at the
+ball's pole, then turned about the ball's centre down to its latitude and
+round to its angle; it goes in square to that plane, along the ball's
+radius, to its `depth` from its point, with a flat floor. Its depth must
+fit in the material under it, the least under its outline, `ρ` the
+farthest it reaches from its point (half its length, with round ends; to
+a corner, `√((length/2)² + (width/2)²)`, with square ones); it must be
+deeper than the ball falls away under that
+reach, `R − √(R² − ρ²)`, or its floor would come out of the ball, which
+is asked about. `through`, it goes as a hole `ρ` round there does: across
+a free ball, out of a dome's flat face, on through what a dome or a ball
+stands on, or into a hollowed one's hollow. Its floor takes nothing.
+
+## On a cone's side
+
+A slot is also cut into a cone's side (its twenty-seventh part too), as a
+pocket there is (pocket.md, "On a cone's side"): by a position along the
+cone's axis and an `angle` round it, or a circle of them; its outline on
+the plane touching the side along its slope through its point. `along`:
+the cone's axis, up its slope; either other axis, round the cone. Placed
+as at the frame axis at or below its angle, cut in square to the plane
+there, then leaned with the slope and turned round the axis; its depth
+fits in the least material under it, deeper than the side falls away
+under its edges round it, as a pocket's; `through`, as a hole as wide as
+it reaches.
+
 ## Fields
 
 ### `on`
@@ -114,6 +150,11 @@ the face").
 - `x`: along X.
 - `y`: along Y.
 - `z`: along Z.
+
+Round a side, on a ball's surface or a cone's side it names the axis of
+the part it runs along: the side's, the ball's pole's or the cone's
+axis, along it; either other, round it (u and v name a flat face's own
+axes only).
 
 ### `ends`
 
