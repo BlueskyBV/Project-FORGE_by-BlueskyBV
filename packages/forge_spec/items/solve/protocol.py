@@ -237,6 +237,11 @@ class SolveKind:
         stands on, and takes nothing there, for now)."""
         return True
 
+    #: Hollowed standing round a side, on a ball or on a cone, its hollow stays above the plane touching what it stands
+    #: on at its point (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-sixth part); not a ball's, centred on it,
+    #: nor a dome's, from its flat face.
+    hollow_over_foot = True
+
     def under_far(self, item: Item, extra: float) -> float:
         """The least material under its far face standing on a ball or on a cone, along its axis: its own height, and
         ``extra`` more of what it stands on (a ball's or a dome's; none on a cone's side, for now) where its own runs

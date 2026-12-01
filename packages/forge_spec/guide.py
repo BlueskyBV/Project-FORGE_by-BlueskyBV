@@ -81,7 +81,7 @@ __all__ = [
 
 #: Changes whenever what the writer is told changes, so a recorded answer is
 #: never replayed against instructions it wasn't written for.
-GUIDE_VERSION = 61
+GUIDE_VERSION = 62
 
 #: The worked example the writer is shown: a brief written for it (not from
 #: the corpus or a blind set), and a draft the checks pass with no problem,
@@ -793,8 +793,9 @@ round it (0 deg towards the next axis: for a rod along z, +x; along x, +y; \
 along y, +z); copies go round it ("circle", "arc") or in a "row" along its \
 axis (its "axis" the rod's, a "count" and a "pitch": holes along a tube). \
 A boss, a post, a tab, a rib, a block, a cylinder or a tube stands round it \
-at any angle (a body unhollowed, its axis out along the radius; a square \
-lug there is a tab), a whole ball, centred on its point, an extrusion \
+at any angle (a body its axis out along the radius, hollowed as on a flat \
+face, its foot not left open; a square lug there is a tab), a whole ball, \
+centred on its point (not hollowed), an extrusion \
 as a block, its "profile" along the axes a flat face facing its way out \
 has, and a revolution as a cylinder, its "-end" carried in (not a cone nor \
 a dome, nor a revolution whose side slopes away from its "-end": its rim \
@@ -842,9 +843,10 @@ there does. A slot goes there as a pocket does, its ends round or square, \
 the pole); its floor takes nothing. A rib or a tab stands there as a post \
 does, "along" (a tab's "thickness_along") the pole's axis or either other \
 as a slot's; a block as a post, a cylinder, a tube, a cone or a dome as a \
-boss (unhollowed, its axis out along the radius; a tube's bore open down to \
-the ball), a whole ball centred on its point (its surface takes nothing \
-there), an extrusion as a block, its "profile" along the axes a flat face \
+boss (its axis out along the radius, hollowed as on a flat face but a dome; \
+a tube's bore open down to the ball), a whole ball centred on its point \
+(its surface takes nothing there; not hollowed), an extrusion as a block, \
+its "profile" along the axes a flat face \
 facing the pole has, a revolution as a cylinder. A boss's, a post's, a block's, a cylinder's, a tube's, a \
 cone's or a revolution's far face there takes things (a cone's no wider than its base, a revolution's than \
 its "-end"), named as with it at the pole and placed along its \

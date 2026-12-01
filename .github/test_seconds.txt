@@ -1,4 +1,4 @@
-# Each test file's seconds on a runner (tests mode, run 46537993659, 1 Dec 2026; test_v2_eval_reference.py split since, its halves, test_v2_plan_curvedslot.py, test_v2_plan_curvedrib.py, test_v2_plan_curvedbody.py, test_v2_plan_curvedrounding.py, test_v2_plan_wholerounding.py, test_v2_plan_curvedtube.py, test_v2_plan_curvedball.py, test_v2_eval_pairfinds.py, test_v2_plan_curvedextrusion.py and test_v2_plan_curvedrevolution.py as estimated): .github/test_shard.py splits by them.
+# Each test file's seconds on a runner (tests mode, run 46537993659, 1 Dec 2026; test_v2_eval_reference.py split since, its halves, test_v2_plan_curvedslot.py, test_v2_plan_curvedrib.py, test_v2_plan_curvedbody.py, test_v2_plan_curvedrounding.py, test_v2_plan_wholerounding.py, test_v2_plan_curvedtube.py, test_v2_plan_curvedball.py, test_v2_eval_pairfinds.py, test_v2_plan_curvedextrusion.py, test_v2_plan_curvedrevolution.py and test_v2_plan_curvedhollow.py as estimated): .github/test_shard.py splits by them.
 0 tests/test_ci_shares.py
 10 tests/test_claude_runs.py
 53 tests/test_cli_design.py
@@ -108,6 +108,7 @@
 150 tests/test_v2_plan_curvedbody.py
 180 tests/test_v2_plan_curvedextrusion.py
 69 tests/test_v2_plan_curvedfar.py
+100 tests/test_v2_plan_curvedhollow.py
 120 tests/test_v2_plan_curvedrevolution.py
 200 tests/test_v2_plan_curvedrib.py
 60 tests/test_v2_plan_curvedrounding.py

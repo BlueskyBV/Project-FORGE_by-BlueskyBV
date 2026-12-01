@@ -512,12 +512,29 @@ def _standing(item: Item, inst: Instance, up: str, layout: Layout, at: str, host
             )
         else:  # a boss is always joined by its foot: its kind has no such face
             faces.pop(face, None)
-    if item.id in layout.shells and entry.body and isinstance(host_face, (SideFace, BallFace, ConeFace)):
-        # A body standing round a side, on a ball or on a cone (revision 28, step 4's thirtieth part): its hollow's
-        # floor over the curve its foot follows is a later step's.
-        layout.issue("unable", pointer("items", list(layout.items).index(layout.shells[item.id].id)),
-                     f"{item.id} stands round a side, on a ball or on a cone: Forge hollows a body standing on a flat "
-                     "face, for now")  # fmt: skip
+    curved = isinstance(host_face, (SideFace, BallFace, ConeFace))
+    if item.id in layout.shells and entry.body and curved:
+        # Round a side, on a ball or on a cone (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-sixth part): hollowed
+        # as it stands on a flat face, its hollow's floor its wall above the plane touching what it stands on at its
+        # point, which is under that plane all round: its foot, carried below, is solid. That end isn't there to open,
+        # and its inside takes nothing, for now.
+        shell = layout.shells[item.id]
+        opened = shell.get("open")
+        foot = "-end" if entry.round or entry.profiled else joined
+        if not entry.hollow_over_foot:
+            layout.issue("unable", pointer("items", list(layout.items).index(shell.id)),
+                         f"{item.id} stands round a side, on a ball or on a cone: its hollow would reach below the plane "
+                         "touching what it stands on; Forge hollows a ball or a dome standing on a flat face, for "
+                         "now")  # fmt: skip
+        elif isinstance(opened, Faces) and foot in opened.faces:
+            layout.issue("fault", pointer("items", list(layout.items).index(shell.id), "open"),
+                         f"{item.id} stands round a side, on a ball or on a cone, its foot carried into it: it has no "
+                         f"{foot} to leave open")  # fmt: skip
+        else:
+            _hollow(item, key, lo, hi, up, layout, fields if entry.shell_fields else {})
+            for name in [n for n in faces if n.startswith("inner ") or n in opened_faces(opened)]:
+                layout.close(key, name, "unable", f"{item.id} stands round a side, on a ball or on a cone: its inside "
+                             "and an open end's rim take nothing, for now")  # fmt: skip
     elif item.id in layout.shells and entry.body and (turn is None or motion is not None):
         _hollow(item, key, lo, hi, up, layout, fields if entry.shell_fields else {})
         if motion is not None:
@@ -545,6 +562,11 @@ def _standing(item: Item, inst: Instance, up: str, layout: Layout, at: str, host
     return Instance(
         inst.item, inst.index, base, _dir(up), inst.host, inst.face_axes, lo, hi
     )
+
+
+def opened_faces(opened: object) -> tuple[str, ...]:
+    """The faces a shell's ``open`` leaves open (none where it says none)."""
+    return tuple(opened.faces) if isinstance(opened, Faces) else ()
 
 
 def _left_open(item: Item, name: str, layout: Layout) -> bool:
@@ -4395,7 +4417,10 @@ def _place_on_hosts(item: Item, placed_item: Item, on: On, hosts: list[tuple[int
     # far face, along its axis, on through the ball or the cone as a hole there goes (step 4's twenty-first part).
     on_curved = (SOLVE[item.kind].cut and isinstance(end, ThroughAll) and not isinstance(end, ThroughNext)
                  and not isinstance(end, ThroughEverything) and any(isinstance(face, FlatFace) for _, face in hosts)
-                 and _stands_on_a_ball(on.item, layout))  # fmt: skip
+                 and _stands_on_a_ball(on.item, layout)
+                 # Hollowed, its far face's material is its wall: right through comes out into its hollow, as on a flat
+                 # face (revision 28, step 4's thirty-sixth part).
+                 and on.item not in layout.shells)  # fmt: skip
     if on_curved and leaning(item):
         layout.issue("unable", at + pointer("tilt"),
                      f"{item.id} leans, and goes right through what stands on a ball's surface or a cone's side: Forge "
@@ -5134,10 +5159,11 @@ def _curved_footed(item: Item, layout: Layout, key: tuple[str, int], face: Face 
         found = layout.faces[key][name]
         if up and name == far and isinstance(found, FlatFace) and SOLVE[item.kind].far_over_foot(item):
             # On a cone's side, its own height alone (revision 28, step 2): what of the cone is under it is a later
-            # step's depth by geometry.
-            under = SOLVE[item.kind].under_far(item, _ball_under(item, face, layout) if isinstance(face, BallFace)
-                                               else 0.0)  # fmt: skip
-            layout.faces[key][name] = replace(found, depth_below=under, depth_model=None, over=None, less=None)
+            # step's depth by geometry. Hollowed, its wall alone, over the hollow (its thirty-sixth part).
+            if item.id not in layout.shells:
+                under = SOLVE[item.kind].under_far(item, _ball_under(item, face, layout) if isinstance(face, BallFace)
+                                                   else 0.0)  # fmt: skip
+                layout.faces[key][name] = replace(found, depth_below=under, depth_model=None, over=None, less=None)
             continue
         if up and _clear_sides(found, up):
             continue  # its sides from its point out, clear of what it stands on where its foot follows the curve

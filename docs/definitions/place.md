@@ -344,8 +344,11 @@ an angle round it.
   thirty-third part), and an extrusion as a block does, its outline along
   the axes a flat face facing its way out has (extrusion.md; its
   thirty-fourth part), and a revolution as a cylinder does, its -end
-  carried in (revolution.md; its thirty-fifth part); hollowed, leaning,
-  with a second direction or a start off its face, it waits, for now. A
+  carried in (revolution.md; its thirty-fifth part). A block, a cylinder
+  or a cone there is hollowed as it stands on a flat face, its floor its
+  wall above the plane touching the side (shell.md; its thirty-sixth
+  part); a ball or a dome hollowed, leaning, with a second direction or a
+  start off its face, it waits, for now. A
   cone's base's rim, or a dome's flat face's, or a revolution's whose side
   slopes away from its -end, would touch the side along its axis, where
   its foot has no height, and it waits too (cone.md, sphere.md,

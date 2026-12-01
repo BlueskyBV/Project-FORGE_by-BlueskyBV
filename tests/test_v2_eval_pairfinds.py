@@ -18,6 +18,10 @@ as the plan it was drawn as.
   hollow); one running past the hollow's end is asked about.
 - **Right through a hollowed cone's side:** into its hollow, not out of its
   base (8375: asked about, under a tab on its base).
+- **A ball on a flared cone's side, in the exact model:** one solid with
+  the cone (2211, 5179538's exit pairs: OpenCascade's union left the ball
+  apart, unwarned, and the model held its 58.2 mm3 twice over, graded
+  wrong; its seam turned an eighth about its pole, it fuses).
 """
 
 from __future__ import annotations
@@ -30,6 +34,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from forge_eval.generator import Feature, Pattern, Position
+from v2_occ import needs_occ
 
 _NONE = Position("none", 0.0, "", "centre")
 
@@ -117,6 +122,15 @@ class WhatTheExitPairsFound(unittest.TestCase):
 
     def test_right_through_a_hollowed_cone_s_side(self) -> None:
         self.assertEqual(_solved(CUPPED), [])
+
+    @needs_occ
+    def test_a_ball_on_a_flared_cone_s_side_in_the_exact_model(self) -> None:
+        from forge_eval.generator import generate
+        from forge_occ.occt import solids
+        from v2_truth_occ import build
+
+        model = build(generate(2211).truth)
+        self.assertEqual(len(solids(getattr(model, "shape", model))), 1)
 
 
 if __name__ == "__main__":

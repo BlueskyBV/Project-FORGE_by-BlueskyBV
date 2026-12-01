@@ -82,7 +82,15 @@ floor is its own, back along its axis to the face it leans on. A leaning
 cylinder is hollowed so too, its floor (its near end) raised by its inner
 radius times tan(`tilt`), its inside floor, far end and side leaned with it
 (V2-stage4b-0c.md 3.5, revision 26). A block turned and leaning isn't
-hollowed yet. Tubes are
+hollowed yet. A block, a cylinder or a cone standing round a round side,
+on a ball's or a dome's surface or on a cone's side (place.md) is hollowed
+as it stands on a flat face, its floor its wall above the plane touching
+what it stands on at its point: what it stands on is under that plane all
+round, and its foot, carried below, is solid (V2-stage4b-0c.md 3.5,
+revision 28, step 4's thirty-sixth part). It has no foot there to leave
+open; its far face, closed, takes things over its wall; its inside and
+an open end's rim take nothing there, for now. A ball or a dome standing
+so isn't hollowed yet: its hollow would reach below that plane. Tubes are
 hollow already, and other kinds can't be hollowed, for now.
 
 ## Fields

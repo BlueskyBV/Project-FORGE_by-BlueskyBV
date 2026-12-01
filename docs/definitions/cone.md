@@ -26,7 +26,8 @@ may be the wider one; a `top_diameter` of 0 makes a point.
   waits there, for now (UNABLE). Its `+end` takes things as a
   cylinder's does there, where it is no wider than its base; wider (its
   rim over its own flare, not over what it stands on), it takes nothing
-  there, for now, nor does its side. It isn't hollowed there, for now.
+  there, for now, nor does its side. Hollowed, it is hollowed as on a flat
+  face (shell.md; revision 28, step 4's thirty-sixth part).
   Its foot's side, carried down to the ball, meets its own at a crease
   round its base: a rounding of its joint runs up that side no further
   than it is high at the least (`R - sqrt(R^2 - r^2)`, the ball's radius

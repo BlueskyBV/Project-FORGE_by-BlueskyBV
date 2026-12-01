@@ -19,8 +19,9 @@ side) and its width along the meridian (up the slope, along the side's axis).
 - **Its joint rounded:** a block's and a post's joint with a dome
   rounded, where OpenCascade's own fillet was too loosely held
   (forge_occ.make._CLOSER).
-- **Said:** hollowed, it waits; a second direction, a start off its face, a
-  tilt and an axis not out along the radius are faults.
+- **Said:** hollowed, its foot left open (it has none there: hollowed it
+  stands since step 4's thirty-sixth part); a second direction, a start off
+  its face, a tilt and an axis not out along the radius are faults.
 - **Built and judged:** each passes its own spec's judge, the second
   kernel agreeing.
 - **The generator draws it:** a block and a cylinder on a dome, on a cone
@@ -133,8 +134,10 @@ class Placed(unittest.TestCase):
     def test_what_is_said(self) -> None:
         hollowed = {**SHELL, "id": "t", "of": "r"}
         for items, kind, words in (
-            ([DOME, _block(), hollowed], "unable", "Forge hollows a body standing on a flat face, for now"),
-            ([ROD, _cylinder("side", 0.0), hollowed], "unable", "Forge hollows a body standing on a flat face, for now"),
+            # Hollowed, as it stands on a flat face (revision 28, step 4's thirty-sixth part): its -end isn't there to
+            # leave open.
+            ([DOME, _block(), {**hollowed, "open": {"faces": ["-z"], "from": {"assumed": "so"}}}], "fault",
+             "its foot carried into it: it has no -z to leave open"),
             ([DOME, _cylinder(second=_a(3))], "fault", "not round a side, on a ball or on a cone"),
             ([ROD, _cylinder("side", 0.0, start={"offset": _a(1)})], "fault", "not round a side, on a ball or on a cone"),
             ([DOME, _block(tilt=_a(10, "deg"), tilt_towards={"choose": "+x", "from": {"assumed": "so"}})], "fault",

@@ -429,6 +429,7 @@ def build(truth: Truth) -> Any:
 
     from forge_occ.errors import BooleanFlagError
     from forge_occ.make import boolean, unify
+    from forge_occ.occt import solids
     from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
     from OCP.BRepCheck import BRepCheck_Analyzer
 
@@ -441,7 +442,15 @@ def build(truth: Truth) -> Any:
             continue
         kind = "union" if step.add else "subtract"
         try:
+            before = part
             part = boolean(kind, [part], tools).shape
+            if (kind == "union" and isinstance(step.solid, Turned) and _whole_ball(step.solid.outline) is not None
+                    and len(solids(part)) > len(solids(before))):  # fmt: skip
+                # A whole ball the union left apart, unwarned, where it is joined to the part (generated part 2211: a
+                # ball on a flared cone's side, the part held 58.2 mm3 twice over): its seam turned an eighth about
+                # its pole, the same points, fused so.
+                turned = replace(step.solid, seam=step.solid.seam + math.pi / 4)
+                part = boolean(kind, [before], [_solid(replace(step, solid=turned))]).shape
         except BooleanFlagError as error:
             warned = frozenset(error.detail.get("warnings", ()))
             if not warned or error.detail.get("errors"):

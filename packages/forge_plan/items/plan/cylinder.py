@@ -37,7 +37,10 @@ Vec = tuple[float, float, float]
 def _cylinder(chain: Chain, shell: Item, body: Item, copy: Instance, cavity: tuple[Vec, Vec] | None) -> str:
     key = (body.id, copy.index)
     t = _mm(shell, "thickness")
-    o, u = copy.origin, copy.normal
+    # Standing round a side, on a ball or on a cone, made upright and moved (V2-stage4b-0c.md 3.5, revision 28, step 4's
+    # thirty-sixth part): its hollow made as it stands upright, then moved with it.
+    moved = key in chain.motions and copy.local is not None and copy.direction is None
+    o, u = (copy.local.origin, copy.local.normal) if moved and copy.local is not None else (copy.origin, copy.normal)
     walls = _walls(shell, {"+end": "-end", "-end": "+end"})
     walls["side"] = t
     radius = _mm(body, "diameter") / 2 - t
@@ -73,7 +76,7 @@ def _cylinder(chain: Chain, shell: Item, body: Item, copy: Instance, cavity: tup
     across = {a: radius for a in "xyz" if a != axis_of(u)}
     lo, hi = _span(start, u, 0.0, height, across)
     chain.hollows[key] = Hollow(lo, hi, radius)
-    if leaning:
+    if leaning or moved:
         from forge_plan.moved import transform_params
 
         motion = chain.motions[key][2]

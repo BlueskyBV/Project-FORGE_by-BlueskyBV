@@ -90,7 +90,9 @@ class Cone(BodyPlan):
         each wall in from the cone's."""
         key = (body.id, copy.index)
         t = _mm(shell, "thickness")
-        o, u = copy.origin, copy.normal
+        # Standing on a ball, made upright and moved (revision 28, step 4's thirty-sixth part): its hollow so too.
+        moved = key in chain.motions and copy.local is not None and copy.direction is None
+        o, u = (copy.local.origin, copy.local.normal) if moved and copy.local is not None else (copy.origin, copy.normal)
         r0, r1, long = _mm(body, "base_diameter") / 2, _mm(body, "top_diameter") / 2, _mm(body, "length")
         walls = _walls(shell, {"+end": "-end", "-end": "+end"})
         slant = fs.hypot(long, r1 - r0) / long
@@ -110,6 +112,14 @@ class Cone(BodyPlan):
         widest = max(bottom, top)
         lo, hi = _span(add(o, u, start), u, 0.0, end - start, {a: widest for a in "xyz" if a != axis_of(u)})
         chain.hollows[key] = Hollow(lo, hi, widest)
+        if moved:
+            from forge_plan.moved import transform_params
+
+            motion = chain.motions[key][2]
+            tool = chain.step(f"{step}.moved", "transform", transform_params(motion), item=shell.id, inputs=(tool,))
+            moved_lo, moved_hi = motion.box(lo, hi)
+            chain.cut_box(Box(moved_lo, moved_hi, shell.id, copy.index))
+            return tool
         chain.cut_box(Box(lo, hi, shell.id, copy.index))
         return tool
 

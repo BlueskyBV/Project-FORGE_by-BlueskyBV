@@ -23,7 +23,7 @@ its -end's disc or ring carried into what it stands on, a rod or a tube as wide,
   a rod.
 - **Said:** a cone's sloping foot round a rod (its rim would touch it), its
   base's edges (it has none there, nor a joint to round instead, for now),
-  hollowed, one as wide as the rod; a knob's far end, wider than its foot,
+  hollowed (not hollowable yet), one as wide as the rod; a knob's far end, wider than its foot,
   takes nothing there; text there waits.
 - **Built and judged:** each passes its own spec's judge, the second
   kernel agreeing.
@@ -171,7 +171,7 @@ class Placed(unittest.TestCase):
             ([DOME, _turned(), _round("fillet", "bottom", 0.4)], ("fault",),
              "r stands on d's surface, its foot carried into it, so its base has no edges"),
             ([DOME, _turned(), {**SHELL, "of": "r", "thickness": _a(0.5)}], ("unable",),
-             "Forge hollows a body standing on a flat face, for now"),
+             "Forge hollows blocks, cylinders, cones and balls for now, not a revolution"),
             ([ROD, _turned("side", profile=WIDE)], ("fault",), "r (30 mm across) is as wide as the round side it is on"),
             ([DOME, _turned(profile=KNOB), into_knob], ("unable",), "its faces take nothing"),
             ([DOME, lettered], ("unable",), "cones, balls, extrusions and revolutions; not a text"),

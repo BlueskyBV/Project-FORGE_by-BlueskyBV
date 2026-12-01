@@ -210,6 +210,10 @@ class PlaceKind:
         things where it stands round a side, on a ball or on a cone."""
         return True
 
+    #: Hollowed standing round a side, on a ball or on a cone, its hollow stays above the plane touching what it stands
+    #: on at its point (revision 28, step 4's thirty-sixth part); not a ball's nor a dome's.
+    hollow_over_foot = True
+
     def under_far(self, item: Item, far: FlatFace, extra: float) -> Material:
         """The material under its far face ``far`` standing on a ball or on a cone, along its axis: its own height, and
         ``extra`` more of what it stands on (a ball's or a dome's; none on a cone's side, for now) where its own runs

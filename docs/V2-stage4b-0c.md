@@ -4423,6 +4423,52 @@ each designed when it is reached:
    `test_v2_plan_curvedextrusion.py`) name text now, and an extrusion's
    base's edges said.
 
+36. *A hollowed body round a side, on a ball and a cone (designed and built
+   1 December 2026).* A block, a cylinder or a cone standing round a round
+   side, on a ball's or a dome's surface or on a cone's side is hollowed,
+   where it was UNABLE (shell.md; place.md), as it stands on a flat face:
+   its floor its wall above the plane touching what it stands on at its
+   point, which is under that plane all round, so its foot, carried below,
+   is solid. It has no foot there to leave open (a fault: the solver's
+   `_standing`, the judge's `_body`); its far face, closed, takes things
+   over its wall alone (the solver's `_curved_footed` keeps it, where it
+   held the far face its own height and the ball's); its inside, and an
+   open end's rim, take nothing there, for now, in both programs. Right
+   through its far face comes out into its hollow, as on a flat face (each
+   program's way through the far face of what stands on a ball or a cone,
+   which went on through its floor and the ball, as through an unhollowed
+   one's, all three programs alike, is for an unhollowed one); through
+   everything goes on through them. A ball or a dome so waits (each kind's
+   `hollow_over_foot`): its hollow would reach below that plane. The judge
+   hollows it from its point out (its bounds before its foot's carry, where
+   it had hollowed down into its foot: a box on a dome 0.5 mm too deep, a
+   box round a rod 0.54 mm). The planner makes a cylinder's or a cone's
+   hollow as it stands upright and moves it with it, as a block's already
+   was (where it had made it where it is moved to, along no frame
+   direction: a planner's error). The generator draws no hollowed body
+   standing on what it stands on, as before.
+   b_uv126's exit pairs (5179538, seeds 0 to 5000 against main's 318595b):
+   one part failed that main's code passed, 2211, graded wrong: a ball on a
+   flared cone's side, the exact model (`tests/v2_truth_occ.py`) held its
+   58.2 mm3 twice over, OpenCascade's union of it with the cone having left
+   it apart, unwarned; a union that leaves a whole ball apart is made again
+   with its seam turned an eighth about its pole, and fuses so. It passes
+   the exit harness now.
+   Tests: `tests/test_v2_plan_curvedhollow.py` (a cup on a dome, closed and
+   open, round a rod at 30 degrees and at 90 open, on a cone, in a tube's
+   bore; a box on a dome, one round a rod at 90 degrees open at a side; a
+   funnel on a dome; a hole into a cup's far end, into its wall, right
+   through into its hollow, through everything: placed alike, its far
+   face's material its wall, built and judged, the second kernel agreeing;
+   its hollow, its floor and its wall where they say, the ways worked out
+   by hand, and a hole right through its far end into its hollow, one
+   through everything on through it and the dome; its foot left open, a
+   ball hollowed there, a hole deeper than the wall and one into its inside
+   said); `test_v2_plan_curvedbody.py`, `test_v2_plan_curvedtube.py`,
+   `test_v2_plan_curvedball.py`, `test_v2_plan_curvedextrusion.py` and
+   `test_v2_plan_curvedrevolution.py` say what they say now;
+   `tests/test_v2_eval_pairfinds.py` (2211's exact model one solid).
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

@@ -18,7 +18,7 @@ way out there has (as it stands on such a face, then moved), carried into what i
   on; all of them (but its base's: it has none there), its far end's
   bevelled.
 - **Said:** its base has no edges (nor a joint to round instead, for
-  now); hollowed it waits; one as wide as the rod is a fault; text there
+  now); hollowed, not hollowable yet; one as wide as the rod is a fault; text there
   waits.
 - **Built and judged:** each passes its own spec's judge, the second
   kernel agreeing; an L round a tube facing -y, off its middle (a fuzz's),
@@ -143,7 +143,7 @@ class Placed(unittest.TestCase):
             ([DOME, _pushed(), _round("fillet", "bottom", 0.4)], ("fault",),
              "r stands on d's surface, its foot carried into it, so its base has no edges"),
             ([DOME, _pushed(), {**SHELL, "of": "r", "thickness": _a(0.5)}], ("unable",),
-             "Forge hollows a body standing on a flat face, for now"),
+             "Forge hollows blocks, cylinders, cones and balls for now, not an extrusion"),
             ([ROD, _pushed("side", profile=WIDE)], ("fault",), "r (40 mm across) is as wide as the round side it is on"),
             ([DOME, lettered], ("unable",), "cones, balls, extrusions and revolutions; not a text"),
         ):  # fmt: skip

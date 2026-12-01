@@ -17,7 +17,7 @@ curve: a tube's bore open down to it (what it stands on shows there), a cone's f
   there and air past it, the ways worked out by hand.
 - **Said:** a cone wider at its top than its base stands there, its far end
   taking nothing (its rim over its flare, not over what it stands on);
-  hollowed, it waits; round a side and on a cone, its rim touching them,
+  hollowed, its foot left open (it has none there); round a side and on a cone, its rim touching them,
   it waits; its joint rounded past its foot's side, over the crease onto
   its own, waits (the thirty-third part), up it it is made.
 - **Built and judged:** each passes its own spec's judge, the second
@@ -125,7 +125,8 @@ class Placed(unittest.TestCase):
     def test_what_is_said(self) -> None:
         for items, kind, words in (
             ([DOME, _cone(top=10.0), _hole({"u": MIDDLE, "v": MIDDLE})], "unable", "its faces take nothing, for now"),
-            ([DOME, _cone(), {**SHELL, "of": "r"}], "unable", "Forge hollows a body standing on a flat face, for now"),
+            ([DOME, _cone(), {**SHELL, "of": "r", "open": {"faces": ["-end"], "from": {"assumed": "so"}}}], "fault",
+             "its foot carried into it: it has no -end to leave open"),
             # Round a side and on a cone's side, straight along their axis, its foot's rim would touch them there.
             ([ROD, _cone("side", 0.0)], "unable", "r would stand round a side, along its axis, its foot's rim touching"),
             ([CONE, _cone("side", 10.0)], "unable", "r would stand on a cone's side, up its slope, its foot's rim"),

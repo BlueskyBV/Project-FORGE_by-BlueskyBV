@@ -47,6 +47,10 @@ class Sphere(PlaceKind):
     def goes_on_ball(self) -> bool:
         return True
 
+    #: Hollowed, its hollow reaches below the plane touching what it stands on: it waits there (revision 28, step 4's
+    #: thirty-sixth part).
+    hollow_over_foot = False
+
     def rim_on_straight(self, item: Item) -> bool:
         return _choice(item, "portion") == "upper_half"
 
