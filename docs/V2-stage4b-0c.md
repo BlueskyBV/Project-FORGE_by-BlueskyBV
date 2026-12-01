@@ -4737,6 +4737,46 @@ each designed when it is reached:
    fuzz's four cones round a cone, the exact model whole).
    `.github/test_seconds.txt`: the new file estimated.
 
+42. *The generator draws into a revolution's far end round a side, on a ball
+   and a cone (designed and built 1 December 2026).* The generator draws
+   into the +end of a revolution standing round a round side, on a ball's
+   or a dome's surface or on a cone's side what it draws into a flat face
+   (a hole, a pocket, a boss and the rest), where it drew nothing there
+   (its thirty-fifth part; the solver and the judge took them since): its
+   +end a disc or a ring (`far_end`, from `_turned_ends`), over the least
+   of its outline's own under it (each kind's `far_material`, a
+   revolution's that of its +end, the solver and the judge reading it line
+   by line), and over what it stands on's too on a ball where every line
+   down through it runs right through to its foot (`far_through`: a
+   flange's hub, a spire's stem; not a knob's overhang nor a pulley's
+   groove). The judge had a revolution's ends, their outlines and the
+   material under them, at its axis along the axes it stands with there
+   (on a ball, east and then its meridian; round a side, round it and then
+   along it), not their own: a hole into its +end on a ball standing off a
+   block's middle was refused, as running past its edge
+   (`forge_checks.items.place.revolution`, its axis in its ends' own axes'
+   order: a fuzz's, eleven of them).
+   Of seeds 0 to 499, 0, 369, 450 and 453 change (0 a hole into a
+   flange's far end round a rod, 450 a pocket into one on a dome; 369 and
+   453 drawn on otherwise), each passing the exit harness.
+   A fuzz of this part (flanges, knobs, pulleys, spires and sockets round
+   rods and tubes, on cones and cones on blocks, on domes and balls on
+   blocks, hollowed hosts or not, a hole into what they stand on before or
+   after them, and into their +end, two to four in a circle now and then):
+   360 parts of 600 seeds drawn (210 with a hole into a +end), every one
+   solved where drawn, judged, built and graded as its own shape; eleven
+   had failed, before the judge's ends above.
+   Tests: `tests/test_v2_plan_curvedrevolution.py` (a hole into a
+   flange's far end on a ball standing off a block's middle, off its axis
+   and on into the ball: placed alike, built and judged; the generator's
+   +ends round a rod and a tube, on a dome and on a cone, a disc or a ring
+   over the least of its own under it, worked out by hand; a hole into a
+   flange's round a rod, on through one into the dome, into a pulley's
+   ring there and into a knob's on the cone, at its middle and off it,
+   where the solver places it and as its own shape; one deeper than the
+   knob's disc less the generator's gap not drawn).
+   `.github/test_seconds.txt`: that file estimated again.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

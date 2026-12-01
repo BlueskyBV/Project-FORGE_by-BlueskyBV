@@ -267,6 +267,16 @@ class DrawKind:
         there (a cone's: revision 28, step 4's thirty-seventh part)."""
         return self.standing_truth(f, rod)
 
+    def far_material(self, f: Feature) -> float:
+        """The least of its own under its far end standing round a side, on a ball or on a cone: its height (a
+        revolution's least under its +end: revision 28, step 4's forty-second part)."""
+        return self.rise(f)
+
+    def far_through(self, f: Feature) -> bool:
+        """Whether every line down through its far end there runs right through it to its foot, so that what it stands
+        on is under it too (a revolution's where its +end is all over its foot's stem)."""
+        return True
+
     def far_flare(self, f: Feature) -> tuple[float, float]:
         """Standing round a side, on a ball or on a cone, its far end wider than its foot (a cone's top: revision 28,
         step 4's forty-first part): its foot's radius and its length, past which what is under its far end is its own

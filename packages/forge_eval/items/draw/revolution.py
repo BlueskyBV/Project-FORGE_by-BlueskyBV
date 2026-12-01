@@ -37,8 +37,8 @@ class Revolution(DrawKind):
     spun = True
     #: Round a side, on a ball's surface or on a cone's side, a boss just drawn there now and then (revision 28, step 4's
     #: thirty-fifth part: generator._as_revolution), its foot its -end carried into what it stands on, a rod or a tube as
-    #: wide (round a side and on a cone's side, a spire's following its slope: its thirty-ninth part); its far end takes
-    #: nothing the generator draws there, for now.
+    #: wide (round a side and on a cone's side, a spire's following its slope: its thirty-ninth part); its +end takes
+    #: things, over the least of its own under it (its forty-second part).
     on_curved = True
     round_foot = True
     side_is_round = False
@@ -113,7 +113,21 @@ class Revolution(DrawKind):
         raise AssertionError(f"{f.id}: its outline has no -end across its axis at height 0")
 
     def far_end(self, f: Feature) -> tuple[str, float, float] | None:
-        return None  # its far end takes nothing the generator draws there, for now
+        """Its +end standing round a side, on a ball or on a cone, a disc or a ring (revision 28, step 4's forty-second
+        part: it took nothing the generator drew there)."""
+        assert f.outline is not None
+        _, inner, outer, _, _ = _turned_ends(f.outline[0], dict(f.outline[1]))["+end"]
+        return ("ring", outer, inner) if inner > 0.0 else ("disc", outer, 0.0)
+
+    def far_material(self, f: Feature) -> float:
+        """The least of its outline's own under its +end (its other material, line by line, the solver's and the
+        judge's own to read)."""
+        assert f.outline is not None
+        return _turned_ends(f.outline[0], dict(f.outline[1]))["+end"][3]
+
+    def far_through(self, f: Feature) -> bool:
+        assert f.outline is not None
+        return _turned_ends(f.outline[0], dict(f.outline[1]))["+end"][4]
 
     def on_round(self, f: Feature, side: _Round, index: int, part: _Part, strict: bool) -> list[Copy]:
         """Standing round a rod's side as a cylinder there does (revision 28, step 4's thirty-fifth part)."""

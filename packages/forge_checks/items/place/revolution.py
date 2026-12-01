@@ -20,6 +20,7 @@ from forge_checks.place import (
     _add,
     _base,
     _far,
+    _in_plane,
     _Layout,
     _on_axis,
     _outlined,
@@ -122,6 +123,10 @@ class Revolution(PlaceKind):
                 item.id,
                 "a revolution's outline is a half outline: it reaches across its axis",
             )
+        # Its ends' axes are the plane's square to its axis, in their own order, which needn't be ``axes``' (on a
+        # ball, east and then its meridian; round a side, round it and then along it): its axis there in their order
+        # (a hole into its +end on a ball off the frame's axis, the judge had it off its middle: a fuzz's).
+        centred = _in_plane(point, plane)
         for name, top in (("+end", True), ("-end", False)):
             end = _turned_end(section, top)
             if end is None:
@@ -131,11 +136,11 @@ class Revolution(PlaceKind):
             height, inner, outer = end
             centre = _add(point, u, height)
             outline = (
-                Outline.ring(outer, inner, at)
+                Outline.ring(outer, inner, centred)
                 if inner > TOL
-                else Outline.disc(outer, at)
+                else Outline.disc(outer, centred)
             )
-            own = Turned(at, section, height, top)
+            own = Turned(centred, section, height, top)
             faces[name] = FlatFace(name, centre, up if top else opposite(up), plane, outline,
                                    _far(own, under) if top else own)  # fmt: skip
         ends = (_add(_on_axis(_on_axis(point, a1, at[0] - r), a2, at[1] - r), u, c2 - h2),

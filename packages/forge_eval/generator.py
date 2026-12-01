@@ -2936,8 +2936,8 @@ def _standing_round(f: Feature, side: _Round, index: int, part: _Part, strict: b
             far = (f.id, copy_index, "+end")
             if end is not None:
                 shape, radius, inner = end
-                part.flats[far] = _Flat(far, p + height * u, u.copy(), fa, shape, (radius, radius), height, None,
-                                        oriented=oriented, inner=inner, flare=entry.far_flare(f))  # fmt: skip
+                part.flats[far] = _Flat(far, p + height * u, u.copy(), fa, shape, (radius, radius), entry.far_material(f),
+                                        None, oriented=oriented, inner=inner, flare=entry.far_flare(f))  # fmt: skip
             if oriented is None and entry.side_is_round:  # its round side, from its point out (revision 28, step 3)
                 key = (f.id, copy_index, "side")
                 begins = p if up[0] == "+" else p + height * u  # its end with the lesser coordinate along its axis
@@ -3858,7 +3858,7 @@ def _cone_far(f: Feature, index: int, p: Array, ways: tuple[Array, Array, Array]
         shape, radius, inner = end
         sizes = {axes[0]: radius, axes[1]: radius}
     part.flats[key] = _Flat(key, p + height * normal, normal.copy(), faces, shape, (sizes[faces[0]], sizes[faces[1]]),
-                            height, None, oriented=(moved(faces[0]), moved(faces[1])),
+                            _draw(f.kind).far_material(f), None, oriented=(moved(faces[0]), moved(faces[1])),
                             far_of=(cone, p.copy(), normal.copy(), slant.copy(), 0.0, height), inner=inner,
                             flare=_draw(f.kind).far_flare(f))  # fmt: skip
 
@@ -3986,8 +3986,9 @@ def _ball_far(f: Feature, index: int, p: Array, ways: tuple[Array, Array, Array]
         sizes = {east_name: radius, meridian: radius}
     key = (f.id, index, name)
     height = _draw(f.kind).rise(f)
+    own = _draw(f.kind).far_material(f) + (least if _draw(f.kind).far_through(f) else 0.0)
     part.flats[key] = _Flat(key, p + height * out, out.copy(), axes, shape, (sizes[axes[0]], sizes[axes[1]]),
-                            height + least, None, oriented=(moved(axes[0]), moved(axes[1])),
+                            own, None, oriented=(moved(axes[0]), moved(axes[1])),
                             far_of=(ball, p.copy(), out.copy(), None, latitude, height), inner=inner,
                             flare=_draw(f.kind).far_flare(f))  # fmt: skip
 

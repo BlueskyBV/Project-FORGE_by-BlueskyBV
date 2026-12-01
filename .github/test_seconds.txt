@@ -112,7 +112,7 @@
 69 tests/test_v2_plan_curvedfar.py
 90 tests/test_v2_plan_curvedflare.py
 100 tests/test_v2_plan_curvedhollow.py
-120 tests/test_v2_plan_curvedrevolution.py
+150 tests/test_v2_plan_curvedrevolution.py
 200 tests/test_v2_plan_curvedrib.py
 60 tests/test_v2_plan_curvedrounding.py
 100 tests/test_v2_plan_curvedslope.py

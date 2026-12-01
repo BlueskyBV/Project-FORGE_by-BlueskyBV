@@ -13,7 +13,9 @@ its -end's disc or ring carried into what it stands on, a rod or a tube as wide,
   does (it was UNABLE); round a rod at 90 degrees too, three round a cone,
   round a tube at 180 degrees (told from one in its bore) and in its bore,
   on a hollowed dome, a hole into a flange's far end and a ring's hub
-  deeper than it is tall, on into the dome; under the hub its own height
+  deeper than it is tall, on into the dome, into a flange's far end on a
+  ball standing off a block's middle, off its axis and on into the ball
+  (its ends' outlines along their own axes); under the hub its own height
   all over it, each program's way (the line just inside its edge was asked
   as on the disc's top too).
 - **It stands where it says:** built, the part is material within the
@@ -32,7 +34,13 @@ its -end's disc or ring carried into what it stands on, a rod or a tube as wide,
 - **The generator draws it:** a flange, a ring and a pulley on a dome
   (three flanges too), on a cone, round a rod (four too) and a tube, as its
   own shape, where the solver places it. A boss drawn there is one now and
-  then (``_as_revolution``).
+  then (``_as_revolution``). Its +end takes things, over the least of its
+  own under it (and what it stands on's, on a ball, where every line runs
+  right down through it), worked out by hand (revision 28, step 4's
+  forty-second part): a hole into a flange round a rod, on through one into
+  the dome, into a pulley's ring there, into a knob's top on the cone, at
+  its middle and off it, where the solver places it and as its own shape;
+  one deeper than the knob's disc not drawn.
 """
 
 from __future__ import annotations
@@ -106,6 +114,13 @@ DEEP = {"id": "h", "kind": "hole", "words": [0], "diameter": _a(1), "depth": _a(
         "place": {"u": MIDDLE, "v": MIDDLE}}  # fmt: skip
 #: Into a ring's far end, its hub 1 to 2 off its axis, 1.5 off it, 8 deep: so too.
 HUB = {**DEEP, "diameter": _a(0.5), "place": {"u": {"offset": _a(1.5)}, "v": MIDDLE}}
+#: A ball 40 across standing on a block off its middle (6 back along x, 4 on along y), and into a flange's far end
+#: there 1 off its axis, 3 deep: its axis on the ball's, off the frame's (revision 28, step 4's forty-second part: the
+#: judge had its ends' outlines along the ball's axes there, east and its meridian, not their own, a fuzz's).
+BLOCK = {"id": "k", "kind": "block", "words": [0], "length": _a(80), "width": _a(80), "height": _a(20)}
+BALL = {"id": "d", "kind": "sphere", "words": [0], "diameter": _a(40), "portion": {"choose": "whole", "from": {"assumed": "so"}},
+        "on": {"item": "k", "face": "+z"}, "place": {"x": {"offset": _a(-6)}, "y": {"offset": _a(4)}}}  # fmt: skip
+OFF = {**DEEP, "depth": _a(3), "place": {"u": {"offset": _a(1.0)}, "v": MIDDLE}}
 
 CASES: dict[str, list[dict[str, Any]]] = {
     "a flange on a dome": [DOME, _turned()],
@@ -126,6 +141,8 @@ CASES: dict[str, list[dict[str, Any]]] = {
     "a flange on a hollowed dome": [DOME, _turned(), SHELL],
     "a hole into a flange's far end on a dome, on into the dome": [DOME, _turned(), DEEP],
     "a hole into a ring's far end on a dome, on into the dome": [DOME, _turned(profile=RING), HUB],
+    "a hole off the middle of a flange's far end on a ball off a block's middle": [BLOCK, BALL, _turned(), OFF],
+    "a hole into a flange's far end on it, on into the ball": [BLOCK, BALL, _turned(), DEEP],
     "a flange's far end rounded, on a dome": [DOME, _turned(), _round("fillet", "top", 0.5)],
     "a ring's far end bevelled, round a rod": [ROD, _turned("side", profile=RING), _round("chamfer", "top", 0.3)],
 }
@@ -281,6 +298,82 @@ class TheGeneratorDrawsIt(unittest.TestCase):
         from v2_exit4 import _built, _graded, _spec
 
         for k, plan in enumerate(self._plans()):
+            with self.subTest(k):
+                case = render(plan)
+                _, built = _built(_spec(case.items))
+                self.assertIsNone(built.gap, built.refusals)
+                self.assertEqual(_graded(built.result.shape, case.truth, 0), [])
+
+    def test_its_far_end_takes_things(self) -> None:
+        # Its +end a disc or a ring over the least of its own under it (revision 28, step 4's forty-second part): a
+        # flange's hub top, 2 in radius, its whole height 5 right down through it, and on the dome the dome's least
+        # under its foot too, 25 - 4 cot(50 degrees) (its foot 4 in radius); a ring's hub top 1 to 2.5 so; a pulley's
+        # top 1 to 4, over its groove's least, 5 / 2 - 0.8 = 1.7 (what it stands on not under every line of it).
+        from forge_eval.generator import _build
+
+        on_dome = 5.0 + 25.0 - 4.0 * math.cos(math.radians(50.0)) / math.sin(math.radians(50.0))
+        want = {0: ("disc", 2.0, 0.0, on_dome), 1: ("ring", 2.5, 1.0, on_dome), 2: ("ring", 4.0, 1.0, 1.7),
+                3: ("disc", 2.0, 0.0, on_dome), 4: ("disc", 2.0, 0.0, 5.0), 5: ("ring", 2.5, 1.0, 5.0),
+                6: ("disc", 2.0, 0.0, 5.0), 7: ("ring", 2.5, 1.0, 5.0), 8: ("disc", 2.0, 0.0, 5.0),
+                9: ("disc", 2.0, 0.0, 5.0)}  # fmt: skip
+        for k, plan in enumerate(self._plans()):
+            with self.subTest(k):
+                tops = [v for key, v in _build(plan, False).flats.items() if key[0] == "i0"]
+                self.assertEqual(len(tops), plan[-1].pattern.counts["count"] if plan[-1].pattern else 1)
+                for top in tops:
+                    shape, radius, inner, material = want[k]
+                    self.assertEqual((top.shape, top.half, top.inner), (shape, (radius, radius), inner))
+                    self.assertAlmostEqual(top.material, material, places=9)
+
+    def _holed(self) -> list[Any]:
+        # A hole 1 across into a flange's top round a rod, on through one into the dome, off a pulley's middle on the
+        # dome into its ring, into a knob's top on the cone (its disc 3.5 in radius over 3) at its middle and off it.
+        from dataclasses import replace
+
+        from forge_eval.generator import Feature, Position, _build
+
+        plans = self._plans()
+        knob = ("knob", (("rs", 2.0), ("h1", 3.0), ("R", 4.0), ("c", 0.5), ("h2", 6.0)))
+        on_cone = (plans[4][0], replace(plans[4][1], outline=knob))
+        found = []
+        for plan, depth, off in ((plans[6], 3.0, 0.0), (plans[0], 8.0, 0.0), (plans[2], 1.2, 2.5), (on_cone, 2.0, 0.0),
+                                 (on_cone, 2.5, 2.0)):  # fmt: skip
+            top = _build(plan, False).flats[("i0", 0, "+end")]
+            first = Position("offset", off) if off else Position("centred")
+            found.append((*plan, Feature("i1", "hole", {"diameter": 1.0}, ("i0", "+end"), depth, {}, None,
+                                         {top.axes[0]: first, top.axes[1]: Position("centred")}, own_axes=top.axes)))  # fmt: skip
+        return found
+
+    def test_into_its_far_end_where_the_solver_places_it(self) -> None:
+        from forge_eval.generator import render
+        from test_v2_plan_leanround import solved_like_drawn
+
+        for k, plan in enumerate(self._holed()):
+            with self.subTest(k):
+                case = render(plan)
+                solved_like_drawn(self, case, plan[1])
+                solved_like_drawn(self, case, plan[2])
+
+    def test_deeper_than_its_own_under_it_is_not_drawn(self) -> None:
+        # The knob's top takes a hole no deeper than its disc's 3 under it less the gap the generator keeps (0.5), at
+        # its middle (its stem's 6 and the cone's under it there, the solver's and the judge's to read) or off it: 2.5
+        # is drawn, 2.6 isn't.
+        from dataclasses import replace
+
+        from forge_eval.generator import GAP, DoesNotFitError, render
+
+        self.assertEqual(GAP, 0.5)
+        plan = self._holed()[3]
+        render((*plan[:2], replace(plan[2], depth=2.5)))
+        with self.assertRaisesRegex(DoesNotFitError, "deeper than the material under"):
+            render((*plan[:2], replace(plan[2], depth=2.6)))
+
+    @needs_occ
+    def test_into_its_far_end_its_own_shape(self) -> None:
+        from forge_eval.generator import render
+        from v2_exit4 import _built, _graded, _spec
+
+        for k, plan in enumerate(self._holed()):
             with self.subTest(k):
                 case = render(plan)
                 _, built = _built(_spec(case.items))
