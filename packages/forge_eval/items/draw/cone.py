@@ -14,11 +14,13 @@ from typing import Any
 import numpy as np
 
 from forge_eval.generator import (
+    TURN_AXES,
     Array,
     DoesNotFitError,
     Feature,
     Plan,
     _Cone,
+    _FaceFrame,
     _Flat,
     _Foot,
     _hollow_cone,
@@ -27,10 +29,11 @@ from forge_eval.generator import (
     _Round,
     _standing_cone,
     _standing_round,
+    _t,
     _v,
 )
 from forge_eval.items.draw.protocol import DrawKind
-from forge_eval.truth import Copy, Frustum, Outline2, Step, Turned
+from forge_eval.truth import Copy, Frustum, Outline2, Step, Turned, unit_of
 
 
 class Cone(DrawKind):
@@ -91,6 +94,24 @@ class Cone(DrawKind):
     def far_end(self, f: Feature) -> tuple[str, float, float] | None:
         top = f.sizes["top_diameter"] / 2
         return ("disc", top, 0.0) if top > 0.0 else None
+
+    def stood_side(self, f: Feature, key: tuple[str, int, str], p: Array, up: str, moved: Callable[[Array], Array],
+                   square: bool, part: _Part) -> None:  # fmt: skip
+        """Its tapered side takes things standing round a side, on a ball or on a cone (revision 28, step 4's
+        forty-fifth part), as standing on a face: named along its frame axis ``up`` as it stands upright, from its end
+        with the lesser coordinate along it, then moved; nothing right through it on through its foot (it stands on no
+        level face)."""
+        s = f.sizes
+        rb, rt, length = s["base_diameter"] / 2, s["top_diameter"] / 2, s["length"]
+        forward = up[0] == "+"
+        out = moved(_v(unit_of(up)))
+        start = p.copy() if forward else p + length * out
+        oriented = None
+        if not square:
+            upright = _FaceFrame.of_names(p, *TURN_AXES[up[1]], up[1])
+            oriented = (_t(moved(upright.u)), _t(moved(upright.v)), _t(moved(upright.n)))
+        part.cones[key] = _Cone(key, up[1], start, length, rb if forward else rt, rt if forward else rb, standing=True,
+                                joined="start" if forward else "end", oriented=oriented)  # fmt: skip
 
     def first(self, f: Feature, part: _Part) -> None:
         """The first body (cone.md): its -end at the origin, rising along +z; its ends discs (none at a point), the

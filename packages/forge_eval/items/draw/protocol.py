@@ -284,6 +284,13 @@ class DrawKind:
         ``oriented`` as it stands; none, of a kind with no such surface."""
         return None
 
+    def stood_side(self, f: Feature, key: tuple[str, int, str], p: Array, up: str, moved: Callable[[Array], Array],
+                   square: bool, part: _Part) -> None:  # fmt: skip
+        """Standing round a side, on a ball or on a cone, its tapered side kept, which takes things (a cone's: revision
+        28, step 4's forty-fifth part), its foot's centre on its point ``p``, named as upright along ``up`` (``moved``:
+        an upright direction as it stands; ``square``, as it is); none, of a kind with no such side."""
+        return None
+
     def far_flare(self, f: Feature) -> tuple[float, float]:
         """Standing round a side, on a ball or on a cone, its far end wider than its foot (a cone's top: revision 28,
         step 4's forty-first part): its foot's radius and its length, past which what is under its far end is its own

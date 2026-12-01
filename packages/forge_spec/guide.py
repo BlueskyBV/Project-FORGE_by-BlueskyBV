@@ -81,7 +81,7 @@ __all__ = [
 
 #: Changes whenever what the writer is told changes, so a recorded answer is
 #: never replayed against instructions it wasn't written for.
-GUIDE_VERSION = 68
+GUIDE_VERSION = 69
 
 #: The worked example the writer is shown: a brief written for it (not from
 #: the corpus or a blind set), and a draft the checks pass with no problem,
@@ -809,9 +809,10 @@ the one of those at or below it, turned with the side about its axis, and \
 what goes on its far face is placed along that face's own "u" and "v"; its \
 flat sides, from its point out, take things too (a lug's cross hole), \
 placed along their own "u" and "v", and so does a boss's round side there, \
-from its point out, as a round side; a ball's or a dome's surface there (not \
-in a bore; on a ball's surface and a cone's side too) takes things as one \
-standing on a face does, above its equator, not right through it. A slot goes round a rod's, a boss's or \
+from its point out, as a round side, and a tube's bore as a bore; a ball's \
+or a dome's surface or a cone's side there (not in a bore; on a ball's \
+surface and a cone's side too) takes things as one standing on a face does \
+(a ball's above its equator), not right through it on through its foot. A slot goes round a rod's, a boss's or \
 a tube's side as a keyway: "along" the side's axis, its outline on the \
 plane touching the side along the line through its point ("width" round \
 the side, "length" along it), square to that plane to its "depth" from it, \

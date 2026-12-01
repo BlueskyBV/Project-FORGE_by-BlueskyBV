@@ -859,12 +859,22 @@ class _Cone:
     #: hollow's stretch along its axis from its start.
     wall: float = 0.0
     hollow: tuple[float, float] | None = None
+    #: Standing round a side, on a ball or on a cone (revision 28, step 4's forty-fifth part): its frame as it stands
+    #: there, its axis and the ways round it named as with it standing upright before it is moved (:attr:`upright`).
+    oriented: tuple[Vec, Vec, Vec] | None = None
+
+    @functools.cached_property
+    def upright(self) -> _FaceFrame:
+        """Its frame as its names give it: its start; the ways out at 0 and 90 degrees round it; its axis."""
+        u, v = TURN_AXES[self.axis]
+        return _FaceFrame.of_names(self.start, u, v, self.axis)
 
     @functools.cached_property
     def frame(self) -> _FaceFrame:
-        """Its start; the ways out at 0 and 90 degrees round it; its axis."""
-        u, v = TURN_AXES[self.axis]
-        return _FaceFrame.of_names(self.start, u, v, self.axis)
+        """Its start; the ways out at 0 and 90 degrees round it; its axis: as it stands."""
+        if self.oriented is not None:
+            return _FaceFrame(self.start, *self.oriented)
+        return self.upright
 
     def into_hollow(self, along: float, radius: float, by: float) -> bool:
         """Whether every line of a cut ``radius`` round along its normal ``along`` from its start comes into its hollow
@@ -2944,7 +2954,7 @@ def _standing_round(f: Feature, side: _Round, index: int, part: _Part, strict: b
             d = (al * c_t - be * s_t) * zero + (al * s_t + be * c_t) * quarter + ga * w_up + 0.0
             return leaned(d) if side.leans else d
 
-        _stood_surface(f, copy_index, p, up, turned, part)
+        _stood_surface(f, copy_index, p, up, turned, part, oriented is None)
         # Only its far face takes anything (place.md, for now), over its own height.
         fa = _flat_axes(up)
         if entry.round_foot:  # its far end round (a disc, a ring), or none (a cone's point, a ball)
@@ -2959,6 +2969,8 @@ def _standing_round(f: Feature, side: _Round, index: int, part: _Part, strict: b
                 begins = p if up[0] == "+" else p + height * u  # its end with the lesser coordinate along its axis
                 part.rounds[key] = _Round(key, up[1], begins + 0.0, height, rounded, footed=True,
                                           bore=0.0 if end is None else end[2])  # fmt: skip
+                if end is not None and end[2] > 0.0:  # a tube's bore, from its point out (its forty-fifth part)
+                    part.bores[(f.id, copy_index, "bore")] = part.rounds[key]
         else:
             far = (f.id, copy_index, up)
             half = {third: rounded, side.axis: wide}
@@ -3815,7 +3827,7 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
             part.kept.append((f"{f.id} on {host}'s side", lo - GAP / 2, hi + GAP / 2, f.id))
         below = 90.0 * math.floor(a / 90.0 + 1e-9)
         c, si = _cos_sin(below)
-        up = _named(c * cone.frame.u + si * cone.frame.v)
+        up = _named(c * cone.upright.u + si * cone.upright.v)
         axes = (next(x for x in "xyz" if x not in (up[1], cone.axis)), cone.axis)
         if not cut:
             _cone_far(f, copy_index, p, (normal, around, slant), cone, below, axes, (h1, h2), part)
@@ -3836,15 +3848,16 @@ def _cone_way(cone: _Cone, angle: float, ways: tuple[Array, Array, Array]) -> Ca
     normal, around, slant = ways
     below = 90.0 * math.floor(angle / 90.0 + 1e-9)
     c, si = _cos_sin(below)
-    radial = c * cone.frame.u + si * cone.frame.v + 0.0
-    round_way = -si * cone.frame.u + c * cone.frame.v + 0.0
+    upright = cone.upright  # its ways as named, before it is moved where it stands moved (its 45th part)
+    radial = c * upright.u + si * upright.v + 0.0
+    round_way = -si * upright.u + c * upright.v + 0.0
 
     def way(axis: str | Array) -> Array:
         if isinstance(axis, str) and axis == "+":
             return radial
         e = _v(unit_of("+" + axis)) if isinstance(axis, str) else axis
         return (float(fv.matmul(e, radial)) * normal + float(fv.matmul(e, round_way)) * around
-                + float(fv.matmul(e, cone.frame.n)) * slant + 0.0)  # fmt: skip
+                + float(fv.matmul(e, upright.n)) * slant + 0.0)  # fmt: skip
 
     return way
 
@@ -3858,8 +3871,9 @@ def _cone_far(f: Feature, index: int, p: Array, ways: tuple[Array, Array, Array]
     goes right through it."""
     normal, around, slant = ways
     c, si = _cos_sin(below)
-    radial = c * cone.frame.u + si * cone.frame.v + 0.0
-    round_way = -si * cone.frame.u + c * cone.frame.v + 0.0
+    upright = cone.upright  # its ways as named, before it is moved where it stands moved (its 45th part)
+    radial = c * upright.u + si * upright.v + 0.0
+    round_way = -si * upright.u + c * upright.v + 0.0
     up = _named(radial)
     name = "+end" if _draw(f.kind).round_foot else up
     faces = _flat_axes(up)
@@ -3867,7 +3881,7 @@ def _cone_far(f: Feature, index: int, p: Array, ways: tuple[Array, Array, Array]
     def moved(axis: str) -> Vec:
         e = _v(unit_of("+" + axis))
         return _t(float(fv.matmul(e, radial)) * normal + float(fv.matmul(e, round_way)) * around
-                  + float(fv.matmul(e, cone.frame.n)) * slant + 0.0)  # fmt: skip
+                  + float(fv.matmul(e, upright.n)) * slant + 0.0)  # fmt: skip
 
     sizes = {axes[0]: half[0], axes[1]: half[1]}  # its length round the cone, its width along it
     height = _draw(f.kind).rise(f)
@@ -3935,8 +3949,9 @@ def _cone_floor(f: Feature, index: int, p: Array, ways: tuple[Array, Array, Arra
     (its far face ``depth`` back)."""
     normal, around, slant = ways
     c, si = _cos_sin(below)
-    radial = c * cone.frame.u + si * cone.frame.v + 0.0
-    round_way = -si * cone.frame.u + c * cone.frame.v + 0.0
+    upright = cone.upright  # its ways as named, before it is moved where it stands moved (its 45th part)
+    radial = c * upright.u + si * upright.v + 0.0
+    round_way = -si * upright.u + c * upright.v + 0.0
     if cone.hollow is not None:
         least = cone.wall
     else:
@@ -3946,7 +3961,7 @@ def _cone_floor(f: Feature, index: int, p: Array, ways: tuple[Array, Array, Arra
     def moved(axis: str) -> Vec:
         e = _v(unit_of("+" + axis))
         return _t(float(fv.matmul(e, radial)) * normal + float(fv.matmul(e, round_way)) * around
-                  + float(fv.matmul(e, cone.frame.n)) * slant + 0.0)  # fmt: skip
+                  + float(fv.matmul(e, upright.n)) * slant + 0.0)  # fmt: skip
 
     key = (f.id, index, "bottom")
     shape = "disc" if corner >= min(half) else "rect"
@@ -4048,14 +4063,17 @@ def _profile_far(f: Feature, key: tuple[str, int, str], p: Array, n: Array, ways
                             widest=_widest(moved), far_of=far_of)  # fmt: skip
 
 
-def _stood_surface(f: Feature, index: int, p: Array, up: str, moved: Callable[[Array], Array], part: _Part) -> None:
+def _stood_surface(f: Feature, index: int, p: Array, up: str, moved: Callable[[Array], Array], part: _Part,
+                   square: bool = False) -> None:  # fmt: skip
     """What stands round a side, on a ball or on a cone with a ball's surface (a ball, a dome: revision 28, step 4's
     forty-fourth part) keeps it, centred on its point ``p``: named as with it standing upright along ``up``, before it
-    is moved (``moved``: an upright direction as it stands), as the solver places on it."""
+    is moved (``moved``: an upright direction as it stands), as the solver places on it; a cone its side so (its
+    forty-fifth part), aligned with the part's axes where it stands along a frame axis unturned (``square``)."""
     u, v = TURN_AXES[up[1]]
     upright = _FaceFrame.of_names(p, "+" + u, up[0] + v, up)
     oriented = (_t(moved(upright.u)), _t(moved(upright.v)), _t(moved(upright.n)))
     _draw(f.kind).stood_surface(f, (f.id, index, "surface"), p, up, oriented, part)
+    _draw(f.kind).stood_side(f, (f.id, index, "side"), p, up, moved, square, part)
 
 
 def _foot_in_ball(f: Feature, solid: Prism, ball: _Ball, part: _Part) -> None:

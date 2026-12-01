@@ -4871,6 +4871,50 @@ each designed when it is reached:
    alone.
    `.github/test_seconds.txt`: the new file estimated.
 
+45. *A cone's side and a tube's bore round a side, on a ball and a cone take
+   things (designed and built 1 December 2026).* A cone standing round a
+   round side (from outside it), on a ball's or a dome's surface or on a
+   cone's side has its side take things as one standing on a face does
+   (cone.md; place.md), and a tube there its bore, from its point out
+   (tube.md), where they took nothing (their thirty-second and
+   thirty-seventh parts): placed on as with it standing upright, then
+   moved with it, as what is on a turned item's cone or bore is (the
+   solver's `_stood_surface` and `_clear_sides`, the judge's `_body`);
+   nothing right through a cone's side on through its foot into what it
+   stands on (no flat face: UNABLE, as on a moved one), a cut out of the
+   bore no further down than its foot. The planner, the oracle and the
+   compiler already made what is on a moved cone or bore (what stands on
+   a cone cut by it as the part has it: the forty-fourth part's `_back`).
+   The generator keeps a cone's side there (each kind's `stood_side`, a
+   cone's; `_Cone.oriented`, its frame as it stands, and `_Cone.upright`,
+   as its names give it: what is named round it, and its far face's and a
+   pocket's floor's axes, read from that, where they had read its frame,
+   the same for a cone along a frame axis), and a tube's bore where it
+   stands round a side along a frame axis unturned.
+   Of seeds 0 to 499, none changes.
+   A fuzz of this part (cones, flared or pointed too, and tubes round rods
+   and tubes, on cones and cones on blocks, on domes and balls on blocks,
+   hollowed hosts or not, a hole into what they stand on before or after
+   them; on a cone's side a hole, a deep one, one right through, a boss or
+   a post, out of a tube's bore a hole blind, out through its wall or
+   through everything, two to four in a circle now and then): 240 parts of
+   450 seeds drawn (149 with something on a cone's side or out of a bore),
+   every one solved where drawn, judged, built and graded as its own
+   shape.
+   The guide: GUIDE_VERSION 69.
+   Tests: `tests/test_v2_plan_curvedsides.py` (a hole and a boss on a
+   cone's side round a rod, on a dome and on a cone, a hole into a flared
+   one and right through one, a hole out of a tube's bore round a rod, on
+   a dome and on a cone, out through its wall, near its foot and through
+   everything: placed alike, built and judged, the second kernel agreeing;
+   the hole's point and way out on a cone round a rod worked out by hand;
+   right through a cone's side on through its foot, a cut out of a bore
+   below its foot and a cone's side in a tube's bore said; the generator's
+   cones and tubes, their side and bore kept as they stand, a hole and a
+   boss on each cone, a hole out of each bore, where the solver places them
+   and as their own shape).
+   `.github/test_seconds.txt`: the new file estimated.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

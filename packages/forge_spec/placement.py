@@ -5187,9 +5187,9 @@ def _curved_footed(item: Item, layout: Layout, key: tuple[str, int], face: Face 
     """A boss or a post standing on a ball's surface or a cone's side (item 3b's second and third steps). On a ball's
     or a dome's surface its far face takes things (V2-stage4b-0c.md 3.5, revision 28, step 1): placed on as at the
     ball's pole, then moved, the material under it the least along its axis over all of it, its own height and the
-    ball's (each kind's ``under_far``, :func:`_ball_under`). Its sides from its point out take things (step 3), and a
-    ball's or a dome's surface, as standing on a face (its forty-fourth part: :func:`_stood_surface`); its other faces,
-    none (a guard)."""
+    ball's (each kind's ``under_far``, :func:`_ball_under`). Its sides from its point out take things (step 3), a
+    tube's bore (its forty-fifth part), and a ball's or a dome's surface and a cone's side, as standing on a face (its
+    forty-fourth and forty-fifth parts: :func:`_stood_surface`); its other faces, none (a guard)."""
     where = "a cone's side" if isinstance(face, ConeFace) else "a ball's surface"
     up = up if isinstance(face, (BallFace, ConeFace)) else ""  # as it stands placed on, before it is moved
     far = SOLVE[item.kind].far_face(up) if up else None
@@ -5220,17 +5220,20 @@ def _curved_footed(item: Item, layout: Layout, key: tuple[str, int], face: Face 
 def _clear_sides(face: Face, up: str) -> bool:
     """Whether a face is a side of what stands round a side or on a ball, from its point out along ``up`` (its box's,
     or a boss's round side), wholly clear of what it stands on where its foot follows the curve below it (revision 28,
-    step 3)."""
+    step 3); a tube's bore so too (its forty-fifth part: a cut out of it, out through the wall, keeps to its length
+    from its point out, where the wall's outside is clear of what it stands on)."""
     return (isinstance(face, FlatFace) and up[1] in face.axes) or (
-        isinstance(face, SideFace) and face.outward and face.axis == up[1])
+        isinstance(face, SideFace) and face.axis == up[1] and face.half is None)
 
 
 def _stood_surface(face: Face) -> bool:
     """Whether a face of what stands round a side, on a ball or on a cone is a ball's or a dome's surface (revision 28,
-    step 4's forty-fourth part): it takes things as standing on a face, placed on as it stands upright, then moved with
-    it (its ``local``), above its equator (it is ``standing``: a ball's lower half, a dome's carried foot, in what it
-    stands on), nothing right through it (it stands on no flat face: ``_through_standing_dome``)."""
-    return isinstance(face, BallFace) and face.standing
+    step 4's forty-fourth part), or a cone's side (its forty-fifth part): it takes things as standing on a face,
+    placed on as it stands upright, then moved with it (its ``local``); a ball's above its equator (it is
+    ``standing``: a ball's lower half, a dome's carried foot, in what it stands on), a cone's along it from its foot
+    (``joined``); nothing right through it on through what it stands on (no flat face: ``_through_standing_dome``,
+    ``_through_standing_cone``)."""
+    return (isinstance(face, BallFace) and face.standing) or (isinstance(face, ConeFace) and face.joined is not None)
 
 
 def _ball_under(item: Item, face: BallFace, layout: Layout) -> float:
@@ -5352,9 +5355,10 @@ def _round_footed(item: Item, layout: Layout, key: tuple[str, int], up: str, out
     flat sides are that box's: from its point out, wholly clear of the side
     it stands on, where its foot follows the curve below them
     (docs/definitions/frame.md); a boss's round side so too (revision 28,
-    step 3), and, from outside the side (``outward``), a ball's or a dome's
-    surface, as standing on a face (its forty-fourth part:
-    :func:`_stood_surface`; in a bore it takes nothing, for now). It has no
+    step 3), and a tube's bore (its forty-fifth part); from outside the side
+    (``outward``), a ball's or a dome's surface and a cone's side, as
+    standing on a face (its forty-fourth and forty-fifth parts:
+    :func:`_stood_surface`; in a bore they take nothing, for now). It has no
     other face (a guard).
     """
     far = SOLVE[item.kind].far_face(up)
