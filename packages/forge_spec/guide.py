@@ -81,7 +81,7 @@ __all__ = [
 
 #: Changes whenever what the writer is told changes, so a recorded answer is
 #: never replayed against instructions it wasn't written for.
-GUIDE_VERSION = 66
+GUIDE_VERSION = 67
 
 #: The worked example the writer is shown: a brief written for it (not from
 #: the corpus or a blind set), and a draft the checks pass with no problem,
@@ -851,8 +851,8 @@ a tube's bore open down to the ball), a whole ball centred on its point \
 (its surface takes nothing there; not hollowed), an extrusion as a block, \
 its "profile" along the axes a flat face \
 facing the pole has, a revolution as a cylinder. A boss's, a post's, a block's, a cylinder's, a tube's, a \
-cone's or a revolution's far face there takes things (a cone's no wider than its base, a revolution's than \
-its "-end"), named as with it at the pole and placed along its \
+cone's or a revolution's far face there takes things (a cone's or a revolution's wider than its foot too, its \
+own falling away past its foot), named as with it at the pole and placed along its \
 own "u" and "v": the material under it is its own height (a revolution's, its outline's own) and the ball's \
 along its axis, the least of it over all of it (on a dome, less towards its \
 rim); a cut into it goes to a depth, through the next face or through \

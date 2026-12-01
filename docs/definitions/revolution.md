@@ -35,11 +35,11 @@ from the axis and height along it lie inside the outline.
   doesn't meet them (a steep one on a thin rod), or the bore would close
   or run out through the foot's wall first, or a side leaves its rim along
   the -end (a lip curling out from it), it waits there (on a ball it
-  stands, its foot a rod or a tube as wide as its -end). Its +end, no
-  wider than its
-  -end, takes things as a cylinder's far end does there, the material under
-  it its outline's own and, where the line runs right down through it, what
-  it stands on's; its side takes nothing, its -end is none there, and
+  stands, its foot a rod or a tube as wide as its -end). Its +end takes
+  things as a cylinder's far end does there, the material under it its
+  outline's own, line by line, and, where the line runs right down through
+  it, what it stands on's (wider than its -end, a knob's, too: its
+  forty-first part); its side takes nothing, its -end is none there, and
   hollowed it waits, for now. It has no `bottom` edges there (its foot
   carried in), nor a joint to round instead, for now.
 

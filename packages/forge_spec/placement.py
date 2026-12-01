@@ -79,6 +79,7 @@ from .geometry import (
     SideFace,
     Slant,
     Source,
+    Taper,
     Vec,
     _across_run,
     _parts_overlap,
@@ -100,6 +101,7 @@ from .geometry import (
     side_material,
     side_most_material,
 )
+from .geometry import Turned as TurnedDepth
 from .items.solve import SOLVE
 from .items.solve._common import (
     _INDEX,
@@ -5192,13 +5194,19 @@ def _curved_footed(item: Item, layout: Layout, key: tuple[str, int], face: Face 
     far = SOLVE[item.kind].far_face(up) if up else None
     for name in list(layout.faces.get(key, {})):
         found = layout.faces[key][name]
-        if up and name == far and isinstance(found, FlatFace) and SOLVE[item.kind].far_over_foot(item):
+        if up and name == far and isinstance(found, FlatFace):
             # On a cone's side, its own height alone (revision 28, step 2): what of the cone is under it is a later
-            # step's depth by geometry. Hollowed, its wall alone, over the hollow (its thirty-sixth part).
+            # step's depth by geometry. Hollowed, its wall alone, over the hollow (its thirty-sixth part). A cone wider
+            # at its top than its base, its own falling away past its base, as on a flat face (its forty-first part).
             if item.id not in layout.shells:
-                under = SOLVE[item.kind].under_far(item, _ball_under(item, face, layout) if isinstance(face, BallFace)
-                                                   else 0.0)  # fmt: skip
-                layout.faces[key][name] = replace(found, depth_below=under, depth_model=None, over=None, less=None)
+                extra = _ball_under(item, face, layout) if isinstance(face, BallFace) else 0.0
+                under = SOLVE[item.kind].under_far(item, extra)
+                # A revolution's its outline's own, line by line, ``extra`` more where the line runs right down
+                # through it (a knob's over its stem, not its overhang).
+                model = (found.depth_model if isinstance(found.depth_model, Taper)
+                         else replace(found.depth_model, extra=extra) if isinstance(found.depth_model, TurnedDepth)
+                         else None)  # fmt: skip
+                layout.faces[key][name] = replace(found, depth_below=under, depth_model=model, over=None, less=None)
             continue
         if up and _clear_sides(found, up):
             continue  # its sides from its point out, clear of what it stands on where its foot follows the curve
@@ -5335,7 +5343,7 @@ def _round_footed(item: Item, layout: Layout, key: tuple[str, int], up: str) -> 
     (docs/definitions/frame.md). Its other faces (a boss's round side) take
     nothing, for now.
     """
-    far = SOLVE[item.kind].far_face(up) if SOLVE[item.kind].far_over_foot(item) else None
+    far = SOLVE[item.kind].far_face(up)
     for name, face in list(layout.faces.get(key, {}).items()):
         if name != far and not _clear_sides(face, up):  # a guard: none other (revision 28, step 3)
             layout.close(key, name, "unable",

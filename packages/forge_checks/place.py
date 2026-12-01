@@ -3923,8 +3923,8 @@ def _far(own: Solid | Taper | Turned, host: tuple[tuple[Outline, ...], Material]
         assert isinstance(material, Solid)
         if isinstance(own, Turned):  # a revolution's: the rod's too where the line runs right down through it
             return _plus(own, material.depth)
-        if not isinstance(own, Solid):  # a cone wider at its top: its far end takes nothing there (far_over_foot)
-            return own
+        if not isinstance(own, Solid):  # a cone wider at its top: the side's within its base (revision 28, step 4's 41st)
+            return Over(own, within, material) if within else own
         return Solid(own.depth + material.depth)
     return Over(own, (*within, *over), material)
 
@@ -4036,7 +4036,7 @@ def _body(item: Item, layout: _Layout, index: int, host: tuple[str, int, str] | 
     if on_side:
         # Its far face and its flat sides from its point out (its box's), clear of the side where its foot follows
         # the curve below them; its other faces take nothing, for now.
-        far = entry.far(up) if entry.far_over_foot(item) else None
+        far = entry.far(up)
         for name, found in list(layout.faces[key].items()):
             if name != far and not (isinstance(found, FlatFace) and up[1] in found.axes) \
                     and not (isinstance(found, RoundSide) and found.outward and found.axis == up[1]):  # fmt: skip
@@ -4053,7 +4053,7 @@ def _body(item: Item, layout: _Layout, index: int, host: tuple[str, int, str] | 
         far = entry.far(up)
         for name in list(layout.faces[key]):
             found = layout.faces[key][name]
-            if name == far and isinstance(found, FlatFace) and entry.far_over_foot(item):
+            if name == far and isinstance(found, FlatFace):
                 # On a cone's side, its own height alone (step 2): what of the cone is under it, a later step's.
                 extra = _ball_plane_under(item, face, layout, axes) if isinstance(face, RoundBall) else 0.0
                 layout.faces[key][name] = replace(found, material=entry.under_far(item, found, extra))

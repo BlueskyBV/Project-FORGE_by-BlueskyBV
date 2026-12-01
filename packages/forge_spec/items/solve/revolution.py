@@ -86,12 +86,6 @@ class Revolution(SolveKind):
         """Its far end, where it stands round a side, on a ball or on a cone."""
         return "+end"
 
-    def far_over_foot(self, item: Item) -> bool:
-        """Its +end no wider than its -end (its rim over its own flare, else: as a cone's)."""
-        shape = _profile_shape(item)
-        top, bottom = (None, None) if shape is None else (turned_extremes(shape, True), turned_extremes(shape, False))
-        return top is not None and bottom is not None and top[2] <= bottom[2] + EPS
-
     def foot_outline(self, item: Item) -> tuple[Part, ...]:
         """Its -end's disc (its ring's too: the ring's bore shows what it stands on, which it doesn't cover)."""
         end = turned_extremes(shape, False) if (shape := _profile_shape(item)) is not None else None

@@ -216,11 +216,6 @@ class PlaceKind:
         on a cone's side, straight along their axis, it would touch them there."""
         return False
 
-    def far_over_foot(self, item: Item) -> bool:
-        """Whether its far face is all over its foot (a cone wider at its top than its base: not), so that it takes
-        things where it stands round a side, on a ball or on a cone."""
-        return True
-
     #: Hollowed standing round a side, on a ball or on a cone, its hollow stays above the plane touching what it stands
     #: on at its point (revision 28, step 4's thirty-sixth part); not a ball's nor a dome's.
     hollow_over_foot = True

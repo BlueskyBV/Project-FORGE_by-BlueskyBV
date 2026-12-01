@@ -399,6 +399,25 @@ HELD_AT = 4000
 HELD_CLEAR = 1e-4
 
 
+def _left_out(before: Any, made: Any, tool: Any) -> bool:
+    """Whether a union of ``tool`` with ``before`` left some of it out of what it ``made``: of points spread through the
+    box round the tool (a fixed draw), one in the tool and not in ``before`` that isn't in what it made."""
+    from forge_checks.view import Side, ViewProxy
+    from forge_occ.view import BrepView
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRepBndLib import BRepBndLib
+
+    box = Bnd_Box()
+    BRepBndLib.Add_s(tool, box)
+    lo, hi = box.CornerMin(), box.CornerMax()
+    points = np.random.default_rng(0).uniform((lo.X(), lo.Y(), lo.Z()), (hi.X(), hi.Y(), hi.Z()), (200, 3))
+    inside = ViewProxy(BrepView(tool)).classify(points) == Side.IN
+    inside &= ViewProxy(BrepView(before)).classify(points) == Side.OUT
+    if not inside.any():
+        return False
+    return bool((ViewProxy(BrepView(made)).classify(points[inside]) != Side.IN).any())
+
+
 def _whole_ball(outline: Outline2) -> float | None:
     """A turned outline's radius where it is a whole ball's about its axis (a half circle round its point on the axis,
     in arcs, closed along the axis), else None."""
@@ -447,11 +466,11 @@ def build(truth: Truth) -> Any:
             if kind == "union" and isinstance(step.solid, Turned):
                 # A turned solid the union left apart, unwarned, where it is joined to the part (generated part 2211: a
                 # whole ball on a flared cone's side, the part held 58.2 mm3 twice over; a fuzz's socket on a cone's
-                # side, its bore sloping into its foot, 16 mm3): its seam turned about its axis, the same points, until
-                # it fuses (an eighth fused the ball on one machine, not on CI's: each turn a fifth of an eighth more,
-                # at most seven).
+                # side, its bore sloping into its foot, 16 mm3), or left out (a fuzz's cone on a cone's side, one of
+                # four, 14 mm3 short): its seam turned about its axis, the same points, until it fuses (an eighth fused
+                # the ball on one machine, not on CI's: each turn a fifth of an eighth more, at most seven).
                 for turn in range(1, 8):
-                    if len(solids(part)) <= len(solids(before)):
+                    if len(solids(part)) <= len(solids(before)) and not _left_out(before, part, tools[0]):
                         break
                     turned = replace(step.solid, seam=step.solid.seam + turn * math.pi / 20)
                     part = boolean(kind, [before], [_solid(replace(step, solid=turned))]).shape

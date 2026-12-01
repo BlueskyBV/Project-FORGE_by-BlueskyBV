@@ -24,8 +24,9 @@ its -end's disc or ring carried into what it stands on, a rod or a tube as wide,
 - **Said:** a lip curling out from its foot round a rod (its rim would
   touch it: a foot follows a sloping side or bore, test_v2_plan_curvedslope.py), its
   base's edges (it has none there, nor a joint to round instead, for now),
-  hollowed (not hollowable yet), one as wide as the rod; a knob's far end, wider than its foot,
-  takes nothing there; text there waits.
+  hollowed (not hollowable yet), one as wide as the rod; text there waits
+  (a knob's far end, wider than its foot, takes things:
+  test_v2_plan_curvedflare.py).
 - **Built and judged:** each passes its own spec's judge, the second
   kernel agreeing.
 - **The generator draws it:** a flange, a ring and a pulley on a dome
@@ -168,7 +169,6 @@ class Placed(unittest.TestCase):
         lettered = {"id": "r", "kind": "text", "words": [0], "text": {"text": "AB", "from": {"assumed": "so"}},
                     "height": _a(3), "depth": _a(0.5), "mode": {"choose": "engrave", "from": {"assumed": "so"}},
                     "on": {"item": "d", "face": "surface"}, "place": _place("surface", 30.0, None)}  # fmt: skip
-        into_knob = {**DEEP, "depth": _a(1)}
         for items, kinds, words in (
             ([ROD, _turned("side", profile=LIP)], ("unable",),
              "its foot's rim touching the side where its foot has no height"),
@@ -177,7 +177,6 @@ class Placed(unittest.TestCase):
             ([DOME, _turned(), {**SHELL, "of": "r", "thickness": _a(0.5)}], ("unable",),
              "Forge hollows blocks, cylinders, cones and balls for now, not a revolution"),
             ([ROD, _turned("side", profile=WIDE)], ("fault",), "r (30 mm across) is as wide as the round side it is on"),
-            ([DOME, _turned(profile=KNOB), into_knob], ("unable",), "its faces take nothing"),
             ([DOME, lettered], ("unable",), "cones, balls, extrusions and revolutions; not a text"),
         ):  # fmt: skip
             with self.subTest(words):

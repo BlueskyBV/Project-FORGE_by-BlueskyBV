@@ -267,6 +267,12 @@ class DrawKind:
         there (a cone's: revision 28, step 4's thirty-seventh part)."""
         return self.standing_truth(f, rod)
 
+    def far_flare(self, f: Feature) -> tuple[float, float]:
+        """Standing round a side, on a ball or on a cone, its far end wider than its foot (a cone's top: revision 28,
+        step 4's forty-first part): its foot's radius and its length, past which what is under its far end is its own
+        alone, down to its flank, as on a flat face (``_Flat.flare``); (0, 0) for none."""
+        return 0.0, 0.0
+
     def bore_taper(self, f: Feature) -> tuple[float, float, float] | None:
         """Where its foot follows its taper (:meth:`taper_foot`) and it has a ring's bore, the bore's, as its outer
         rim's (a revolution's: revision 28, step 4's fortieth part); None where not."""

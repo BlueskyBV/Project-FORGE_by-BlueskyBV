@@ -97,9 +97,6 @@ class Cone(SolveKind):
         """Its far end, where it stands round a side, on a ball or on a cone."""
         return "+end"
 
-    def far_over_foot(self, item: Item) -> bool:
-        return _size(item, "top_diameter") <= _size(item, "base_diameter") + EPS
-
     rises_by = ("length",)
     round = True
     axial = True

@@ -242,12 +242,6 @@ class SolveKind:
         """Its far face, standing round a side: the only one that takes anything there, for now."""
         return up
 
-    def far_over_foot(self, item: Item) -> bool:
-        """Whether its far face is all over its foot, standing round a side, on a ball or on a cone, so that it takes
-        things there (a cone wider at its top than its base: its far end's rim is over its own flare, not what it
-        stands on, and takes nothing there, for now)."""
-        return True
-
     #: Hollowed standing round a side, on a ball or on a cone, its hollow stays above the plane touching what it stands
     #: on at its point (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-sixth part); not a ball's, centred on it,
     #: nor a dome's, from its flat face.

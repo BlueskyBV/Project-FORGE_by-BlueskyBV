@@ -16,9 +16,9 @@ a side and on a cone's side it follows its taper: test_v2_plan_curvedcone.py).
 - **It stands where it says:** built, the part is material in a tube's
   wall 2 out of the dome and air in its bore; a cone's within its taper
   there and air past it, the ways worked out by hand.
-- **Said:** a cone wider at its top than its base stands there, its far end
-  taking nothing (its rim over its flare, not over what it stands on);
-  hollowed, its foot left open (it has none there); its joint rounded past its foot's side, over the crease onto
+- **Said:** a cone wider at its top than its base stands there (its far end
+  takes things: test_v2_plan_curvedflare.py); hollowed, its foot left open
+  (it has none there); its joint rounded past its foot's side, over the crease onto
   its own, waits (the thirty-third part), up it it is made.
 - **Built and judged:** each passes its own spec's judge, the second
   kernel agreeing.
@@ -124,7 +124,6 @@ class Placed(unittest.TestCase):
 
     def test_what_is_said(self) -> None:
         for items, kind, words in (
-            ([DOME, _cone(top=10.0), _hole({"u": MIDDLE, "v": MIDDLE})], "unable", "its faces take nothing, for now"),
             ([DOME, _cone(), {**SHELL, "of": "r", "open": {"faces": ["-end"], "from": {"assumed": "so"}}}], "fault",
              "its foot carried into it: it has no -end to leave open"),
             # Its joint rounded past its foot's side, 0.322 mm high (25 - sqrt(25^2 - 4^2)), over the crease onto its

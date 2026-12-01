@@ -4692,6 +4692,51 @@ each designed when it is reached:
    construction); `test_v2_plan_curvedrevolution.py` says a lip curling out
    waits there, where a ring whose bore slopes did.
 
+41. *The far end wider than the foot, round a side, on a ball and a cone
+   (designed and built 1 December 2026).* The far end of a cone wider at
+   its top than its base, or of a revolution wider at its +end than its
+   -end (a knob), standing round a round side, on a ball's or a dome's
+   surface or on a cone's side, takes things, where it took nothing (its
+   rim over its own flare, not over what it stands on: cone.md;
+   revolution.md). The material under it is as on a flat face: a cone's
+   own falling away past its base's radius to nothing at its rim, what it
+   stands on's under it within its base alone (the solver's `Taper`, kept
+   where `_curved_footed` set none; the judge's `Over` of its `Taper` and
+   the side's, `_far`, a cone's `under_far` on a ball or a cone); a
+   revolution's its outline's own line by line, what it stands on's where
+   the line runs right down through it (the solver's turned depth model,
+   kept with the side's material, where it held the least over all of it;
+   the judge's `Turned`). `far_over_foot` is gone from both programs. The
+   generator keeps a flared cone's top so there (`_Flat.flare`, each kind's
+   `far_flare`), though its streams draw no flared cone there yet. The
+   exact model (`tests/v2_truth_occ.py`) makes again a turned solid its
+   union leaves out of what it makes, not only apart (`_left_out`: of 200
+   points spread through the box round it, one in it and not in the part
+   before that isn't in the part after; a fuzz's four cones round a cone,
+   one left out, 14 mm3 short).
+   Of seeds 0 to 499, none changes.
+   A fuzz of this part (cones, most flared, round rods and tubes, on cones
+   and cones on blocks, on domes and balls on blocks, hollowed hosts or
+   not, a hole into what they stand on before or after them, and into
+   their top, two to four in a circle now and then): 257 parts of 300
+   seeds drawn (162 with a hole into the cone's top), every one solved
+   where drawn, judged, built and graded as its own shape; one had failed,
+   before the exact model's `_left_out` (168, above).
+   The guide: GUIDE_VERSION 67.
+   Tests: `tests/test_v2_plan_curvedflare.py` (a hole into a flared cone's
+   top round a rod, on through it into the rod, through everything, off
+   its middle into its flare, on a dome and on a cone; into a knob's top
+   round a rod, on through it, off its middle into its overhang, on a dome
+   and on a cone: placed alike, built and judged, the second kernel
+   agreeing; the material under it each program's way, worked out by hand;
+   a hole deeper than its flare or its overhang there said; the
+   generator's flared tops round a rod, on a dome and on a cone, their
+   flare, as their own shape); `test_v2_plan_curvedtube.py` and
+   `test_v2_plan_curvedrevolution.py` no longer say a flared cone's or a
+   knob's far end takes nothing there; `test_v2_plan_curvedcone.py` (the
+   fuzz's four cones round a cone, the exact model whole).
+   `.github/test_seconds.txt`: the new file estimated.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

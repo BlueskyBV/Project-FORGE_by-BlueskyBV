@@ -30,9 +30,10 @@ may be the wider one; a `top_diameter` of 0 makes a point.
   but run along it (where it meets it and where it would come out of it
   again less than 0.1 mm apart), and waits (UNABLE). Its
   `+end` takes things as a
-  cylinder's does there, where it is no wider than its base; wider (its
-  rim over its own flare, not over what it stands on), it takes nothing
-  there, for now, nor does its side. Hollowed, it is hollowed as on a flat
+  cylinder's does there; wider than its base, the material under it past
+  its base's radius is its own alone, falling away to its rim, as on a flat
+  face (V2-stage4b-0c.md 3.5, revision 28, step 4's forty-first part:
+  it took nothing there). Its side takes nothing there, for now. Hollowed, it is hollowed as on a flat
   face (shell.md; revision 28, step 4's thirty-sixth part).
   Its foot's side, carried down to the ball, meets its own at a crease
   round its base: a rounding of its joint runs up that side no further

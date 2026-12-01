@@ -17,9 +17,11 @@ from forge_checks.place import (
     FlatFace,
     Hollow,
     Material,
+    Over,
     PlaceError,
     RoundCone,
     Solid,
+    Taper,
     Vec,
     _add,
     _Layout,
@@ -44,6 +46,17 @@ class Cone(PlaceKind):
     def goes_on_ball(self) -> bool:
         return True
 
+    def under_far(self, item: Item, far: FlatFace, extra: float) -> Material:
+        """Its own height under its far end standing on a ball or on a cone, and ``extra`` more of what it stands on;
+        wider at its top than its base, its own falling away past its base, what it stands on's within its base alone,
+        as on a flat face (revision 28, step 4's forty-first part: its far end there took nothing)."""
+        length = _mm(item, "length")
+        base, top = _mm(item, "base_diameter") / 2, _mm(item, "top_diameter", zero=True) / 2
+        if top <= base + TOL:
+            return Solid(length + extra)
+        own = Taper(far.outline.centre, base, top, length)
+        return Over(own, (Outline.disc(base, far.outline.centre),), Solid(extra)) if extra > 0.0 else own
+
     def taper_foot(self, item: Item) -> tuple[float, float, float] | None:
         """Round a side or on a cone's side, its foot follows its taper, one cone with it (as wide as its base, its rim
         touched them along their axis, where its foot had no height)."""
@@ -54,9 +67,6 @@ class Cone(PlaceKind):
     def far(self, up: str) -> str:
         """Its far end, where it stands round a side, on a ball or on a cone."""
         return "+end"
-
-    def far_over_foot(self, item: Item) -> bool:
-        return _mm(item, "top_diameter", zero=True) <= _mm(item, "base_diameter") + TOL
 
     axial = True
     joined_by_end = True

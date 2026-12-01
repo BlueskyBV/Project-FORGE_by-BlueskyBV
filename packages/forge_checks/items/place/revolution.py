@@ -76,12 +76,6 @@ class Revolution(PlaceKind):
         """Its far end, where it stands round a side, on a ball or on a cone."""
         return "+end"
 
-    def far_over_foot(self, item: Item) -> bool:
-        """Its +end no wider than its -end (its rim over its own flare, else: as a cone's)."""
-        section = section_of(item)
-        top, bottom = _turned_end(section, True), _turned_end(section, False)
-        return top is not None and bottom is not None and top[2] <= bottom[2] + TOL
-
     def under_far(self, item: Item, far: FlatFace, extra: float) -> Material:
         """Its outline's own under its +end (:class:`Turned`), ``extra`` more where the line there runs right down
         through it."""

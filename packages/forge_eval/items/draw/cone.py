@@ -54,6 +54,12 @@ class Cone(DrawKind):
         thirty-seventh part)."""
         return _standing_round(f, side, index, part, strict)
 
+    def far_flare(self, f: Feature) -> tuple[float, float]:
+        """Wider at its top than its base, standing round a side, on a ball or on a cone, its top's material past its
+        base's radius its own alone (revision 28, step 4's forty-first part)."""
+        s = f.sizes
+        return (s["base_diameter"] / 2, s["length"]) if s["top_diameter"] > s["base_diameter"] else (0.0, 0.0)
+
     def taper_foot(self, f: Feature) -> tuple[float, float, float] | None:
         s = f.sizes
         return s["base_diameter"] / 2, s["top_diameter"] / 2, s["length"]

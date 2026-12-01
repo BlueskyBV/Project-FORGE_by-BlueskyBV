@@ -30,7 +30,9 @@ one cone with it, carried down until it meets the side all round. On a ball its 
   kernel agreeing.
 - **The generator draws it:** round a rod at 30 and 90 degrees, come to a
   point, flared, steep, round a tube (steep too), on a cone and three round
-  one, as its own shape, where the solver places it.
+  one, four round another (a fuzz's, the exact model's union leaving one
+  out till it turned its seam), as its own shape, where the solver places
+  it.
 """
 
 from __future__ import annotations
@@ -273,7 +275,12 @@ class TheGeneratorDrawsIt(unittest.TestCase):
             return Feature("i0", "cone", sizes, ("body", "side"), None, {}, None, {"z": Position("centred")}, angle,
                            pattern)  # fmt: skip
 
-        return [(rod, on(tapered, 30.0)), (rod, on(tapered, 90.0)), (rod, on(pointed, 30.0)), (rod, on(flared, 30.0)),
+        # A fuzz's: four round a cone, the exact model's union leaving one out (14 mm3 short) till it turned its seam
+        # (tests/v2_truth_occ.py).
+        wide = Feature("body", "cone", {"base_diameter": 36.0, "top_diameter": 29.0, "length": 44.0})
+        four = Feature("i0", "cone", {"base_diameter": 5.0, "top_diameter": 1.0, "length": 6.8}, ("body", "side"), None,
+                       {}, None, {"z": Position("offset", 6.5)}, 129.0, Pattern("circle", {}, {"count": 4}))  # fmt: skip
+        return [(wide, four), (rod, on(tapered, 30.0)), (rod, on(tapered, 90.0)), (rod, on(pointed, 30.0)), (rod, on(flared, 30.0)),
                 (rod, on(steep, 30.0)), (tube, on(tapered, 45.0)), (tube, on(steep, 10.0)), (cone, on(tapered, 30.0)),
                 (cone, on(tapered, 10.0, Pattern("circle", {}, {"count": 3})))]  # fmt: skip
 
