@@ -47,7 +47,8 @@ class Sphere(SolveKind):
         """A ball or a dome stands round a round side, on a ball's surface and on a cone's side (V2-stage4b-0c.md 3.5,
         revision 28, step 4's thirty-third part): a ball centred on its point; a dome on a ball as a boss there does,
         round a side and on a cone's side its foot following its curve, the ball it is half of (its thirty-eighth
-        part: its flat face's rim had touched them along their axis). Its surface takes nothing there, for now."""
+        part: its flat face's rim had touched them along their axis). Its surface takes things there as standing on a
+        face, above its equator (its forty-fourth part: placement._stood_surface)."""
         return True
 
     @property

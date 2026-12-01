@@ -4815,6 +4815,62 @@ each designed when it is reached:
    solver places it and as its own shape).
    `.github/test_seconds.txt`: that file estimated again.
 
+44. *A ball's or a dome's surface round a side, on a ball and a cone takes
+   things (designed and built 1 December 2026).* A ball or a dome standing
+   round a round side (from outside it: in a tube's bore it waits), on a
+   ball's or a dome's surface or on a cone's side has its surface take
+   things as one standing on a face does (sphere.md; place.md), where it
+   took nothing (its thirty-third part): placed on as with it standing
+   upright (round a side and on a cone's side, at the frame axis at or
+   below its angle; on a ball, at its pole), then moved with it, as what is
+   on a turned item's ball is (the solver's and the judge's surface kept,
+   moved by its `local` motion: `_stood_surface`); above its equator (a
+   ball's lower half, a dome's carried foot, in what it stands on: what
+   reaches below it runs into what the ball stands on, a fault), nothing
+   right through it (it stands on no flat face: UNABLE, as on a moved one),
+   a hole past its centre or through everything as on a face. The planner,
+   the oracle and the compiler already made and held what is on a moved
+   ball; a pocket cut into a round side, a ball or a cone has a last
+   construction now, as a hole there has, its round tools turned about
+   their axes, an eighth of a turn (a hole's from a ball's surface so too:
+   `turned_by`): a fuzz's round pocket on each of four balls round a tube,
+   made upright and moved, its seam where OpenCascade puts it, left the one
+   at 120 degrees held 1.05e-4 mm loosely, and turned a quarter, those at
+   30 and 210. What stands on a ball or a cone is cut by it as the part has
+   it, seen from where it is placed before it is moved; one moved with what
+   it stands on was taken from where it stood upright
+   (`forge_plan.tools._back`: a fuzz's post on a dome on a ball seated on a
+   block, its foot cut by a ball 3.3 mm off, a sliver of it left out; a
+   boss on a ball on a cone, cut off it). The generator keeps that surface
+   (each kind's `stood_surface`, a ball's and a dome's; `_Ball.oriented`,
+   its frame as it stands, its axes named as upright), and what it draws on
+   a ball's surface goes there too.
+   Of seeds 0 to 499, 24, 78, 156, 163, 270, 325, 329 and 397 change
+   (holes, a slot, cylinders and a tab on balls and domes round rods and
+   tubes and on a dome), each passing the exit harness.
+   A fuzz of this part (balls and domes round rods and tubes, on cones and
+   cones on blocks, on domes and balls on blocks, hollowed hosts or not, a
+   hole into what they stand on before or after them, and on their surface
+   a hole, one past their centre, a boss, a post or a round pocket, two to
+   four in a circle now and then): 359 parts of 600 seeds drawn, every one
+   solved where drawn, judged, built and graded as its own shape; five had
+   failed, before the pocket's last construction (71) and the planner's
+   ball moved as the part has it (328, 373, 410, 437).
+   The guide: GUIDE_VERSION 68.
+   Tests: `tests/test_v2_plan_curvedsurface.py` (a hole and a boss on a
+   ball round a rod, on a dome and on a cone, a hole into a dome on a dome,
+   into each of four balls round a rod, one past the ball's centre, one
+   through everything: placed alike, built and judged, the second kernel
+   agreeing; the hole's point round the rod worked out by hand; one below
+   its equator and one right through it said; the fuzz's four pockets,
+   built in their last construction, and its post on a dome on a ball; the
+   generator's balls and domes, their surface kept as they stand, a hole
+   and a boss on each, where the solver places them and as their own
+   shape); `test_v2_plan_curvedball.py` no longer says their surface takes
+   nothing, `test_v2_plan_curveddome.py` says so of a dome in a tube's bore
+   alone.
+   `.github/test_seconds.txt`: the new file estimated.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

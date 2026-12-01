@@ -4035,9 +4035,13 @@ def _body(item: Item, layout: _Layout, index: int, host: tuple[str, int, str] | 
             layout.close(key, joined, f"it is joined to {host[0]} by this face")
     if on_side:
         # Its far face and its flat sides from its point out (its box's), clear of the side where its foot follows
-        # the curve below them; its other faces take nothing, for now.
+        # the curve below them, a boss's round side so; from outside the side, a ball's or a dome's surface as standing
+        # on a face (revision 28, step 4's forty-fourth part: above its equator, nothing right through it). It has no
+        # other face.
         far = entry.far(up)
         for name, found in list(layout.faces[key].items()):
+            if isinstance(found, RoundBall) and found.standing and isinstance(face, RoundSide) and face.outward:
+                continue  # in a bore, it takes nothing, for now
             if name != far and not (isinstance(found, FlatFace) and up[1] in found.axes) \
                     and not (isinstance(found, RoundSide) and found.outward and found.axis == up[1]):  # fmt: skip
                 layout.close(
@@ -4047,8 +4051,9 @@ def _body(item: Item, layout: _Layout, index: int, host: tuple[str, int, str] | 
                 )
     if on_ball:
         # On a ball's or a dome's surface, placed as at its pole: its far face takes things, the least material along
-        # its axis under all of it (V2-stage4b-0c.md 3.5, revision 28, step 1); its other faces, and those of what
-        # stands on a cone's side, take nothing, for now.
+        # its axis under all of it (V2-stage4b-0c.md 3.5, revision 28, step 1); its sides from its point out, and a
+        # ball's or a dome's surface as standing on a face (its forty-fourth part), so on a cone's side too. It has no
+        # other face.
         where = "a cone's side" if isinstance(face, RoundCone) else "a ball's surface"
         far = entry.far(up)
         for name in list(layout.faces[key]):
@@ -4061,6 +4066,8 @@ def _body(item: Item, layout: _Layout, index: int, host: tuple[str, int, str] | 
             if (isinstance(found, FlatFace) and up[1] in found.axes) \
                     or (isinstance(found, RoundSide) and found.outward and found.axis == up[1]):  # fmt: skip
                 continue  # its sides from its point out, clear of what it stands on where its foot follows the curve
+            if isinstance(found, RoundBall) and found.standing:
+                continue  # as standing on a face, moved with it
             layout.close(key, name, f"it stands on {where}: its faces take nothing, for now")
     if item.id in layout.shells:
         if on_side or on_ball:

@@ -33,7 +33,10 @@ there, where its foot has no height: there its foot follows its own curve
 instead, the ball it is half of, centred on its point as a ball there is,
 what of it is outside what it stands on joined to it (V2-stage4b-0c.md
 3.5, revision 28, step 4's thirty-eighth part). Its
-surface takes nothing there, and hollowed it waits, for now; it has no
+surface takes things there as one standing on a face does, above its
+equator, placed on as with it standing upright and moved with it, nothing
+right through it (V2-stage4b-0c.md 3.5, its forty-fourth part; in a tube's
+bore, not yet); hollowed it waits, for now; it has no
 `bottom` edges there (its foot carried in: they are asked about), and its
 `joint` is where its surface, or a dome's carried foot, meets what it
 stands on.

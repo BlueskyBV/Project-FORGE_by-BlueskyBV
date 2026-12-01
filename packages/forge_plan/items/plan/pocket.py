@@ -7,6 +7,7 @@ pocket's branches here (V2-stage4b-0b.md, 7).
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING
 
 from forge_spec.draft import Item
@@ -201,6 +202,17 @@ class Pocket(CutPlan):
         if not isinstance(face, FlatFace):
             raise PlanError(f"a {item.kind} goes into flat faces, round sides and balls' surfaces only", item=item.id)
         return [_pocket(chain, item, copy, face, mouth, far)]
+
+    def turned_by(self, ctx: Context, item: Item) -> tuple[float, float]:
+        """Cut into a round side, a ball or a cone, an eighth of a turn, as a hole there is (5.7): a fuzz's round
+        pocket on each of four balls round a tube, made upright and moved, its seam where OpenCascade puts it, left
+        one held 1.05e-4 mm loosely; a quarter turn, two others (V2-stage4b-0c.md 3.5, revision 28, step 4's
+        forty-fourth part). A quarter turn elsewhere."""
+        if any(copy.host is not None and isinstance(ctx.face(copy), (SideFace, BallFace, ConeFace))
+               for copy in ctx.layout.instances.get(item.id, [])):  # fmt: skip
+            half = math.sqrt(0.5)
+            return half, half
+        return 0.0, 1.0
 
     def into_round_side(self, ctx: Context, item: Item) -> bool:
         """Its definition's tool touches the side along the line through its point: carried first (5.2)."""

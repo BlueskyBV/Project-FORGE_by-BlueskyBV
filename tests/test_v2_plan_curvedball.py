@@ -16,8 +16,8 @@ it stands on; a dome as a boss there does, its flat face's disc carried into the
   ball and air past it; on a hollowed dome, the dome's hollow is air where
   the ball's lower half would reach into it (it fills no hollow: what of it
   is outside what it stands on, as a boss's foot is).
-- **Said:** anything into a ball standing there, or
-  the ball hollowed (its hollow below its foot's plane), waits; a ball as wide as the rod is a fault; the
+- **Said:** the ball hollowed (its hollow below its foot's plane) waits
+  (things on its surface: test_v2_plan_curvedsurface.py); a ball as wide as the rod is a fault; the
   bottom edges of what stands there are asked about (its foot carried into
   it, it has no base: a cylinder's was a planner's error).
 - **Edges with its base:** a cylinder's both ends, a block's every edge, a
@@ -141,11 +141,7 @@ class Placed(unittest.TestCase):
                 self.assertEqual(compare_layouts(place(report.spec), solve(report.spec)), ())
 
     def test_what_is_said(self) -> None:
-        hole = {"id": "h", "kind": "hole", "words": [0], "diameter": _a(1), "depth": _a(2),
-                "on": {"item": "r", "face": "surface"}, "place": {"latitude": _a(60, "deg"), "angle": _a(0, "deg")}}  # fmt: skip
         for items, kinds, words in (
-            ([DOME, _ball(), hole], ("unable",), "r stands on a ball's surface: its faces take nothing, for now"),
-            ([ROD, _ball("side"), hole], ("unable",), "r stands round a side: only its far face and its flat sides"),
             ([DOME, _ball(), {**SHELL, "of": "r", "thickness": _a(1)}], ("unable",),
              "Forge hollows a ball or a dome standing on a flat face, for now"),
             ([ROD, _ball("side", across=40.0)], ("fault",), "is as wide as the round side it is on"),

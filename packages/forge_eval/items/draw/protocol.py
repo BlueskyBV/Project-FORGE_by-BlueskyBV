@@ -54,7 +54,7 @@ from forge_eval.generator import (
     _turned_sides,
     outline_of,
 )
-from forge_eval.truth import Copy, Outline2, Prism, Pushed, Step, Turned
+from forge_eval.truth import Copy, Outline2, Prism, Pushed, Step, Turned, Vec
 
 
 class DrawKind:
@@ -276,6 +276,13 @@ class DrawKind:
         """Whether every line down through its far end there runs right through it to its foot, so that what it stands
         on is under it too (a revolution's where its +end is all over its foot's stem)."""
         return True
+
+    def stood_surface(self, f: Feature, key: tuple[str, int, str], p: Array, up: str,
+                      oriented: tuple[Vec, Vec, Vec], part: _Part) -> None:  # fmt: skip
+        """Standing round a side, on a ball or on a cone, its ball's surface kept, which takes things (a ball's, a
+        dome's: revision 28, step 4's forty-fourth part), centred on its point ``p``, named as upright along ``up``,
+        ``oriented`` as it stands; none, of a kind with no such surface."""
+        return None
 
     def far_flare(self, f: Feature) -> tuple[float, float]:
         """Standing round a side, on a ball or on a cone, its far end wider than its foot (a cone's top: revision 28,

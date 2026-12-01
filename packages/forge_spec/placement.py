@@ -4623,8 +4623,8 @@ def _place_on_hosts(item: Item, placed_item: Item, on: On, hosts: list[tuple[int
         if moved:
             placed = replace(placed, origin=inst.origin)  # its point on the face, where its foot was
             _behind_closed(item, placed, up, behind, layout)
-        if isinstance(_host_face(inst, layout), SideFace):
-            _round_footed(item, layout, (item.id, placed.index), up)
+        if isinstance(host_side := _host_face(inst, layout), SideFace):
+            _round_footed(item, layout, (item.id, placed.index), up, host_side.outward)
         elif isinstance(_host_face(inst, layout), (BallFace, ConeFace)):
             _curved_footed(item, layout, (item.id, placed.index), _host_face(inst, layout), up)
         if motion is not None:
@@ -5187,8 +5187,9 @@ def _curved_footed(item: Item, layout: Layout, key: tuple[str, int], face: Face 
     """A boss or a post standing on a ball's surface or a cone's side (item 3b's second and third steps). On a ball's
     or a dome's surface its far face takes things (V2-stage4b-0c.md 3.5, revision 28, step 1): placed on as at the
     ball's pole, then moved, the material under it the least along its axis over all of it, its own height and the
-    ball's (each kind's ``under_far``, :func:`_ball_under`). Its other faces, and those of what stands on a cone's side, take nothing, for
-    now."""
+    ball's (each kind's ``under_far``, :func:`_ball_under`). Its sides from its point out take things (step 3), and a
+    ball's or a dome's surface, as standing on a face (its forty-fourth part: :func:`_stood_surface`); its other faces,
+    none (a guard)."""
     where = "a cone's side" if isinstance(face, ConeFace) else "a ball's surface"
     up = up if isinstance(face, (BallFace, ConeFace)) else ""  # as it stands placed on, before it is moved
     far = SOLVE[item.kind].far_face(up) if up else None
@@ -5210,6 +5211,8 @@ def _curved_footed(item: Item, layout: Layout, key: tuple[str, int], face: Face 
             continue
         if up and _clear_sides(found, up):
             continue  # its sides from its point out, clear of what it stands on where its foot follows the curve
+        if _stood_surface(found):
+            continue
         layout.close(key, name, "unable", f"{item.id} stands on {where}: its faces take nothing, for now")
 
 
@@ -5220,6 +5223,14 @@ def _clear_sides(face: Face, up: str) -> bool:
     step 3)."""
     return (isinstance(face, FlatFace) and up[1] in face.axes) or (
         isinstance(face, SideFace) and face.outward and face.axis == up[1])
+
+
+def _stood_surface(face: Face) -> bool:
+    """Whether a face of what stands round a side, on a ball or on a cone is a ball's or a dome's surface (revision 28,
+    step 4's forty-fourth part): it takes things as standing on a face, placed on as it stands upright, then moved with
+    it (its ``local``), above its equator (it is ``standing``: a ball's lower half, a dome's carried foot, in what it
+    stands on), nothing right through it (it stands on no flat face: ``_through_standing_dome``)."""
+    return isinstance(face, BallFace) and face.standing
 
 
 def _ball_under(item: Item, face: BallFace, layout: Layout) -> float:
@@ -5334,17 +5345,22 @@ def _stands_on_a_ball(item_id: str, layout: Layout) -> bool:
     return False
 
 
-def _round_footed(item: Item, layout: Layout, key: tuple[str, int], up: str) -> None:
+def _round_footed(item: Item, layout: Layout, key: tuple[str, int], up: str, outward: bool = True) -> None:
     """A feature standing round a side: its far face and its flat sides take things (place.md, "Round a side").
 
     Its box stays the box from its point, as its height is measured, and its
     flat sides are that box's: from its point out, wholly clear of the side
     it stands on, where its foot follows the curve below them
-    (docs/definitions/frame.md). Its other faces (a boss's round side) take
-    nothing, for now.
+    (docs/definitions/frame.md); a boss's round side so too (revision 28,
+    step 3), and, from outside the side (``outward``), a ball's or a dome's
+    surface, as standing on a face (its forty-fourth part:
+    :func:`_stood_surface`; in a bore it takes nothing, for now). It has no
+    other face (a guard).
     """
     far = SOLVE[item.kind].far_face(up)
     for name, face in list(layout.faces.get(key, {}).items()):
+        if outward and _stood_surface(face):
+            continue
         if name != far and not _clear_sides(face, up):  # a guard: none other (revision 28, step 3)
             layout.close(key, name, "unable",
                          f"{item.id} stands round a side: only its far face and its flat sides take anything, "

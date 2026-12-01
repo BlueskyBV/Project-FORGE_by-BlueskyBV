@@ -665,15 +665,34 @@ def _on_ball(chain: Chain, ctx: Context, item: Item, copy: Instance, face: BallF
     ball = chain.sphere(_id(item.id, k, "ball"), face.centre, 2 * face.radius, item=item.id)
     if copy.host is not None:  # turned as the ball it is on is made (forge_plan.seams): its foot on the same surface
         ball = chain.seamed(ball, (copy.host[0], copy.host[1]), item=item.id)
-    placed = ctx.layout.instances.get(item.id, [])
-    moved = placed[k] if k < len(placed) else None
-    if moved is not None and moved.frame is not None:
-        back = moved.frame.inverse()
-        ball = chain.step(f"{ball}.back", "transform", transform_params(back), item=item.id, inputs=(ball,))
+    ball = _back(chain, ctx, item, copy, ball)
     tool = chain.boolean(_id(item.id, k, "on_ball"), "subtract", [prism, ball], item=item.id)
     chain.add_box(Box(lo, hi, item.id, k))
     chain.carried.add((item.id, k))
     return tool
+
+
+def _back(chain: Chain, ctx: Context, item: Item, copy: Instance, made: str) -> str:
+    """The ball or the cone an item standing on it is cut by, made as its face is kept (upright, where what it is on
+    is moved: its ``local``), then moved as the part has it, then back to where ``copy`` is placed before it is moved
+    (:mod:`.moved`). A ball or a cone moved with what it stands on (a dome on a ball, its surface taking things:
+    V2-stage4b-0c.md 3.5, revision 28, step 4's forty-fourth part) was taken back from where it stood upright, not
+    from where the part has it: a fuzz's post on a dome on a ball, its foot cut by a ball 3.3 mm off."""
+    from .moved import transform_params
+
+    assert copy.host is not None
+    host, index, name = copy.host
+    local = getattr(ctx.layout.faces.get((host, index), {}).get(name), "local", None)
+    placed = ctx.layout.instances.get(item.id, [])
+    k = copy.index
+    moved = placed[k] if k < len(placed) else None
+    if moved is None or moved.frame is None:
+        return made if local is None else chain.step(f"{made}.moved", "transform", transform_params(local),
+                                                     item=item.id, inputs=(made,))  # fmt: skip
+    back = moved.frame.inverse()
+    if local is not None:
+        back = back.after(local)
+    return chain.step(f"{made}.back", "transform", transform_params(back), item=item.id, inputs=(made,))
 
 
 def _on_cone(chain: Chain, ctx: Context, item: Item, copy: Instance, face: ConeFace) -> str:
@@ -714,11 +733,7 @@ def _on_cone(chain: Chain, ctx: Context, item: Item, copy: Instance, face: ConeF
                       face.length, item=item.id)  # fmt: skip
     if copy.host is not None:  # turned as the cone it is on is made (forge_plan.seams): its foot on the same surface
         cone = chain.seamed(cone, (copy.host[0], copy.host[1]), item=item.id)
-    placed = ctx.layout.instances.get(item.id, [])
-    moved = placed[k] if k < len(placed) else None
-    if moved is not None and moved.frame is not None:
-        back = moved.frame.inverse()
-        cone = chain.step(f"{cone}.back", "transform", transform_params(back), item=item.id, inputs=(cone,))
+    cone = _back(chain, ctx, item, copy, cone)
     tool = chain.boolean(_id(item.id, k, "on_cone"), "subtract", [prism, cone], item=item.id)
     chain.add_box(Box(lo, hi, item.id, k))
     chain.carried.add((item.id, k))

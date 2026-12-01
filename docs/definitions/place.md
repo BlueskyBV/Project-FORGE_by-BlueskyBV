@@ -336,7 +336,10 @@ an angle round it.
   cut right through comes out on the side across. Positions on a side are
   along its own axes, from its edges and its middle, its edge towards the
   rod at its point's level. A boss's round side, from its point out, takes
-  things as a round side does (revision 28, step 3).
+  things as a round side does (revision 28, step 3); a ball's or a dome's
+  surface, from outside the side, as one standing on a face does, above
+  its equator, placed on as with it standing upright and moved with it,
+  nothing right through it (its forty-fourth part; in a bore, not yet).
 - A block stands there as a post does, a cylinder as a boss does, its
   axis out along the radius (block.md, cylinder.md; revision 28, step 4's
   thirtieth part); a tube so too (tube.md; its thirty-second part), and
@@ -432,7 +435,8 @@ pole**:
 - It is placed as at the pole, then turned about the ball's centre, down to
   its latitude and round to its angle; a boss's or a post's far face and
   its sides, from its point out, take things, placed on as with it at the
-  pole, then moved with it (revision 28, steps 1 and 3). A hole right
+  pole, then moved with it (revision 28, steps 1 and 3), and a ball's or a
+  dome's surface as one standing on a face (its forty-fourth part). A hole right
   through its far face, on its axis, goes through its height to the ball
   and on as a hole there along that axis goes (below; on a hollowed ball,
   into its hollow), on a cone so too (revision 28, step 4); off its axis,
@@ -509,7 +513,10 @@ along the cone's axis and an angle round it.
   slope. It is placed as at the frame axis at or below its angle, standing
   out along the radius there, then leaned with the slope about the line
   through its point round the cone, then turned with the side about its
-  axis by the rest; its faces take nothing, for now. Its foot is carried
+  axis by the rest; its far face and its sides, from its point out, take
+  things, placed on as with it there, then moved with it, and a ball's or a
+  dome's surface as one standing on a face (revision 28, steps 2 and 3;
+  step 4's forty-fourth part). Its foot is carried
   into the cone twice as far as the side falls away under its farthest
   reach from its point, there where the cone is narrowest under it (the
   side's curve round it, square to its slope, has that radius over the

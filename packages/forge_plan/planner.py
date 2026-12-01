@@ -301,10 +301,13 @@ def _item_constructions(ctx: Context, item: Item) -> tuple[Construction, ...]:
         # Carried first, the definition's after: each pair of all at once and one by one swapped. Through the next face
         # too: its definition's end touches the face it first comes out of, by what that means.
         found = [found[i ^ 1] for i in range(len(found))]
-    if PLAN[item.kind].goes_round_side or (PLAN[item.kind].round_section and _stands_round(ctx, item)):
+    if PLAN[item.kind].goes_round_side or (PLAN[item.kind].round_section and _stands_round(ctx, item)) \
+            or (PLAN[item.kind].flat_round and _cut_into_curved(ctx, item)):  # fmt: skip
         # A hole, or a round body standing round a side or on a cone's side (V2-stage4b-0c.md 3.5, revision 28, step
-        # 4's fortieth part: a socket round a rod at 10.5 degrees, its union warned of a self-intersection): its
-        # definition's, its round tools turned about their axes, last.
+        # 4's fortieth part: a socket round a rod at 10.5 degrees, its union warned of a self-intersection), or a
+        # pocket cut into a round side, a ball or a cone (its forty-fourth part: a fuzz's round pocket on each of four
+        # balls round a tube, OpenCascade holding the part 1.05e-4 mm loosely): its definition's, its round tools
+        # turned about their axes, last.
         definition = found[0] if found[0].name == "flush" else found[1]
         found.append(_turned(definition, PLAN[item.kind].turned_by(ctx, item)))
     return tuple(found)
@@ -319,6 +322,12 @@ def _stands_round(ctx: Context, item: Item) -> bool:
         if (isinstance(face, SideFace) and face.outward) or isinstance(face, ConeFace):
             return True
     return False
+
+
+def _cut_into_curved(ctx: Context, item: Item) -> bool:
+    """Whether a copy of ``item`` is cut into a round side, a ball's surface or a cone's side."""
+    return any(copy.host is not None and isinstance(ctx.face(copy), (SideFace, BallFace, ConeFace))
+               for copy in ctx.layout.instances.get(item.id, []))  # fmt: skip
 
 
 def _turned(made: Construction, turn: tuple[float, float]) -> Construction:

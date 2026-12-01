@@ -754,11 +754,16 @@ class _Ball:
     #: over its flat face its hollow begins (0: open there).
     inner: float = 0.0
     floor: float = 0.0
+    #: Standing round a side, on a ball or on a cone (revision 28, step 4's forty-fourth part): its frame as it stands
+    #: there, ``up`` and its axes named as with it standing upright before it is moved (as the solver places on it).
+    oriented: tuple[Vec, Vec, Vec] | None = None
 
     @functools.cached_property
     def frame(self) -> _FaceFrame:
         """Its centre; ``u`` its zero meridian's way out at its equator, ``v`` a quarter round its pole, ``n`` its pole's
         way."""
+        if self.oriented is not None:
+            return _FaceFrame(self.centre, *self.oriented)
         u, v = TURN_AXES[self.up[1]]
         return _FaceFrame.of_names(self.centre, "+" + u, self.up[0] + v, self.up)
 
@@ -2931,6 +2936,15 @@ def _standing_round(f: Feature, side: _Round, index: int, part: _Part, strict: b
             _profile_far(f, (f.id, copy_index, "+end"), p, u, (_v(solid.first), _v(solid.second)), _flat_axes(up),
                          oriented, entry.far_material(f), part)  # fmt: skip
             continue
+        c_t, s_t = _cos_sin(a - below)
+
+        def turned(d: Array, c_t: float = c_t, s_t: float = s_t) -> Array:
+            """An upright direction as it stands: turned with the side about its axis by the rest, and leaned."""
+            al, be, ga = (float(fv.matmul(d, x)) for x in (zero, quarter, w_up))
+            d = (al * c_t - be * s_t) * zero + (al * s_t + be * c_t) * quarter + ga * w_up + 0.0
+            return leaned(d) if side.leans else d
+
+        _stood_surface(f, copy_index, p, up, turned, part)
         # Only its far face takes anything (place.md, for now), over its own height.
         fa = _flat_axes(up)
         if entry.round_foot:  # its far end round (a disc, a ring), or none (a cone's point, a ball)
@@ -3370,6 +3384,7 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
             lo, hi = bounds(replace(solid, low=0.0))
             part.kept.append((f"{f.id} on {host}'s surface", lo - GAP / 2, hi + GAP / 2, f.id))
             _ball_far(f, copy_index, p, (out, east, south), ball, latitude, (h1, h2), reach, part)
+            _stood_surface(f, copy_index, p, ball.up, functools.partial(_ball_moved, ball, ways=(out, east, south)), part)
         meridian, east_name = TURN_AXES[ball.up[1]]
         made.append(Copy(f.id, copy_index, ball.key, _t(p), _t(out),
                          None if cut and not floored else (east_name, meridian)))  # fmt: skip
@@ -3380,9 +3395,13 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
 def _ball_way(ball: _Ball, axis: str, ways: tuple[Array, Array, Array]) -> Array:
     """The way the part's ``axis`` points as at a ball's pole, moved down to a copy's point (its way out, east and south
     there: ``ways``), as the solver moves what stands there (:func:`_ball_far`)."""
+    return _ball_moved(ball, _v(unit_of("+" + axis)), ways)
+
+
+def _ball_moved(ball: _Ball, e: Array, ways: tuple[Array, Array, Array]) -> Array:
+    """A direction as at a ball's pole, moved down to a copy's point (:func:`_ball_way`)."""
     out, east, south = ways
     frame = ball.frame
-    e = _v(unit_of("+" + axis))
     return (float(fv.matmul(e, frame.u)) * south + float(fv.matmul(e, frame.v)) * east
             + float(fv.matmul(e, frame.n)) * out + 0.0)  # fmt: skip
 
@@ -3800,6 +3819,8 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
         axes = (next(x for x in "xyz" if x not in (up[1], cone.axis)), cone.axis)
         if not cut:
             _cone_far(f, copy_index, p, (normal, around, slant), cone, below, axes, (h1, h2), part)
+            way = _cone_way(cone, a, (normal, around, slant))
+            _stood_surface(f, copy_index, p, up, way, part)
         elif floored and entry.curved_floor and not through and f.depth is not None:  # its floor takes things
             _cone_floor(f, copy_index, p, (normal, around, slant), cone, below, axes, (h1, h2), corner, rad, f.depth,
                         part)  # fmt: skip
@@ -3808,7 +3829,7 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
     return made
 
 
-def _cone_way(cone: _Cone, angle: float, ways: tuple[Array, Array, Array]) -> Callable[[str], Array]:
+def _cone_way(cone: _Cone, angle: float, ways: tuple[Array, Array, Array]) -> Callable[[str | Array], Array]:
     """The ways the part's axes point as standing out along the radius at the frame axis at or below ``angle`` round a
     cone, moved onto a copy there (its normal, its way round and up its slope: ``ways``), as the solver moves what
     stands there (:func:`_cone_far`); given "+", its way out there before it is moved."""
@@ -3818,10 +3839,10 @@ def _cone_way(cone: _Cone, angle: float, ways: tuple[Array, Array, Array]) -> Ca
     radial = c * cone.frame.u + si * cone.frame.v + 0.0
     round_way = -si * cone.frame.u + c * cone.frame.v + 0.0
 
-    def way(axis: str) -> Array:
-        if axis == "+":
+    def way(axis: str | Array) -> Array:
+        if isinstance(axis, str) and axis == "+":
             return radial
-        e = _v(unit_of("+" + axis))
+        e = _v(unit_of("+" + axis)) if isinstance(axis, str) else axis
         return (float(fv.matmul(e, radial)) * normal + float(fv.matmul(e, round_way)) * around
                 + float(fv.matmul(e, cone.frame.n)) * slant + 0.0)  # fmt: skip
 
@@ -4025,6 +4046,16 @@ def _profile_far(f: Feature, key: tuple[str, int, str], p: Array, n: Array, ways
     part.flats[key] = _Flat(key, frame.point(((l1 + h1) / 2, (l2 + h2) / 2)), _v(n), axes, "profile",
                             ((h1 - l1) / 2, (h2 - l2) / 2), material, None, oriented=oriented, outline=moved,
                             widest=_widest(moved), far_of=far_of)  # fmt: skip
+
+
+def _stood_surface(f: Feature, index: int, p: Array, up: str, moved: Callable[[Array], Array], part: _Part) -> None:
+    """What stands round a side, on a ball or on a cone with a ball's surface (a ball, a dome: revision 28, step 4's
+    forty-fourth part) keeps it, centred on its point ``p``: named as with it standing upright along ``up``, before it
+    is moved (``moved``: an upright direction as it stands), as the solver places on it."""
+    u, v = TURN_AXES[up[1]]
+    upright = _FaceFrame.of_names(p, "+" + u, up[0] + v, up)
+    oriented = (_t(moved(upright.u)), _t(moved(upright.v)), _t(moved(upright.n)))
+    _draw(f.kind).stood_surface(f, (f.id, index, "surface"), p, up, oriented, part)
 
 
 def _foot_in_ball(f: Feature, solid: Prism, ball: _Ball, part: _Part) -> None:

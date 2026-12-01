@@ -134,9 +134,11 @@ class Hole(CutPlan):
         """An eighth of a turn from a round side, a bore or a cone's side (5.7): its definition's bore touches the side
         along the line through its point straight along it, and its end circles' vertex, which OpenCascade puts round
         the side from a frame axis, lands on that line a quarter turn on (generated part 0: of 60 holes across rods
-        and 60 out of bores, OpenCascade's subtract warned of 4 and 2 turned a quarter, of none turned an eighth); a
-        quarter turn elsewhere (generated part 2231's, from a post's far face, builds so alone)."""
-        if any(isinstance(ctx.face(copy), (SideFace, ConeFace)) for copy in ctx.layout.instances.get(item.id, [])):
+        and 60 out of bores, OpenCascade's subtract warned of 4 and 2 turned a quarter, of none turned an eighth), and
+        from a ball's surface (a round pocket there, made upright and moved, its seam as OpenCascade puts it, held a
+        quarter turn on 1.05e-4 mm loosely: revision 28, step 4's forty-fourth part); a quarter turn elsewhere
+        (generated part 2231's, from a post's far face, builds so alone)."""
+        if any(isinstance(ctx.face(copy), (SideFace, ConeFace, BallFace)) for copy in ctx.layout.instances.get(item.id, [])):
             half = math.sqrt(0.5)
             return half, half
         return 0.0, 1.0

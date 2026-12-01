@@ -34,7 +34,7 @@ from forge_eval.generator import (
     _v,
 )
 from forge_eval.items.draw.protocol import DrawKind
-from forge_eval.truth import Copy, Outline2, Step, Turned, unit_of
+from forge_eval.truth import Copy, Outline2, Step, Turned, Vec, unit_of
 
 
 class Sphere(DrawKind):
@@ -47,7 +47,7 @@ class Sphere(DrawKind):
     #: Round a side, on a ball's surface or a cone's side, a boss just drawn there now and then (revision 28, step 4's
     #: thirty-third and thirty-eighth parts: generator._as_ball): a ball centred on its point, or a dome, on a ball its
     #: flat face's disc carried into it, round a side and on a cone's side the ball it is half of; its surface takes
-    #: nothing there.
+    #: things there (its forty-fourth part: :meth:`stood_surface`).
     on_curved = True
     round_foot = True
     side_is_round = False
@@ -80,6 +80,14 @@ class Sphere(DrawKind):
 
     def far_end(self, f: Feature) -> tuple[str, float, float] | None:
         return None
+
+    def stood_surface(self, f: Feature, key: tuple[str, int, str], p: Array, up: str,
+                      oriented: tuple[Vec, Vec, Vec], part: _Part) -> None:  # fmt: skip
+        """Its curved surface takes things standing round a side, on a ball or on a cone (revision 28, step 4's
+        forty-fourth part), as standing on a face: above its equator, nothing right through it (it stands on no level
+        face)."""
+        part.balls[key] = _Ball(key, p.copy(), up, f.sizes["diameter"] / 2, f.choices["portion"] == "upper_half", True,
+                                oriented=oriented)  # fmt: skip
 
     def on_round(self, f: Feature, side: _Round, index: int, part: _Part, strict: bool) -> list[Copy]:
         """Standing round a rod's side as a boss there does, a whole ball (revision 28, step 4's thirty-third part)."""

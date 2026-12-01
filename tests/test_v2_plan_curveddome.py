@@ -18,7 +18,8 @@ curve, what of the ball is outside the side joined to it. On a ball its foot is 
   the ball there, where a foot as wide as its flat face would be material;
   its top 6 out.
 - **Said:** its bottom edges are none there (a fault: its joint is meant);
-  hollowed, and anything into its surface, wait; its foot's rim touching
+  hollowed, and anything into its surface in a tube's bore, wait (from
+  outside a side, its surface takes things: test_v2_plan_curvedsurface.py); its foot's rim touching
   the side is not said of a dome any more.
 - **Built and judged:** each passes its own spec's judge, the second
   kernel agreeing.
@@ -118,7 +119,9 @@ class Placed(unittest.TestCase):
              "r stands on d's side, its foot carried into it, so its base has no edges"),
             ([ROD, _dome(), _shell("r", 1.0)], ("unable",),
              "its hollow would reach below the plane touching what it stands on"),
-            ([ROD, _dome(), hole], ("unable",), "r stands round a side: only its far face and its flat sides"),
+            # From outside a round side, its surface takes things (test_v2_plan_curvedsurface.py); in a bore, not yet.
+            ([TUBE, _dome("bore", 180.0, 4.0), hole], ("unable",),
+             "r stands round a side: only its far face and its flat sides"),
         ):  # fmt: skip
             with self.subTest(words):
                 said = [(p.kind, p.message) for p in _report(items).problems]
