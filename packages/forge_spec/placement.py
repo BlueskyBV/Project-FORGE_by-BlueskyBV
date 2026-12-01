@@ -230,6 +230,10 @@ class Layout:
     #: where the wall's inner face would be (a block's or a cylinder's is its inner face): a cut right through the
     #: wall comes out into the hollow only within it (:func:`_check_into_hollows`).
     insides: dict[tuple[str, int, str], FlatFace] = field(default_factory=dict)
+    #: The floor of a body hollowed round a side, on a ball or on a cone (revision 28, step 4's forty-sixth part): its
+    #: wall over the plane touching what it stands on, its foot carried below it solid, so a cut right through it would
+    #: end inside that foot (:func:`_place_on_hosts` says so).
+    floors: set[tuple[str, int, str]] = field(default_factory=set)
     #: Items that couldn't be placed; what stands on them isn't placed either.
     unplaced: set[str] = field(default_factory=set)
     #: Behind the face each copy of a body with a second direction stands on (schema 1.14), the box round what it goes
@@ -536,9 +540,10 @@ def _standing(item: Item, inst: Instance, up: str, layout: Layout, at: str, host
                          f"{foot} to leave open")  # fmt: skip
         else:
             _hollow(item, key, lo, hi, up, layout, fields if entry.shell_fields else {})
-            for name in [n for n in faces if n.startswith("inner ") or n in opened_faces(opened)]:
-                layout.close(key, name, "unable", f"{item.id} stands round a side, on a ball or on a cone: its inside "
-                             "and an open end's rim take nothing, for now")  # fmt: skip
+            # Its inside and an open end's rim take things, as on a flat face (its forty-sixth part), placed on as it
+            # stands upright, moved with it; its floor, over its foot, nothing right through it.
+            if f"inner {foot}" in faces:
+                layout.floors.add((item.id, inst.index, f"inner {foot}"))
     elif item.id in layout.shells and entry.body and (turn is None or motion is not None):
         _hollow(item, key, lo, hi, up, layout, fields if entry.shell_fields else {})
         if motion is not None:
@@ -4458,6 +4463,14 @@ def _place_on_hosts(item: Item, placed_item: Item, on: On, hosts: list[tuple[int
                  # Hollowed, its far face's material is its wall: right through comes out into its hollow, as on a flat
                  # face (revision 28, step 4's thirty-sixth part).
                  and on.item not in layout.shells)  # fmt: skip
+    if (SOLVE[item.kind].cut and isinstance(end, ThroughAll) and not isinstance(end, ThroughNext)
+            and not isinstance(end, ThroughEverything)
+            and any((on.item, k, on.face) in layout.floors for k, _ in hosts)):  # fmt: skip
+        layout.issue("unable", at + pointer("depth"),
+                     f"{item.id} goes right through the floor of {on.item}, hollowed round a side, on a ball or on a "
+                     "cone: its foot, carried below it, is solid; Forge cuts into it to a depth, through the next face "
+                     "or through everything, for now")  # fmt: skip
+        return []
     if on_curved and leaning(item):
         layout.issue("unable", at + pointer("tilt"),
                      f"{item.id} leans, and goes right through what stands on a ball's surface or a cone's side: Forge "
@@ -5211,8 +5224,8 @@ def _curved_footed(item: Item, layout: Layout, key: tuple[str, int], face: Face 
             continue
         if up and _clear_sides(found, up):
             continue  # its sides from its point out, clear of what it stands on where its foot follows the curve
-        if _stood_surface(found):
-            continue
+        if _stood_surface(found) or name.startswith("inner "):
+            continue  # hollowed, its inside as on a flat face (its forty-sixth part)
         layout.close(key, name, "unable", f"{item.id} stands on {where}: its faces take nothing, for now")
 
 
@@ -5365,6 +5378,8 @@ def _round_footed(item: Item, layout: Layout, key: tuple[str, int], up: str, out
     for name, face in list(layout.faces.get(key, {}).items()):
         if outward and _stood_surface(face):
             continue
+        if name.startswith("inner "):
+            continue  # hollowed, its inside as on a flat face (its forty-sixth part)
         if name != far and not _clear_sides(face, up):  # a guard: none other (revision 28, step 3)
             layout.close(key, name, "unable",
                          f"{item.id} stands round a side: only its far face and its flat sides take anything, "

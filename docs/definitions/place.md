@@ -352,7 +352,9 @@ an angle round it.
   carried in (revolution.md; its thirty-fifth part). A block, a cylinder
   or a cone there is hollowed as it stands on a flat face, its floor its
   wall above the plane touching the side (shell.md; its thirty-sixth
-  part); a ball or a dome hollowed, leaning, with a second direction or a
+  part), its inside and an open end's rim taking things as there, placed
+  on as it stands upright and moved with it, nothing right through its
+  floor over its solid foot (its forty-sixth part); a ball or a dome hollowed, leaning, with a second direction or a
   start off its face, it waits, for now. A
   cone stands there as a cylinder, its foot following its taper, where
   that meets the side all round (cone.md; its thirty-seventh part), and a

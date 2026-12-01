@@ -1352,6 +1352,9 @@ class _Layout:
         self.diameters: dict[str, float] = {}
         self.hollows: dict[tuple[str, int], Hollow] = {}
         self.shells: dict[str, Item] = {}
+        #: The floor of a body hollowed round a side, on a ball or on a cone, over its solid foot: nothing goes right
+        #: through it (V2-stage4b-0c.md 3.5, revision 28, step 4's forty-sixth part).
+        self.floors: set[tuple[str, int, str]] = set()
         #: Every item placed so far, in the order made: what a cut through the next face finds its way out of.
         self.made: list[Item] = []
         #: Placing on a face as it stands upright, before it is moved (a turned or leaning item's): a cut through the
@@ -2066,6 +2069,10 @@ def _on_hosts(item: Item, on: On, layout: _Layout) -> tuple[Copy, ...]:
         and _on_a_ball(on.item, layout) and on.item not in layout.shells  # fmt: skip
     if on_curved and isinstance(item.get("tilt"), Value):
         raise PlaceError(item.id, "leaning right through what stands on a ball's surface or a cone's side: not yet")
+    if (_entry(item.kind).taken and isinstance(end, ThroughAll) and not isinstance(end, (ThroughNext, ThroughEverything))
+            and any((on.item, c.index, on.face) in layout.floors for c in hosts)):  # fmt: skip
+        raise PlaceError(item.id, f"right through the floor of {on.item}, hollowed round a side, on a ball or on a cone, "
+                         "over its solid foot: not yet")  # fmt: skip
     made: list[Copy] = []
     for host_copy in hosts:
         key = (on.item, host_copy.index)
@@ -4085,11 +4092,11 @@ def _body(item: Item, layout: _Layout, index: int, host: tuple[str, int, str] | 
                                  "reach below the plane touching what it stands on")  # fmt: skip
         _hollow(item, layout, key, point, up, *standing, axes, isinstance(face, FlatFace) and face.turn != 0.0)
         if on_side or on_ball:
-            opened = layout.shells[item.id].get("open")
-            for name in [n for n in layout.faces[key] if n.startswith("inner ")
-                         or (isinstance(opened, Faces) and n in opened.faces)]:  # fmt: skip
-                layout.close(key, name, "it stands round a side, on a ball or on a cone: its inside and an open "
-                             "end's rim take nothing, for now")  # fmt: skip
+            # Its inside and an open end's rim take things, as on a flat face (revision 28, step 4's forty-sixth
+            # part); its floor, over its solid foot, nothing right through it.
+            floor = "inner " + ("-end" if entry.joined_by_end else opposite(up))
+            if floor in layout.faces[key]:
+                layout.floors.add((item.id, index, floor))
     for name in KINDS[kind].faces:
         if (
             name.startswith("inner ")

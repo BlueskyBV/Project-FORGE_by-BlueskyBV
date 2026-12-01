@@ -81,7 +81,7 @@ __all__ = [
 
 #: Changes whenever what the writer is told changes, so a recorded answer is
 #: never replayed against instructions it wasn't written for.
-GUIDE_VERSION = 69
+GUIDE_VERSION = 70
 
 #: The worked example the writer is shown: a brief written for it (not from
 #: the corpus or a blind set), and a draft the checks pass with no problem,
@@ -794,7 +794,8 @@ along y, +z); copies go round it ("circle", "arc") or in a "row" along its \
 axis (its "axis" the rod's, a "count" and a "pitch": holes along a tube). \
 A boss, a post, a tab, a rib, a block, a cylinder or a tube stands round it \
 at any angle (a body its axis out along the radius, hollowed as on a flat \
-face, its foot not left open; a square lug there is a tab), a whole ball, \
+face, its foot not left open, its inside and an open end's rim taking things, \
+nothing right through its floor; a square lug there is a tab), a whole ball, \
 centred on its point (not hollowed), a dome as the ball it is half of, its \
 foot following its curve, an extrusion \
 as a block, its "profile" along the axes a flat face facing its way out \

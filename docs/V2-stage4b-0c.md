@@ -4915,6 +4915,41 @@ each designed when it is reached:
    and as their own shape).
    `.github/test_seconds.txt`: the new file estimated.
 
+46. *The inside of a body hollowed round a side, on a ball and a cone takes
+   things (designed and built 1 December 2026).* A block or a cylinder
+   standing round a round side, on a ball's or a dome's surface or on a
+   cone's side, hollowed (its thirty-sixth part), has its inside faces and
+   an open end's rim take things as on a flat face (shell.md; place.md),
+   where they took nothing: placed on as with it standing upright, then
+   moved with it, as what is on its far face is (the solver's
+   `_round_footed` and `_curved_footed`, the judge's `_body`, keep them);
+   under its floor its wall alone, under its rim its own length and what it
+   stands on's, as under its far end unhollowed. Nothing right through its
+   floor: its foot, carried below it, is solid, so such a cut would end in
+   it (UNABLE in both programs, `Layout.floors`); into it to a depth,
+   through the next face (the preview finds how deep: through its foot and
+   what it stands on) or through everything, as on a flat face. The
+   planner, the oracle and the compiler already made what is on a moved
+   body's inside (a turned item's). The generator draws no hollowed body
+   standing round a side, on a ball or on a cone, as before.
+   Of seeds 0 to 499, none changes (the generator is as it was).
+   A fuzz of this part (cups and blocks on domes, round rods and on cones,
+   at any angle, sealed or open, 0.6 to 1.5 thick; a hole into its floor, a
+   boss on it, a hole into an inside wall or into an open end's rim):
+   239 parts of 240 seeds drawn, every one solved where drawn, judged,
+   built and graded as its own shape.
+   The guide: GUIDE_VERSION 70.
+   Tests: `tests/test_v2_plan_curvedinside.py` (a hole into its floor on a
+   dome, round a rod at 30 and 90 degrees and on a cone, a boss on its
+   floor, a hole into its inside wall and into its open end's rim, into a
+   sealed one's floor and a block's, through everything from its floor:
+   placed alike, built and judged, the second kernel agreeing; the material
+   under its floor and its rim; through the next face from its floor round
+   the rod, the preview finding 31, built as found; right through its floor
+   said in both programs, deeper than its floor a question);
+   `test_v2_plan_curvedhollow.py` no longer says its inside takes nothing.
+   `.github/test_seconds.txt`: the new file estimated.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

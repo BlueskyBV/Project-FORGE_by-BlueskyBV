@@ -89,9 +89,12 @@ what it stands on at its point: what it stands on is under that plane all
 round, and its foot, carried below, is solid (V2-stage4b-0c.md 3.5,
 revision 28, step 4's thirty-sixth part). It has no foot there to leave
 open; its far face, closed, takes things over its wall; its inside and
-an open end's rim take nothing there, for now. A ball or a dome standing
-so isn't hollowed yet: its hollow would reach below that plane. Tubes are
-hollow already, and other kinds can't be hollowed, for now.
+an open end's rim take things as on a flat face, placed on as it stands
+upright and moved with it, but nothing right through its floor: its foot,
+carried below it, is solid (revision 28, step 4's forty-sixth part). A
+ball or a dome standing so isn't hollowed yet: its hollow would reach
+below that plane. Tubes are hollow already, and other kinds can't be
+hollowed, for now.
 
 ## Fields
 

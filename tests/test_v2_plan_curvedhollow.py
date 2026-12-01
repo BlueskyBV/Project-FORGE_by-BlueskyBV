@@ -19,7 +19,8 @@ is solid.
   everything on through them.
 - **Said:** its foot left open (it has none there); a ball or a dome
   hollowed there, its hollow below its foot's plane, waits; a hole into its
-  far end deeper than its wall is asked about; its inside takes nothing.
+  far end deeper than its wall is asked about; nothing right through its
+  floor (its inside takes things: test_v2_plan_curvedinside.py).
 - **Built and judged:** each passes its own spec's judge, the second
   kernel agreeing.
 """
@@ -121,14 +122,16 @@ class Placed(unittest.TestCase):
                 self.assertEqual(compare_layouts(place(report.spec), solve(report.spec)), ())
 
     def test_its_far_face_over_the_hollow(self) -> None:
-        from forge_spec.placement import solve
+        from forge_spec.placement import FlatFace, solve
 
         for name in ("a cup on a dome", "a cup round a rod", "a cup on a cone", "a box on a dome"):
             with self.subTest(name):
                 faces = solve(_report(CASES[name]).spec).faces[("r", 0)]
                 far = faces["+end"] if "+end" in faces else faces["+z"]
+                assert isinstance(far, FlatFace)
                 self.assertEqual(far.depth_below, 1.0)
-                self.assertFalse(any(n.startswith("inner ") for n in faces))
+                # Its inside takes things (revision 28, step 4's forty-sixth part: test_v2_plan_curvedinside.py).
+                self.assertTrue(any(n.startswith("inner ") for n in faces))
 
     def test_what_is_said(self) -> None:
         ball = {"id": "r", "kind": "sphere", "words": [0], "diameter": _a(8), "on": {"item": "d", "face": "surface"},
@@ -138,8 +141,9 @@ class Placed(unittest.TestCase):
             ([DOME, _box(), _shell("-z")], ("fault",), "its foot carried into it: it has no -z to leave open"),
             ([DOME, ball, _shell()], ("unable",), "its hollow would reach below the plane touching what it stands on"),
             ([DOME, _cup(), _shell(), _into(3.0)], ("question", "fault"), "3 mm deep in 1 mm of material"),
-            ([DOME, _cup(), _shell(), _into(0.5, "inner -end")], ("unable",), "its inside and an open end's rim take "
-             "nothing, for now"),
+            # Its inside takes things (test_v2_plan_curvedinside.py), but nothing right through its floor.
+            ([DOME, _cup(), _shell(), {**_into(0.5, "inner -end"), "depth": {"through": True, "from": {"assumed": "so"}}}],
+             ("unable",), "goes right through the floor of r"),
         ):  # fmt: skip
             with self.subTest(words):
                 said = [(p.kind, p.message) for p in _report(items).problems]
