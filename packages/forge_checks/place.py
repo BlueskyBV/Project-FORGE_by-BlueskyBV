@@ -1704,6 +1704,33 @@ def _turned_end(section: Outline, top: bool) -> tuple[float, float, float] | Non
     return height, max(inner, 0.0), outer
 
 
+def turned_foot_square(section: Outline) -> bool:
+    """Whether a revolution's sides leave its -end's rims square to it, along its axis (revision 28, step 4's
+    thirty-fifth part): standing round a side, on a ball or on a cone, its foot carried down along them runs on from
+    them with no edge; where one slopes or curves away there, its rim lies on the plane its -end is on (a cone's base's),
+    and round a side or on a cone's side would touch them where its foot has no height."""
+    end = _turned_end(section, False)
+    if end is None:
+        return False
+    height = end[0]
+    flat = next(q for q in section.pieces() if isinstance(q, Segment) and abs(q.a[1] - height) <= TOL
+                and abs(q.b[1] - height) <= TOL and abs(q.a[0] - q.b[0]) > TOL)  # fmt: skip
+    for rim in flat.ends():
+        if rim[0] <= TOL:
+            continue  # on the axis: no rim there
+        for q in section.pieces():
+            if q is flat or not any(fs.dist(p, rim) <= TOL for p in q.ends()[:2]):
+                continue
+            if isinstance(q, Segment):
+                along = (q.b[0] - q.a[0], q.b[1] - q.a[1])
+            else:
+                out = (rim[0] - q.centre[0], rim[1] - q.centre[1])
+                along = (-out[1], out[0])
+            if abs(along[0]) > 1e-9 * max(fs.hypot(along[0], along[1]), 1e-12):
+                return False
+    return True
+
+
 def _base(item: Item) -> Outline:
     """What of a revolution meets the face it stands on: its end at height 0, a disc as wide as its outside."""
     end = _turned_end(section_of(item), False)
@@ -2984,8 +3011,8 @@ def _round_copies(item: Item, side: RoundSide, host: tuple[str, int, str], layou
     if not entry.goes_round_side:
         raise PlaceError(
             item.id,
-            f"only holes, keyways, pockets, bosses, posts, tabs, ribs, blocks, cylinders, tubes, cones, balls and "
-            f"extrusions go on a round side, not {_one(item.kind)}",
+            f"only holes, keyways, pockets, bosses, posts, tabs, ribs, blocks, cylinders, tubes, cones, balls, "
+            f"extrusions and revolutions go on a round side, not {_one(item.kind)}",
         )
     if entry.rim_on_straight(item):
         raise PlaceError(item.id, "round a side, along its axis, its foot's rim would touch it where its foot has no "
@@ -3103,7 +3130,8 @@ def _ball_copies(item: Item, ball: RoundBall, host: tuple[str, int, str], layout
     entry = _entry(item.kind)
     if not entry.goes_on_ball:
         raise PlaceError(item.id, f"only holes, pockets, slots, bosses, posts, ribs, tabs, blocks, cylinders, tubes, "
-                         f"cones, balls and extrusions go on a ball's surface, not {_one(item.kind)}")  # fmt: skip
+                         f"cones, balls, extrusions and revolutions go on a ball's surface, not "
+                         f"{_one(item.kind)}")  # fmt: skip
     place = _place(item)
     if place is not None and (place.turn is not None or place.concentric or place.axes):
         raise PlaceError(item.id, "on a ball's surface, a latitude and an angle round its pole only")
@@ -3280,7 +3308,8 @@ def _cone_copies(item: Item, cone: RoundCone, host: tuple[str, int, str], layout
     entry = _entry(item.kind)
     if not entry.goes_on_cone:
         raise PlaceError(item.id, f"only holes, pockets, slots, bosses, posts, ribs, tabs, blocks, cylinders, tubes, "
-                         f"cones, balls and extrusions go on a cone's side, not {_one(item.kind)}")  # fmt: skip
+                         f"cones, balls, extrusions and revolutions go on a cone's side, not "
+                         f"{_one(item.kind)}")  # fmt: skip
     if entry.rim_on_straight(item):
         raise PlaceError(item.id, "on a cone's side, up its slope, its foot's rim would touch it where its foot has no "
                          "height")  # fmt: skip
@@ -3690,19 +3719,10 @@ def lengthened(item: Item, longer: float) -> Item:
 _lengthened = lengthened
 
 
-def _ball_under(item: Item, ball: RoundBall, layout: _Layout, axes: tuple[str, str]) -> float:
-    """The least material along its axis under the far face of a boss or a post on a ball's or a dome's surface
-    (V2-stage4b-0c.md 3.5, revision 28, step 1): its height, and the ball's along each line parallel to its axis, which
-    runs through the ball's centre. Through a free ball a line that far off it leaves by its far side; through a dome,
-    or a ball standing in what it stands on, by the plane through its centre square to its pole where it meets that
-    first: least on the line farthest off its axis, on its side nearer the plane."""
-    return _mm(item, _entry(item.kind).rise) + _ball_plane_under(item, ball, layout, axes)
-
-
 def _ball_plane_under(item: Item, ball: RoundBall, layout: _Layout, axes: tuple[str, str]) -> float:
     """The least material along its axis under the plane touching a ball's or a dome's surface at an item's point,
-    over all its outline (:func:`_ball_under`, at no height; a pocket's floor there, less its depth: revision 28, step
-    4's twenty-third part)."""
+    over all its outline, under a boss's or a post's far face there its own height more (each kind's ``under_far``:
+    revision 28, step 1); a pocket's floor there, less its depth: revision 28, step 4's twenty-third part)."""
     r = ball.radius
     if ball.inner > 0.0:  # hollowed: to its hollow, on its axis first (revision 28, step 4)
         return r - ball.inner
@@ -3821,6 +3841,8 @@ def _far(own: Solid | Taper | Turned, host: tuple[tuple[Outline, ...], Material]
     over, material = host
     if not over:  # a round side: under the whole far face
         assert isinstance(material, Solid)
+        if isinstance(own, Turned):  # a revolution's: the rod's too where the line runs right down through it
+            return _plus(own, material.depth)
         if not isinstance(own, Solid):  # a cone wider at its top: its far end takes nothing there (far_over_foot)
             return own
         return Solid(own.depth + material.depth)
@@ -3952,9 +3974,8 @@ def _body(item: Item, layout: _Layout, index: int, host: tuple[str, int, str] | 
             found = layout.faces[key][name]
             if name == far and isinstance(found, FlatFace) and entry.far_over_foot(item):
                 # On a cone's side, its own height alone (step 2): what of the cone is under it, a later step's.
-                held = (_ball_under(item, face, layout, axes) if isinstance(face, RoundBall)
-                        else _mm(item, _entry(item.kind).rise))  # fmt: skip
-                layout.faces[key][name] = replace(found, material=Solid(held))
+                extra = _ball_plane_under(item, face, layout, axes) if isinstance(face, RoundBall) else 0.0
+                layout.faces[key][name] = replace(found, material=entry.under_far(item, found, extra))
                 continue
             if (isinstance(found, FlatFace) and up[1] in found.axes) \
                     or (isinstance(found, RoundSide) and found.outward and found.axis == up[1]):  # fmt: skip

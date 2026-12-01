@@ -589,6 +589,33 @@ def turned_extremes(shape: Shape, top: bool) -> tuple[float, float, float] | Non
     return end.a[1], max(r0, 0.0), r1
 
 
+def turned_foot_square(shape: Shape) -> bool:
+    """Whether a revolution's sides leave its -end's rims square to it, straight along its axis (revolution.md): its
+    foot carried down along them, a rod or a tube as wide, runs on from them with no edge (V2-stage4b-0c.md 3.5,
+    revision 28, step 4's thirty-fifth part); not where one slopes or curves away there, its rim then lying on the plane
+    its -end is on (a cone's base's)."""
+    found = _turned_end(shape, False)
+    if found is None:
+        return False
+    end = shape.pieces[found]
+    for rim in end.ends():
+        if rim[0] <= TOL:
+            continue  # on the axis: no rim there
+        for n, q in enumerate(shape.pieces):
+            if n == found:
+                continue
+            a, b = q.ends()
+            if fs.dist(a, rim) <= TOL:
+                way = _direction(q, False)
+            elif fs.dist(b, rim) <= TOL:
+                way = _direction(q, True)
+            else:
+                continue
+            if abs(way[0]) > 1e-9:
+                return False
+    return True
+
+
 def _direction(q: Piece, at_end: bool) -> Point:
     """The way a piece runs at its start or its end, as a unit vector."""
     if isinstance(q, Line):
@@ -736,7 +763,10 @@ def turned_depth(
     where it first leaves the outline. Between the pieces' ends and the
     arcs' turning points it changes along one piece, monotonically, so the
     least and the most are at the ends of those stretches: each is taken
-    just inside its stretch (a billionth of it in), where the line meets no
+    just inside its stretch (a billionth of it in, and more than ``TOL``, within
+    which the line would meet the next piece's end: a flange's hub's edge on
+    its disc, a stretch 1 mm long, held 4 mm of its 6: V2-stage4b-0c.md 3.5,
+    revision 28, step 4's thirty-fifth part), where the line meets no
     corner and runs along no piece. Where the line runs right through (to
     the other end's height), ``extra`` is under it too (what the
     revolution stands on).
@@ -765,6 +795,6 @@ def turned_depth(
         depths = []
         for a, b in pairwise(at):
             if b - a > 1e-12:
-                step = 1e-9 * (b - a)
+                step = min((b - a) / 2, max(1e-9 * (b - a), 4 * TOL))
                 depths += [total(a + step), total(b - step)]
     return min(depths), max(depths)

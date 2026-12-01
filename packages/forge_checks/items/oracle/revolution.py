@@ -10,7 +10,7 @@ from forge_numeric import scalar as fs
 from forge_spec.draft import Item
 
 from forge_checks import rounds
-from forge_checks.csg import Inter, Node
+from forge_checks.csg import Inter, Minus, Node, Union
 from forge_checks.items.oracle._shapes import (
     OracleError,
     _across_at,
@@ -18,8 +18,10 @@ from forge_checks.items.oracle._shapes import (
     _off_axis,
     _outline_boundary,
     _round_bulge,
+    _standing_prism,
     _together,
     convex_pieces_of,
+    outside_host,
 )
 from forge_checks.items.oracle.protocol import OracleKind
 from forge_checks.outlines import Segment as OutlineSegment
@@ -28,9 +30,13 @@ from forge_checks.place import (
     Face,
     Hollow,
     Placed,
+    RoundBall,
+    RoundCone,
+    RoundSide,
+    _turned_end,
     section_of,
 )
-from forge_checks.shapes import Frame, Polygon, Revolved, Torus
+from forge_checks.shapes import Disc, Frame, Polygon, Revolved, Torus
 
 if TYPE_CHECKING:
     from forge_checks.oracle import _Making
@@ -42,7 +48,24 @@ class Revolution(OracleKind):
     def node(
         self, item: Item, copy: Copy, face: Face | None, placed: Placed
     ) -> Node:
-        return _revolution_node(item, copy)
+        made = _revolution_node(item, copy)
+        if not isinstance(face, (RoundSide, RoundBall, RoundCone)):
+            return made
+        if isinstance(face, RoundSide) and not face.outward:
+            # In a bore (as the judge asks whether the part tells it from there: generated part 369), from the plane
+            # touching it at its point: the bore's wall is behind all of it but that line, and nothing is carried.
+            return outside_host(made, copy, face)
+        # Round a side, on a ball or on a cone (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-fifth part): itself,
+        # and its foot, a rod as wide as its -end (less its ring's bore: what it stands on shows there), from as deep as
+        # it is carried to its point, outside what it stands on (its foot following the curve).
+        end = _turned_end(section_of(item), False)
+        if end is None:
+            raise OracleError(f"{item.id}: it has no flat -end to stand on")
+        _, inner, outer = end
+        foot = _standing_prism(copy, Disc(outer), 0.0, face)
+        if inner > 1e-9:
+            foot = Minus(foot, _standing_prism(copy, Disc(inner), 0.0, face))
+        return Union((made, foot))
 
     def rim_chains(self, target: Item, copy: Copy, which: str, pairs: tuple[tuple[str, str], ...], making: _Making,
                    whole: Node, hollow: Hollow | None) -> tuple[list[rounds.Chain], list[tuple[rounds.Chain, frozenset[str]]]]:  # fmt: skip

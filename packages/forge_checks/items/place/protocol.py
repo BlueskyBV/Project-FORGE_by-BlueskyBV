@@ -23,9 +23,11 @@ from forge_checks.place import (
     PlaceError,
     Point,
     RoundSide,
+    Solid,
     Vec,
     _footprint,
     _Layout,
+    _mm,
     _standing,
     direction_of,
 )
@@ -207,6 +209,13 @@ class PlaceKind:
         """Whether its far face is all over its foot (a cone wider at its top than its base: not), so that it takes
         things where it stands round a side, on a ball or on a cone."""
         return True
+
+    def under_far(self, item: Item, far: FlatFace, extra: float) -> Material:
+        """The material under its far face ``far`` standing on a ball or on a cone, along its axis: its own height, and
+        ``extra`` more of what it stands on (a ball's or a dome's; none on a cone's side, for now) where its own runs
+        right down to its foot (V2-stage4b-0c.md 3.5, revision 28, step 1; a revolution's its outline's own: its
+        thirty-fifth part)."""
+        return Solid(_mm(item, self.rise) + extra)
 
     # ------------------------------------------------------------------
     # Published: asked of the item another acts on

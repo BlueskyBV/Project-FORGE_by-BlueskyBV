@@ -636,13 +636,17 @@ def _asked(item: Item, other: Item, index: int, target: Item, face: str, size: f
 def base_edges_missing(
     target: Item, which: str, layout: Layout
 ) -> tuple[str, str] | None:
-    """A body's base standing wholly on a face has no outside edges (docs/definitions/edges.md): asked whether its joint is meant."""
+    """A body's base standing wholly on a face has no outside edges (docs/definitions/edges.md): asked whether its joint
+    is meant; said where it has no joint to round (a revolution's: its edges are its ends' rims)."""
     if which != "bottom":
         return None
     copies = layout.instances.get(target.id) or []
     on = target.get("on")
     if not copies or not isinstance(on, On):
         return None
+    joint = "joint" in KINDS[target.kind].edges
+    kind = "question" if joint else "fault"
+    instead = f": round the inside corner where they meet ({target.id}'s joint with {on.item}) instead?" if joint else ""
     for copy in copies:
         face = (
             layout.faces.get((copy.host[0], copy.host[1]), {}).get(copy.host[2])
@@ -653,20 +657,15 @@ def base_edges_missing(
             # Round a side, on a ball or on a cone its foot is carried into what it stands on, following its curve
             # (place.md): it has no base of its own there (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-third
             # part; a cylinder's bottom on a dome was a planner's error).
-            return "question", (
-                f"{target.id} stands on {on.item}'s {on.face}, its foot carried into it, so its base has no edges: "
-                f"round the inside corner where they meet ({target.id}'s joint with {on.item}) instead?"
-            )
+            return kind, (f"{target.id} stands on {on.item}'s {on.face}, its foot carried into it, so its base has no "
+                          f"edges{instead}")  # fmt: skip
         if not isinstance(face, FlatFace):
             return None
         i1, i2 = ("xyz".index(a) for a in face.axes)
         p1, p2 = copy.origin[i1] - face.centre[i1], copy.origin[i2] - face.centre[i2]
         if not face.holds(_outline(target, layout, face.axes), (p1, p2)):
             return None  # it overhangs: its base has outside edges there
-    return "question", (
-        f"{target.id} stands wholly on {on.item}'s {on.face} face, so its base has no outside edges: "
-        f"round the inside corner where they meet ({target.id}'s joint with {on.item}) instead?"
-    )
+    return kind, f"{target.id} stands wholly on {on.item}'s {on.face} face, so its base has no outside edges{instead}"
 
 
 def box_rounding_limit(target: Item, which: str) -> float | None:

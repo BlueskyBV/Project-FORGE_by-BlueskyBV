@@ -154,6 +154,18 @@ class SolveKind:
         """Its outline on the face, centred on its position, in the face's axes."""
         return ()
 
+    def foot_outline(self, item: Item) -> tuple[Part, ...]:
+        """What it covers standing round a side, on a ball or on a cone where it has no outline on its face: the box
+        round its own foot, about its point (an extrusion's outline's: V2-stage4b-0c.md 3.5, revision 28, step 4's
+        thirty-fourth part); nothing where it has none."""
+        from forge_spec.geometry import rect
+
+        shape = self.footing(item)
+        if shape is None:
+            return ()
+        (l1, l2), (h1, h2) = shape.box()
+        return (rect(max(-l1, h1), max(-l2, h2)),)
+
     def covers(self, item: Item, layout: Layout, face: FlatFace) -> tuple[Part, ...]:
         """What it covers on a flat face, for its fit and what it meets: its outline."""
         return self.outline(item, layout, face.axes)
@@ -224,6 +236,15 @@ class SolveKind:
         things there (a cone wider at its top than its base: its far end's rim is over its own flare, not what it
         stands on, and takes nothing there, for now)."""
         return True
+
+    def under_far(self, item: Item, extra: float) -> float:
+        """The least material under its far face standing on a ball or on a cone, along its axis: its own height, and
+        ``extra`` more of what it stands on (a ball's or a dome's; none on a cone's side, for now) where its own runs
+        right down to its foot (V2-stage4b-0c.md 3.5, revision 28, step 1; a revolution's its outline's own: its
+        thirty-fifth part)."""
+        from forge_spec.items.solve._common import _size
+
+        return _size(item, self.rises_by[0]) + extra
 
     def floor(self, item: Item, copy: Instance, face: FlatFace, material: float, key: tuple[str, int],
               layout: Layout) -> None:  # fmt: skip

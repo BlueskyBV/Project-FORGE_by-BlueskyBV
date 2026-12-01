@@ -26,12 +26,46 @@ from forge_checks.place import (
     _turned_end,
     opposite,
     section_of,
+    turned_foot_square,
     unit,
 )
 
 
 class Revolution(PlaceKind):
     key = "revolution"
+
+    @property
+    def goes_round_side(self) -> bool:
+        """It stands round a round side, on a ball's surface and on a cone's side as a cylinder there does (revision
+        28, step 4's thirty-fifth part), its -end's disc or ring carried into what it stands on; but where its foot's
+        rim would touch it (rim_on_straight)."""
+        return True
+
+    @property
+    def goes_on_ball(self) -> bool:
+        return True
+
+    def rim_on_straight(self, item: Item) -> bool:
+        """Where its sides leave its -end's rims other than square to it (a cone's base's)."""
+        return not turned_foot_square(section_of(item))
+
+    def far(self, up: str) -> str:
+        """Its far end, where it stands round a side, on a ball or on a cone."""
+        return "+end"
+
+    def far_over_foot(self, item: Item) -> bool:
+        """Its +end no wider than its -end (its rim over its own flare, else: as a cone's)."""
+        section = section_of(item)
+        top, bottom = _turned_end(section, True), _turned_end(section, False)
+        return top is not None and bottom is not None and top[2] <= bottom[2] + TOL
+
+    def under_far(self, item: Item, far: FlatFace, extra: float) -> Material:
+        """Its outline's own under its +end (:class:`Turned`), ``extra`` more where the line there runs right down
+        through it."""
+        section = section_of(item)
+        top = _turned_end(section, True)
+        assert top is not None
+        return Turned(far.outline.centre, section, top[0], True, extra, extra)
 
     axial = True
     joined_by_end = True

@@ -17,6 +17,21 @@ from the axis and height along it lie inside the outline.
   It must meet the face: its outline runs straight across the axis at
   height 0, and nowhere lower (nothing reaches behind the face); that end,
   to its outer circle, lies wholly on the face, and the rest may overhang it.
+- Round a side, on a ball's or a dome's surface and on a cone's side
+  (place.md; V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-fifth
+  part): as a cylinder there does, its axis out along the radius, heights
+  from the plane touching what it stands on at its point; its -end's disc
+  (or ring) carried into what it stands on, a rod (or a tube) as wide,
+  following its curve, its sides running on down from the -end's rims.
+  Round a side or on a cone's side its sides leave those rims square to the
+  -end, straight along its axis: one that slopes or curves away there would
+  have its rim on that plane, touching them where its foot has no height,
+  and it waits there (on a ball it stands). Its +end, no wider than its
+  -end, takes things as a cylinder's far end does there, the material under
+  it its outline's own and, where the line runs right down through it, what
+  it stands on's; its side takes nothing, its -end is none there, and
+  hollowed it waits, for now. It has no `bottom` edges there (its foot
+  carried in), nor a joint to round instead, for now.
 
 ## Fields
 

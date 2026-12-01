@@ -7353,7 +7353,7 @@ def _body_now_and_then(rng: random.Random, at: int, plan: list[Feature], cones: 
     if rng.random() >= _BODY_ON_CURVED:
         if rng.random() < _BALL_ON_CURVED:
             pick = rng.random()
-            body = _as_ball(f, pick, cones) or _as_extrusion(f)
+            body = _as_revolution(f, pick) or _as_ball(f, pick, cones) or _as_extrusion(f)
         else:
             body = None
     else:
@@ -7374,7 +7374,10 @@ def _round_body_now_and_then(rng: random.Random, f: Feature) -> Feature:
     there (:func:`_as_body`), from a stream of its own; a boss left so, now and then (:data:`_BALL_ON_CURVED`), a ball
     (:func:`_as_ball`); else as drawn."""
     if rng.random() >= _BODY_ROUND_SIDE:
-        return (_as_ball(f, rng.random(), False) or _as_extrusion(f) or f) if rng.random() < _BALL_ON_CURVED else f
+        if rng.random() >= _BALL_ON_CURVED:
+            return f
+        pick = rng.random()
+        return _as_revolution(f, pick) or _as_ball(f, pick, False) or _as_extrusion(f) or f
     return _as_body(f, rng.random(), False) or f
 
 
@@ -7390,6 +7393,26 @@ def _as_extrusion(f: Feature) -> Feature | None:
         return None
     return replace(f, kind="extrusion", sizes={"length": f.sizes["height"]}, outline=("stadium", (("l", long), ("w", wide))),
                    choices={})  # fmt: skip
+
+
+def _as_revolution(f: Feature, pick: float) -> Feature | None:
+    """A boss drawn standing round a side, on a ball or on a cone, by ``pick`` a third of the time, as a revolution: a
+    flange as wide and as tall, its disc a third of its height thick, its hub half as wide, half the time with a bore a
+    quarter as wide (revision 28, step 4's thirty-fifth part), its foot its disc's or ring's, carried into what it
+    stands on; None for anything else, or one too small for a flange."""
+    entry = _draw(f.kind)
+    if pick < 2 / 3 or not entry.on_curved or entry.cut_out or not entry.round_foot \
+            or set(f.sizes) != {"diameter", "height"}:  # fmt: skip
+        return None
+    big, tall = f.sizes["diameter"] / 2, f.sizes["height"]
+    for rb in (_q(big / 4), 0.0) if pick >= 5 / 6 else (0.0,):  # a bore where it fits, else none
+        outline = (("rb", rb), ("R", _q(big)), ("t", _q(tall / 3)), ("rh", _q(big / 2)), ("h", _q(tall)))
+        try:
+            outline_of("flange", dict(outline))
+        except DoesNotFitError:
+            continue
+        return replace(f, kind="revolution", sizes={}, outline=("flange", outline), choices={})
+    return None
 
 
 def _as_ball(f: Feature, pick: float, domes: bool) -> Feature | None:

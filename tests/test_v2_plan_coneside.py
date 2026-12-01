@@ -6,7 +6,7 @@ third step).
   its angle, standing out along the radius there, then leaned with the
   slope and turned about the axis by the rest: its point, its direction;
   every program's layout agrees.
-- **What isn't built yet, or doesn't fit, is said:** a revolution on a cone, a hole
+- **What isn't built yet, or doesn't fit, is said:** text on a cone, a hole
   right through its side on into what it stands on, a latitude, the face's own u and v, a boss past
   its end, one as wide as the cone where it is, a hole deeper than the cone
   under it.
@@ -39,11 +39,6 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from v2_drafts import assumed, cite, draft, mm
 from v2_occ import needs_occ
-
-#: A rectangle 2 out from the axis and 3 along it: a revolution's half outline (which waits there).
-PROFILE = {"start": [0.0, 0.0], "segments": [{"line_to": [2.0, 0.0]}, {"line_to": [2.0, 3.0]}, {"line_to": [0.0, 3.0]},
-                                             {"line_to": [0.0, 0.0]}],
-           "from": {"assumed": "so"}}  # fmt: skip
 
 _TEXT = "A plate 100 mm long, 60 mm wide and 8 mm thick. A cone on it has a boss, a post and a hole."
 #: A cone's own brief, where the cone is the first body.
@@ -82,13 +77,14 @@ def _on(b: Any, kind: str, angle: float | None = None, along: float | None = Non
              "block": {"length": assumed("long", 6.0), "width": assumed("wide", 4.0), "height": assumed("tall", 3.0)},
              "sphere": {"diameter": assumed("across", 6.0),
                         "portion": {"choose": "whole", "from": {"assumed": "whole"}}},
-             "revolution": {"profile": PROFILE}}[kind]  # fmt: skip
+             "text": {"text": {"text": "AB", "from": {"assumed": "so"}}, "height": assumed("tall", 3.0),
+                      "depth": assumed("deep", 0.5), "mode": {"choose": "engrave", "from": {"assumed": "engraved"}}}}[kind]  # fmt: skip
     place: dict[str, Any] = {}
     if angle is not None:
         place["angle"] = assumed("round", angle, "deg")
     if along is not None:
         place[axis] = {"offset": assumed("along", along)}
-    found = {"id": item or kind, "kind": kind, "words": cite(b, "boss" if kind in ("tab", "block", "sphere", "revolution") else kind),
+    found = {"id": item or kind, "kind": kind, "words": cite(b, "boss" if kind in ("tab", "block", "sphere", "text") else kind),
              "on": {"item": "cone", "face": "side"}, **sizes, **fields}  # fmt: skip
     if count is not None:
         place["pattern"] = {"circle": {"count": {"count": count, "from": {"assumed": "so many"}}}}
@@ -207,9 +203,9 @@ class WhatIsntBuiltYetOrDoesntFitIsSaid(unittest.TestCase):
     def test_each(self) -> None:
         through = {"through": True, "from": {"assumed": "through"}}
         for make, kind, words in (
-            (lambda b: [_cone(b), _on(b, "revolution", 30.0)], "unable",
+            (lambda b: [_cone(b), _on(b, "text", 30.0)], "unable",
              "Forge cuts round holes, pockets and slots and stands bosses, posts, ribs, tabs, blocks, cylinders, "
-             "tubes, cones, balls and extrusions; not a revolution"),
+             "tubes, cones, balls, extrusions and revolutions; not a text"),
             (lambda b: [_plate(b), _cone(b, 24.0, 8.0, 25.0, on="plate"), {**_on(b, "hole", 160.0, -6.0), "depth": through}],
              "unable", "would come out of its far side and go on through the end it stands on"),
             (lambda b: [_cone(b), {**_on(b, "boss"), "place": {"latitude": assumed("up", 30.0, "deg")}}], "fault",

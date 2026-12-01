@@ -95,7 +95,6 @@ from .geometry import (
     outline_within,
     reach,
     reaches_slant,
-    rect,
     shape_holds,
     shapes_overlap,
     side_material,
@@ -2062,13 +2061,9 @@ def _check_depth(item: Item, outline: tuple[Part, ...], material_of: Callable[[t
 
 def _standing_outline(item: Item, layout: Layout, axes: tuple[str, str]) -> tuple[Part, ...]:
     """What stands round a side, on a ball or on a cone covers there, about its point, along ``axes``: its outline, or
-    an outline of its own's box (an extrusion's: revision 28, step 4's thirty-fourth part)."""
-    found = _outline(item, layout, axes)
-    shape = SOLVE[item.kind].footing(item) if not found else None
-    if shape is None:
-        return found
-    (l1, l2), (h1, h2) = shape.box()
-    return (rect(max(-l1, h1), max(-l2, h2)),)
+    its own foot's (an extrusion's box round its outline, a revolution's disc: revision 28, step 4's thirty-fourth and
+    thirty-fifth parts)."""
+    return _outline(item, layout, axes) or SOLVE[item.kind].foot_outline(item)
 
 
 def _round_outline_axes(item: Item, face: SideFace) -> tuple[str, str]:
@@ -2102,8 +2097,8 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
     if not entry.on_round_side:
         layout.issue("unable", at + pointer("on"),
                      f"on a round side, Forge cuts round holes, keyways and pockets and stands bosses, posts, tabs, "
-                     f"ribs, blocks, cylinders, tubes, cones, balls and extrusions; not {_one(item.kind)}, for now (a "
-                     "square lug there is a tab)")  # fmt: skip
+                     f"ribs, blocks, cylinders, tubes, cones, balls, extrusions and revolutions; not "
+                     f"{_one(item.kind)}, for now (a square lug there is a tab)")  # fmt: skip
         return []
     if entry.rim_on_straight(item):
         layout.issue("unable", at + pointer("on"), _RIM_ON_STRAIGHT.format(item.id, "round a side, along its axis"))
@@ -2497,7 +2492,8 @@ def _ball_instances(item: Item, face: BallFace, host: tuple[str, int, str], layo
     if not entry.on_ball:
         layout.issue("unable", at + pointer("on"),
                      f"on a ball's surface, Forge cuts round holes, pockets and slots and stands bosses, posts, ribs, tabs, "
-                     f"blocks, cylinders, tubes, cones, balls and extrusions; not {_one(item.kind)}, for now")  # fmt: skip
+                     f"blocks, cylinders, tubes, cones, balls, extrusions and revolutions; not {_one(item.kind)}, for "
+                     "now")  # fmt: skip
         return []
     if place is not None and ((place.pattern and not PATTERN_SOLVE[place.pattern.kind].round) or place.concentric):
         layout.issue("unable", at + pointer("place"),
@@ -2775,7 +2771,8 @@ def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layo
     if not entry.on_cone:
         layout.issue("unable", at + pointer("on"),
                      f"on a cone's side, Forge cuts round holes, pockets and slots and stands bosses, posts, ribs, tabs, "
-                     f"blocks, cylinders, tubes, cones, balls and extrusions; not {_one(item.kind)}, for now")  # fmt: skip
+                     f"blocks, cylinders, tubes, cones, balls, extrusions and revolutions; not {_one(item.kind)}, for "
+                     "now")  # fmt: skip
         return []
     if entry.rim_on_straight(item):
         layout.issue("unable", at + pointer("on"), _RIM_ON_STRAIGHT.format(item.id, "on a cone's side, up its slope"))
@@ -5128,7 +5125,7 @@ def _curved_footed(item: Item, layout: Layout, key: tuple[str, int], face: Face 
     """A boss or a post standing on a ball's surface or a cone's side (item 3b's second and third steps). On a ball's
     or a dome's surface its far face takes things (V2-stage4b-0c.md 3.5, revision 28, step 1): placed on as at the
     ball's pole, then moved, the material under it the least along its axis over all of it, its own height and the
-    ball's (:func:`_on_ball_under`). Its other faces, and those of what stands on a cone's side, take nothing, for
+    ball's (each kind's ``under_far``, :func:`_ball_under`). Its other faces, and those of what stands on a cone's side, take nothing, for
     now."""
     where = "a cone's side" if isinstance(face, ConeFace) else "a ball's surface"
     up = up if isinstance(face, (BallFace, ConeFace)) else ""  # as it stands placed on, before it is moved
@@ -5138,8 +5135,8 @@ def _curved_footed(item: Item, layout: Layout, key: tuple[str, int], face: Face 
         if up and name == far and isinstance(found, FlatFace) and SOLVE[item.kind].far_over_foot(item):
             # On a cone's side, its own height alone (revision 28, step 2): what of the cone is under it is a later
             # step's depth by geometry.
-            under = (_on_ball_under(item, face, layout) if isinstance(face, BallFace)
-                     else _size(item, SOLVE[item.kind].rises_by[0]))  # fmt: skip
+            under = SOLVE[item.kind].under_far(item, _ball_under(item, face, layout) if isinstance(face, BallFace)
+                                               else 0.0)  # fmt: skip
             layout.faces[key][name] = replace(found, depth_below=under, depth_model=None, over=None, less=None)
             continue
         if up and _clear_sides(found, up):
@@ -5156,27 +5153,16 @@ def _clear_sides(face: Face, up: str) -> bool:
         isinstance(face, SideFace) and face.outward and face.axis == up[1])
 
 
-def _on_ball_under(item: Item, face: BallFace, layout: Layout) -> float:
-    """The least material under the far face of a boss or a post standing on a ball's or a dome's surface, along its
-    axis (V2-stage4b-0c.md 3.5, revision 28, step 1): its own height ``h``, and the ball's along the line through each
-    point of it, its axis through the ball's centre ``R`` in. Through a free ball, the line ``rho`` off its axis leaves
-    its far side, ``sqrt(R^2 - rho^2)`` past the centre; through a dome, or a ball seated in what it stands on, the
-    plane through the centre square to its pole first, ``rho cot(latitude)`` short of the centre on its side nearer
-    the rim, or the far side: ``rho`` the farthest its outline reaches from its point, the least is ``h + R + min(-rho
-    cot(latitude), sqrt(R^2 - rho^2))``; at the pole, ``h + R``."""
-    return _size(item, SOLVE[item.kind].rises_by[0]) + _ball_under(item, face, layout)
-
-
 def _ball_under(item: Item, face: BallFace, layout: Layout) -> float:
     """The least material under the plane touching a ball's or a dome's surface at an item's point, along its axis
     over all its outline (``rho`` the farthest it reaches from its point): ``R + sqrt(R^2 - rho^2)`` through a free
     ball, ``R + min(-rho cot(latitude), sqrt(R^2 - rho^2))`` through a dome or a ball seated in what it stands on
-    (``R`` at its pole), ``R - (R - t)`` to a hollowed one's hollow (:func:`_on_ball_under`; a pocket's floor there,
+    (``R`` at its pole), ``R - (R - t)`` to a hollowed one's hollow (each kind's ``under_far``; a pocket's floor there,
     less its depth)."""
     r = face.radius
     if face.inner > 0.0:  # hollowed: to its hollow, on its axis first (revision 28, step 4)
         return r - face.inner
-    rho = reach(_outline(item, layout, FACE_AXES[face.up]))
+    rho = reach(_standing_outline(item, layout, FACE_AXES[face.up]))
     far_side = math.sqrt(max(r * r - rho * rho, 0.0))
     if not (face.dome or face.standing):
         return r + far_side

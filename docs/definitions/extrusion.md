@@ -29,8 +29,8 @@ two ends.
   following its curve. Its +end takes things as a block's far face does
   there; its side and its -end (it has none there) take nothing, and
   hollowed it waits, for now. It has no `bottom` edges there (its foot
-  carried in: they are asked about); its edges along it run on down to what
-  it stands on.
+  carried in), nor a joint to round instead, for now; its edges along it run
+  on down to what it stands on.
 
 ## Fields
 

@@ -4334,15 +4334,94 @@ each designed when it is reached:
    quarter (V2-stage4.md, 5.7).
    Tests: `tests/test_v2_plan_curvedextrusion.py` (a D and an L on a dome,
    round a rod along z and along x at 100 degrees, a D on a cone, three
-   round a cone, round a tube, on a hollowed dome, a hole into its far end,
-   its edges along it rounded, every edge rounded, its far end bevelled:
-   placed alike, built and judged, the second kernel agreeing; built,
-   within the D's outline and air past it, the ways worked out by hand; its
-   base's edges, hollowed, one as wide as the rod and a revolution there
-   said; the generator's own shape); the unable tests that named an
-   extrusion (`test_v2_plan_ballsurface.py`, `test_v2_plan_coneside.py`,
-   `test_v2_plan_ballpocket.py`, `test_v2_plan_conepocket.py`) name a
-   revolution now.
+   round a cone, round a tube, an L round a tube off its middle facing -y,
+   on a hollowed dome, a hole into its far end, its edges along it rounded,
+   every edge rounded, its far end bevelled: placed alike, built and
+   judged, the second kernel agreeing; built, within the D's outline and
+   air past it, the ways worked out by hand; its place along the tube its
+   point's; its base's edges, hollowed, one as wide as the rod and a
+   revolution there said; the generator's own shape);
+   `tests/test_v2_plan_alternatives.py` (an eighth of a turn from a rod's
+   side, a bore and a cone's side, part 0's hole the same solid so); the
+   unable tests that named an extrusion (`test_v2_plan_ballsurface.py`,
+   `test_v2_plan_coneside.py`, `test_v2_plan_ballpocket.py`,
+   `test_v2_plan_conepocket.py`) name a revolution then.
+
+35. *A revolution round a side, on a ball and a cone (designed and built 1
+   December 2026).* A revolution stands round a round side, on a ball's or
+   a dome's surface and on a cone's side, where it was UNABLE
+   (revolution.md; place.md), as a cylinder there does: its axis out along
+   the radius, heights from the plane touching what it stands on at its
+   point, its -end's disc (or ring) carried into what it stands on, a rod
+   (or a tube) as wide, following its curve. Round a side or on a cone's
+   side its sides leave its -end's rims square to it, straight along its
+   axis (each program's `turned_foot_square`, its `rim_on_straight`): one
+   that slopes or curves away there has its rim on that plane, touching
+   them along their axis where its foot has no height, and waits there (a
+   cone's sloping outline stands on a dome). Its +end, no wider than its
+   -end (`far_over_foot`), takes things as a cylinder's far end does, the
+   material under it its outline's own and, where the line runs right
+   down through it, what it stands on's (the solver's `under_far`,
+   `turned_depth`; the judge's `under_far`, a `Turned` with that extra; a
+   ball's least under its outline, the solver's `foot_outline` and the
+   judge's footprint its -end's disc); its side takes nothing, its -end is
+   none there, and hollowed it waits. The planner turns its half outline
+   with its -end's piece carried down `reach` in one revolve
+   (`_carried`): made apart and joined, a rod's seam lay a quarter turn
+   from the revolve's, and OpenCascade, joining the two faces round it
+   after the subtract of the ball, held a flange 8 across on a dome 5.66
+   mm loosely (4 root 2), which the after-check refuses. The oracle joins
+   it to a rod (less its ring's bore) from as deep as it is carried,
+   outside what it stands on; in a bore, from the plane touching it, it
+   carries nothing (the judge asks whether the part tells one round a
+   tube's side from one there: generated part 369, where the oracle's foot
+   there was a prism of no length). Its `bottom`
+   edges there, and a body's standing wholly on a face, are said, not asked
+   about, where it has no `joint` to round instead (an extrusion's, a
+   revolution's: checks._common.base_edges_missing; its joint is a gap
+   still, schema). The generator, now and then from the stream that makes
+   a boss a ball there, a third of the time, makes a boss a flange as wide
+   and as tall (`_as_revolution`: its disc a third of its height, its hub
+   half as wide, half the time a bore a quarter as wide where it fits),
+   drawn as a cylinder there is, its truth its half outline carried down
+   (each kind's `foot_radius`, `standing_truth`); its far end takes nothing
+   the generator draws, for now. The exact model a part is graded by
+   (`tests/v2_truth_occ.py`) turns it an eighth about its axis, as the
+   planner does, its seam off the planes of symmetry of what it stands on
+   (`truth.Turned.seam`): a pulley on a cone's side at 269 degrees had its
+   seam all but in the cone's plane through its axis there, and its union
+   warned, the part held elsewhere than its truth (a fuzz's). What isn't
+   placed there yet is text.
+   The material under a revolution's end (each program's own: the solver's
+   `outline.turned_depth`, the judge's `outlines.turned_range`) was asked
+   just inside each run between its outline's pieces' ends, a billionth of
+   the run in: a run 1 mm long, a flange's hub on its disc, was asked 1e-9
+   mm from the hub's edge, within the outline's tolerance of the disc's
+   top, and the hub held 4 mm of its 6 (a hole into it 5 deep asked about);
+   each asks more than 4 times the tolerance in now.
+   Of seeds 0 to 499, 0, 156, 230, 369, 450 and 453 change (a ball there a
+   flange now), each passing the exit harness (369 and 453 after the
+   oracle's foot in a bore). A fuzz of this part (flanges with a bore or
+   not, pulleys and knobs, round rods and tubes, on domes, balls on blocks
+   and cones, hollowed hosts or not, a hole into what they stand on before
+   or after them, two to four in a circle now and then): 275 parts of 300
+   seeds drawn, every one solved where drawn, judged, built and graded as
+   its own shape; one had failed, before the exact model's seam above.
+   Tests: `tests/test_v2_plan_curvedrevolution.py` (a flange, a ring, a
+   knob and a cone's outline on a dome, a flange round a rod at 30 and 90
+   degrees, a ring round a rod, a flange round a tube at 45 and 180 degrees
+   and in its bore, a flange on a cone, three round a cone, a ring on a
+   cone, on a hollowed dome, a hole into a flange's far end and a ring's
+   hub on into the dome, its far end rounded, a ring's bevelled: placed
+   alike, built and judged, the second kernel agreeing; built, within its
+   disc and hub and air past them, the ways worked out by hand; under the
+   hub its own height, each program's way; a cone's outline round a rod,
+   its base's edges, hollowed, one as wide as the rod, a knob's far end and
+   text there said; the generator's own shape); the unable tests that named
+   a revolution (`test_v2_plan_ballsurface.py`, `test_v2_plan_coneside.py`,
+   `test_v2_plan_ballpocket.py`, `test_v2_plan_conepocket.py`,
+   `test_v2_plan_curvedextrusion.py`) name text now, and an extrusion's
+   base's edges said.
 
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),

@@ -326,6 +326,10 @@ def _solid(step: Step) -> Any:
         )
         u = np.cross(helper, w)
         u /= np.linalg.norm(u)
+        if turned.seam:  # its seam off the planes of symmetry of what it stands on (a pulley on a cone's side at 269
+            # degrees, its seam all but in the cone's plane through its axis there: its union warned, the part held
+            # elsewhere than its truth; a fuzz of revision 28, step 4's thirty-fifth part, its 281st part)
+            u = math.cos(turned.seam) * u + math.sin(turned.seam) * np.cross(w, u)
         ball = _whole_ball(turned.outline)
         if ball is not None:
             # A whole ball (sphere.md), made as OpenCascade's own about the axis, its seam where the revolution's

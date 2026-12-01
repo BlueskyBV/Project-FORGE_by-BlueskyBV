@@ -356,6 +356,10 @@ class Turned:
     base: Vec
     axis: Vec
     outline: Outline2
+    #: How far round its axis (radians) the exact model turns it from where it starts it, the same points with its
+    #: seam elsewhere: a revolution standing round a side, on a ball or on a cone, an eighth, its seam off their planes
+    #: of symmetry, as the planner turns it (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-fifth part).
+    seam: float = 0.0
 
     def contains(self, points: Array) -> NDArray[np.bool_]:
         d = np.asarray(points, dtype=np.float64) - np.asarray(self.base)

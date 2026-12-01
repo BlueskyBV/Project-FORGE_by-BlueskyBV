@@ -17,8 +17,9 @@ way out there has (as it stands on such a face, then moved), carried into what i
 - **Edges:** its edges along it rounded, carried down to what it stands
   on; all of them (but its base's: it has none there), its far end's
   bevelled.
-- **Said:** its base's edges are asked about; hollowed it waits; one as
-  wide as the rod is a fault; a revolution there waits.
+- **Said:** its base has no edges (nor a joint to round instead, for
+  now); hollowed it waits; one as wide as the rod is a fault; text there
+  waits.
 - **Built and judged:** each passes its own spec's judge, the second
   kernel agreeing; an L round a tube facing -y, off its middle (a fuzz's),
   its place along the tube its point's, as on a flat face.
@@ -135,17 +136,16 @@ class Placed(unittest.TestCase):
                 self.assertEqual(compare_layouts(place(report.spec), solve(report.spec)), ())
 
     def test_what_is_said(self) -> None:
-        half = _outline([0.0, 0.0], {"line_to": [2.0, 0.0]}, {"line_to": [2.0, 3.0]}, {"line_to": [0.0, 3.0]},
-                        {"line_to": [0.0, 0.0]})  # fmt: skip
-        turned = {"id": "r", "kind": "revolution", "words": [0], "profile": half, "on": {"item": "d", "face": "surface"},
-                  "place": _place("surface", 30.0, None)}  # fmt: skip
+        lettered = {"id": "r", "kind": "text", "words": [0], "text": {"text": "AB", "from": {"assumed": "so"}},
+                    "height": _a(3), "depth": _a(0.5), "mode": {"choose": "engrave", "from": {"assumed": "so"}},
+                    "on": {"item": "d", "face": "surface"}, "place": _place("surface", 30.0, None)}  # fmt: skip
         for items, kinds, words in (
-            ([DOME, _pushed(), _round("fillet", "bottom", 0.4)], ("question", "fault"),
+            ([DOME, _pushed(), _round("fillet", "bottom", 0.4)], ("fault",),
              "r stands on d's surface, its foot carried into it, so its base has no edges"),
             ([DOME, _pushed(), {**SHELL, "of": "r", "thickness": _a(0.5)}], ("unable",),
              "Forge hollows a body standing on a flat face, for now"),
             ([ROD, _pushed("side", profile=WIDE)], ("fault",), "r (40 mm across) is as wide as the round side it is on"),
-            ([DOME, turned], ("unable",), "cones, balls and extrusions; not a revolution"),
+            ([DOME, lettered], ("unable",), "cones, balls, extrusions and revolutions; not a text"),
         ):  # fmt: skip
             with self.subTest(words):
                 said = [(p.kind, p.message) for p in _report(items).problems]

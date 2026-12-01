@@ -73,7 +73,9 @@ position or by number.
 - An edge set that names no edges at all is never skipped: a whole ball has
   no rim to round (the writer is asked again); a body standing wholly on a
   face has no outside edges round its base, only its `joint` (you are
-  asked); where a cut has taken an edge away, that is found when the part's
+  asked; an extrusion or a revolution, which has no `joint` to round yet,
+  is told so: V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-fifth
+  part); where a cut has taken an edge away, that is found when the part's
   shape is worked out from the spec, before anything is built, and you are
   asked.
 
@@ -125,7 +127,8 @@ less than half a millimetre of them lies past it, they aren't measured
 What stands there has its foot carried into what it stands on, following
 its curve: it has no base, nor edges round one (V2-stage4b-0c.md 3.5,
 revision 28, step 4's thirty-third part). Its `bottom` edges are asked
-about, as a body's standing wholly on a face are (its joint is meant); an
+about, as a body's standing wholly on a face are (its joint is meant; an
+extrusion's or a revolution's are said: it has no joint to round yet); an
 edge set that holds them too (a cylinder's or a cone's `both`, a block's
 `all`, a tube's `outer` or `bore`) rounds the rest, as on a face. Where
 its foot's side meets its own at a crease (a cone's base, its side

@@ -7,16 +7,21 @@ revolution's branches here (V2-stage4b-0b.md, 7).
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from forge_spec.draft import Item
+from forge_spec.draft import Item, Profile
 from forge_spec.outline import Shape, turned_extremes, turned_rims
 from forge_spec.placement import Instance
 
 from forge_plan.errors import PlanError
 from forge_plan.items.plan._edges import Queries, _count, _profile, circle_where
 from forge_plan.items.plan._families import BodyPlan
-from forge_plan.items.plan._tools import _id, outline_points
+from forge_plan.items.plan._tools import (
+    _bounds_of_cylinder,
+    _id,
+    outline_points,
+)
 from forge_plan.write import Box, Chain, Ref, add
 
 if TYPE_CHECKING:
@@ -37,12 +42,8 @@ def _revolution(chain: Chain, item: Item, copy: Instance) -> str:
     whichever plane it is drawn on (stage 3, 7.2). Its flat ends are the
     revolve's ``top`` and ``base``, where the placement has them.
     """
-    k, o, u = copy.index, copy.origin, copy.normal
-    plane = chain.datum(_id(item.id, k, "plane"), "z", 0.0, item=item.id)
-    outline = chain.profile(_id(item.id, k, "outline"), "profile_outline", plane,
-                            {"points": {"points": outline_points(_profile(item)), "unit": "mm"}}, item=item.id)  # fmt: skip
-    axis = chain.axis(_id(item.id, k, "axis"), o, u, item=item.id)
-    tool = chain.revolve(_id(item.id, k, "body"), outline, axis, item=item.id)
+    k = copy.index
+    tool = _revolve(chain, item, copy)
     shape = Shape.of_profile(_profile(item))
     for name, role, top in (("+end", "top", True), ("-end", "base", False)):
         if (
@@ -53,6 +54,36 @@ def _revolution(chain: Chain, item: Item, copy: Instance) -> str:
     assert copy.lo is not None and copy.hi is not None
     chain.add_box(Box(copy.lo, copy.hi, item.id, k))
     return tool
+
+
+def _revolve(chain: Chain, item: Item, copy: Instance, profile: Profile | None = None) -> str:
+    """Its half outline (or ``profile``) turned about the line along its axis through its point: the revolve's step,
+    named nothing."""
+    k, o, u = copy.index, copy.origin, copy.normal
+    plane = chain.datum(_id(item.id, k, "plane"), "z", 0.0, item=item.id)
+    points = outline_points(profile or _profile(item))
+    outline = chain.profile(_id(item.id, k, "outline"), "profile_outline", plane,
+                            {"points": {"points": points, "unit": "mm"}}, item=item.id)  # fmt: skip
+    axis = chain.axis(_id(item.id, k, "axis"), o, u, item=item.id)
+    return chain.revolve(_id(item.id, k, "body"), outline, axis, item=item.id)
+
+
+def _carried(profile: Profile, inner: float, outer: float, reach: float) -> Profile:
+    """Its half outline with its foot carried ``reach`` below its -end (V2-stage4b-0c.md 3.5, revision 28, step 4's
+    thirty-fifth part): the -end's piece, from one of its rims to the other at height 0, gone down from the first
+    straight to ``-reach``, across, and up to the second, so that its sides run on down from their rims, a rod or a
+    tube as wide, turned with it in one revolve (made apart, a rod's seam lies elsewhere than the revolve's, and
+    OpenCascade joining their faces round it after a subtract held the part 4 root 2 mm loosely: a flange on a dome)."""
+    rims = {(inner, 0.0), (outer, 0.0)}
+    here = profile.start
+    segments = list(profile.segments)
+    for n, seg in enumerate(segments):
+        ends = {(round(here[0], 9), round(here[1], 9)), (round(seg.to[0], 9), round(seg.to[1], 9))}
+        if seg.centre is None and ends == {(round(a, 9), round(b, 9)) for a, b in rims}:
+            down = [replace(seg, to=(here[0], -reach)), replace(seg, to=(seg.to[0], -reach)), seg]
+            return replace(profile, segments=(*segments[:n], *down, *segments[n + 1:]))
+        here = seg.to
+    raise PlanError("its outline doesn't run straight across its axis at height 0")
 
 
 def _turned_rims(chain: Chain, queries: Queries, target: Item, copy: Instance,
@@ -87,6 +118,38 @@ def _turned_rims(chain: Chain, queries: Queries, target: Item, copy: Instance,
 
 class Revolution(BodyPlan):
     key = "revolution"
+
+    #: Standing round a side, on a ball or on a cone, round about its axis (V2-stage4b-0c.md 3.5, revision 28, step 4's
+    #: thirty-fifth part): turned an eighth about it there, its seam off theirs.
+    round_section = True
+
+    def foot_radius(self, item: Item) -> float:
+        """Its -end's outer radius."""
+        end = turned_extremes(Shape.of_profile(_profile(item)), False)
+        if end is None:
+            raise PlanError("it has no flat -end to stand on", item=item.id)
+        return end[2]
+
+    def round_side_prism(
+        self, chain: Chain, item: Item, copy: Instance, reach: float
+    ) -> tuple[str, Vec, Vec]:
+        """Standing round a side, on a ball or on a cone (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-fifth
+        part), as a cylinder there: its foot, a rod as wide as its -end (less its ring's bore: what it stands on shows
+        there), from ``reach`` behind its point to it, and itself from there out, its far end its +end."""
+        k, w, u = copy.index, copy.origin, copy.normal
+        shape = Shape.of_profile(_profile(item))
+        end = turned_extremes(shape, False)
+        if end is None:
+            raise PlanError("it has no flat -end to stand on", item=item.id)
+        _, inner, outer = end
+        tool = _revolve(chain, item, copy, _carried(_profile(item), inner, outer, reach))
+        if turned_extremes(shape, True) is not None:
+            chain.name(item.id, k, "+end", Ref(tool, "top"))
+        # Its foot's side is its side too: where it meets what it stands on is its joint (edges.md, "joint").
+        chain.name(item.id, k, "side", Ref(tool, "side"))
+        (_, _), (widest, top) = shape.box()
+        lo, hi = _bounds_of_cylinder(add(w, u, -reach), u, widest, reach + top)
+        return tool, lo, hi
 
     def body_tool(
         self, chain: Chain, ctx: Context, item: Item, copy: Instance, dome_cut: bool

@@ -655,7 +655,11 @@ def turned_range(section: Outline, height: float, top: bool, near: float, far: f
     first leaves the outline, and ``extra`` more where it runs right through
     to the other end (what the part stands on). Between the sides' ends and
     the arcs' turning points it changes along one side, steadily: so it is
-    asked just inside each run between them, a billionth of the run in.
+    asked just inside each run between them, a billionth of the run in, and
+    more than :data:`TOL` (else, a hub's edge on a flange's disc a run of 1
+    mm, the line just inside it was asked as on the disc's top too, from
+    TOL, and the hub held 4 mm of its 6 under it: V2-stage4b-0c.md 3.5,
+    revision 28, step 4's thirty-fifth part).
     """
     sides = section.pieces()
     whole = 2 * section.half[1]
@@ -677,5 +681,6 @@ def turned_range(section: Outline, height: float, top: bool, near: float, far: f
         found = []
         for a, b in pairwise(at):
             if b - a > 1e-12:
-                found += [total(a + 1e-9 * (b - a)), total(b - 1e-9 * (b - a))]
+                step = min((b - a) / 2, max(1e-9 * (b - a), 4 * TOL))
+                found += [total(a + step), total(b - step)]
     return min(found), max(found)

@@ -14,15 +14,16 @@ from forge_spec.geometry import (
     FlatFace,
     Turned,
     Vec,
+    disc,
 )
 from forge_spec.items.solve._common import Ends, Face, _profile_shape, profiled
 from forge_spec.items.solve.protocol import SolveKind
-from forge_spec.outline import Shape, turned_depth, turned_extremes
+from forge_spec.outline import Shape, turned_depth, turned_extremes, turned_foot_square
 from forge_spec.problems import pointer
 from forge_spec.schema import FACE_AXES
 
 if TYPE_CHECKING:
-    from forge_spec.geometry import FlatFace
+    from forge_spec.geometry import FlatFace, Part
     from forge_spec.placement import Layout
 
 
@@ -32,6 +33,48 @@ class Revolution(SolveKind):
     profiled = True
     axial = True
     spun = True
+
+    @property
+    def on_round_side(self) -> bool:
+        """It stands round a round side, on a ball's surface and on a cone's side as a cylinder there does
+        (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-fifth part): its axis out along the radius, its -end's
+        disc or ring carried into what it stands on, a rod or a tube as wide, following its curve; but where its
+        foot's rim would touch it (rim_on_straight)."""
+        return True
+
+    @property
+    def on_ball(self) -> bool:
+        return True
+
+    def rim_on_straight(self, item: Item) -> bool:
+        """Where its sides leave its -end's rims other than square to it (a cone's base's), its rim lies on the plane
+        touching what it stands on at its point."""
+        shape = _profile_shape(item)
+        return shape is not None and not turned_foot_square(shape)
+
+    def far_face(self, up: str) -> str:
+        """Its far end, where it stands round a side, on a ball or on a cone."""
+        return "+end"
+
+    def far_over_foot(self, item: Item) -> bool:
+        """Its +end no wider than its -end (its rim over its own flare, else: as a cone's)."""
+        shape = _profile_shape(item)
+        top, bottom = (None, None) if shape is None else (turned_extremes(shape, True), turned_extremes(shape, False))
+        return top is not None and bottom is not None and top[2] <= bottom[2] + EPS
+
+    def foot_outline(self, item: Item) -> tuple[Part, ...]:
+        """Its -end's disc (its ring's too: the ring's bore shows what it stands on, which it doesn't cover)."""
+        end = turned_extremes(shape, False) if (shape := _profile_shape(item)) is not None else None
+        return () if end is None else (disc(end[2]),)
+
+    def under_far(self, item: Item, extra: float) -> float:
+        """The least under its +end of its outline's own, ``extra`` more where the line there runs right down through
+        it (:func:`~forge_spec.outline.turned_depth`)."""
+        shape = _profile_shape(item)
+        top = None if shape is None else turned_extremes(shape, True)
+        if shape is None or top is None:
+            return 0.0
+        return turned_depth(shape, True, top[1], top[2], extra)[0]
 
     def stand(self, item: Item, base: Vec, up: str, axes: tuple[str, str], key: tuple[str, int], layout: Layout,
               host: str | None, joined: str) -> tuple[Vec, Vec, str, dict[str, str]]:  # fmt: skip
