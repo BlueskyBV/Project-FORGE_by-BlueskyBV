@@ -34,4 +34,16 @@ class Pocket(SpecCheckKind):
         return super().edges_missing(target, which, layout)
 
 
+    def rounds_whole(self, target: Item, which: str, bevel: bool, layout: Layout) -> bool:
+        """Its floor rounded as far as fits, as deep as it is: a round pocket's (a bowl), or a rounded corner's round
+        (edges.md)."""
+        depth, corner = size_of(target, "depth"), size_of(target, "corner_radius") or 0.0
+        if which != "bottom" or depth is None:
+            return False
+        across = size_of(target, "diameter")
+        if across is not None:
+            return across / 2 < depth - 1e-9
+        return corner > 0.0 and not bevel and corner < depth - 1e-9
+
+
 ENTRY = Pocket()

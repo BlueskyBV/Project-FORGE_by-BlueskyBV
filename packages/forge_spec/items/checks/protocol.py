@@ -53,6 +53,11 @@ class SpecCheckKind:
         """The largest rounding that could fit on its edges ``which``, or None if it isn't settled here."""
         return None
 
+    def rounds_whole(self, target: Item, which: str, bevel: bool, layout: Layout) -> bool:
+        """Whether a rounding (``bevel``: a bevel) of its edges ``which`` as big as fits there (:meth:`rounding_limit`),
+        taking all of a face beside them, is made: none is, but where its kind says so (edges.md)."""
+        return False
+
     def edges_missing(
         self, target: Item, which: str, layout: Layout
     ) -> tuple[str, str] | None:

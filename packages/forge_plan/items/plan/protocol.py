@@ -167,15 +167,14 @@ class PlanKind:
         self, chain: Chain, item: Item, copy: Instance, reach: float
     ) -> tuple[str, Vec, Vec]:
         """A standing feature round a side: its section's prism from ``reach`` behind its point out to its height, and its box."""
-        from forge_plan.items.plan._tools import _axes, _box_faces, _id, _span_box
+        from forge_plan.items.plan._tools import _axes, _box_tool, _span_box, _up
 
         k, w, u = copy.index, copy.origin, copy.normal
         halves, h = self.section(item, _axes(copy))
-        lo_p, hi_p = _span_box(w, u, -reach, h, halves)
-        prism = chain.box(_id(item.id, k, "box"), lo_p, hi_p, item=item.id)
-        _box_faces(chain, item.id, k, prism)
         lo, hi = _span_box(w, u, -reach, h, halves)
-        return prism, lo, hi
+        # Its vertical edges rounded first where a rounding of them is made early (5.5; revision 28, step 4's
+        # thirty-first part), from as deep as it is carried.
+        return _box_tool(chain, item, k, lo, hi, _up(u)), lo, hi
 
     def widest(self, ctx: Context, item: Item) -> tuple[float, float]:
         """A hole's radius and its widest radius."""

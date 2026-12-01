@@ -4077,6 +4077,58 @@ each designed when it is reached:
    leaning, a second direction, a start and an axis across said; the
    generator's own shape).
 
+31. *Roundings of what stands round a side, on a ball and on a cone, and
+   a rounding as big as fits (designed and built 1 December 2026).* A fuzz
+   of roundings and bevels of what stands round a rod's or a tube's side,
+   on a ball and on a cone (a block, a post, a cylinder, a boss, a rib, a
+   tab; hollowed hosts or not; each edge set), 200 drawn: nine failed to
+   build, each a part the spec accepted.
+   - *A bevelled joint* (a post's with a rod and with a ball, a tab's with a
+     hollowed cone): OpenCascade's chamfer held it 4e-4 to 1.9e-3 mm
+     loosely, or made none. A fillet or a chamfer made looser than the
+     after-check takes (V2-stage3.md, 8.1), or not made, is made again
+     approximated closer (`forge_occ.make._CLOSER`, in turn); a chamfer by
+     OpenCascade's own chamfer builder, which its wrapper gives no
+     tolerances to (`_Chamfer`, read as the wrapper reads it).
+   - *A box's vertical edges on a cone rounded* (20.5 degrees round):
+     OpenCascade's fillet on the part made an invalid solid. Round a side,
+     on a ball and on a cone, the vertical edges are rounded early, on the
+     item's own prism (V2-stage4.md, 5.5), its tool being that prism less
+     what it stands on.
+   - *A round-ended tab's top or vertical edges*: each runs on smoothly into
+     the other, and no construction rounds some of them and stops there
+     (on a flat face as well): UNABLE, said by the spec
+     (`checks.tab.edges_missing`), where it was a gap at the build.
+   - *A rounding as big as fits* (a rib's top rounded half its thickness, a
+     tab's): it takes all of a face beside its edges, which OpenCascade
+     doesn't make, or the judge can't read a size by the face that went (a
+     hole's rim bevelled its whole depth, a tube's end rounded half its
+     wall, a pocket's floor its whole depth, a dome's rim its radius, a
+     boss's joint its height: tried on a flat face, each failed). It is
+     UNABLE now (`checks._common.check_rounding`) but where the shape it
+     leaves is a whole one, each tried and made (each kind's
+     `rounds_whole`): a box's, a rib's or a tab's vertical edges rounded
+     (its ends round), a rod's or a cone's end rounded or bevelled whole
+     where its length leaves some of its side, a round pocket's floor (a
+     bowl) and a rounded corner's floor. Within 0.05 mm of it, a rounding
+     leaves a sliver of a face too narrow for the judge's points (a rod's
+     end bevelled 2.99 mm of its 3: its size's face unread): it is asked
+     about (`SLIVER`). The gaps register's scan finds a problem of kind
+     UNABLE too now, as it says it does (`tests/test_v2_gaps.py`).
+   The fuzz made again on this, 400 drawn: 352 built and judged, the other
+   48 said (a round-ended tab's edges, a rounding as big as fits, a
+   rounding that doesn't fit, a rib's `along` across the side), none
+   failing.
+   Tests: `tests/test_v2_plan_curvedrounding.py` (the four bevelled joints
+   and the two boxes on a cone as the fuzz drew them: accepted, built and
+   judged, made on the part or early; a round-ended tab's edges said, on a
+   ball and on a flat face, its joint not);
+   `tests/test_v2_plan_wholerounding.py` (ten as big as fits said, seven
+   made, three slivers asked about, a little less made);
+   `tests/test_v2_occ_ops.py` (a chamfer by its own builder reads as its
+   wrapper's: its solid, its contours, what it modifies, removes and
+   generates).
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

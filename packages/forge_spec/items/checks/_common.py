@@ -225,6 +225,14 @@ def check_rounding(
             c.problem("cant", at + pointer(size_name),
                      f"a {size:g} mm {item.kind} doesn't fit where {target.id} meets {edges.where_meets} "
                      f"(at most {joint[0]:g} mm)", size_value, *joint[1])  # fmt: skip
+        elif size > joint[0] - 1e-9:  # all of what stands' side, or of the face beyond it (edges.md)
+            c.problem("unable", at + pointer(size_name),
+                      f"a {size:g} mm {item.kind} where {target.id} meets {edges.where_meets} is as big as fits "
+                      f"there, taking all of a face beside it, which Forge doesn't make yet (less than "
+                      f"{joint[0] - SLIVER:g} mm leaves some of it)", size_value, *joint[1])  # fmt: skip
+        elif size > joint[0] - SLIVER:
+            c.problem("cant", at + pointer(size_name), _sliver(item, f"where {target.id} meets {edges.where_meets}",
+                                                             size, joint[0], False), size_value, *joint[1])  # fmt: skip
         else:
             joint_reached_into(spec, item, target, edges, size, layout, at, c)
         return
@@ -241,6 +249,20 @@ def check_rounding(
         c.problem("cant", at + pointer(size_name),
                  f"a {size:g} mm {item.kind} doesn't fit on {target.id}'s {edges.which} edges "
                  f"(at most {limit:g} mm)", size_value, *dims)  # fmt: skip
+        return
+    whole = limit is not None and SPEC_CHECKS[target.kind].rounds_whole(target, edges.which, size_name == "size",
+                                                                         layout)  # fmt: skip
+    if limit is not None and size > limit - 1e-9 and not whole:
+        # As big as fits, a face beside its edges goes whole (a rib's top rounded right over, a hole's rim rounded its
+        # whole depth): OpenCascade makes no rounding there, or its faces aren't where the judge reads its sizes.
+        c.problem("unable", at + pointer(size_name),
+                  f"a {size:g} mm {item.kind} on {target.id}'s {edges.which} edges is as big as fits there, taking "
+                  f"all of a face beside them, which Forge doesn't make yet (less than {limit - SLIVER:g} mm leaves "
+                  "some of it)", size_value, *dims)  # fmt: skip
+        return
+    if limit is not None and limit - SLIVER < size <= limit - 1e-9:
+        c.problem("cant", at + pointer(size_name),
+                  _sliver(item, f"on {target.id}'s {edges.which} edges", size, limit, whole), size_value, *dims)
         return
     if earlier_roundings(spec, item, target, edges, size, size_name, at, c):
         return
@@ -606,6 +628,32 @@ def box_rounding_limit(target: Item, which: str) -> float | None:
     across = min(length, width) / 2
     return {"vertical": across, "top": min(across, height), "bottom": min(across, height),
             "all": min(across, height / 2)}.get(which)  # fmt: skip
+
+
+#: How near as big as fits a rounding leaves a sliver of a face beside its edges (mm): less than twice this across,
+#: too few of its points for the judge to read its size by (a cylinder's end bevelled 2.99 mm of its 3 mm radius).
+SLIVER = 0.05
+
+
+def _sliver(item: Item, where: str, size: float, limit: float, whole: bool) -> str:
+    """What is said of a rounding that leaves a sliver of a face beside its edges (:data:`SLIVER`)."""
+    return (f"a {size:g} mm {item.kind} {where} leaves a sliver of a face beside them, less than {2 * SLIVER:g} mm "
+            f"across: less than {limit - SLIVER:g} mm leaves more of it"
+            + (f", or {limit:g} mm takes all of it" if whole else ""))  # fmt: skip
+
+
+def box_rounds_whole(which: str, bevel: bool) -> bool:
+    """A box's edges (a block's, a post's, a rib's, a tab's) rounded as far as fits, taking all of a face: its
+    vertical edges rounded, its ends round whole (an obround), and nothing else (edges.md)."""
+    return which == "vertical" and not bevel
+
+
+def rod_rounds_whole(radius: float | None, length: float | None, which: str) -> bool:
+    """A round end (a cylinder's, a boss's, a cone's, ``radius`` across it) rounded or bevelled as far as fits,
+    taking all of it (a dome, a point), where its ``length`` leaves some of its side (edges.md)."""
+    if radius is None or length is None or which not in ("top", "bottom", "both"):
+        return False
+    return radius < (length / 2 if which == "both" else length) - 1e-9
 
 
 def rod_rounding_limit(target: Item, which: str) -> float | None:

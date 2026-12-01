@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from forge_spec.draft import Item
-from forge_spec.items.checks._common import size_of
+from forge_spec.items.checks._common import box_rounds_whole, size_of
 from forge_spec.items.checks.protocol import SpecCheckKind
 from forge_spec.placement import Layout
 
@@ -22,6 +22,10 @@ class Rib(SpecCheckKind):
             "vertical": min(length, thickness) / 2,
             "top": min(thickness / 2, height),
         }.get(which)
+
+
+    def rounds_whole(self, target: Item, which: str, bevel: bool, layout: Layout) -> bool:
+        return box_rounds_whole(which, bevel)
 
 
 ENTRY = Rib()

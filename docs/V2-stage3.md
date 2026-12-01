@@ -504,11 +504,16 @@ says so.
   widens a tolerance to cover any gap it finds, and the checker passes a
   vertex whose tolerance was widened over a gap of centimetres (a bend's
   warp, before its old curves were removed, made one of 43 mm). A fillet
-  OpenCascade makes looser than that (approximating its surfaces and
-  curves to 1e-4 mm, its own default) is made again approximated to 1e-8
-  mm, and kept where that holds it closer (`forge_occ.make._CLOSER`: a
+  or a chamfer OpenCascade makes looser than that (approximating its
+  surfaces and curves to 1e-4 mm, its own default), or doesn't make, is
+  made again approximated closer, to 1e-8 mm and then 1e-7 mm, and kept
+  where that is made and holds it closer (`forge_occ.make._CLOSER`: a
   box's joint with a ball it stands on, rounded round its corners, was
-  2.9e-3 mm loose, and none is so made again).
+  2.9e-3 mm loose; a post's joint with a rod or a ball bevelled, 9e-4 and
+  1.9e-3 mm; none is so made again). A chamfer is made again by
+  OpenCascade's own chamfer builder (`ChFi3d_ChBuilder`), which
+  `BRepFilletAPI_MakeChamfer` wraps but gives no tolerances to, read as
+  the wrapper reads it (`forge_occ.make._Chamfer`).
 - For booleans: the pave filler's and the operation's error flags are
   clear; their warnings are read, and each warning kind either is on the
   short allowed list (with the reason in code) or fails the step.

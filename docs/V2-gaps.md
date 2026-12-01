@@ -98,7 +98,9 @@ Stages are as the plan names them: 4b.0c's and 4b.0d's items and 4b.1 to
 | Where | What Forge can't do yet | Closed in |
 |---|---|---|
 | `forge_spec/items/checks/pocket.py:edges_missing` (1) | Rounding or bevelling the edges of a pocket of its own outline | 4b.3 (rounding and chamfer on any selection: item 12) |
-| `forge_plan/items/plan/tab.py:_round_tab_edges` (1) | Rounding a round-ended tab's vertical edges, which run on smoothly into its rounding | 4b.3 (rounding along tangent chains, item 12) |
+| `forge_spec/items/checks/tab.py:edges_missing` (1) | Rounding or bevelling a round-ended tab's vertical edges or its top's half-circles, which run on smoothly into each other: some of them without the rest | 4b.3 (rounding along tangent chains, item 12) |
+| `forge_plan/items/plan/tab.py:_round_tab_edges` (1) | The same, at the planner (a guard: the spec says so first) | 4b.3 (rounding along tangent chains, item 12) |
+| `forge_spec/items/checks/_common.py:check_rounding` (2) | A rounding or a bevel as big as fits on its edges, taking all of a face beside them (a rib's top rounded right over, a hole's rim bevelled its whole depth, a tube's end rounded half its wall), or at a joint, but where the shape it leaves is a whole one (a box's vertical edges rounded, a rod's or a cone's end rounded or bevelled whole, a bowl) | 4b.3 (rounding and chamfer on any selection: item 12; the rolling ball from the spec's faces, V2-stage4b.md 3.1) |
 | `forge_spec/items/solve/hole.py:check_shape` (1) | A hole with both a counterbore and a countersink | 4b.2 (the hole wizard) |
 | `forge_spec/items/checks/thread.py:physical` (2) | A thread that isn't metric (UN, BSP, trapezoidal, ACME); a metric size whose coarse pitch Forge doesn't know, unless its pitch is named | 4b.2 (threads and their tables) |
 | `forge_spec/placement.py:_leaning_thread` (1) | A thread on a leaning item running into its foot | 4b.2 (threads with run-out), with 4b.0d1's joint |

@@ -606,6 +606,54 @@ class FilletsAndChamfers(unittest.TestCase):
             )
         self.assertIn("made no face", caught.exception.message)
 
+    def test_a_chamfer_made_by_its_own_builder_reads_as_opencascade_s_wrapper_reads_it(self) -> None:
+        # forge_occ.make._Chamfer, OpenCascade's own chamfer builder given tolerances its wrapper doesn't take: with
+        # OpenCascade's own, the wrapper's solid, contours and history.
+        from OCP.BRepFilletAPI import BRepFilletAPI_MakeChamfer
+        from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder
+        from OCP.gp import gp_Ax2, gp_Dir
+
+        own = (1e-2, 1e-4, 1e-5, 1e-4, 1e-5, 1e-6)
+        block = BRepPrimAPI_MakeBox(10.0, 8.0, 6.0).Shape()
+        rod = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(5, 4, 3), gp_Dir(0, 0, 1)), 2.0, 8.0).Shape()
+        joined = BRepAlgoAPI_Fuse(block, rod).Shape()
+        for shape, chosen in ((block, edges(block)[:3]), (block, edges(block)), (joined, edges(joined)[:6])):
+            with self.subTest(len(chosen)):
+                wrapper = BRepFilletAPI_MakeChamfer(shape)
+                for edge in chosen:
+                    wrapper.Add(0.5, TopoDS.Edge(edge))
+                wrapper.Build()
+                mine = make._Chamfer(shape, chosen, [0.5] * len(chosen), own)
+                self.assertTrue(wrapper.IsDone() and mine.IsDone())
+                self.assertAlmostEqual(volume(mine.Shape()), volume(wrapper.Shape()), delta=1e-9)
+                self.assertEqual(mine.NbContours(), wrapper.NbContours())
+                for c in range(1, wrapper.NbContours() + 1):
+                    self.assertEqual(mine.NbEdges(c), wrapper.NbEdges(c))
+                    for i in range(1, wrapper.NbEdges(c) + 1):
+                        self.assertTrue(mine.Edge(c, i).IsSame(wrapper.Edge(c, i)))
+                for face in faces(shape):
+                    self.assertEqual(_faces_by_place(mine.Modified(face)), _faces_by_place(wrapper.Modified(face)))
+                    self.assertEqual(mine.IsDeleted(face), wrapper.IsDeleted(face))
+                for one in (*edges(shape), *vertices(shape)):
+                    self.assertEqual(_faces_by_place(mine.Generated(one)), _faces_by_place(wrapper.Generated(one)))
+
+
+def _faces_by_place(shapes: Any) -> list[tuple[float, ...]]:
+    """The faces among ``shapes``, each by its area and its centre (to 1e-6 mm), in order."""
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+    from OCP.TopAbs import TopAbs_FACE
+
+    found = []
+    for shape in shapes:
+        if shape.ShapeType() != TopAbs_FACE:
+            continue
+        props = GProp_GProps()
+        BRepGProp.SurfaceProperties_s(shape, props)
+        c = props.CentreOfMass()
+        found.append(tuple(round(x, 6) for x in (props.Mass(), c.X(), c.Y(), c.Z())))
+    return sorted(found)
+
 
 def _middle(edge: Any) -> Any:
     from OCP.BRepAdaptor import BRepAdaptor_Curve

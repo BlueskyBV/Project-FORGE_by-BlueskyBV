@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 from forge_spec.draft import Item
-from forge_spec.items.checks._common import rod_rounding_limit
+from forge_spec.items.checks._common import (
+    rod_rounding_limit,
+    rod_rounds_whole,
+    size_of,
+)
 from forge_spec.items.checks.protocol import SpecCheckKind
 from forge_spec.placement import Layout
 
@@ -15,6 +19,12 @@ class Boss(SpecCheckKind):
 
     def rounding_limit(self, target: Item, which: str, layout: Layout) -> float | None:
         return rod_rounding_limit(target, which)
+
+
+    def rounds_whole(self, target: Item, which: str, bevel: bool, layout: Layout) -> bool:
+        diameter = size_of(target, "diameter")
+        return rod_rounds_whole(None if diameter is None else diameter / 2,
+                                size_of(target, "length") or size_of(target, "height"), which)  # fmt: skip
 
 
 ENTRY = Boss()

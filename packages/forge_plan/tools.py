@@ -150,9 +150,8 @@ class Context:
         return standing_tool(chain, self, item, copy, sink=sink)
 
 
-def early_applies(
-    chain: Chain, item: Item, copies: list[Instance], size: float, rounding: str
-) -> bool:
+def early_applies(chain: Chain, item: Item, copies: list[Instance], size: float, rounding: str,
+                  beside: Mapping[int, tuple[str, int]] | None = None) -> bool:  # fmt: skip
     """Whether rounding a box-like item's vertical edges early, on its own tool, makes what the definition makes (5.5).
 
     Made late the rounding takes ``K``, the corner region between its round
@@ -162,6 +161,13 @@ def early_applies(
     there either way) and none covers the edge itself (a post standing flush
     over it: there is no edge to round there, and early would round it).
     Its own earlier roundings must leave its vertical edges as they were.
+
+    ``beside``, by copy: what a copy stands round the side of, on the ball of
+    or on the cone of (V2-stage4b-0c.md 3.5, revision 28, step 4's
+    thirty-first part). Its tool is its prism less that item's (tools'
+    ``_round_side``, ``_on_ball``, ``_on_cone``), outside it all, so ``K`` is
+    outside it too: that item's own box is left out, and, the tool made
+    upright and moved there, no other tool meets its whole box.
     """
     for copy in copies:
         key = (item.id, copy.index)
@@ -171,11 +177,17 @@ def early_applies(
         earlier = [
             done for done in chain.rounded.get(key, []) if done.rounding != rounding
         ]
-        vertical = [frozenset(p) for p in _vertical(item.kind, _up(copy.normal))]
+        up = _up((copy.local or copy).normal)
+        vertical = [frozenset(p) for p in _vertical(item.kind, up)]
         if any(p in done.pairs for done in earlier for p in vertical):
             return False
-        others = [b for b in chain.added if (b.item, b.copy) != key]
-        for f1, f2 in _vertical(item.kind, _up(copy.normal)):
+        host = (beside or {}).get(copy.index)
+        others = [b for b in chain.added if (b.item, b.copy) not in (key, host)]
+        if host is not None:
+            if any(own.meets(b) for b in others):
+                return False
+            continue
+        for f1, f2 in _vertical(item.kind, up):
             region, edge = _corner_region(own, f1, f2, size)
             if any(region.meets(b) or edge.meets(b, by=_TOUCH) for b in others):
                 return False

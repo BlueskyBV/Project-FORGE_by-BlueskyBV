@@ -45,6 +45,23 @@ position or by number.
   alike, so each rounding is at most half the wall's thickness. At exactly
   half, the two meet in the middle, rounding the rim right over (or
   bevelling it to a ridge): Forge doesn't make that yet, and asks.
+- A rounding (a bevel) as big as fits on its edges takes all of a face
+  beside them: a rib's top rounded half its thickness rounds it right over,
+  a hole's rim bevelled its whole depth takes its wall. Forge makes that
+  only where the shape it leaves is a whole one: a box's (a post's, a
+  rib's, a tab's) vertical edges rounded half its width or thickness (its
+  ends round), a cylinder's, a boss's or a cone's end rounded or bevelled
+  its whole radius (a dome, a point) where its length leaves some of its
+  side, a round pocket's floor rounded its whole radius where it is deeper
+  (a bowl), and a rounded corner's floor rounded by the corner's radius;
+  elsewhere, and at a joint, it is UNABLE for now. Within 0.05 mm of as big
+  as fits, it leaves a sliver of a face less than 0.1 mm across, too narrow
+  to measure a size by: you are asked for less, or, where Forge makes it,
+  as big as fits.
+- A round-ended tab's vertical edges run on smoothly into the half-circles
+  round its top: a rounding of either would run on round the rest. Forge
+  doesn't round some of them without the rest yet (UNABLE); its joint is
+  rounded as any other.
 - A rounding (a bevel) is made after what is on the faces either side of
   its edges: a hole's mouth, or what stands there, within its size of an
   edge it rounds would be run into, and the round wouldn't be one (on a

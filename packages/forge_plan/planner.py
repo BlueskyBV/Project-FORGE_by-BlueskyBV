@@ -17,7 +17,7 @@ from forge_ir.v2 import DocumentV2
 from forge_spec.checks import SpecReport
 from forge_spec.draft import Choice, EdgeSet, Item, On, Orientation, PartSpec, UpTo
 from forge_spec.ends import ThroughNext, end_of
-from forge_spec.geometry import FlatFace
+from forge_spec.geometry import BallFace, ConeFace, FlatFace, SideFace
 from forge_spec.lock import ConfirmedSpec
 from forge_spec.placement import Instance, Layout, placed_spec
 from forge_spec.values import Value
@@ -361,11 +361,16 @@ def _early(ctx: Context, item: Item, part: str | None) -> Construction | None:
     if not PLAN[target.kind].box_like(target):
         return None
     copies = ctx.layout.instances.get(target.id, [])
-    if any(
-        copy.host is not None and not isinstance(ctx.face(copy), FlatFace)
-        for copy in copies
-    ):
-        return None
+    # Round a side, on a ball or on a cone (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-first part), its tool's
+    # vertical edges rounded from as deep as its foot is carried: below the surface it stands on, what the rounding
+    # takes there is that surface's item's, whose own box early_applies leaves out (``beside``).
+    beside: dict[int, tuple[str, int]] = {}
+    for copy in copies:
+        face = ctx.face(copy) if copy.host is not None else None
+        if isinstance(face, (SideFace, BallFace, ConeFace)) and copy.host is not None:
+            beside[copy.index] = (copy.host[0], copy.host[1])
+        elif face is not None and not isinstance(face, FlatFace):
+            return None
     if any(copy.direction is not None for copy in copies):
         return None  # leaning: its tool is made leaned, its long edges rounded on the part (generated part 596)
     bevel = PLAN[item.kind].bevel
@@ -398,7 +403,7 @@ def _early(ctx: Context, item: Item, part: str | None) -> Construction | None:
         "early",
         "5.5",
         write,
-        lambda chain: early_applies(chain, target, copies, mm, item.id),
+        lambda chain: early_applies(chain, target, copies, mm, item.id, beside),
         prepare,
     )
 

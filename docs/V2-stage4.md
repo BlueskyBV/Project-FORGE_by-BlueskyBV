@@ -694,6 +694,15 @@ keeps it all in the outer: what is made there is within its bounds, and
 the accounting holds it to them. The rest of 5.5 (a body's `top` or `all`,
 a pocket's floor, a cut's rim flared) is not yet offered.
 
+Round a side, on a ball and on a cone (V2-stage4b-0c.md 3.5, revision 28,
+step 4's thirty-first part), the item's tool is its prism less what it
+stands on (`tools._round_side`, `_on_ball`, `_on_cone`), all of it outside
+that, so `K` is outside it too, and its vertical edges are rounded early
+on that prism from as deep as it is carried, made upright and then moved:
+offered where no tool added but that item's meets the item's whole box (a
+fuzz found a post's vertical edges on a cone rounded on the part made
+invalid by OpenCascade; made early, it is made).
+
 ### 5.6 A rounding made as its regions
 
 Along a straight edge between two flat faces at right angles, a rounding

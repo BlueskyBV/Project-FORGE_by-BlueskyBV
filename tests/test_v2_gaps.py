@@ -45,7 +45,7 @@ def _is_gap(node: ast.AST) -> bool:
     if isinstance(node, ast.Call):
         name = getattr(node.func, "id", None) or getattr(node.func, "attr", None)
         first = [a.value for a in node.args[:3] if isinstance(a, ast.Constant) and isinstance(a.value, str)]
-        unable = name in ("issue", "close", "add", "SpecProblem") and "unable" in first
+        unable = name in ("issue", "close", "add", "problem", "SpecProblem") and "unable" in first
         unheld = (name == "skip" and len(node.args) < 4 and not any(k.arg == "held_by" for k in node.keywords)
                   and "Buried" not in ast.dump(node))  # fmt: skip
         return unable or name in _GAPS or unheld
@@ -115,9 +115,11 @@ def e(n):
     return pointer("unable", n)
 def f():
     return ("unable", "a pocket's edges")
+def g(c, at):
+    c.problem("unable", at, "nor this, as the spec's checks say it")
 '''
         self.assertEqual(Counter(f for f, _ in _sites(ast.parse(source))), Counter({"a": 1, "b": 1, "c": 1, "d": 1,
-                                                                                    "f": 1}))  # fmt: skip
+                                                                                    "f": 1, "g": 1}))  # fmt: skip
 
 
 if __name__ == "__main__":
