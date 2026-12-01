@@ -7,6 +7,8 @@ extrusion's branches here (V2-stage4b-0b.md, 7).
 
 from __future__ import annotations
 
+from typing import Any
+
 from forge_numeric import vector as fv
 
 from forge_eval.generator import (
@@ -24,14 +26,16 @@ from forge_eval.generator import (
     _Part,
     _point,
     _profile_box,
+    _Round,
     _standing_profile,
+    _standing_round,
     _t,
     _turned_frame,
     _widest,
     outline_of,
 )
 from forge_eval.items.draw.protocol import DrawKind
-from forge_eval.truth import Pushed, Step
+from forge_eval.truth import Copy, Pushed, Step
 
 
 class Extrusion(DrawKind):
@@ -40,6 +44,28 @@ class Extrusion(DrawKind):
     turnable = True
     turns_all_round = True
     turns_its_outline = True
+    #: Round a side, on a ball's surface or a cone's side, a post just drawn there now and then (revision 28, step 4's
+    #: thirty-fourth part: generator._as_extrusion), its outline as on a flat face facing its way out; its far end
+    #: takes nothing the generator draws, for now.
+    on_curved = True
+    flat_outline = True
+
+    def halves_along(self, f: Feature, up: str, names: tuple[str, str]) -> tuple[float, float]:
+        (l1, l2), (h1, h2) = _profile_box(f)
+        a1, a2 = _flat_axes(up)
+        found = {a1: max(-l1, h1), a2: max(-l2, h2)}
+        return found[names[0]], found[names[1]]
+
+    def on_round(self, f: Feature, side: _Round, index: int, part: _Part, strict: bool) -> list[Copy]:
+        """Standing round a rod's side as a block there does (revision 28, step 4's thirty-fourth part)."""
+        return _standing_round(f, side, index, part, strict)
+
+    def curved_truth(self, f: Feature, solid: Any, first: Array, second: Array) -> Any:
+        """Its outline along ``first`` and ``second`` from its point, pushed from as deep as the box round it is carried
+        out to its length."""
+        assert f.outline is not None
+        shape = outline_of(f.outline[0], dict(f.outline[1]))
+        return Pushed(solid.centre, _t(first), _t(second), solid.normal, shape, solid.low, solid.high)
 
     def footprint(
         self, f: Feature, axes: tuple[str, str]

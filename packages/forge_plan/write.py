@@ -281,9 +281,10 @@ class Chain:
     #: are clear of what is on it (:mod:`forge_plan.seams`): the turn (a ``forge_spec.frames.Rigid``), by its copy.
     #: What is on it is cut by its ball or cone turned alike, and a ball's hollow's inner ball.
     seams: dict[tuple[str, int], Any] = field(default_factory=dict)
-    #: While a hole's construction that turns its round tools is written (V2-stage4.md, 5.7): each cylinder or cone it
-    #: makes is turned a quarter turn about its own axis, the same points with its seam elsewhere.
-    turning: bool = False
+    #: While a hole's construction that turns its round tools is written (V2-stage4.md, 5.7): the turn each cylinder or
+    #: cone it makes is turned about its own axis (its cosine and sine; a quarter turn, or an eighth from a round side),
+    #: the same points with its seam elsewhere.
+    turning: tuple[float, float] | None = None
     #: Each round tool so turned, by its step: what takes it as an input takes the turned one (its names its own).
     turned: dict[str, str] = field(default_factory=dict)
     #: Each copy standing round a side, on a ball or on a cone, its foot carried into what it stands on, following its
@@ -292,9 +293,9 @@ class Chain:
     carried: set[tuple[str, int]] = field(default_factory=set)
 
     def turned_round(self, solid: str, base: Sequence[float], axis: Sequence[float], *, item: str) -> str:
-        """A cylinder's or a cone's step, turned a quarter turn about its own axis while :attr:`turning` (5.7); its
-        own id, which names its faces, either way."""
-        if not self.turning:
+        """A cylinder's or a cone's step, turned about its own axis while :attr:`turning` (5.7); its own id, which
+        names its faces, either way."""
+        if self.turning is None:
             return solid
         from forge_numeric import scalar as fs
         from forge_spec.frames import Rigid
@@ -303,7 +304,7 @@ class Chain:
 
         size = fs.hypot(axis[0], axis[1], axis[2])
         way = (axis[0] / size, axis[1] / size, axis[2] / size)
-        motion = Rigid.turn_about((base[0], base[1], base[2]), way, 0.0, 1.0)
+        motion = Rigid.turn_about((base[0], base[1], base[2]), way, *self.turning)
         self.turned[solid] = self.step(f"{solid}.turned", "transform", transform_params(motion), item=item,
                                        inputs=(solid,))  # fmt: skip
         return solid

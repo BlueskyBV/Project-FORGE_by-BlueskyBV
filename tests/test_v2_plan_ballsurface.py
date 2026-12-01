@@ -6,7 +6,7 @@ V2-stage4b-0c.md, 3.4, item 3b's second step).
 - **Placed as at its pole, then turned about its centre** down to its
   latitude and round its pole to its angle: its point, its direction; every
   program's layout agrees.
-- **What isn't built yet is said:** an extrusion on a ball, a foot past a dome's
+- **What isn't built yet is said:** a revolution on a ball, a foot past a dome's
   rim (right through a dome standing on nothing is built since revision 28's
   step 4: test_v2_plan_domethrough.py).
 - **What is built is what was placed.** A boss and a post on a ball, a
@@ -40,9 +40,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from v2_drafts import assumed, cite, draft, mm
 from v2_occ import needs_occ
 
-#: A square 4 across: an extrusion's outline (which waits there).
-PROFILE = {"start": [-2.0, -2.0], "segments": [{"line_to": [2.0, -2.0]}, {"line_to": [2.0, 2.0]},
-                                               {"line_to": [-2.0, 2.0]}, {"line_to": [-2.0, -2.0]}],
+#: A rectangle 2 out from the axis and 3 along it: a revolution's half outline (which waits there).
+PROFILE = {"start": [0.0, 0.0], "segments": [{"line_to": [2.0, 0.0]}, {"line_to": [2.0, 3.0]}, {"line_to": [0.0, 3.0]},
+                                             {"line_to": [0.0, 0.0]}],
            "from": {"assumed": "so"}}  # fmt: skip
 
 _TEXT = "A plate 100 mm long, 60 mm wide and 8 mm thick. A ball on it has a boss, a post and a hole."
@@ -77,13 +77,13 @@ def _on(b: Any, kind: str, latitude: float | None, angle: float | None = None, *
              "block": {"length": assumed("long", 6.0), "width": assumed("wide", 4.0), "height": assumed("tall", 3.0)},
              "sphere": {"diameter": assumed("across", 6.0),
                         "portion": {"choose": "whole", "from": {"assumed": "whole"}}},
-             "extrusion": {"profile": PROFILE, "length": assumed("long", 3.0)}}[kind]  # fmt: skip
+             "revolution": {"profile": PROFILE}}[kind]  # fmt: skip
     place: dict[str, Any] = {}
     if latitude is not None:
         place["latitude"] = assumed("up", latitude, "deg")
     if angle is not None:
         place["angle"] = assumed("round", angle, "deg")
-    found = {"id": item or kind, "kind": kind, "words": cite(b, "boss" if kind in ("tab", "block", "sphere", "extrusion") else kind),
+    found = {"id": item or kind, "kind": kind, "words": cite(b, "boss" if kind in ("tab", "block", "sphere", "revolution") else kind),
              "on": {"item": "ball", "face": "surface"}, **sizes, **fields}  # fmt: skip
     if count is not None:
         place["pattern"] = {"circle": {"count": {"count": count, "from": {"assumed": "so many"}}}}
@@ -189,9 +189,9 @@ class PlacedAsAtItsPoleThenTurned(unittest.TestCase):
 class WhatIsntBuiltYetIsSaid(unittest.TestCase):
     def test_each(self) -> None:
         for make, kind, words in (
-            (lambda b: [_ball(b), _on(b, "extrusion", 30.0)], "unable",
+            (lambda b: [_ball(b), _on(b, "revolution", 30.0)], "unable",
              "Forge cuts round holes, pockets and slots and stands bosses, posts, ribs, tabs, blocks, cylinders, "
-             "tubes, cones and balls; not an extrusion"),
+             "tubes, cones, balls and extrusions; not a revolution"),
             (lambda b: [_ball(b, "upper_half"), _on(b, "boss", 5.0)], ("question", "fault"), "past the rim of the dome"),
         ):  # fmt: skip
             with self.subTest(words):

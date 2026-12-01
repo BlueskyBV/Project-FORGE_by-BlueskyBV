@@ -105,6 +105,10 @@ class SolveKind:
     #: Whether it goes on a ball's, a dome's or a cone's curved surface (item 3b's second and third steps): a hole, a
     #: boss, a post.
     on_curved = False
+    #: Standing round a side, on a ball or on a cone, its outline lies along the axes a flat face facing its way out
+    #: there has (FACE_AXES), as it stands on such a face, then moved: an extrusion's (V2-stage4b-0c.md 3.5, revision
+    #: 28, step 4's thirty-fourth part). Else round it and along its axis (its meridian).
+    flat_outline = False
 
     @property
     def on_ball(self) -> bool:

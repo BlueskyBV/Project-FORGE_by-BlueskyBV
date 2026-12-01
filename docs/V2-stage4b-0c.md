@@ -4280,6 +4280,70 @@ each designed when it is reached:
      cone now, and its exit harness passes.
    Tests: `tests/test_v2_eval_pairfinds.py`.
 
+34. *An extrusion round a side, on a ball and a cone (designed and built 1
+   December 2026).* An extrusion stands round a round side, on a ball's or a
+   dome's surface and on a cone's side, where it was UNABLE (extrusion.md;
+   place.md), as a block there does: its axis out along the radius, its
+   outline on the plane touching what it stands on at its point, carried
+   into it and following its curve. Its outline's two coordinates run along
+   the axes a flat face facing its way out has (at the frame axis at or
+   below its angle round a side or a cone, at a ball's pole: FACE_AXES), as
+   it stands on such a face, then moved there: each program's
+   `flat_outline` (the solver's, the judge's and the generator's), where a
+   block's length runs round the side and its width along it (round the
+   pole and along its meridian on a ball). Its +end takes things as a
+   block's far face does there; its side takes nothing, its -end is none
+   there, and hollowed it waits. What it covers there is the box round its
+   outline about its point (`placement._standing_outline`; the judge's foot
+   and reaches from its point, not its outline's middle). The planner
+   pushes its outline from as deep as it is carried (`_extrusion`'s
+   `behind`; its `section` the reach a cone's side takes); the oracle
+   carries its outline's bulges as its pieces' prisms are, outside what it
+   stands on, and rounds its edges along it from as deep as it is carried,
+   found upright and moved (`oracle._extrusion_chains`, `_carried`). The
+   generator, now and then from the stream that makes a boss a ball there,
+   makes a post it leaves so an extrusion as tall, its outline a stadium as
+   long and as wide (`_as_extrusion`), drawn as on a flat face facing its
+   way out (each kind's `halves_along`, `curved_truth`); its far end takes
+   nothing the generator draws, for now. A rounding's message names an
+   extrusion with its article now. Facing along a frame axis, where the
+   judge fits its place along the side (turned off one, face accounting
+   holds it), that place is its point's, as on a flat face: its outline's
+   box's middle less how far that is from its point
+   (`compiler._along_side`, `_shift_along`); a fuzz's L facing -y round a
+   tube, 5.5 mm below its middle, was measured 1.55 mm off and failed.
+   Of seeds 0 to 499, 25, 72, 188, 225, 268, 340, 393, 422, 450 and 497
+   change (a post round a side, on a ball or on a cone an extrusion now
+   and then), each passing the exit harness. A fuzz of this part
+   (stadiums, Ls, Ts and corners round rods and tubes, on domes, balls on
+   blocks and cones, hollowed hosts or not, a hole into what they stand on
+   before or after them, two to four in a circle now and then): 190 parts
+   of 300 seeds drawn, every one solved where drawn, judged, built and
+   graded as its own shape; one had failed, before the judge's place along
+   the side above.
+
+   b_uv126's CI (5179538): every file passing but one,
+   `tests/test_v2_plan_alternatives.py`: generated part 0's hole across
+   its rod (75 mm across, the hole 1.5 mm, through), its round tools
+   turned a quarter turn (V2-stage4.md, 5.7), OpenCascade's subtract
+   warned of. Its bore touches the rod along the line through its point,
+   along the rod, and a quarter turn puts its end circles' vertex on that
+   line; from a round side, a bore or a cone's side the turn is an eighth
+   now (the planner's `turned_by`), of 60 holes across rods and 60 out of
+   bores drawn at random, none warned of, where 4 and 2 were turned a
+   quarter (V2-stage4.md, 5.7).
+   Tests: `tests/test_v2_plan_curvedextrusion.py` (a D and an L on a dome,
+   round a rod along z and along x at 100 degrees, a D on a cone, three
+   round a cone, round a tube, on a hollowed dome, a hole into its far end,
+   its edges along it rounded, every edge rounded, its far end bevelled:
+   placed alike, built and judged, the second kernel agreeing; built,
+   within the D's outline and air past it, the ways worked out by hand; its
+   base's edges, hollowed, one as wide as the rod and a revolution there
+   said; the generator's own shape); the unable tests that named an
+   extrusion (`test_v2_plan_ballsurface.py`, `test_v2_plan_coneside.py`,
+   `test_v2_plan_ballpocket.py`, `test_v2_plan_conepocket.py`) name a
+   revolution now.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

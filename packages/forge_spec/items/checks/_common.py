@@ -227,9 +227,10 @@ def check_rounding(
         return
     allowed = KINDS[target.kind].edges
     if edges.which not in allowed:
+        one = ("an " if target.kind[:1] in "aeiou" else "a ") + target.kind
         c.fault(at + pointer("edges", "which"),
-                f"a {target.kind}'s edges are {list(allowed)}, not {edges.which!r}" if allowed
-                else f"a {target.kind} has no edges to round")  # fmt: skip
+                f"{one}'s edges are {list(allowed)}, not {edges.which!r}" if allowed
+                else f"{one} has no edges to round")  # fmt: skip
         return
     missing = SPEC_CHECKS[target.kind].edges_missing(target, edges.which, layout)
     if missing is not None:

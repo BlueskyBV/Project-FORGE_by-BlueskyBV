@@ -765,6 +765,18 @@ parts, which build so where flush warns (2231 with the hole it comes out
 into made by its definition too; tests/v2_regressions.py); carried past
 their ends now (5.2), they build first.
 
+From a round side, a bore or a cone's side, the turn is an eighth
+(V2-stage4b-0c.md, 3.5, revision 28, step 4's thirty-fourth part; each
+kind's `turned_by`): there the definition's bore touches the side along
+the line through its point straight along it, and its end circles'
+vertex, which OpenCascade puts round the side from a frame axis, lands on
+that line a quarter turn on. Generated part 0's hole across a rod 75 mm
+across, 1.5 mm wide, warned so; of 60 holes across rods and 60 out of
+bores, drawn at random, the subtract warned of 4 and 2 turned a quarter,
+of none turned an eighth, nor of any turned an eighth into a cone's side.
+2231's hole, from a post's far face, builds turned a quarter alone, and a
+quarter it stays from a flat face or a ball's surface.
+
 ## 6. Extrusions and revolutions
 
 ### 6.1 The shapes
@@ -3654,7 +3666,7 @@ where the face's centre is. Tests: `tests/test_v2_spec_fifth_run.py`
 |---|---|
 | `test_v2_plan.py` | Each kind's tool on every face kind: steps and numbers against hand-worked ones; determinism across runs; `for_items`; names (4.6); refusals and gaps (4.9) |
 | `test_v2_plan_refs.py` | Every edge set of every kind compiled to queries that find exactly the spec's edges: plain; cut across; after an earlier rounding; flush; overhanging; on a hollowed body |
-| `test_v2_plan_alternatives.py` | Each alternative of section 5 built both ways on parts where its proof holds: the same solid; where it fails: not offered. Holes into round sides carried (5.2): through a tube's wall from outside and out of its bore, blind, across a rod (counterbored too), through a hollowed cylinder's wall and out of its hollow; the host's box left out but no other's. A cut through the next face carried first, past its end into the air the preview shows (5.2): generated part 4944. A hole's round tools turned about their axes (5.7): each a transform after it, taken turned; generated parts 2231 and 4599, refused flush, built so |
+| `test_v2_plan_alternatives.py` | Each alternative of section 5 built both ways on parts where its proof holds: the same solid; where it fails: not offered. Holes into round sides carried (5.2): through a tube's wall from outside and out of its bore, blind, across a rod (counterbored too), through a hollowed cylinder's wall and out of its hollow; the host's box left out but no other's. A cut through the next face carried first, past its end into the air the preview shows (5.2): generated part 4944. A hole's round tools turned about their axes (5.7): each a transform after it, taken turned; generated parts 2231 and 4599, refused flush, built so; an eighth of a turn from a round side, a bore or a cone's side, generated part 0's hole across its rod the same solid so |
 | `test_v2_plan_build.py` (split into files under 3 minutes) | The stage-2 reference parts' specs and generated specs, planned, built and judged; graded against the truth |
 | `test_v2_occ_outline.py`, `test_v2_occ_text.py`, `test_v2_occ_thread.py` | The three new operations: build, after-check, names, down-conversion; the glyph table against fontTools; letters' areas; threads held to the profile by stage 2's check, both constructions |
 | `test_v2_spec_outlines.py` | The solver: extrusions and revolutions placed; outline faces; the overhang's material; outlines on varying material; the ink held to the face |

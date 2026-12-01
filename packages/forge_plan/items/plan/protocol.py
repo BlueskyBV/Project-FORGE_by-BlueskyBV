@@ -91,6 +91,11 @@ class PlanKind:
         """Whether it goes into a round side from outside, its definition's tool touching the side along a line (5.2)."""
         return False
 
+    def turned_by(self, ctx: Context, item: Item) -> tuple[float, float]:
+        """How far its last construction turns each cylinder and cone it makes about its own axis (V2-stage4.md, 5.7),
+        as the turn's cosine and sine: a quarter turn."""
+        return 0.0, 1.0
+
     def round_halves(self, item: Item, axis: str) -> tuple[float, float]:
         """A flat-floored cut's half sizes round a side (:attr:`flat_round`) whose axis is ``axis``: round it, and along
         its axis."""

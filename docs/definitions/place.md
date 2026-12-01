@@ -341,7 +341,9 @@ an angle round it.
   axis out along the radius (block.md, cylinder.md; revision 28, step 4's
   thirtieth part); a tube so too (tube.md; its thirty-second part), and
   a ball centred on its point, its lower half in the rod (sphere.md; its
-  thirty-third part); hollowed, leaning, with a second direction or a
+  thirty-third part), and an extrusion as a block does, its outline along
+  the axes a flat face facing its way out has (extrusion.md; its
+  thirty-fourth part); hollowed, leaning, with a second direction or a
   start off its face, it waits, for now. A cone's base's rim, or a dome's
   flat face's, would touch the side along its axis, where its foot has
   no height, and it waits too (cone.md, sphere.md).
@@ -350,8 +352,8 @@ an angle round it.
   meant); an edge set that holds them (`both`, `all`, `outer`, a tube's
   `bore`) rounds the rest (edges.md).
 - Only holes, keyways, pockets, bosses, posts, tabs, ribs, blocks,
-  cylinders, tubes, cones and balls go on a round side, for now (a cone or
-  a dome where its rim doesn't touch it), and only one at a place, a `circle` or `arc` of them round
+  cylinders, tubes, cones, balls and extrusions go on a round side, for now
+  (a cone or a dome where its rim doesn't touch it), and only one at a place, a `circle` or `arc` of them round
   it, or a `row` of them along its axis: no other pattern, and nothing
   `concentric`.
 
@@ -466,9 +468,12 @@ pole**:
   cone or a dome as a boss does (block.md, cylinder.md, tube.md, cone.md,
   sphere.md; its thirtieth, thirty-second and thirty-third parts), a ball
   centred on its point, its lower half in the ball (what of it is outside
-  the ball is joined to it: it fills no hollow of it).
+  the ball is joined to it: it fills no hollow of it), and an extrusion as
+  a block does, its outline along the axes a flat face facing the ball's
+  pole has, then moved (extrusion.md; its thirty-fourth part).
 - Only holes, pockets, slots, bosses, posts, ribs, tabs, blocks,
-  cylinders, tubes, cones and balls go on a ball's surface, for now.
+  cylinders, tubes, cones, balls and extrusions go on a ball's surface, for
+  now.
 
 ## On a cone's side
 
@@ -542,11 +547,12 @@ along the cone's axis and an angle round it.
 - A rib (a fin up its slope, or round it) or a tab stands there as a post
   does (rib.md, tab.md); a block so too, a cylinder or a tube as a boss
   does (block.md, cylinder.md, tube.md), a ball centred on its point
-  (sphere.md); not a cone nor a dome, whose foot's rim would touch the
-  side along its slope (cone.md, sphere.md).
+  (sphere.md), an extrusion as a block does (extrusion.md); not a cone nor
+  a dome, whose foot's rim would touch the side along its slope (cone.md,
+  sphere.md).
 - Only holes, pockets, slots, bosses, posts, ribs, tabs, blocks,
-  cylinders, tubes, cones and balls go on a cone's side, for now (not a
-  cone nor a dome).
+  cylinders, tubes, cones, balls and extrusions go on a cone's side, for
+  now (not a cone nor a dome).
 
 ## Concentric
 

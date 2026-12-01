@@ -130,6 +130,17 @@ class Hole(CutPlan):
                 return True
         return False
 
+    def turned_by(self, ctx: Context, item: Item) -> tuple[float, float]:
+        """An eighth of a turn from a round side, a bore or a cone's side (5.7): its definition's bore touches the side
+        along the line through its point straight along it, and its end circles' vertex, which OpenCascade puts round
+        the side from a frame axis, lands on that line a quarter turn on (generated part 0: of 60 holes across rods
+        and 60 out of bores, OpenCascade's subtract warned of 4 and 2 turned a quarter, of none turned an eighth); a
+        quarter turn elsewhere (generated part 2231's, from a post's far face, builds so alone)."""
+        if any(isinstance(ctx.face(copy), (SideFace, ConeFace)) for copy in ctx.layout.instances.get(item.id, [])):
+            half = math.sqrt(0.5)
+            return half, half
+        return 0.0, 1.0
+
     def widest(self, ctx: Context, item: Item) -> tuple[float, float]:
         return _widest(ctx, item)
 

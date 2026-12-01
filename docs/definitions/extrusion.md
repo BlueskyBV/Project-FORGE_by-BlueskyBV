@@ -19,6 +19,18 @@ two ends.
 - Standing on a face: its -end on the face, its axis out of the face, the
   outline's two coordinates along the face's own axes from the point
   `place` puts it at (its point `(0, 0)`). Its -end lies wholly on the face.
+- Round a side, on a ball's or a dome's surface and on a cone's side
+  (place.md; V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-fourth
+  part): as a block there does, its axis out along the radius, its outline
+  on the plane touching what it stands on at its point, its two coordinates
+  along the axes a flat face facing its way out has (at the frame axis at or
+  below its angle round a side or a cone, at a ball's pole), as it stands on
+  such a face, then moved there; carried into what it stands on and
+  following its curve. Its +end takes things as a block's far face does
+  there; its side and its -end (it has none there) take nothing, and
+  hollowed it waits, for now. It has no `bottom` edges there (its foot
+  carried in: they are asked about); its edges along it run on down to what
+  it stands on.
 
 ## Fields
 

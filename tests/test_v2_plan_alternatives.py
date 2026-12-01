@@ -6,7 +6,9 @@
   have the same faces): one copy at a time (5.1), carried into the air
   (5.2), sunk into what it stands on (5.3), a dome cut (5.4), a block's
   vertical edges rounded early (5.5), a hole's round tools turned about
-  their axes (5.7).
+  their axes (5.7; an eighth of a turn from a round side, a bore or a
+  cone's side, where a quarter put generated part 0's hole's end circles'
+  vertex on the line it touches its rod along).
 - **Roundings made otherwise** (5.5, 5.6): the same solid where nothing
   meets them; where roundings meet, judged (face accounting and every
   check) against the spec; a joint under an overhang, which OpenCascade's
@@ -610,6 +612,39 @@ class AHolesRoundToolsTurned(unittest.TestCase):
                 self.assertIsNone(refused)
                 self.assertIsNotNone(result)
                 self.assertEqual(build_plan(found).made_by[key], "carried")
+
+    def test_an_eighth_from_a_round_side(self) -> None:
+        """From a round side, a bore or a cone's side, an eighth of a turn: a quarter puts its end circles' vertex on
+        the line its bore touches the side along (generated part 0's hole across its rod, 5179538's CI: OpenCascade's
+        subtract warned of it); the same solid so. From a flat face, a quarter (:meth:`test_its_steps`)."""
+        from forge_eval.generator import Feature, Position, render
+        from forge_plan.planner import _plan
+        from forge_spec.placement import solve
+        from v2_detection import _spec
+
+        rod = Feature("body", "cylinder", {"diameter": 75.477, "length": 26.823})
+        hole = Feature("i2", "hole", {"diameter": 1.508}, ("body", "side"), None,
+                       place={"z": Position("offset", -3.435, "", "centre")}, angle=116.5)  # fmt: skip
+        spec = _spec(render((rod, hole)).items)
+        found = _plan(spec, solve(spec), digest=None)
+        names = [c.name for c in found.planned("i2").constructions]
+        self.assertEqual(names[-1], "flush turned")
+        first = OccBackend().build(found.document(), "part").shape
+        other = OccBackend().build(found.document({"i2": len(names) - 1}), "part").shape
+        self.assertLessEqual(apart(first, other), 1e-6)
+        self.assertEqual(len(faces(first)), len(faces(other)))
+        cone = item("c", "cone", base_diameter=a(40), top_diameter=a(20), length=a(30))
+        for name, planned, key in (("across a rod", found, "i2"),
+                                   ("out of a tube's bore", plan(confirmed(ROUND_SIDE_HOLES["out of a tube's bore"])), "h"),
+                                   ("into a cone's side", plan(confirmed([cone, _hole(("c", "side"), depth=a(3))])), "h")):  # fmt: skip
+            with self.subTest(name):
+                last = len(planned.planned(key).constructions) - 1
+                steps = [step for component in planned.written({key: last}).document.as_json()["components"]
+                         for step in component["steps"]]  # fmt: skip
+                turned = [step for step in steps if step["op"] == "transform" and step["id"].endswith(".turned")]
+                self.assertTrue(turned)
+                for step in turned:
+                    self.assertAlmostEqual(step["params"]["rotate_angle"]["magnitude"], 45.0, places=6)
 
 
 @needs_occ

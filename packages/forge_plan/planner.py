@@ -302,20 +302,21 @@ def _item_constructions(ctx: Context, item: Item) -> tuple[Construction, ...]:
         # too: its definition's end touches the face it first comes out of, by what that means.
         found = [found[i ^ 1] for i in range(len(found))]
     if PLAN[item.kind].goes_round_side:  # a hole: its definition's, its round tools turned about their axes, last
-        found.append(_turned(found[0] if found[0].name == "flush" else found[1]))
+        definition = found[0] if found[0].name == "flush" else found[1]
+        found.append(_turned(definition, PLAN[item.kind].turned_by(ctx, item)))
     return tuple(found)
 
 
-def _turned(made: Construction) -> Construction:
-    """A construction with every cylinder and cone it makes turned a quarter turn about its own axis (5.7): the same
-    tools, their seams elsewhere."""
+def _turned(made: Construction, turn: tuple[float, float]) -> Construction:
+    """A construction with every cylinder and cone it makes turned about its own axis by ``turn`` (its cosine and
+    sine: a quarter turn, or an eighth from a round side; 5.7): the same tools, their seams elsewhere."""
 
     def write(chain: Chain) -> None:
-        chain.turning = True
+        chain.turning = turn
         try:
             made.write(chain)
         finally:
-            chain.turning = False
+            chain.turning = None
 
     return Construction(f"{made.name} turned", f"{made.proof}, 5.7", write, made.applies)
 

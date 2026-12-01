@@ -57,11 +57,13 @@ if TYPE_CHECKING:
     from forge_plan.write import Chain
 
 
-def _extrusion(chain: Chain, item: Item, copy: Instance, turned: Shape | None = None) -> str:
+def _extrusion(chain: Chain, item: Item, copy: Instance, turned: Shape | None = None, behind: float = 0.0) -> str:
     """An extrusion (4.3): its outline drawn on the plane of its -end, from its point along the face's axes (``turned``,
     its outline turned in its face's plane about its point, as the solver has it: V2-stage4b-0c.md 3.5, revision 26,
-    item 7), pushed ``length`` along its axis."""
-    k, o, u = copy.index, copy.origin, copy.normal
+    item 7), pushed ``length`` along its axis; ``behind``, from that far behind its point (standing round a side, on
+    a ball or on a cone: revision 28, step 4's thirty-fourth part), its -end then none of the part's."""
+    k, u = copy.index, copy.normal
+    o = add(copy.origin, u, -behind)
     axis = axis_of(u)
     base, sign = DATUMS[axis]
     a1, a2 = PLANE_AXES[base]
@@ -77,15 +79,18 @@ def _extrusion(chain: Chain, item: Item, copy: Instance, turned: Shape | None = 
                             {"points": {"points": points, "unit": "mm"}}, item=item.id)  # fmt: skip
     mode = "normal" if u["xyz".index(axis)] == sign else "reverse"
     tool = chain.extrude(
-        _id(item.id, k, "body"), outline, _mm(item, "length"), mode, item=item.id
+        _id(item.id, k, "body"), outline, behind + _mm(item, "length"), mode, item=item.id
     )
     # The extrusion's start is its low end along the datum's normal: the plane, or the far end reversed.
     near, far = (
         ("start_face", "end_face") if mode == "normal" else ("end_face", "start_face")
     )
     chain.name(item.id, k, "+end", Ref(tool, far))
-    chain.name(item.id, k, "-end", Ref(tool, near))
+    if not behind:
+        chain.name(item.id, k, "-end", Ref(tool, near))
     chain.name(item.id, k, "side", Ref(tool, "side"))
+    if behind:
+        return tool
     assert copy.lo is not None and copy.hi is not None
     chain.add_box(Box(copy.lo, copy.hi, item.id, k))
     return tool
@@ -113,9 +118,10 @@ def _extrusion_edges(chain: Chain, queries: Queries, target: Item, copy: Instanc
     def world(p: tuple[float, float], height: float) -> Vec:
         return add(add(add(o, a1, p[0]), a2, p[1]), u, height)
 
+    carried = key in chain.carried  # its foot carried into what it stands on: no -end (revision 28, step 4's 34th part)
     pairs: list[tuple[str, str]] = []
     for end, height in (("+end", length), ("-end", 0.0)):
-        if which not in ({"+end": "top", "-end": "bottom"}[end], "all"):
+        if which not in ({"+end": "top", "-end": "bottom"}[end], "all") or (carried and end == "-end"):
             continue
         pairs.append((end, "side"))
         for a, b, centre, clockwise in sides:
@@ -138,7 +144,7 @@ def _extrusion_edges(chain: Chain, queries: Queries, target: Item, copy: Instanc
             t_in, t_out = _tangent(side, True), _tangent(after, False)
             if t_in[0] * t_out[0] + t_in[1] * t_out[1] > 1.0 - 1e-9:
                 continue  # they run on smoothly: no edge
-            foot, top = world(side[1], 0.0), world(side[1], length)
+            foot, top = world(side[1], -length if carried else 0.0), world(side[1], length)  # carried: from under it
             where = {
                 "kind": "line",
                 "axis": _vec(u),
@@ -163,9 +169,47 @@ class Extrusion(BodyPlan):
         face = ctx.face(copy) if copy.host is not None else None
         return _extrusion(chain, item, copy, turned_on(ctx.layout, item, face) if face is not None else None)
 
+    def section(self, item: Item, axes: tuple[str, str]) -> tuple[dict[str, float], float]:
+        """How far its outline reaches from its point along each of ``axes`` (its outline's), either way, and its length:
+        what it stands on a cone's side by (tools._on_cone; revision 28, step 4's thirty-fourth part)."""
+        (l1, l2), (h1, h2) = _outline_box(item)
+        return {axes[0]: max(-l1, h1), axes[1]: max(-l2, h2)}, _mm(item, "length")
+
+    def round_side_prism(self, chain: Chain, item: Item, copy: Instance, reach: float) -> tuple[str, Vec, Vec]:
+        """Standing round a side, on a ball or on a cone (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-fourth
+        part): its outline pushed from ``reach`` behind its point out to its length, its far end its +end; and the box
+        round that."""
+        tool = _extrusion(chain, item, copy, behind=reach)
+        u, w = copy.normal, copy.origin
+        axis = axis_of(u)
+        a1, a2 = PLANE_AXES[DATUMS[axis][0]]
+        (l1, l2), (h1, h2) = _outline_box(item)
+        lo, hi = list(w), list(w)
+        for axis_name, low, high in ((a1, l1, h1), (a2, l2, h2)):
+            j = "xyz".index(axis_name)
+            lo[j], hi[j] = w[j] + low, w[j] + high
+        j = "xyz".index(axis)
+        a, b = w[j] - reach * u[j], w[j] + _mm(item, "length") * u[j]
+        lo[j], hi[j] = min(a, b), max(a, b)
+        return tool, (lo[0], lo[1], lo[2]), (hi[0], hi[1], hi[2])
+
     def own_edges(self, chain: Chain, queries: Queries, target: Item, copy: Instance, which: str,
                   open_faces: set[str], part: str | None) -> frozenset[frozenset[str]]:  # fmt: skip
         return _extrusion_edges(chain, queries, target, copy, which)
+
+
+def _outline_box(item: Item) -> tuple[tuple[float, float], tuple[float, float]]:
+    """The box round an extrusion's outline, from its point: its sides' ends and its arcs' furthest reaches."""
+    profile = _profile(item)
+    here = profile.start
+    lows, highs = [here[0], here[1]], [here[0], here[1]]
+    for seg in profile.segments:
+        (a, b), (c, d) = _arc_box(here, seg.to, seg.centre, seg.clockwise) if seg.centre is not None else (
+            (min(here[0], seg.to[0]), min(here[1], seg.to[1])), (max(here[0], seg.to[0]), max(here[1], seg.to[1])))
+        lows = [min(lows[0], a), min(lows[1], b)]
+        highs = [max(highs[0], c), max(highs[1], d)]
+        here = seg.to
+    return (lows[0], lows[1]), (highs[0], highs[1])
 
 
 ENTRY = Extrusion()

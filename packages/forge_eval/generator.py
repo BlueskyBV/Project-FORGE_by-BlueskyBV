@@ -2799,6 +2799,14 @@ def _standing_round(f: Feature, side: _Round, index: int, part: _Part, strict: b
     if entry.round_foot:  # a boss's, a cylinder's, a tube's or a cone's (revision 28, step 4's 30th and 32nd parts)
         rounded = wide = entry.foot_radius(f)
         height = entry.rise(f)
+    elif entry.flat_outline:  # an extrusion's outline as on a flat face facing its way out (its 34th part), the same
+        # facing any of the four ways out round the side: round it and along it
+        out_way = next(a for a in "xyz" if a != side.axis)
+        across = next(a for a in "xyz" if a not in (out_way, side.axis))
+        rounded, wide = entry.halves_along(f, "+" + out_way, (across, side.axis))
+        rounded = max(rounded, entry.halves_along(f, "+" + across, (out_way, side.axis))[0])
+        wide = max(wide, entry.halves_along(f, "+" + across, (out_way, side.axis))[1])
+        height = entry.rise(f)
     else:
         rounded, wide, height = s["length"] / 2, s["width"] / 2, entry.rise(f)
     start = f.angle if f.angle is not None else (side.half or 0.0)
@@ -2872,6 +2880,11 @@ def _standing_round(f: Feature, side: _Round, index: int, part: _Part, strict: b
             solid: Prism = Prism(
                 _t(p), _t(e), _t(w), _t(u), (rounded, rounded), rounded, -carry, height
             )
+        elif entry.flat_outline:  # its outline along the axes a flat face facing ``up`` has (its 34th part)
+            ways = {third: e, side.axis: w}
+            a1, a2 = _flat_axes(up)
+            solid = Prism(_t(p), _t(ways[a1]), _t(ways[a2]), _t(u), entry.halves_along(f, up, (a1, a2)), 0.0, -carry,
+                          height)  # fmt: skip
         else:
             solid = Prism(
                 _t(p), _t(e), _t(w), _t(u), (rounded, wide), 0.0, -carry, height
@@ -2883,12 +2896,17 @@ def _standing_round(f: Feature, side: _Round, index: int, part: _Part, strict: b
                 c, d = bounds(earlier.solid)
                 if earlier.item not in beside and np.all(lo <= d) and np.all(c <= hi):
                     raise DoesNotFitError(f"{f.id} stands into {earlier.item}")
-        truth = entry.standing_truth(f, solid) if entry.round_foot else solid  # a tube's bore, a cone's taper
+        truth = (entry.standing_truth(f, solid) if entry.round_foot  # a tube's bore, a cone's taper
+                 else entry.curved_truth(f, solid, np.asarray(solid.first), np.asarray(solid.second))
+                 if entry.flat_outline else solid)  # fmt: skip
         part.steps.append(Step(f.id, copy_index, True, truth, (REACH, 0.0)))
         part.kept.append(
             (f"{f.id} round {side.key[0]}'s side", lo - GAP / 2, hi + GAP / 2, f.id)
         )
-        made.append(Copy(f.id, copy_index, side.key, _t(p), _t(u), (third, side.axis)))
+        made.append(Copy(f.id, copy_index, side.key, _t(p), _t(u),
+                         _flat_axes(up) if entry.flat_outline else (third, side.axis)))  # fmt: skip
+        if entry.flat_outline:
+            continue  # its far end takes nothing the generator draws, for now
         # Only its far face takes anything (place.md, for now), over its own height.
         fa = _flat_axes(up)
         if entry.round_foot:  # its far end round (a disc, a ring), or none (a cone's point, a ball)
@@ -3183,6 +3201,10 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
         h1 = h2 = s["diameter"] / 2
     elif entry.round_foot:  # a boss's, a cylinder's, a tube's or a cone's (revision 28, step 4's 30th and 32nd parts)
         h1 = h2 = entry.foot_radius(f)
+    elif entry.flat_outline:  # an extrusion's outline as on a flat face facing the pole (its 34th part): round the
+        # pole (east) and along its meridian
+        meridian, east_name = TURN_AXES[ball.up[1]]
+        h1, h2 = entry.halves_along(f, ball.up, (east_name, meridian))
     else:  # a post's, a rib's or a tab's box, along what it runs along there (revision 28, step 4's 29th part)
         (h1, h2), _ = _footprint(f, _drawn_on_curved(f, ball.up[1]))
     r = ball.radius
@@ -3302,6 +3324,10 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
             carry = max(sag, entry.foot_depth(f)) + REACH  # a whole ball's lower half (its thirty-third part)
             solid = Prism(_t(p), _t(east), _t(south), _t(out), (h1, h2), corner, -carry, entry.rise(f))
             truth = entry.standing_truth(f, solid) if entry.round_foot else solid  # a tube's bore, a cone's taper
+            if entry.flat_outline:  # its outline's axes as at the pole, moved with it (its 34th part)
+                a1, a2 = _flat_axes(ball.up)
+                truth = entry.curved_truth(f, solid, _ball_way(ball, a1, (out, east, south)),
+                                           _ball_way(ball, a2, (out, east, south)))  # fmt: skip
             step = Step(f.id, copy_index, True, truth, (REACH, 0.0))
         if strict and not everything:  # through everything goes through what is behind it, all across (above)
             lo, hi = bounds(replace(solid, low=0.0)) if not cut else bounds(solid)
@@ -3319,12 +3345,23 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
         if not cut:
             lo, hi = bounds(replace(solid, low=0.0))
             part.kept.append((f"{f.id} on {host}'s surface", lo - GAP / 2, hi + GAP / 2, f.id))
-            _ball_far(f, copy_index, p, (out, east, south), ball, latitude, (h1, h2), reach, part)
+            if not entry.flat_outline:  # an extrusion's far end takes nothing the generator draws, for now
+                _ball_far(f, copy_index, p, (out, east, south), ball, latitude, (h1, h2), reach, part)
         meridian, east_name = TURN_AXES[ball.up[1]]
         made.append(Copy(f.id, copy_index, ball.key, _t(p), _t(out),
                          None if cut and not floored else (east_name, meridian)))  # fmt: skip
     ball.taken += [(a, latitude, spread) for a in angles]
     return made
+
+
+def _ball_way(ball: _Ball, axis: str, ways: tuple[Array, Array, Array]) -> Array:
+    """The way the part's ``axis`` points as at a ball's pole, moved down to a copy's point (its way out, east and south
+    there: ``ways``), as the solver moves what stands there (:func:`_ball_far`)."""
+    out, east, south = ways
+    frame = ball.frame
+    e = _v(unit_of("+" + axis))
+    return (float(fv.matmul(e, frame.u)) * south + float(fv.matmul(e, frame.v)) * east
+            + float(fv.matmul(e, frame.n)) * out + 0.0)  # fmt: skip
 
 
 def _drawn_on_curved(f: Feature, axis: str) -> tuple[str, str]:
@@ -3592,6 +3629,13 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
         h1 = h2 = s["diameter"] / 2
     elif entry.round_foot:  # a boss's, a cylinder's, a tube's or a cone's (revision 28, step 4's 30th and 32nd parts)
         h1 = h2 = entry.foot_radius(f)
+    elif entry.flat_outline:  # an extrusion's outline as on a flat face facing its way out at the frame axis at or
+        # below its angle (its 34th part): round the cone and along it, the most either of those ways may have
+        others = [a for a in "xyz" if a != cone.axis]
+        h1 = h2 = 0.0
+        for k, out_way in enumerate(others):
+            got = entry.halves_along(f, "+" + out_way, (others[1 - k], cone.axis))
+            h1, h2 = max(h1, got[0]), max(h2, got[1])
     else:  # a post's, a rib's or a tab's box, along what it runs along there (revision 28, step 4's 29th part)
         (h1, h2), _ = _footprint(f, _drawn_on_curved(f, cone.axis))
     reach = (fs.hypot(h1 - corner, h2 - corner) + corner if floored
@@ -3695,6 +3739,13 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
         else:
             solid = Prism(_t(p), _t(around), _t(slant), _t(normal), (h1, h2), rounded, -carry, entry.rise(f))
             truth = entry.standing_truth(f, solid) if entry.round_foot else solid  # a tube's bore, a cone's taper
+            if entry.flat_outline:  # its outline's axes as at the frame axis at or below its angle, moved (34th part)
+                way = _cone_way(cone, a, (normal, around, slant))
+                up_there = _named(way("+"))
+                a1, a2 = _flat_axes(up_there)
+                halves = entry.halves_along(f, up_there, (a1, a2))
+                solid = Prism(_t(p), _t(way(a1)), _t(way(a2)), _t(normal), halves, 0.0, -carry, entry.rise(f))
+                truth = entry.curved_truth(f, solid, way(a1), way(a2))
             step = Step(f.id, copy_index, True, truth, (REACH, 0.0))
         if strict and not everything:  # through everything goes through what is behind it, all across (above)
             # Right through, with the air it is carried into past it, which nothing else is in.
@@ -3716,7 +3767,7 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
         c, si = _cos_sin(below)
         up = _named(c * cone.frame.u + si * cone.frame.v)
         axes = (next(x for x in "xyz" if x not in (up[1], cone.axis)), cone.axis)
-        if not cut:
+        if not cut and not entry.flat_outline:  # an extrusion's far end takes nothing the generator draws, for now
             _cone_far(f, copy_index, p, (normal, around, slant), cone, below, axes, (h1, h2), part)
         elif floored and entry.curved_floor and not through and f.depth is not None:  # its floor takes things
             _cone_floor(f, copy_index, p, (normal, around, slant), cone, below, axes, (h1, h2), corner, rad, f.depth,
@@ -3724,6 +3775,26 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
         made.append(Copy(f.id, copy_index, cone.key, _t(p), _t(normal), None if cut and not floored else axes))
     cone.taken += [(a, spread, along, reach_along + carry * abs(ls)) for a in angles]
     return made
+
+
+def _cone_way(cone: _Cone, angle: float, ways: tuple[Array, Array, Array]) -> Callable[[str], Array]:
+    """The ways the part's axes point as standing out along the radius at the frame axis at or below ``angle`` round a
+    cone, moved onto a copy there (its normal, its way round and up its slope: ``ways``), as the solver moves what
+    stands there (:func:`_cone_far`); given "+", its way out there before it is moved."""
+    normal, around, slant = ways
+    below = 90.0 * math.floor(angle / 90.0 + 1e-9)
+    c, si = _cos_sin(below)
+    radial = c * cone.frame.u + si * cone.frame.v + 0.0
+    round_way = -si * cone.frame.u + c * cone.frame.v + 0.0
+
+    def way(axis: str) -> Array:
+        if axis == "+":
+            return radial
+        e = _v(unit_of("+" + axis))
+        return (float(fv.matmul(e, radial)) * normal + float(fv.matmul(e, round_way)) * around
+                + float(fv.matmul(e, cone.frame.n)) * slant + 0.0)  # fmt: skip
+
+    return way
 
 
 def _cone_far(f: Feature, index: int, p: Array, ways: tuple[Array, Array, Array], cone: _Cone, below: float,
@@ -7280,7 +7351,11 @@ def _body_now_and_then(rng: random.Random, at: int, plan: list[Feature], cones: 
     if f.on is None:
         return
     if rng.random() >= _BODY_ON_CURVED:
-        body = _as_ball(f, rng.random(), cones) if rng.random() < _BALL_ON_CURVED else None
+        if rng.random() < _BALL_ON_CURVED:
+            pick = rng.random()
+            body = _as_ball(f, pick, cones) or _as_extrusion(f)
+        else:
+            body = None
     else:
         body = _as_body(f, rng.random(), cones)
     if body is None:
@@ -7299,8 +7374,22 @@ def _round_body_now_and_then(rng: random.Random, f: Feature) -> Feature:
     there (:func:`_as_body`), from a stream of its own; a boss left so, now and then (:data:`_BALL_ON_CURVED`), a ball
     (:func:`_as_ball`); else as drawn."""
     if rng.random() >= _BODY_ROUND_SIDE:
-        return (_as_ball(f, rng.random(), False) or f) if rng.random() < _BALL_ON_CURVED else f
+        return (_as_ball(f, rng.random(), False) or _as_extrusion(f) or f) if rng.random() < _BALL_ON_CURVED else f
     return _as_body(f, rng.random(), False) or f
+
+
+def _as_extrusion(f: Feature) -> Feature | None:
+    """A post drawn standing round a side, on a ball or on a cone as an extrusion as tall, its outline a stadium as long
+    and as wide (revision 28, step 4's thirty-fourth part), drawn as on a flat face facing its way out there; None for
+    anything else, or a post too near square."""
+    entry = _draw(f.kind)
+    if not entry.on_curved or entry.cut_out or entry.round_foot or set(f.sizes) != {"length", "width", "height"}:
+        return None
+    long, wide = f.sizes["length"], f.sizes["width"]
+    if not (long > wide + 1.0 and wide > 1.0):
+        return None
+    return replace(f, kind="extrusion", sizes={"length": f.sizes["height"]}, outline=("stadium", (("l", long), ("w", wide))),
+                   choices={})  # fmt: skip
 
 
 def _as_ball(f: Feature, pick: float, domes: bool) -> Feature | None:

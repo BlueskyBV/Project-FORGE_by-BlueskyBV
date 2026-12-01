@@ -33,6 +33,22 @@ class Extrusion(PlaceKind):
 
     axial = True
     joined_by_end = True
+    flat_outline = True
+
+    @property
+    def goes_round_side(self) -> bool:
+        """It stands round a round side, on a ball's surface or a cone's side, as a block there does (revision 28, step
+        4's thirty-fourth part), its far end its +end."""
+        return True
+
+    @property
+    def goes_on_ball(self) -> bool:
+        return True
+
+    def far(self, up: str) -> str:
+        return "+end"
+
+    rise = "length"
     rims: ClassVar[Mapping[str, Edges]] = {
         "top": (("+end", "side"),),
         "bottom": (("-end", "side"),),

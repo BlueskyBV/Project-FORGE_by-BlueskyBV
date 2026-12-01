@@ -95,6 +95,7 @@ from .geometry import (
     outline_within,
     reach,
     reaches_slant,
+    rect,
     shape_holds,
     shapes_overlap,
     side_material,
@@ -2059,6 +2060,17 @@ def _check_depth(item: Item, outline: tuple[Part, ...], material_of: Callable[[t
                            [*values, *layout.values_of(sources)])  # fmt: skip
 
 
+def _standing_outline(item: Item, layout: Layout, axes: tuple[str, str]) -> tuple[Part, ...]:
+    """What stands round a side, on a ball or on a cone covers there, about its point, along ``axes``: its outline, or
+    an outline of its own's box (an extrusion's: revision 28, step 4's thirty-fourth part)."""
+    found = _outline(item, layout, axes)
+    shape = SOLVE[item.kind].footing(item) if not found else None
+    if shape is None:
+        return found
+    (l1, l2), (h1, h2) = shape.box()
+    return (rect(max(-l1, h1), max(-l2, h2)),)
+
+
 def _round_outline_axes(item: Item, face: SideFace) -> tuple[str, str]:
     """A cut's outline's axes round a side: the first round it (named by the axis a slot running round it runs along,
     else the side's reference's first), the second along the side's axis (generated parts 9326, 9861: a slot running
@@ -2090,8 +2102,8 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
     if not entry.on_round_side:
         layout.issue("unable", at + pointer("on"),
                      f"on a round side, Forge cuts round holes, keyways and pockets and stands bosses, posts, tabs, "
-                     f"ribs, blocks, cylinders, tubes, cones and balls; not {_one(item.kind)}, for now (a square lug there "
-                     "is a tab)")  # fmt: skip
+                     f"ribs, blocks, cylinders, tubes, cones, balls and extrusions; not {_one(item.kind)}, for now (a "
+                     "square lug there is a tab)")  # fmt: skip
         return []
     if entry.rim_on_straight(item):
         layout.issue("unable", at + pointer("on"), _RIM_ON_STRAIGHT.format(item.id, "round a side, along its axis"))
@@ -2225,9 +2237,10 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
                 layout.issue("unable", at,
                              f"{item.id} would stand at an angle; Forge builds that in a later stage")  # fmt: skip
                 return []
-            # Round a side, an item's length runs around it and its width along the axis.
+            # Round a side, an item's length runs around it and its width along the axis (an extrusion's outline as on
+            # a flat face facing its way out: SolveKind.flat_outline).
             around = next(a for a in "xyz" if a not in (up[1], axis))
-            face_axes = (around, axis)
+            face_axes = FACE_AXES[up] if entry.flat_outline else (around, axis)
             for name in ("along", "thickness_along"):
                 chosen = _choice_of(item, name)
                 if chosen is not None and chosen not in face_axes:
@@ -2235,7 +2248,8 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
                                  f"{name} is {chosen}; standing out of {up} on a round side it can run along "
                                  f"{around} (around) or {axis} (along the axis)")  # fmt: skip
                     return []
-            across_size, along_size = bbox(_outline(item, layout, face_axes))
+            sizes = dict(zip(face_axes, bbox(_standing_outline(item, layout, face_axes)), strict=True))
+            across_size, along_size = sizes[around], sizes[axis]
         elif flat:  # a keyway's width round the side, its length along it; a pocket's length round it, its width along
             across_size, along_size = bbox(_outline(item, layout, flat_axes))
         else:
@@ -2483,7 +2497,7 @@ def _ball_instances(item: Item, face: BallFace, host: tuple[str, int, str], layo
     if not entry.on_ball:
         layout.issue("unable", at + pointer("on"),
                      f"on a ball's surface, Forge cuts round holes, pockets and slots and stands bosses, posts, ribs, tabs, "
-                     f"blocks, cylinders, tubes, cones and balls; not {_one(item.kind)}, for now")  # fmt: skip
+                     f"blocks, cylinders, tubes, cones, balls and extrusions; not {_one(item.kind)}, for now")  # fmt: skip
         return []
     if place is not None and ((place.pattern and not PATTERN_SOLVE[place.pattern.kind].round) or place.concentric):
         layout.issue("unable", at + pointer("place"),
@@ -2542,8 +2556,8 @@ def _ball_instances(item: Item, face: BallFace, host: tuple[str, int, str], layo
     # its outline on the plane touching the ball at its point, its floor square to the ball's radius there; a slot's
     # along its meridian, running along the pole's axis, or round the pole (revision 28, step 4's twenty-seventh part).
     meridian, east = _REFERENCE[up[1]]
-    axes = (east, meridian)
-    outline = _outline(curved_named(item, axes, up[1]), layout, axes)
+    axes = FACE_AXES[up] if entry.flat_outline else (east, meridian)
+    outline = _standing_outline(curved_named(item, axes, up[1]), layout, axes)
     far = reach(outline)
     sizes = [*_item_values(item, *_outline_fields(item, axes)), *layout.values_of(face.radius_sources)]
     severs = entry.cut and _is_through(item)
@@ -2761,7 +2775,7 @@ def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layo
     if not entry.on_cone:
         layout.issue("unable", at + pointer("on"),
                      f"on a cone's side, Forge cuts round holes, pockets and slots and stands bosses, posts, ribs, tabs, "
-                     f"blocks, cylinders, tubes, cones and balls; not {_one(item.kind)}, for now")  # fmt: skip
+                     f"blocks, cylinders, tubes, cones, balls and extrusions; not {_one(item.kind)}, for now")  # fmt: skip
         return []
     if entry.rim_on_straight(item):
         layout.issue("unable", at + pointer("on"), _RIM_ON_STRAIGHT.format(item.id, "on a cone's side, up its slope"))
@@ -2830,8 +2844,11 @@ def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layo
     if entry.solid or floored:
         up = _direction_of(frame.radial(1.0, 0.0))
         assert up is not None
-        face_axes = (next(a for a in "xyz" if a not in (up[1], axis)), axis)
-        across_size, along_size = bbox(_outline(curved_named(item, face_axes, axis), layout, face_axes))
+        around = next(a for a in "xyz" if a not in (up[1], axis))
+        face_axes = FACE_AXES[up] if entry.flat_outline else (around, axis)
+        sizes = dict(zip(face_axes, bbox(_standing_outline(curved_named(item, face_axes, axis), layout, face_axes)),
+                         strict=True))  # fmt: skip
+        across_size, along_size = sizes[around], sizes[axis]
     else:
         across_size = along_size = reach(_outline(item, layout, face_axes))
     # Along the axis its foot reaches its width up and down the slope (measured from an end, to its edge so), and
@@ -2852,7 +2869,7 @@ def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layo
                        f"there (\u00d8{2 * max(narrowest, 0.0):g} mm)", across_values)  # fmt: skip
         return []
     # Its foot is carried into the cone twice as far as the side falls away under its farthest reach, at its narrowest.
-    far = reach(_outline(item, layout, face_axes)) if entry.solid or floored else across_size
+    far = reach(_standing_outline(item, layout, face_axes)) if entry.solid or floored else across_size
     foot = reach_along + 2 * cone_sag(face, narrowest, far) * abs(s)
     if abs(along) + foot > half + EPS:
         layout.problem("question", at, f"{item.id} runs past the end of {host[0]}'s side", along_values)
@@ -2927,7 +2944,7 @@ def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layo
             motion = turned if motion is None else turned.after(motion)
         up = _direction_of(radial)
         assert up is not None
-        axes = (next(a for a in "xyz" if a not in (up[1], axis)), axis)
+        axes = FACE_AXES[up] if entry.flat_outline else (next(a for a in "xyz" if a not in (up[1], axis)), axis)
         out.append(_Copy(Instance(item.id, 0, upright.origin, radial, host, axes, depth=depth), material,
                          face.depth_sources, motion=motion))  # fmt: skip
     return out

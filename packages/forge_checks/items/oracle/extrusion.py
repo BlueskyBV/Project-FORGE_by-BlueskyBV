@@ -16,9 +16,10 @@ from forge_checks.items.oracle._shapes import (
     _vec,
     convex_pieces_of,
     copy_axes,
+    outside_host,
 )
 from forge_checks.items.oracle.protocol import OracleKind
-from forge_checks.place import Copy, Face, Placed
+from forge_checks.place import Copy, Face, Placed, RoundBall, RoundCone, RoundSide
 from forge_checks.shapes import Disc, Halfspace, Polygon, Prism
 
 
@@ -45,7 +46,16 @@ def _extrusion_node(item: Item, copy: Copy, face: Face | None) -> Node:
     first, second = copy_axes(copy)  # its face's, turned with it in its face's plane where it is
     u = np.asarray(copy.direction, dtype=float)
     frame = _frame(copy.point, first, second)
-    t0, t1 = sorted((0.0, float(fv.matmul(np.asarray(frame.w), u)) * length))
+    sign = float(fv.matmul(np.asarray(frame.w), u))
+    # Round a side, on a ball or on a cone (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-fourth part): carried
+    # from as deep as its foot goes, as its pieces' prisms are (_standing_prism), outside what it stands on.
+    carried = isinstance(face, (RoundSide, RoundBall, RoundCone))
+    bottom = 0.0
+    if isinstance(face, RoundCone):
+        bottom = -copy.foot
+    elif isinstance(face, RoundBall) or (isinstance(face, RoundSide) and face.outward):
+        bottom = -face.radius
+    t0, t1 = sorted((sign * bottom, sign * length))
     origin = np.asarray(copy.point, dtype=float)
 
     def world(p: tuple[float, float]) -> Array:
@@ -66,7 +76,10 @@ def _extrusion_node(item: Item, copy: Copy, face: Face | None) -> Node:
         away = -(
             n[0] * first + n[1] * second
         )  # the half-space keeps the arc's side of the chord
-        node = Inter((disc, Halfspace(_vec(world(bulge.a)), _vec(away))))
+        node: Node = Inter((disc, Halfspace(_vec(world(bulge.a)), _vec(away))))
+        if carried and bulge.adds:
+            assert isinstance(face, (RoundSide, RoundBall, RoundCone))
+            node = outside_host(node, copy, face)
         (added if bulge.adds else taken).append(node)
     return _together(added, taken)
 

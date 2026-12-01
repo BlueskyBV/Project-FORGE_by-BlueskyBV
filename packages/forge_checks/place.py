@@ -2984,8 +2984,8 @@ def _round_copies(item: Item, side: RoundSide, host: tuple[str, int, str], layou
     if not entry.goes_round_side:
         raise PlaceError(
             item.id,
-            f"only holes, keyways, pockets, bosses, posts, tabs, ribs, blocks, cylinders, tubes, cones and balls go "
-            f"on a round side, not {_one(item.kind)}",
+            f"only holes, keyways, pockets, bosses, posts, tabs, ribs, blocks, cylinders, tubes, cones, balls and "
+            f"extrusions go on a round side, not {_one(item.kind)}",
         )
     if entry.rim_on_straight(item):
         raise PlaceError(item.id, "round a side, along its axis, its foot's rim would touch it where its foot has no "
@@ -3103,7 +3103,7 @@ def _ball_copies(item: Item, ball: RoundBall, host: tuple[str, int, str], layout
     entry = _entry(item.kind)
     if not entry.goes_on_ball:
         raise PlaceError(item.id, f"only holes, pockets, slots, bosses, posts, ribs, tabs, blocks, cylinders, tubes, "
-                         f"cones and balls go on a ball's surface, not {_one(item.kind)}")  # fmt: skip
+                         f"cones, balls and extrusions go on a ball's surface, not {_one(item.kind)}")  # fmt: skip
     place = _place(item)
     if place is not None and (place.turn is not None or place.concentric or place.axes):
         raise PlaceError(item.id, "on a ball's surface, a latitude and an angle round its pole only")
@@ -3127,7 +3127,7 @@ def _ball_copies(item: Item, ball: RoundBall, host: tuple[str, int, str], layout
         angles = [start + k * step for k in range(counts["count"])]
     up = ball.up
     meridian, east = TURN_AXES[up[1]]  # its length round the pole (east at its point), its width along its meridian
-    axes = (east, meridian)
+    axes = FLAT_AXES[up[1]] if entry.flat_outline else (east, meridian)
     named = curved_named(item, axes, up[1])  # what runs along its meridian, or round the pole (its 27th, 29th parts)
     reach = entry.footprint(named, layout.diameters, axes).farthest((0.0, 0.0))
     if reach >= ball.radius - TOL:
@@ -3280,7 +3280,7 @@ def _cone_copies(item: Item, cone: RoundCone, host: tuple[str, int, str], layout
     entry = _entry(item.kind)
     if not entry.goes_on_cone:
         raise PlaceError(item.id, f"only holes, pockets, slots, bosses, posts, ribs, tabs, blocks, cylinders, tubes, "
-                         f"cones and balls go on a cone's side, not {_one(item.kind)}")  # fmt: skip
+                         f"cones, balls and extrusions go on a cone's side, not {_one(item.kind)}")  # fmt: skip
     if entry.rim_on_straight(item):
         raise PlaceError(item.id, "on a cone's side, up its slope, its foot's rim would touch it where its foot has no "
                          "height")  # fmt: skip
@@ -3319,8 +3319,9 @@ def _cone_copies(item: Item, cone: RoundCone, host: tuple[str, int, str], layout
     else:
         up = direction_of(frame.u)
         assert up is not None
-        axes = (next(a for a in "xyz" if a not in (up[1], axis)), axis)
-        reach = _footprint(curved_named(item, axes, axis), layout.diameters, axes).half[1]
+        axes = FLAT_AXES[up[1]] if entry.flat_outline else (next(a for a in "xyz" if a not in (up[1], axis)), axis)
+        foot = _footprint(curved_named(item, axes, axis), layout.diameters, axes)
+        reach = abs(foot.centre[axes.index(axis)]) + foot.half[axes.index(axis)]  # along the cone from its point
         far = _footprint(curved_named(item, axes, axis), layout.diameters, axes).farthest((0.0, 0.0))
     reach_along = reach * lc  # up and down its slope, so far along its axis
     along = _anchor(item, positions.get(axis), cone.length / 2, (-reach_along, reach_along))
@@ -3358,7 +3359,7 @@ def _cone_copies(item: Item, cone: RoundCone, host: tuple[str, int, str], layout
         radial = _add(_scale(frame.u, c), frame.v, s)
         up = direction_of(radial)
         assert up is not None
-        axes = (next(a for a in "xyz" if a not in (up[1], axis)), axis)
+        axes = FLAT_AXES[up[1]] if entry.flat_outline else (next(a for a in "xyz" if a not in (up[1], axis)), axis)
         upright = cone.frame_at((c, s), along)
         if floored:  # its floor made there, as deep as it goes, and moved with it
             copy = Copy(item.id, index, host, upright.origin, radial, axes, span=(0.0, depth))
@@ -3973,7 +3974,10 @@ def _body(item: Item, layout: _Layout, index: int, host: tuple[str, int, str] | 
 
 def _foot(side: RoundSide, item: Item, axes: tuple[str, str]) -> float:
     """How far a feature standing on a rod's outside reaches back past its point, at its edges."""
-    across = _footprint(item, {}, axes).half[0]  # half its size round the side
+    around = next(a for a in axes if a != side.axis)  # an extrusion's outline's axes as on a flat face (flat_outline)
+    found = _footprint(item, {}, axes)
+    k = axes.index(around)
+    across = abs(found.centre[k]) + found.half[k]  # how far it reaches round the side from its point
     if across >= side.radius:
         raise PlaceError(item.id, "it is as wide as the round side it stands on")
     return side.radius - math.sqrt(side.radius * side.radius - across * across)

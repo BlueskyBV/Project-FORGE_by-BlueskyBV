@@ -15,6 +15,7 @@ from forge_spec.schema import KINDS, Category
 
 from forge_checks.outlines import Outline
 from forge_checks.place import (
+    FLAT_AXES,
     Copy,
     Face,
     FlatFace,
@@ -60,6 +61,10 @@ class PlaceKind:
     leans = False
     #: The field it rises by out of the face it stands on (a cylinder's, its length).
     rise = "height"
+    #: Standing round a side, on a ball or on a cone, its outline lies along the axes a flat face facing its way out
+    #: there has, as it stands on such a face, then moved: an extrusion's (revision 28, step 4's thirty-fourth part;
+    #: the solver's own). Else round it and along its axis (its meridian).
+    flat_outline = False
 
     def turnable(self, item: Item) -> bool:
         """Whether a ``place.turn`` turns it in its face's plane (place.md): a slot, a rectangular pocket, a rib, a tab, a
@@ -160,8 +165,9 @@ class PlaceKind:
                 "a standing feature stands round a side only where it faces along a frame axis",
             )
         around = next(a for a in "xyz" if a not in (up[1], axis))
-        axes = (around, axis)
-        reach_along = _footprint(item, layout.diameters, axes).half[1]
+        axes = FLAT_AXES[up[1]] if self.flat_outline else (around, axis)
+        foot = _footprint(item, layout.diameters, axes)
+        reach_along = abs(foot.centre[axes.index(axis)]) + foot.half[axes.index(axis)]  # along it from its point
         return up, axes, reach_along
 
     def round_copy(self, item: Item, side: RoundSide, host: tuple[str, int, str], index: int, point: Vec,

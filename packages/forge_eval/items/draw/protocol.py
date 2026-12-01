@@ -233,6 +233,21 @@ class DrawKind:
         it goes on a ball only (revision 28, step 4's thirty-second and thirty-third parts; the solver's own)."""
         return False
 
+    #: Standing round a side, on a ball or on a cone, its outline drawn along the axes a flat face facing its way out
+    #: there has, as on such a face, then moved (an extrusion's: revision 28, step 4's thirty-fourth part; the solver's
+    #: own ``flat_outline``); its truth :meth:`curved_truth`, its halves :meth:`halves_along`.
+    flat_outline = False
+
+    def halves_along(self, f: Feature, up: str, names: tuple[str, str]) -> tuple[float, float]:
+        """How far its outline (``flat_outline``) reaches from its point along each of the two part's axes ``names``,
+        standing facing ``up``."""
+        raise DoesNotFitError(f"{f.id}: a {f.kind} has no outline of its own")
+
+    def curved_truth(self, f: Feature, solid: Any, first: Array, second: Array) -> Any:
+        """What it is standing round a side, on a ball or on a cone with its outline its own (``flat_outline``), given
+        the box round it (``truth.Prism``) carried from as deep as it goes and the ways its outline's axes run there."""
+        return solid
+
     def foot_depth(self, f: Feature) -> float:
         """How deep under its point it reaches of itself, standing round a side, on a ball or on a cone with its foot
         round: a whole ball's radius, centred on its point (revision 28, step 4's thirty-third part); none else."""

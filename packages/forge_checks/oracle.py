@@ -961,8 +961,12 @@ def _rounding(
     elif ORACLE[target.kind].outline_rounded:
         for copy in making.placed.copies[target.id]:
             whole = making.made[(target.id, copy.index)]
-            for chains, fill in _extrusion_chains(target, copy, edges.which):
-                jobs.append((copy.index, chains, fill, [], whole, None))
+            # Moved onto a ball or a cone (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-fourth part): found as it
+            # stands upright, then moved; carried into what it stands on, its edges along it run on down into that.
+            base, motion = upright(copy)
+            for chains, fill in _extrusion_chains(target, base, edges.which, _carried(copy, making.placed)):
+                moved = chains if motion is None else [moved_chain(chain, motion) for chain in chains]
+                jobs.append((copy.index, moved, fill, [], whole, None))
     else:
         for copy in making.placed.copies[target.id]:
             if named is not None and copy.index not in named:
@@ -1196,8 +1200,21 @@ def _edge_chains(
     return [moved[id(c)] for c in found], False, [], whole, [(moved[id(c)], faces) for c, faces in single]
 
 
+def _carried(copy: Copy, placed: Placed) -> float:
+    """How far behind its point a copy standing round a side, on a ball or on a cone is carried into what it stands on
+    (its prism's: items.oracle._shapes._standing_prism); none on a flat face."""
+    if copy.host is None:
+        return 0.0
+    face = placed.faces.get((copy.host[0], copy.host[1]), {}).get(copy.host[2])
+    if isinstance(face, RoundCone):
+        return copy.foot
+    if isinstance(face, RoundBall) or (isinstance(face, RoundSide) and face.outward):
+        return face.radius
+    return 0.0
+
+
 def _extrusion_chains(
-    target: Item, copy: Copy, which: str
+    target: Item, copy: Copy, which: str, carried: float = 0.0
 ) -> list[tuple[list[rounds.Chain], bool]]:
     """An extrusion's edges an edge set names (extrusion.md), as chains made together: the edges round each end and those along its axis at the outline's corners that turn outward; and, filled, those at the corners that turn inward.
 
@@ -1220,7 +1237,7 @@ def _extrusion_chains(
     inward: list[rounds.Chain] = []
     if which in ("top", "all"):
         outward.append(_profile_chain(frame, sides, sign * length, sign))
-    if which in ("bottom", "all"):
+    if which in ("bottom", "all") and not carried:  # carried, it has no -end
         outward.append(_profile_chain(frame, sides, 0.0, -sign))
     if which in ("vertical", "all"):
         su, sv = (first, second) if sign > 0 else (second, first)
@@ -1242,9 +1259,9 @@ def _extrusion_chains(
             b2 = _outline_boundary(
                 outline, _side_piece(after), corner, corner, material=convex, axes=axes
             )
-            origin = np.asarray(copy.point) + corner[0] * first + corner[1] * second
+            origin = np.asarray(copy.point) + corner[0] * first + corner[1] * second - carried * up
             edge = rounds.StraightEdge(
-                _vec(origin), _vec(up), length, _vec(su), _vec(sv), b1, b2
+                _vec(origin), _vec(up), length + carried, _vec(su), _vec(sv), b1, b2
             )
             clean = convex or which != "all"
             (outward if convex else inward).append(

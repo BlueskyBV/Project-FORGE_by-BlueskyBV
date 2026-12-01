@@ -27,6 +27,21 @@ class Extrusion(SolveKind):
 
     profiled = True
     axial = True
+    flat_outline = True
+
+    @property
+    def on_round_side(self) -> bool:
+        """It stands round a round side, on a ball's surface and on a cone's side as a block there does (V2-stage4b-0c.md
+        3.5, revision 28, step 4's thirty-fourth part): its outline on the plane touching what it stands on at its
+        point, carried into it and following its curve, its far end its +end."""
+        return True
+
+    @property
+    def on_ball(self) -> bool:
+        return True
+
+    def far_face(self, up: str) -> str:
+        return "+end"
 
     def stand(self, item: Item, base: Vec, up: str, axes: tuple[str, str], key: tuple[str, int], layout: Layout,
               host: str | None, joined: str) -> tuple[Vec, Vec, str, dict[str, str]]:  # fmt: skip

@@ -131,6 +131,7 @@ from .place import (
     RoundSide,
     _entry,
     _named_by,
+    _one,
     direction_of,
     in_axes,
     section_of,
@@ -1169,6 +1170,11 @@ class _Compiler:
         """How far along ``axis`` the centre :meth:`_centre_ref` finds is from the point ``place`` puts the item at: an extrusion's box's middle is off its point (0, 0)."""
         return COMPILE[item.kind].shift(self, item, copy, axis)
 
+    def _shift_along(self, item: Item, copy: Copy, axis: str, a: Array) -> float:
+        """:meth:`_shift` along ``a``, a round side's axis, which runs along the frame axis ``axis`` one way or the
+        other."""
+        return self._shift(item, copy, axis) * float(fv.matmul(_v(unit("+" + axis)), a))
+
     def _turned_pieces(
         self, item: Item
     ) -> list[tuple[tuple[float, float], tuple[float, float]]]:
@@ -1742,7 +1748,7 @@ class _Compiler:
                     self.skip(
                         item,
                         name,
-                        f"a {item.kind}'s place round a side isn't fitted, for now: told by face accounting",
+                        f"{_one(item.kind)}'s place round a side isn't fitted, for now: told by face accounting",
                         "face accounting",
                     )
                 continue
@@ -1843,7 +1849,8 @@ class _Compiler:
         """A place along a round side's axis: from its built ends (the end faces of what it is the side of), each
         copy's own side's (copies of what it is on, a row of round-ended tabs, are each where they are). A row along
         the side is placed as on a flat face: from an end to its nearest copy, else by its centre (the mean of its
-        copies' built centres)."""
+        copies' built centres). An extrusion's centre is its outline's box's middle, :meth:`_shift` from its point
+        along the axis, as on a flat face (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-fourth part)."""
         if pattern is not None and PATTERN_COMPILE[pattern.kind].in_a_line:
             self._row_along_side(item, name, position, side, pattern)
             return
@@ -1873,15 +1880,17 @@ class _Compiler:
                 if item_ref is None:
                     self.skip(item, name, "the item's edge can't be fitted")
                     return
+                less = 0.0 if position.to == "edge" else -sign * self._shift_along(item, copy, side.axis, a)
                 self.check(item, name, "position", _mm(position.distance), self.tol(position.distance),
-                           Position(_t(-sign * a), planes[sign], item_ref), copy.index)  # fmt: skip
+                           Position(_t(-sign * a), planes[sign], item_ref, less), copy.index)  # fmt: skip
                 continue
             if position.mode == "offset" and position.distance is not None:
                 offset, tolerance = _mm(position.distance), self.tol(position.distance)
             else:
                 offset, tolerance = 0.0, general(side.length / 2)
             self.check(item, name, "position", offset, tolerance,
-                       Position(_t(a), Middle(planes[1.0], planes[-1.0]), ref), copy.index)  # fmt: skip
+                       Position(_t(a), Middle(planes[1.0], planes[-1.0]), ref, self._shift_along(item, copy, side.axis, a)),
+                       copy.index)  # fmt: skip
 
     def _row_along_side(self, item: Item, name: str, position: AxisPosition, side: RoundSide,
                         pattern: Pattern) -> None:  # fmt: skip
@@ -1906,8 +1915,9 @@ class _Compiler:
                 if ref is None:
                     self.skip(item, name, "the item can't be fitted there")
                     return
+                less = 0.0 if position.to == "edge" else -sign * self._shift_along(item, copy, side.axis, a)
                 self.check(item, name, "position", _mm(position.distance), self.tol(position.distance),
-                           Position(_t(-sign * a), planes[sign], ref), copy.index)  # fmt: skip
+                           Position(_t(-sign * a), planes[sign], ref, less), copy.index)  # fmt: skip
                 continue
             centre = self._pattern_centre(item, group, side.axis, pattern)
             if centre is None or isinstance(centre, str):
@@ -1918,7 +1928,8 @@ class _Compiler:
             else:
                 offset, tolerance = 0.0, general(side.length / 2)
             self.check(item, name, "position", offset, tolerance,
-                       Position(_t(a), Middle(planes[1.0], planes[-1.0]), centre), group[0].index)  # fmt: skip
+                       Position(_t(a), Middle(planes[1.0], planes[-1.0]), centre,
+                                self._shift_along(item, group[0], side.axis, a)), group[0].index)  # fmt: skip
 
     def _pattern(self, item: Item, pattern: Pattern, face: FlatFace) -> None:
         """A pattern's values and counts on a flat face, between its copies as built; its axis, told from the face's other."""
