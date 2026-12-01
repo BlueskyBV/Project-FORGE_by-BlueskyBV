@@ -28,4 +28,9 @@ class Rib(SpecCheckKind):
         return box_rounds_whole(which, bevel)
 
 
+    def joint_whole(self, target: Item, bevel: bool) -> bool:
+        """Rounded, not bevelled (a bevel taking all of its side is made unlike its definition)."""
+        return not bevel
+
+
 ENTRY = Rib()

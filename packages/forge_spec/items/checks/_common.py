@@ -225,12 +225,14 @@ def check_rounding(
             c.problem("cant", at + pointer(size_name),
                      f"a {size:g} mm {item.kind} doesn't fit where {target.id} meets {edges.where_meets} "
                      f"(at most {joint[0]:g} mm)", size_value, *joint[1])  # fmt: skip
-        elif size > joint[0] - 1e-9:  # all of what stands' side, or of the face beyond it (edges.md)
+        elif size > joint[0] - 1e-9 and not SPEC_CHECKS[target.kind].joint_whole(target, size_name == "size"):
+            # All of what stands' side, or of the face beyond it (edges.md): not made round a rod's, nor bevelled
+            # round a rib's or a tab's.
             c.problem("unable", at + pointer(size_name),
                       f"a {size:g} mm {item.kind} where {target.id} meets {edges.where_meets} is as big as fits "
                       f"there, taking all of a face beside it, which Forge doesn't make yet (less than "
                       f"{joint[0] - SLIVER:g} mm leaves some of it)", size_value, *joint[1])  # fmt: skip
-        elif size > joint[0] - SLIVER:
+        elif joint[0] - SLIVER < size <= joint[0] - 1e-9:
             c.problem("cant", at + pointer(size_name), _sliver(item, f"where {target.id} meets {edges.where_meets}",
                                                              size, joint[0], False), size_value, *joint[1])  # fmt: skip
         else:

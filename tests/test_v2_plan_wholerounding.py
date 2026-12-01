@@ -6,7 +6,8 @@ its wall, a hole's rim bevelled its whole depth, a dome's rim rounded its whole 
 whole height: OpenCascade made none of them, or the part it made failed the judge's reading of a size whose face had
 gone. Each is UNABLE now, said before anything is built, but where Forge makes it, each built and judged: a box's
 vertical edges rounded half its width (its ends round), a rod's or a cone's end rounded or bevelled whole (a dome, a
-point), a round pocket's floor rounded whole (a bowl), a rounded corner's floor rounded by its corner's radius. And
+point), a round pocket's floor rounded whole (a bowl), a rounded corner's floor rounded by its corner's radius, a
+post's or a rib's joint rounded its whole height (a rib's bevelled so, and a boss's, are not). And
 within 0.05 mm of as big as fits, a rounding leaves a sliver of a face too narrow for the judge to read a size by (a
 rod's end bevelled 2.99 mm of its 3 mm radius: too few of its points): it is said too.
 """
@@ -86,6 +87,7 @@ WAITS: dict[str, list[dict[str, Any]]] = {
     "a pocket's floor rounded its whole depth": _items(POCKET, "bottom", 3.0),
     "a dome's rim rounded its whole radius": DOME,
     "a boss's joint rounded its whole height": _items(BOSS, "joint", 3.0),
+    "a rib's joint bevelled its whole height": _items({**RIB, "height": _a(2)}, "joint", 2.0, bevel=True),
 }
 
 #: As big as fits, and made.
@@ -97,6 +99,8 @@ MADE: dict[str, list[dict[str, Any]]] = {
     "a cone's top bevelled whole": _items(CONE, "top", 3.0, bevel=True),
     "a bowl's floor rounded whole": _items(BOWL, "bottom", 4.0),
     "a cornered pocket's floor rounded by its corner's radius": _items(CORNERED, "bottom", 2.0),
+    "a post's joint rounded its whole height": _items({**POST, "height": _a(3)}, "joint", 3.0),
+    "a rib's joint rounded its whole height": _items({**RIB, "height": _a(2)}, "joint", 2.0),
 }
 
 #: Within 0.05 mm of as big as fits: a sliver left, said.

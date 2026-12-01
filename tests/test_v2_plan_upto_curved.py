@@ -188,9 +188,15 @@ class TheGenerator(unittest.TestCase):
         self.assertEqual((hole.angle or 0.0) % 90.0, 0.0)  # squared to a quarter turn
         report = check_draft(number_words(case.brief), read_answer(draft_of(case.items)))
         self.assertEqual([p.message for p in report.problems if p.kind != "note"], [])
-        # On a ball, only a hole drawn at its pole (moved there, it crowds what is round the pole: 2624, 4338; 2624's
-        # is drawn otherwise since what stands on a ball takes things, revision 28).
-        self.assertEqual([(f.latitude, f.end) for f in generate(4338).plan if f.id == "i5"], [(16.0, None)])
+        # On a ball, only a hole drawn at its pole is cut up to a face (moved there, it crowds what is round the pole:
+        # generated parts 2624 and 4338 as they were drawn, each drawn otherwise since); off it, none is (2610, 2629 and
+        # 2648 as they are drawn now: holes, a pocket and a slot round a ball off its pole).
+        from forge_eval.generator import _draw
+
+        off_pole = [f for seed in (2610, 2629, 2648) for f in generate(seed).plan
+                    if f.on is not None and f.on[1] == "surface" and f.latitude not in (None, 90.0) and _draw(f.kind).cut_out]  # fmt: skip
+        self.assertGreaterEqual(len(off_pole), 5)
+        self.assertEqual([f.id for f in off_pole if f.end is not None and f.end.face is not None], [])
 
     @needs_occ
     def test_its_part_graded_and_judged(self) -> None:

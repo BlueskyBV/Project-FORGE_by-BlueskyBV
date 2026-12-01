@@ -4118,7 +4118,13 @@ each designed when it is reached:
    The fuzz made again on this, 400 drawn: 352 built and judged, the other
    48 said (a round-ended tab's edges, a rounding as big as fits, a
    rounding that doesn't fit, a rib's `along` across the side), none
-   failing.
+   failing. Its CI (035e14d) read the rule too wide at a joint: a bar's
+   joint with the post under it rounded all down the post's side, which a
+   test of the third blind review holds made, was said. At a joint, as big
+   as fits is made (a block's, a post's, a cone's, a rib's or a tab's
+   rounded, each tried and made), but round a boss, a cylinder or a tube
+   (their straight round side gone, OpenCascade makes none) or bevelled
+   round a rib or a tab (each kind's `joint_whole`).
    Tests: `tests/test_v2_plan_curvedrounding.py` (the four bevelled joints
    and the two boxes on a cone as the fuzz drew them: accepted, built and
    judged, made on the part or early; a round-ended tab's edges said, on a

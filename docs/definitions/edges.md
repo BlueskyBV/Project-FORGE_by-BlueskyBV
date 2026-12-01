@@ -54,7 +54,9 @@ position or by number.
   its whole radius (a dome, a point) where its length leaves some of its
   side, a round pocket's floor rounded its whole radius where it is deeper
   (a bowl), and a rounded corner's floor rounded by the corner's radius;
-  elsewhere, and at a joint, it is UNABLE for now. Within 0.05 mm of as big
+  at a joint, all of what stands' side or of the face beyond it, but
+  round a boss, a cylinder or a tube (its straight round side), or
+  bevelled round a rib or a tab. Elsewhere it is UNABLE for now. Within 0.05 mm of as big
   as fits, it leaves a sliver of a face less than 0.1 mm across, too narrow
   to measure a size by: you are asked for less, or, where Forge makes it,
   as big as fits.

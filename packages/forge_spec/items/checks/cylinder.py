@@ -27,4 +27,9 @@ class Cylinder(SpecCheckKind):
                                 size_of(target, "length") or size_of(target, "height"), which)  # fmt: skip
 
 
+    def joint_whole(self, target: Item, bevel: bool) -> bool:
+        """Not where its straight round side would go whole (OpenCascade makes no rounding there)."""
+        return False
+
+
 ENTRY = Cylinder()

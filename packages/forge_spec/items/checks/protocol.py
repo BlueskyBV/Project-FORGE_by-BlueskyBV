@@ -58,6 +58,11 @@ class SpecCheckKind:
         taking all of a face beside them, is made: none is, but where its kind says so (edges.md)."""
         return False
 
+    def joint_whole(self, target: Item, bevel: bool) -> bool:
+        """Whether a rounding (a bevel) of its joint as big as fits there, all of its side or of the face beyond it
+        (joint_room), is made: it is (a block's, a post's, a cone's), but where its kind says not (edges.md)."""
+        return True
+
     def edges_missing(
         self, target: Item, which: str, layout: Layout
     ) -> tuple[str, str] | None:
