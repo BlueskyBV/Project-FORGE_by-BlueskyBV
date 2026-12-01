@@ -27,6 +27,11 @@ may be the wider one; a `top_diameter` of 0 makes a point.
   cylinder's does there, where it is no wider than its base; wider (its
   rim over its own flare, not over what it stands on), it takes nothing
   there, for now, nor does its side. It isn't hollowed there, for now.
+  Its foot's side, carried down to the ball, meets its own at a crease
+  round its base: a rounding of its joint runs up that side no further
+  than it is high at the least (`R - sqrt(R^2 - r^2)`, the ball's radius
+  R and its base's r), less 0.05 mm, and bigger waits, for now (its
+  thirty-third part). It has no `bottom` edges there (edges.md).
 
 ## Fields
 

@@ -90,7 +90,8 @@ def resolve_draft(draft: Mapping[str, Any]) -> Resolved:
     """A draft with each cut through the next face given how deep it goes (``reaches``), as the preview finds it.
 
     A draft with none, or that doesn't read or place, is given back as it
-    is. A cut whose depth can't be found (what is made before it doesn't
+    is. Each is found in turn, on what is made before it with those before
+    it found. A cut whose depth can't be found (what is made before it doesn't
     build, it doesn't come out, its copies come out at different depths,
     OpenCascade refused a step of finding it) is left without one, and said.
     """
@@ -102,6 +103,9 @@ def resolve_draft(draft: Mapping[str, Any]) -> Resolved:
     if not through_next:
         return Resolved(out)
     layout = solve(spec)
+    order = {name: k for k, name in enumerate(layout.order)}
+    items = spec.items
+    through_next.sort(key=lambda n: order.get(items[n].id, len(order)))  # as the part is made
     notes: list[tuple[str, str]] = []
     asked: list[tuple[str, str, str]] = []
     raw_items = out.get("items", [])
@@ -123,6 +127,12 @@ def resolve_draft(draft: Mapping[str, Any]) -> Resolved:
         depth = raw_items[n].get("depth") if n < len(raw_items) and isinstance(raw_items[n], dict) else None
         if isinstance(depth, dict):
             depth["reaches"] = found
+            # What is made before the next is made with this one as deep as it goes now (generated part 1534: a hole
+            # through the next face from a pocket's floor on a dome came out into an earlier one's way, made as deep
+            # as the material under its mouth before it was found, 2.5 mm short of where it is).
+            again, _ = read_draft(out)
+            if again is not None:
+                spec, layout = again, solve(again)
     return Resolved(out, tuple(notes), tuple(asked))
 
 

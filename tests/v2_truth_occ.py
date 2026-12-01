@@ -326,6 +326,16 @@ def _solid(step: Step) -> Any:
         )
         u = np.cross(helper, w)
         u /= np.linalg.norm(u)
+        ball = _whole_ball(turned.outline)
+        if ball is not None:
+            # A whole ball (sphere.md), made as OpenCascade's own about the axis, its seam where the revolution's
+            # would be: the revolution's two faces (its arc split below its equator, generator._ball) fused with a
+            # cone, a ball standing centred on its side, left the cone as it was, unwarned (a fuzz of revision 28,
+            # step 4's thirty-third part: its 295th part).
+            from OCP.BRepPrimAPI import BRepPrimAPI_MakeSphere
+
+            with boundary("a truth's ball"):
+                return BRepPrimAPI_MakeSphere(gp_Ax2(gp_Pnt(*turned.base), gp_Dir(*w), gp_Dir(*u)), ball).Shape()
         # The half outline in the plane of the axis and u: its first coordinate along u, its second along the axis.
         face = _profile(turned.outline).face(
             Frame.through(
@@ -383,6 +393,22 @@ def _solid(step: Step) -> Any:
 HELD_AT = 4000
 #: How far from the result's surface a point must be to be held so (mm): nearer, either side may be right.
 HELD_CLEAR = 1e-4
+
+
+def _whole_ball(outline: Outline2) -> float | None:
+    """A turned outline's radius where it is a whole ball's about its axis (a half circle round its point on the axis,
+    in arcs, closed along the axis), else None."""
+    start = outline.start
+    r = -start[1]
+    if start[0] != 0.0 or r <= 0.0 or not outline.sides:
+        return None
+    *arcs, (end, centre, _) = outline.sides
+    if centre is not None or end != start or not arcs:
+        return None
+    for to, about, _ in arcs:
+        if about != (0.0, 0.0) or abs(math.hypot(to[0], to[1]) - r) > 1e-9:
+            return None
+    return r if arcs[-1][0] == (0.0, r) else None
 
 
 def build(truth: Truth) -> Any:

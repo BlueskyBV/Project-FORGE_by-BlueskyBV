@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import random
 from collections.abc import Callable
+from typing import Any
 
 import numpy as np
 
@@ -26,11 +27,13 @@ from forge_eval.generator import (
     _named,
     _Part,
     _q,
+    _Round,
+    _standing_round,
     _t,
     _v,
 )
 from forge_eval.items.draw.protocol import DrawKind
-from forge_eval.truth import Copy, Step, Turned, unit_of
+from forge_eval.truth import Copy, Outline2, Step, Turned, unit_of
 
 
 class Sphere(DrawKind):
@@ -40,6 +43,38 @@ class Sphere(DrawKind):
     openable = ("-end",)
     hosts_standing = True
     sinks_into_its_face = True
+    #: Round a side, on a ball's surface or a cone's side, a boss just drawn there now and then (revision 28, step 4's
+    #: thirty-third part: generator._as_ball): a ball centred on its point, or on a ball a dome; its surface takes
+    #: nothing there.
+    on_curved = True
+    round_foot = True
+    side_is_round = False
+
+    def rim_on_straight(self, f: Feature) -> bool:
+        return f.choices.get("portion") == "upper_half"
+
+    def foot_depth(self, f: Feature) -> float:
+        return f.sizes["diameter"] / 2 if f.choices.get("portion") == "whole" else 0.0
+
+    def foot_radius(self, f: Feature) -> float:
+        return f.sizes["diameter"] / 2
+
+    def standing_truth(self, f: Feature, rod: Any) -> Any:
+        """A ball centred on its point (its lower half in what it stands on); a dome, its flat face's disc carried
+        down as the rod is, from there itself."""
+        r = f.sizes["diameter"] / 2
+        if f.choices.get("portion") == "whole":
+            return Turned(rod.centre, rod.normal, _ball(f))
+        return Turned(rod.centre, rod.normal, Outline2((0.0, rod.low), (((r, rod.low), None, False), ((r, 0.0), None, False),
+                                                                         ((0.0, r), (0.0, 0.0), False),
+                                                                         ((0.0, rod.low), None, False))))  # fmt: skip
+
+    def far_end(self, f: Feature) -> tuple[str, float, float] | None:
+        return None
+
+    def on_round(self, f: Feature, side: _Round, index: int, part: _Part, strict: bool) -> list[Copy]:
+        """Standing round a rod's side as a boss there does, a whole ball (revision 28, step 4's thirty-third part)."""
+        return _standing_round(f, side, index, part, strict)
 
     def footprint(
         self, f: Feature, axes: tuple[str, str]

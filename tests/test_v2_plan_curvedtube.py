@@ -10,13 +10,16 @@ curve: a tube's bore open down to it (what it stands on shows there), a cone's f
 
 - **Placed:** the solver and the judge each put each copy where the other
   does (it was UNABLE); a hole into a tube's ring and into a cone's top,
-  three tubes round a cone, a tube on a hollowed dome, a tube round a tube.
+  three tubes round a cone, a tube on a hollowed dome, a tube round a tube,
+  a cone on a dome its joint rounded.
 - **It stands where it says:** built, the part is material in a tube's
   wall 2 out of the dome and air in its bore; a cone's within its taper
   there and air past it, the ways worked out by hand.
 - **Said:** a cone wider at its top than its base stands there, its far end
   taking nothing (its rim over its flare, not over what it stands on);
-  hollowed, it waits.
+  hollowed, it waits; round a side and on a cone, its rim touching them,
+  it waits; its joint rounded past its foot's side, over the crease onto
+  its own, waits (the thirty-third part), up it it is made.
 - **Built and judged:** each passes its own spec's judge, the second
   kernel agreeing.
 - **The generator draws it:** a tube on a dome, on a cone and round a rod,
@@ -76,6 +79,11 @@ def _cone(on: str = "surface", angle: float = 30.0, count: int | None = None, to
             "on": {"item": "d", "face": on}, "place": _place(on, angle, count)}  # fmt: skip
 
 
+def _joint(radius: float) -> dict[str, Any]:
+    return {"id": "f", "kind": "fillet", "words": [0], "radius": _a(radius),
+            "edges": {"of": "r", "which": "joint", "where_meets": "d"}}  # fmt: skip
+
+
 def _hole(place: dict[str, Any]) -> dict[str, Any]:
     return {"id": "h", "kind": "hole", "words": [0], "diameter": _a(1), "depth": _a(2), "on": {"item": "r", "face": "+end"},
             "place": place}  # fmt: skip
@@ -93,6 +101,7 @@ CASES: dict[str, list[dict[str, Any]]] = {
     "a hole into a cone's top on a dome": [DOME, _cone(), _hole({"u": MIDDLE, "v": MIDDLE})],
     "a tube on a hollowed dome": [DOME, _tube(), SHELL],
     "a tube round a tube": [WIDE, _tube("side", 45.0)],
+    "a cone on a dome, its joint rounded up its foot's side": [DOME, _cone(), _joint(0.2)],
 }
 
 
@@ -118,8 +127,12 @@ class Placed(unittest.TestCase):
             ([DOME, _cone(top=10.0), _hole({"u": MIDDLE, "v": MIDDLE})], "unable", "its faces take nothing, for now"),
             ([DOME, _cone(), {**SHELL, "of": "r"}], "unable", "Forge hollows a body standing on a flat face, for now"),
             # Round a side and on a cone's side, straight along their axis, its foot's rim would touch them there.
-            ([ROD, _cone("side", 0.0)], "unable", "blocks, cylinders and tubes; not a cone, for now"),
-            ([CONE, _cone("side", 10.0)], "unable", "blocks, cylinders and tubes; not a cone, for now"),
+            ([ROD, _cone("side", 0.0)], "unable", "r would stand round a side, along its axis, its foot's rim touching"),
+            ([CONE, _cone("side", 10.0)], "unable", "r would stand on a cone's side, up its slope, its foot's rim"),
+            # Its joint rounded past its foot's side, 0.322 mm high (25 - sqrt(25^2 - 4^2)), over the crease onto its
+            # own (the thirty-third part).
+            ([DOME, _cone(), _joint(1.0)], "unable", "carried down to the ball and 0.322 mm high at the least, over "
+             "the crease onto its own side, which Forge doesn't make yet (less than 0.272 mm keeps to it)"),
         ):  # fmt: skip
             with self.subTest(words):
                 said = [(p.kind, p.message) for p in _report(items).problems]

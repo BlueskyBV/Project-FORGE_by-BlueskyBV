@@ -13,7 +13,8 @@ pocket 3 deep, 2 deep, or right through it and on out of the dome's flat face, `
   floor where it ends on a ball off the block's middle too; through the
   next face, as the preview finds it.
 - **Said:** no deeper than the ball falls away under its corners is asked
-  about; deeper than the material under it too; a block there still waits.
+  about; deeper than the material under it too; an extrusion there still
+  waits.
 - **Built and judged:** each passes its own spec's judge, its rim or its
   floor's edge rounded too, the second kernel agreeing; a millimetre
   short, it fails it.
@@ -144,14 +145,15 @@ class Placed(unittest.TestCase):
         self.assertEqual(compare_layouts(place(report.spec), solve(report.spec)), ())
 
     def test_what_is_said(self) -> None:
-        ball = {"id": "b", "kind": "sphere", "words": [0], "diameter": _a(6),
-                "portion": {"choose": "whole", "from": {"assumed": "so"}},
-                "on": {"item": "d", "face": "surface"}, "place": {"latitude": _a(50, "deg"), "angle": _a(30, "deg")}}  # fmt: skip
+        square = [{"line_to": [2.0, -2.0]}, {"line_to": [2.0, 2.0]}, {"line_to": [-2.0, 2.0]}, {"line_to": [-2.0, -2.0]}]
+        pushed = {"id": "b", "kind": "extrusion", "words": [0], "length": _a(3),
+                  "profile": {"start": [-2.0, -2.0], "segments": square, "from": {"assumed": "so"}},
+                  "on": {"item": "d", "face": "surface"}, "place": {"latitude": _a(50, "deg"), "angle": _a(30, "deg")}}  # fmt: skip
         # Asked (resting on an assumed value, the writer's to choose: a fault), or waiting.
         for items, kinds, words in (
             ([DOME, _pocket(50.0, _a(0.5))], ("question", "fault"), "is no deeper than d's surface falls away"),
             ([DOME, _pocket(50.0, _a(25))], ("question", "fault"), "25 mm deep in 20.4083 mm of material"),
-            ([DOME, ball], ("unable",), "blocks, cylinders, tubes and cones; not a sphere"),
+            ([DOME, pushed], ("unable",), "blocks, cylinders, tubes, cones and balls; not an extrusion"),
         ):  # fmt: skip
             with self.subTest(words):
                 said = [(p.kind, p.message) for p in _report(items).problems]

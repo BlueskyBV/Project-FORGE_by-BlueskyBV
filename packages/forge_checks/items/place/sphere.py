@@ -36,6 +36,20 @@ from forge_checks.place import (
 class Sphere(PlaceKind):
     key = "sphere"
 
+    @property
+    def goes_round_side(self) -> bool:
+        """A ball or a dome stands round a round side, on a ball's surface or a cone's side (revision 28, step 4's
+        thirty-third part): a ball centred on its point, a dome as a boss there does, but where its flat face's rim
+        would touch it (rim_on_straight)."""
+        return True
+
+    @property
+    def goes_on_ball(self) -> bool:
+        return True
+
+    def rim_on_straight(self, item: Item) -> bool:
+        return _choice(item, "portion") == "upper_half"
+
     joined_by_end = True
     cavity_boxed = False
     rims: ClassVar[Mapping[str, Edges]] = {"bottom": (("-end", "surface"),)}

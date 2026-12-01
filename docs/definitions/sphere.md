@@ -19,6 +19,22 @@ A ball, or half of one (a dome) with its flat side down: a body.
   flat face lies on the face, centred where `place` puts it, and it rises out
   of the face.
 
+### Round a side, on a ball and on a cone
+
+A ball stands round a rod's or a tube's side, on a ball's or a dome's
+surface and on a cone's side (place.md; V2-stage4b-0c.md 3.5, revision 28,
+step 4's thirty-third part), its centre on its point, its lower half in
+what it stands on: what of it is outside that is joined to it, so it fills
+no hollow of it, nor a tube's bore. A dome stands on a ball's or a dome's
+surface as a boss does, its axis out along the radius, its flat face's
+disc carried into the ball and following its curve; round a side and on
+a cone's side, straight along their axis, its flat face's rim would touch
+them there, where its foot has no height, and it waits, for now. Its
+surface takes nothing there, and hollowed it waits, for now; it has no
+`bottom` edges there (its foot carried in: they are asked about), and its
+`joint` is where its surface, or a dome's carried foot, meets what it
+stands on.
+
 ## Fields
 
 ### `diameter`
@@ -59,7 +75,8 @@ alone, turned so about its own origin before it is moved there (schema
 
 - `-end`: a dome's flat face, a disc. A whole ball has none. Standing on a
   face, a dome is joined by it, and it can't be used.
-- `surface`: its curved surface. A hole, a boss, a post, a rib, a tab, a block, a cylinder, a tube or a cone goes on it, at a
+- `surface`: its curved surface. A hole, a boss, a post, a rib, a tab, a block, a cylinder, a tube, a cone or a ball
+  goes on it, at a
   latitude and an angle round its pole ([place.md](place.md), "On a ball's
   surface"; schema 1.6), and a pocket or a slot (pocket.md, slot.md, "On a
   ball's surface"; revision 28, step 4); on a hollowed ball's, where all of it is over the

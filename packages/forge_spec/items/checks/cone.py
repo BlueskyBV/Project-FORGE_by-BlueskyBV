@@ -21,13 +21,18 @@ class Cone(SpecCheckKind):
         return {"top": min(top / 2, length), "bottom": min(base / 2, length),
                 "both": min(top / 2, base / 2, length / 2)}.get(which)  # fmt: skip
 
-
     def rounds_whole(self, target: Item, which: str, bevel: bool, layout: Layout) -> bool:
         base, top = size_of(target, "base_diameter"), size_of(target, "top_diameter")
         if base is None or top is None:
             return False
         radius = {"top": top / 2, "bottom": base / 2, "both": min(top, base) / 2}.get(which)
         return rod_rounds_whole(radius, size_of(target, "length"), which)
+
+    def creased_foot(self, item: Item) -> float | None:
+        base, top = size_of(item, "base_diameter"), size_of(item, "top_diameter")
+        if base is None or top is None or abs(base - top) <= 1e-9:
+            return None
+        return base / 2
 
 
 ENTRY = Cone()

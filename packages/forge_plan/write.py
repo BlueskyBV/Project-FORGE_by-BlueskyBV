@@ -286,6 +286,10 @@ class Chain:
     turning: bool = False
     #: Each round tool so turned, by its step: what takes it as an input takes the turned one (its names its own).
     turned: dict[str, str] = field(default_factory=dict)
+    #: Each copy standing round a side, on a ball or on a cone, its foot carried into what it stands on, following its
+    #: curve (place.md): it has no base of its own there, nor edges round one (edges.md; V2-stage4b-0c.md 3.5,
+    #: revision 28, step 4's thirty-third part).
+    carried: set[tuple[str, int]] = field(default_factory=set)
 
     def turned_round(self, solid: str, base: Sequence[float], axis: Sequence[float], *, item: str) -> str:
         """A cylinder's or a cone's step, turned a quarter turn about its own axis while :attr:`turning` (5.7); its

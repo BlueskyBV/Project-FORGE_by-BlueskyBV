@@ -1,4 +1,4 @@
-# Each test file's seconds on a runner (tests mode, run 46537993659, 1 Dec 2026; test_v2_eval_reference.py split since, its halves, test_v2_plan_curvedslot.py, test_v2_plan_curvedrib.py, test_v2_plan_curvedbody.py, test_v2_plan_curvedrounding.py, test_v2_plan_wholerounding.py and test_v2_plan_curvedtube.py as estimated): .github/test_shard.py splits by them.
+# Each test file's seconds on a runner (tests mode, run 46537993659, 1 Dec 2026; test_v2_eval_reference.py split since, its halves, test_v2_plan_curvedslot.py, test_v2_plan_curvedrib.py, test_v2_plan_curvedbody.py, test_v2_plan_curvedrounding.py, test_v2_plan_wholerounding.py, test_v2_plan_curvedtube.py, test_v2_plan_curvedball.py and test_v2_eval_pairfinds.py as estimated): .github/test_shard.py splits by them.
 0 tests/test_ci_shares.py
 10 tests/test_claude_runs.py
 53 tests/test_cli_design.py
@@ -62,6 +62,7 @@
 4 tests/test_v2_eval_held_out_drafts.py
 0 tests/test_v2_eval_keys.py
 941 tests/test_v2_eval_mutants.py
+40 tests/test_v2_eval_pairfinds.py
 1050 tests/test_v2_eval_reference.py
 900 tests/test_v2_eval_reference_rest.py
 1 tests/test_v2_eval_spec.py
@@ -103,6 +104,7 @@
 113 tests/test_v2_plan_coneside.py
 71 tests/test_v2_plan_conethrough.py
 1062 tests/test_v2_plan_corpus.py
+170 tests/test_v2_plan_curvedball.py
 150 tests/test_v2_plan_curvedbody.py
 69 tests/test_v2_plan_curvedfar.py
 200 tests/test_v2_plan_curvedrib.py

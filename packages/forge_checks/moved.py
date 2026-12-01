@@ -35,7 +35,7 @@ def moved_node(node: Node, motion: Motion) -> Node:
     if isinstance(node, Complement):
         return Complement(moved_node(node.of, motion))  # type: ignore[arg-type]
     if isinstance(node, Ball):
-        return replace(node, centre=motion.point(node.centre))
+        return replace(node, centre=motion.point(node.centre), pole=motion.vector(node.pole))
     if isinstance(node, Halfspace):
         return replace(node, point=motion.point(node.point), normal=motion.vector(node.normal))
     if any(f.name == "frame" for f in fields(node)):  # type: ignore[arg-type]

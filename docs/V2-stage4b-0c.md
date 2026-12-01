@@ -4179,6 +4179,107 @@ each designed when it is reached:
    flared cone's far end, a hollowed cone, and a cone round a rod and on a
    cone said; the generator's own shape).
 
+33. *A ball round a side, on a ball and a cone; a dome on a ball; what
+   stands there has no base (designed and built 1 December 2026).* A ball
+   stands round a round side, on a ball's or a dome's surface and on a
+   cone's side, where it was UNABLE (sphere.md; place.md), its centre on
+   its point, its lower half in what it stands on: what of it is outside
+   that is joined to it (the oracle's `outside_host`, the planner's tool
+   less what it stands on), so it fills no hollow of it, nor a tube's
+   bore. A dome stands on a ball's or a dome's surface as a boss does, its
+   flat face's disc carried into the ball and following its curve. A cone's
+   base's rim or a dome's flat face's lies on the plane touching what it
+   stands on at its point: round a side and on a cone's side, straight
+   along their axis, it would touch them there, where its foot has no
+   height, and it waits there (UNABLE, `_RIM_ON_STRAIGHT`: each program's
+   `rim_on_straight`, the solver's, the judge's and the generator's; the
+   solver's and the judge's lists of what goes there now name cones and
+   balls, and not a cone there is said so). Its surface takes nothing
+   there, and hollowed it waits, as a cylinder there does. The planner
+   makes the ball with its poles along its way out (four balls round a rod:
+   the one at 90 degrees, made about z, had its seam running along the
+   rod's cut, tangent to it, and was held 1.3e-3 mm loosely), and names a
+   cone's and a dome's carried foot's side its side: its joint with the
+   ball is round its foot (a cone's joint on a dome, rounded, had found no
+   edges, part 32's gap). The oracle reads a dome's ball there by its cap
+   alone (`forge_checks.shapes.Ball.cap`): its rim runs on into its foot's
+   side, tangent to it, and the ball's points just under the rim were read
+   as on the part's surface, within `OFF`, a hair past the judge's
+   tolerance from the side built there (a fuzz's part).
+   What stands round a side, on a ball or on a cone has its foot carried
+   into it: it has no base, nor edges round one (edges.md). Its `bottom`
+   edges are asked about, as a body's standing wholly on a face are
+   (`checks._common.base_edges_missing`); a cylinder's, a cone's or a
+   dome's were a planner's error (a KeyError), a block's a gap. An edge
+   set that holds them (`both`, `all`, a tube's `outer` or `bore`) rounds
+   the rest, as on a face (the planner's `Chain.carried`). A cone's foot's
+   side, carried down to the ball, meets its own side at a crease round its
+   base: a rounding of its joint runs up that side no further than it is
+   high at the least, less 0.05 mm (`checks._common.foot_band`, each
+   kind's `creased_foot`); a 1 mm one on a cone 8 across on a dome 50
+   across (0.322 mm) was a gap, and waits now (UNABLE), 0.2 mm made.
+   The generator, now and then from the stream that makes a boss a body
+   there, makes a boss it leaves so a ball of its diameter, or on a ball a
+   dome (`_as_ball`), drawn centred on its point, its lower half in the
+   material it stands on (each kind's `foot_depth`), or a dome as a boss
+   is; never a cone or a dome round a side or on a cone (`rim_on_straight`).
+   The exact model a part is graded by makes a whole ball OpenCascade's own
+   (`tests/v2_truth_occ.py`): its revolution's two faces, fused with a cone
+   it stood on, left the cone as it was, unwarned (a fuzz's part).
+   Of seeds 0 to 499, 0, 24, 76, 78, 156, 163, 169, 191, 199, 230, 270,
+   279, 325, 328, 329, 369, 379, 397, 445, 450 and 453 change (a boss there
+   a ball now and then), each passing the exit harness. A fuzz of this part
+   (balls and domes round rods and tubes, on balls and cones, hollowed
+   hosts or not, a hole into what they stand on before or after them): 198
+   parts of 300 seeds drawn, every one solved where drawn, judged, built
+   and graded as its own shape; two had failed, before the dome's cap and
+   the exact model's ball.
+   Tests: `tests/test_v2_plan_curvedball.py` (a ball on a dome, a cone, round
+   a rod and a tube, three round a cone, four round a rod, on a hollowed
+   dome and cone, a dome on a dome, joints rounded and bevelled, a
+   cylinder's both ends, a block's every edge and a tube's bore's rims on a
+   dome: placed alike, built and judged, the second kernel agreeing; built,
+   material within the ball and the dome's hollow air where it would reach,
+   the ways worked out by hand; a dome round a rod and on a cone, a hole
+   into a ball there, a hollowed ball, a ball as wide as the rod and the
+   bottom edges said; the generator's own shape, a dome round a rod not
+   drawn); `tests/test_v2_plan_curvedtube.py` (a cone's joint rounded up
+   its foot's side made, past it said); the unable tests that named a ball
+   (`test_v2_plan_ballsurface.py`, `test_v2_plan_coneside.py`,
+   `test_v2_plan_ballpocket.py`, `test_v2_plan_conepocket.py`,
+   `test_v2_spec_review5.py`) name an extrusion or a dome round a rod now.
+
+   **What 422df88's exit pairs found** (10,000 seeds, against main's
+   318595b): nineteen parts failed there that main's code passed, and
+   nineteen that main's failed passed.
+   - Thirteen parts' impossible parts (1720, 2050, 2130, 2810, 3090, 3490,
+     3740, 4750, 5770, 8300, 9100, 9620, 9780) were a KeyError: the cut
+     the generator chose to misplace was a hole into a pocket's floor round
+     a rod's side, which is no flat face of the part's. It chooses among
+     cuts on flat faces only (`generator.impossible`).
+   - 1534: a hole through the next face from a pocket's floor on a dome
+     came out into an earlier hole's way through the next face, which the
+     preview had made as deep as the material under its mouth, not yet
+     found: 2.5 mm short of where the judge's oracle found it. The preview
+     finds each in turn as the part is made, on what is made before it with
+     those before it found (`forge_occ.resolve.resolve_draft`).
+   - 3202: a post turned on the base of a cone that is the first body
+     stood over where a hole right through its side came out of the base,
+     filling its end. Where such a hole comes out of an end is taken, as it
+     is where it comes out of what a cone stands on (`generator._on_cone`).
+   - 9326, 9861: a slot running round a hollowed rod's side, right through
+     into the hollow, was asked about as running past the hollow's end: the
+     solver's check of what goes right through into a hollow took its
+     length along the axis. It takes the slot's outline as it places it, its
+     length round the side (`placement._round_outline_axes`, which the box
+     round what a cut sweeps takes too).
+   - 8375: a hole right through a sealed cone's side, into its hollow, was
+     asked about as coming out of its base under a tab there: hollowed, it
+     comes out of no end (`placement._check_cone_exit`).
+   - 9359: a mutant's cut that removed nothing; the seed draws balls on its
+     cone now, and its exit harness passes.
+   Tests: `tests/test_v2_eval_pairfinds.py`.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

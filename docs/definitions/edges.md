@@ -122,6 +122,17 @@ less than half a millimetre of them lies past it, they aren't measured
 (said, never failed), until roundings there are made exactly. A pocket's
 `bottom` edge round a side is round its flat floor, as on a face.
 
+What stands there has its foot carried into what it stands on, following
+its curve: it has no base, nor edges round one (V2-stage4b-0c.md 3.5,
+revision 28, step 4's thirty-third part). Its `bottom` edges are asked
+about, as a body's standing wholly on a face are (its joint is meant); an
+edge set that holds them too (a cylinder's or a cone's `both`, a block's
+`all`, a tube's `outer` or `bore`) rounds the rest, as on a face. Where
+its foot's side meets its own at a crease (a cone's base, its side
+tapering on from there), a rounding of its joint runs up the foot's side
+no further than it is high at the least, less 0.05 mm (cone.md); bigger,
+it would run over the crease onto its own side, and waits, for now.
+
 ### `joint`
 
 The inside corner where the item meets the item named in `where_meets`. One

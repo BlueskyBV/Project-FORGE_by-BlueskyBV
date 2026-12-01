@@ -37,7 +37,6 @@ class Tab(SpecCheckKind):
                               "round its top, and Forge doesn't round some of them without the rest yet")  # fmt: skip
         return super().edges_missing(target, which, layout)
 
-
     def joint_whole(self, target: Item, bevel: bool) -> bool:
         """Rounded, not bevelled (a bevel taking all of its side is made unlike its definition)."""
         return not bevel

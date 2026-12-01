@@ -35,18 +35,16 @@ class Cone(PlaceKind):
 
     @property
     def goes_round_side(self) -> bool:
-        """Not round a side, nor on a cone's side, which are straight along their axis: its foot's rim would touch
-        them there (its solver entry's ``on_ball``)."""
-        return False
-
-    @property
-    def goes_on_ball(self) -> bool:
-        """It stands on a ball's surface as a boss there does (revision 28, step 4's thirty-second part)."""
+        """It stands round a round side, on a ball's surface or a cone's side, as a boss there does (revision 28, step
+        4's thirty-second part), but where its base's rim would touch it (rim_on_straight)."""
         return True
 
     @property
-    def goes_on_cone(self) -> bool:
-        return False
+    def goes_on_ball(self) -> bool:
+        return True
+
+    def rim_on_straight(self, item: Item) -> bool:
+        return True
 
     rise = "length"
 

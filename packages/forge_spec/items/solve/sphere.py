@@ -42,6 +42,20 @@ class Sphere(SolveKind):
 
     round = True
 
+    @property
+    def on_round_side(self) -> bool:
+        """A ball or a dome stands round a round side, on a ball's surface and on a cone's side (V2-stage4b-0c.md 3.5,
+        revision 28, step 4's thirty-third part): a ball centred on its point, a dome as a boss there does (but where
+        its flat face's rim would touch it: rim_on_straight). Its surface takes nothing there, for now."""
+        return True
+
+    @property
+    def on_ball(self) -> bool:
+        return True
+
+    def rim_on_straight(self, item: Item) -> bool:
+        return _choice_of(item, "portion") == "upper_half"
+
     def height(self, item: Item) -> tuple[float, str] | None:
         found = super().height(item)
         if found is not None:

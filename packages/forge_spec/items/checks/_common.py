@@ -15,6 +15,7 @@ from typing import Protocol
 from forge_spec.draft import EdgeSet, Faces, Item, On, PartSpec, Place
 from forge_spec.geometry import (
     EPS,
+    BallFace,
     ConeFace,
     FlatFace,
     SideFace,
@@ -156,6 +157,36 @@ def joint_room(spec: PartSpec, target: Item, meets: str | None, layout: Layout, 
     return best
 
 
+def foot_band(spec: PartSpec, target: Item, meets: str | None, layout: Layout) -> tuple[float, list[object]] | None:
+    """Where what stands on a ball meets it, the least height of its foot's side, carried down to the ball (place.md,
+    "On a ball's surface"), where that side meets its own at a crease (its kind's ``creased_foot``: a cone's base): a
+    rounding of the joint runs up no further than that (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-third
+    part). None where it doesn't stand on a ball, or its side runs on into its foot's."""
+    from forge_spec.items.checks import SPEC_CHECKS
+
+    other = spec.item(meets) if meets is not None else None
+    if other is None:
+        return None
+    for standing, host in ((target, other), (other, target)):
+        on = standing.get("on")
+        if isinstance(on, On) and on.item == host.id:
+            break
+    else:
+        return None
+    radius = SPEC_CHECKS[standing.kind].creased_foot(standing)
+    if radius is None:
+        return None
+    best: tuple[float, list[object]] | None = None
+    names = ("base_diameter", "top_diameter", "diameter", "length", "width")
+    own = [v for v in (standing.get(n) for n in names) if isinstance(v, Value)]
+    for copy in layout.instances.get(standing.id, ()):
+        face = None if copy.host is None else layout.faces.get((copy.host[0], copy.host[1]), {}).get(copy.host[2])
+        if isinstance(face, BallFace) and radius < face.radius:
+            band = face.radius - math.sqrt(face.radius * face.radius - radius * radius)
+            best = smaller(best, (band, [*own, *layout.values_of(face.radius_sources)]))
+    return best
+
+
 def side_below(
     layout: Layout, host: tuple[str, int], face: FlatFace, side_name: str
 ) -> tuple[float, list[object]] | None:
@@ -221,6 +252,17 @@ def check_rounding(
         return
     size = mm(size_value)
     if joint is not None:
+        band = foot_band(spec, target, edges.where_meets, layout)
+        if band is not None and size > band[0] - SLIVER:
+            # Past its foot's side, the rounding would run on over the crease onto its own (a cone's): OpenCascade
+            # makes none there.
+            keeps = f" (less than {band[0] - SLIVER:.3g} mm keeps to it)" if band[0] > SLIVER else ""
+            c.problem("unable", at + pointer(size_name),
+                      f"a {size:g} mm {item.kind} where {target.id} meets {edges.where_meets} runs up past the side "
+                      f"of the foot under it, carried down to the ball and {band[0]:.3g} mm high at the least, over "
+                      f"the crease onto its own side, which Forge doesn't make yet{keeps}", size_value,
+                      *band[1])  # fmt: skip
+            return
         if size > joint[0] + 1e-9:
             c.problem("cant", at + pointer(size_name),
                      f"a {size:g} mm {item.kind} doesn't fit where {target.id} meets {edges.where_meets} "
@@ -606,6 +648,14 @@ def base_edges_missing(
             if copy.host
             else None
         )
+        if isinstance(face, (BallFace, ConeFace, SideFace)):
+            # Round a side, on a ball or on a cone its foot is carried into what it stands on, following its curve
+            # (place.md): it has no base of its own there (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-third
+            # part; a cylinder's bottom on a dome was a planner's error).
+            return "question", (
+                f"{target.id} stands on {on.item}'s {on.face}, its foot carried into it, so its base has no edges: "
+                f"round the inside corner where they meet ({target.id}'s joint with {on.item}) instead?"
+            )
         if not isinstance(face, FlatFace):
             return None
         i1, i2 = ("xyz".index(a) for a in face.axes)

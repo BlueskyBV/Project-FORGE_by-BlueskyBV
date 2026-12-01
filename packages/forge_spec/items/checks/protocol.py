@@ -63,6 +63,12 @@ class SpecCheckKind:
         (joint_room), is made: it is (a block's, a post's, a cone's), but where its kind says not (edges.md)."""
         return True
 
+    def creased_foot(self, item: Item) -> float | None:
+        """Standing on a ball, the radius of its foot where its foot's side, carried down to the ball (place.md), meets
+        its own side at a crease (a cone's base: its side tapers on from there), which a rounding of its joint doesn't
+        run over (_common.foot_band); None where its side runs on into its foot's (a rod's, a box's, a dome's)."""
+        return None
+
     def edges_missing(
         self, target: Item, which: str, layout: Layout
     ) -> tuple[str, str] | None:

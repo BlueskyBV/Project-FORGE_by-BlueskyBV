@@ -2794,6 +2794,8 @@ def _standing_round(f: Feature, side: _Round, index: int, part: _Part, strict: b
         raise DoesNotFitError(f"{f.id}: round a side, placed along its axis")
     s = f.sizes
     entry = _draw(f.kind)
+    if entry.rim_on_straight(f):  # its foot's rim would touch the side along its axis (revision 28, step 4's 33rd)
+        raise DoesNotFitError(f"{f.id}: round a side, its foot's rim would touch it")
     if entry.round_foot:  # a boss's, a cylinder's, a tube's or a cone's (revision 28, step 4's 30th and 32nd parts)
         rounded = wide = entry.foot_radius(f)
         height = entry.rise(f)
@@ -2808,7 +2810,7 @@ def _standing_round(f: Feature, side: _Round, index: int, part: _Part, strict: b
     sag = side.radius - math.sqrt(
         max(side.radius * side.radius - rounded * rounded, 0.0)
     )
-    carry = sag + REACH
+    carry = max(sag, entry.foot_depth(f)) + REACH  # a whole ball's lower half (its thirty-third part)
     if strict:
         if (
             along - wide < GAP + side.margin[0]
@@ -2889,7 +2891,7 @@ def _standing_round(f: Feature, side: _Round, index: int, part: _Part, strict: b
         made.append(Copy(f.id, copy_index, side.key, _t(p), _t(u), (third, side.axis)))
         # Only its far face takes anything (place.md, for now), over its own height.
         fa = _flat_axes(up)
-        if entry.round_far_end:
+        if entry.round_foot:  # its far end round (a disc, a ring), or none (a cone's point, a ball)
             end = entry.far_end(f)
             far = (f.id, copy_index, "+end")
             if end is not None:
@@ -3297,7 +3299,8 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
         else:
             sag = r - math.sqrt(max(r * r - reach * reach, 0.0))
             corner = h1 if entry.round_foot else 0.0
-            solid = Prism(_t(p), _t(east), _t(south), _t(out), (h1, h2), corner, -(sag + REACH), entry.rise(f))
+            carry = max(sag, entry.foot_depth(f)) + REACH  # a whole ball's lower half (its thirty-third part)
+            solid = Prism(_t(p), _t(east), _t(south), _t(out), (h1, h2), corner, -carry, entry.rise(f))
             truth = entry.standing_truth(f, solid) if entry.round_foot else solid  # a tube's bore, a cone's taper
             step = Step(f.id, copy_index, True, truth, (REACH, 0.0))
         if strict and not everything:  # through everything goes through what is behind it, all across (above)
@@ -3558,8 +3561,8 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
     entry = _draw(f.kind)
     if not (entry.on_curved or entry.outlined_on_curved):
         raise DoesNotFitError(f"{f.id}: on a cone's side, a hole, a pocket, a slot, a boss or a post")
-    if not entry.on_cone_side:  # a cone's foot's rim would touch the side along its slope (revision 28, step 4's 32nd)
-        raise DoesNotFitError(f"{f.id}: on a cone's side, not a {f.kind}")
+    if entry.rim_on_straight(f):  # its foot's rim would touch the side along its slope (revision 28, step 4's 32nd)
+        raise DoesNotFitError(f"{f.id}: on a cone's side, its foot's rim would touch it")
     if f.pattern is not None and not _pattern_draw(f.pattern.kind).round_whole:
         raise DoesNotFitError(f"{f.id}: round a cone, copies go round it (a circle)")
     if set(f.place) - {cone.axis} or f.turn is not None or f.tilt is not None or f.recess is not None:
@@ -3600,7 +3603,7 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
     narrowest = min(cone.radius_at(along - reach_along), cone.radius_at(along + reach_along))
     curve = narrowest / lc
     sag = curve - math.sqrt(max(curve * curve - reach * reach, 0.0))
-    carry = 2 * sag + REACH
+    carry = max(2 * sag, entry.foot_depth(f)) + REACH  # a whole ball's lower half (its thirty-third part)
     start = f.angle or 0.0
     n = f.pattern.counts["count"] if f.pattern is not None else 1
     angles = [start + k * 360.0 / n for k in range(n)]
@@ -3682,7 +3685,9 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
         if cut:
             depth = (alls[k] if alls is not None else found[0] if found is not None else through_depth if through
                      else float(f.depth or 0.0))  # fmt: skip
-            if through and cone.standing and not hollowed:  # where it comes out of what it stands on, it is taken
+            if through and not hollowed:  # where it comes out of what it stands on, or an end, it is taken there
+                # (a cone that is the first body: generated part 3202, a post turned on its base over where a hole
+                # right through came out, filling its end)
                 _taken_where_it_crosses(part, p, normal, rad, depth)
             solid = Prism(_t(p), _t(around), _t(slant), _t(normal), (h1, h2), rounded, -depth, 0.0)
             past = everything or through or (found is not None and found[1])  # out into air past its far end
@@ -7261,15 +7266,23 @@ def _rib_now_and_then(rng: random.Random, at: int, plan: list[Feature], part: _P
 _BODY_ON_CURVED, _BODY_ROUND_SIDE = 0.25, 0.25
 
 
+#: How often a boss left so is a ball instead, of its diameter (revision 28, step 4's thirty-third part).
+_BALL_ON_CURVED = 0.25
+
+
 def _body_now_and_then(rng: random.Random, at: int, plan: list[Feature], cones: bool = True) -> None:
     """Now and then (:data:`_BODY_ON_CURVED`) a post or a boss just drawn on a ball's or a dome's surface, or on a
     cone's side, its copies as drawn, left so by the streams before it (a rib's or a tab's), is a body standing there
     as it does, from a stream of its own (:func:`_as_body`): a block as long, as wide and as tall; a cylinder as wide,
-    as long as it was tall. Where that doesn't fit, it is as drawn."""
+    as long as it was tall. A boss left so, now and then (:data:`_BALL_ON_CURVED`), is a ball (:func:`_as_ball`).
+    Where that doesn't fit, it is as drawn."""
     f = plan[at]
-    if rng.random() >= _BODY_ON_CURVED or f.on is None:
+    if f.on is None:
         return
-    body = _as_body(f, rng.random(), cones)
+    if rng.random() >= _BODY_ON_CURVED:
+        body = _as_ball(f, rng.random(), cones) if rng.random() < _BALL_ON_CURVED else None
+    else:
+        body = _as_body(f, rng.random(), cones)
     if body is None:
         return
     trial = [*plan]
@@ -7283,10 +7296,22 @@ def _body_now_and_then(rng: random.Random, at: int, plan: list[Feature], cones: 
 
 def _round_body_now_and_then(rng: random.Random, f: Feature) -> Feature:
     """Now and then (:data:`_BODY_ROUND_SIDE`) a post or a boss drawn standing round a rod's side a block or a cylinder
-    there (:func:`_as_body`), from a stream of its own; else as drawn."""
+    there (:func:`_as_body`), from a stream of its own; a boss left so, now and then (:data:`_BALL_ON_CURVED`), a ball
+    (:func:`_as_ball`); else as drawn."""
     if rng.random() >= _BODY_ROUND_SIDE:
-        return f
+        return (_as_ball(f, rng.random(), False) or f) if rng.random() < _BALL_ON_CURVED else f
     return _as_body(f, rng.random(), False) or f
+
+
+def _as_ball(f: Feature, pick: float, domes: bool) -> Feature | None:
+    """A boss drawn standing round a side, on a ball or on a cone as a ball of its diameter centred on its point
+    (revision 28, step 4's thirty-third part), or by ``pick``, on a ball (``domes``), a dome, its flat face's disc
+    carried into the ball as a boss's foot is; None for anything else."""
+    entry = _draw(f.kind)
+    if not entry.on_curved or entry.cut_out or not entry.round_foot or set(f.sizes) != {"diameter", "height"}:
+        return None
+    portion = "upper_half" if domes and pick < 0.5 else "whole"
+    return replace(f, kind="sphere", sizes={"diameter": f.sizes["diameter"]}, choices={"portion": portion})
 
 
 def _as_body(f: Feature, pick: float, cones: bool) -> Feature | None:
@@ -8407,7 +8432,12 @@ def impossible(seed: int) -> Case:
             continue
         f = rng.choice(cuts)
         part = _build(case.plan[: case.plan.index(f)], True)
-        face = part.flats[(f.on[0], 0, f.on[1])]  # type: ignore[index]
+        face = part.flats.get((f.on[0], 0, f.on[1]))  # type: ignore[index]
+        if face is None:
+            # A pocket's floor round a rod's side (revision 28, step 4: generator._onto_round_floor) is no flat face
+            # of the part's (generated parts 1720, 2050, 2130, 2810, 3090, 3490, 3740 and 4750: their impossible
+            # parts, a KeyError).
+            continue
         if face.far_of is not None and f.depth is None:
             # Right through the far face of what stands on a ball or a cone: one plain hole on its axis only, never
             # off it or in a row (revision 28, step 4's twenty-first part; generated part 10's impossible part).

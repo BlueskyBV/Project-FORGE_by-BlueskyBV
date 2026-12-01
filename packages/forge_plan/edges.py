@@ -181,6 +181,8 @@ def _own(chain: Chain, queries: Queries, target: Item, copy: Instance, which: st
     if PLAN[kind].box_like(target):
         box = _box(chain, key) if motion is None else Box(copy.lo, copy.hi, target.id, copy.index)  # type: ignore[arg-type]
         pairs = pairs_for(target, copy, which)
+        if key in chain.carried:  # its base carried into what it stands on: none of its edges are there
+            pairs = [p for p in pairs if opposite(_rises(copy)) not in p]
         if part is not None:
             pairs = [p for p in pairs if bool(open_faces & set(p)) == (part == "after")]
         counted = lambda where: _count(chain, where, key)  # noqa: E731

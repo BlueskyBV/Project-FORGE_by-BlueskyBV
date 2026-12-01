@@ -78,15 +78,17 @@ class Cone(SolveKind):
     key = "cone"
 
     @property
-    def on_ball(self) -> bool:
-        """It stands on a ball's surface as a boss there does (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-second
-        part). Round a side or on a cone's side, which are straight along their axis, its foot's rim would touch it
-        there, where its foot has no height: a touch OpenCascade doesn't join, for now."""
+    def on_round_side(self) -> bool:
+        """It stands round a round side, on a ball's surface and on a cone's side as a boss there does (V2-stage4b-0c.md
+        3.5, revision 28, step 4's thirty-second part), but where its base's rim would touch it (rim_on_straight)."""
         return True
 
     @property
-    def on_cone(self) -> bool:
-        return False
+    def on_ball(self) -> bool:
+        return True
+
+    def rim_on_straight(self, item: Item) -> bool:
+        return True
 
     def far_face(self, up: str) -> str:
         """Its far end, where it stands round a side, on a ball or on a cone."""

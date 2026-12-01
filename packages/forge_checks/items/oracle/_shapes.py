@@ -125,7 +125,7 @@ def copy_axes(copy: Copy) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     return c * first + s * second, -s * first + c * second
 
 
-def _on_side(section: Prism, side: RoundSide) -> Node:
+def _on_side(section: Node, side: RoundSide) -> Node:
     """A feature standing round a side: its section's prism, on the open side of the side's surface."""
     axis = Frame.along(side.start, unit("+" + side.axis))
     if side.outward:
@@ -189,6 +189,16 @@ def _standing_prism(
         return Inter((Prism(frame, outline, t0, t1), Complement(cone_seen_upright(face, copy))))
     t0, t1 = sorted((0.0, sign * height))
     return Prism(frame, outline, t0, t1)
+
+
+def outside_host(node: Node, copy: Copy, face: RoundSide | RoundBall | RoundCone) -> Node:
+    """What of a solid is outside what it stands on round a side, on a ball or on a cone (a whole ball centred on its
+    point: V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-third part), as :func:`_standing_prism` keeps a prism's."""
+    if isinstance(face, RoundSide):
+        return _on_side(node, face)
+    if isinstance(face, RoundBall):
+        return Inter((node, Complement(Ball(face.centre, face.radius))))
+    return Inter((node, Complement(cone_seen_upright(face, copy))))
 
 
 def convex_pieces_of(item: Item) -> Pieces:

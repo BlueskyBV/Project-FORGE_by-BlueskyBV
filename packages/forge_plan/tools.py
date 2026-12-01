@@ -672,6 +672,7 @@ def _on_ball(chain: Chain, ctx: Context, item: Item, copy: Instance, face: BallF
         ball = chain.step(f"{ball}.back", "transform", transform_params(back), item=item.id, inputs=(ball,))
     tool = chain.boolean(_id(item.id, k, "on_ball"), "subtract", [prism, ball], item=item.id)
     chain.add_box(Box(lo, hi, item.id, k))
+    chain.carried.add((item.id, k))
     return tool
 
 
@@ -713,6 +714,7 @@ def _on_cone(chain: Chain, ctx: Context, item: Item, copy: Instance, face: ConeF
         cone = chain.step(f"{cone}.back", "transform", transform_params(back), item=item.id, inputs=(cone,))
     tool = chain.boolean(_id(item.id, k, "on_cone"), "subtract", [prism, cone], item=item.id)
     chain.add_box(Box(lo, hi, item.id, k))
+    chain.carried.add((item.id, k))
     return tool
 
 
@@ -731,4 +733,5 @@ def _round_side(chain: Chain, item: Item, copy: Instance, face: SideFace) -> str
     op = "subtract" if face.outward else "intersect"
     tool = chain.boolean(_id(item.id, k, "on_side"), op, [prism, side], item=item.id)
     chain.add_box(Box(lo, hi, item.id, k))
+    chain.carried.add((item.id, k))
     return tool

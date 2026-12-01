@@ -559,7 +559,7 @@ class OnATurnedOrALeaningItemsFace(unittest.TestCase):
     def test_the_generator_draws_a_hole_so(self) -> None:
         from forge_eval.generator import _build, generate
 
-        case = generate(0)  # its hole on a turned item's face goes through the next face
+        case = generate(3)  # its hole on a turned item's face goes through the next face
         part = _build(case.plan, False)
         found = [f for f in case.plan if f.end is not None and f.end.next and f.on is not None
                  and (face := part.flats.get((f.on[0], 0, f.on[1]))) is not None and face.turned]  # fmt: skip
@@ -853,8 +853,9 @@ class TheGeneratorDrawsThroughEverythingThere(unittest.TestCase):
         found = set()
         # 85 is drawn otherwise since nut traps came, 29 since cones are first bodies, 16 since a cut through everything
         # from a curved face comes out only where nothing is (generated part 5468), 31 since what stands on a ball takes
-        # things (revision 28, step 1), 209 since a pocket right through a tab's round end goes on down it (its step 4).
-        for seed in (0, 98, 196, 416):
+        # things (revision 28, step 1), 209 since a pocket right through a tab's round end goes on down it (its step 4),
+        # 196 since a boss on a ball is a tube or a cone now and then (its step 4's thirty-second part).
+        for seed in (0, 98, 323, 416):
             case = generate(seed)
             part = _build(case.plan, False)
             for f in case.plan:

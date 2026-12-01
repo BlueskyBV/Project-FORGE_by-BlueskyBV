@@ -41,12 +41,14 @@ class Cone(DrawKind):
     first_hosts_standing = True
     #: On a ball's surface, a boss just drawn there now and then (revision 28, step 4's thirty-second part:
     #: generator._body_now_and_then), its foot round, no wider at its top; not round a side nor on a cone's side, where
-    #: its foot's rim would touch them along their axis.
+    #: its foot's rim would touch them along their axis (rim_on_straight).
     on_curved = True
     round_foot = True
     round_far_end = True
     side_is_round = False
-    on_cone_side = False
+
+    def rim_on_straight(self, f: Feature) -> bool:
+        return True
 
     def foot_radius(self, f: Feature) -> float:
         return f.sizes["base_diameter"] / 2

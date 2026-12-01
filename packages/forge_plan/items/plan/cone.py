@@ -47,7 +47,8 @@ class Cone(BodyPlan):
         tool = chain.boolean(_id(item.id, k, "carried"), "union", [made, foot], item=item.id)
         if top > 0.0:
             chain.name(item.id, k, "+end", Ref(made, "top"))
-        chain.name(item.id, k, "side", Ref(made, "lateral"))
+        # Its foot's side is its side too: where it meets what it stands on is its joint (edges.md, "joint").
+        chain.name(item.id, k, "side", Ref(made, "lateral"), Ref(foot, "lateral"))
         lo, hi = _bounds_of_cylinder(start, u, max(base, top) / 2, reach + long)
         return tool, lo, hi
 

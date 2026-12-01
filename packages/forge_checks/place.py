@@ -2973,15 +2973,23 @@ def _side_through(item: Item, side: RoundSide, radius: float) -> float:
 # ----------------------------------------------------------------------
 # Round sides (place.md, "On a round side")
 # ----------------------------------------------------------------------
+def _one(kind: str) -> str:
+    """A kind with its article: "a block", "an extrusion"."""
+    return ("an " if kind[:1] in "aeiou" else "a ") + kind
+
+
 def _round_copies(item: Item, side: RoundSide, host: tuple[str, int, str], layout: _Layout,
                   first: int) -> list[Copy]:  # fmt: skip
     entry = _entry(item.kind)
     if not entry.goes_round_side:
         raise PlaceError(
             item.id,
-            f"only holes, keyways, pockets, bosses, posts, tabs, ribs, blocks, cylinders and tubes go on a round "
-            f"side, not a {item.kind}",
+            f"only holes, keyways, pockets, bosses, posts, tabs, ribs, blocks, cylinders, tubes, cones and balls go "
+            f"on a round side, not {_one(item.kind)}",
         )
+    if entry.rim_on_straight(item):
+        raise PlaceError(item.id, "round a side, along its axis, its foot's rim would touch it where its foot has no "
+                         "height")  # fmt: skip
     place = _place(item)
     if place is not None and place.turn is not None:
         raise PlaceError(
@@ -3094,8 +3102,8 @@ def _ball_copies(item: Item, ball: RoundBall, host: tuple[str, int, str], layout
     latitude and round its pole to its angle."""
     entry = _entry(item.kind)
     if not entry.goes_on_ball:
-        raise PlaceError(item.id, f"only holes, pockets, slots, bosses, posts, ribs, tabs, blocks, cylinders, tubes and "
-                         f"cones go on a ball's surface, not a {item.kind}")  # fmt: skip
+        raise PlaceError(item.id, f"only holes, pockets, slots, bosses, posts, ribs, tabs, blocks, cylinders, tubes, "
+                         f"cones and balls go on a ball's surface, not {_one(item.kind)}")  # fmt: skip
     place = _place(item)
     if place is not None and (place.turn is not None or place.concentric or place.axes):
         raise PlaceError(item.id, "on a ball's surface, a latitude and an angle round its pole only")
@@ -3271,8 +3279,11 @@ def _cone_copies(item: Item, cone: RoundCone, host: tuple[str, int, str], layout
     with the side's slope about its way round and turned about the axis by the rest."""
     entry = _entry(item.kind)
     if not entry.goes_on_cone:
-        raise PlaceError(item.id, f"only holes, pockets, slots, bosses, posts, ribs, tabs, blocks, cylinders and tubes "
-                         f"go on a cone's side, not a {item.kind}")  # fmt: skip
+        raise PlaceError(item.id, f"only holes, pockets, slots, bosses, posts, ribs, tabs, blocks, cylinders, tubes, "
+                         f"cones and balls go on a cone's side, not {_one(item.kind)}")  # fmt: skip
+    if entry.rim_on_straight(item):
+        raise PlaceError(item.id, "on a cone's side, up its slope, its foot's rim would touch it where its foot has no "
+                         "height")  # fmt: skip
     # A cut of its own outline, its floor flat (a pocket's: revision 28, step 4's twenty-fourth part): placed as what
     # stands there is, cut in as into the plane square to the radius at the frame axis, then leaned and turned.
     floored = entry.taken and not entry.goes_on_curved

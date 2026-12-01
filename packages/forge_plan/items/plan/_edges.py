@@ -163,6 +163,8 @@ def _rims(chain: Chain, queries: Queries, target: Item, copy: Instance, which: s
         pairs = list(sets[which])
     else:
         raise PlanError(f"a {kind} has no {which!r} edges", item=target.id)
+    if key in chain.carried:  # its foot carried into what it stands on: no rim there (Chain.carried)
+        pairs = [p for p in pairs if "-end" not in p]
     if part is not None:
         pairs = [p for p in pairs if bool(open_faces & set(p)) == (part == "after")]
     for end, side in pairs:

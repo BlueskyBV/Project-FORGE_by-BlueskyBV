@@ -173,6 +173,50 @@ def _sphere(chain: Chain, shell: Item, body: Item, copy: Instance) -> str:
 class Sphere(BodyPlan):
     key = "sphere"
 
+    round_section = True
+
+    def foot_radius(self, item: Item) -> float:
+        return _mm(item, "diameter") / 2
+
+    def round_side_prism(
+        self, chain: Chain, item: Item, copy: Instance, reach: float
+    ) -> tuple[str, Vec, Vec]:
+        """Standing round a side, on a ball or on a cone (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-third
+        part): a ball centred on its point (it needs no carrying: its lower half is in what it stands on, or out of its
+        far side), or a dome, its flat face's disc carried from ``reach`` behind its point to it, as a boss's foot is.
+        Its surface is named (what is joined to it rounds there)."""
+        from forge_spec.frames import Frame, Rigid
+
+        from forge_plan.moved import transform_params
+        from forge_plan.seams import occ_first_axis
+
+        k, w, u = copy.index, copy.origin, copy.normal
+        d = _mm(item, "diameter")
+        r = d / 2
+        made = chain.sphere(_id(item.id, k, "itself"), w, d, item=item.id)  # "ball" is the one it stands on's
+        chain.name(item.id, k, "surface", Ref(made, "surface"))
+        # Made with its poles along its way out, its seam a half-circle from pole to pole: what it stands on cuts it
+        # across that once, square to it (made about z, the seam can run along that cut, tangent to it: four balls
+        # round a rod, the one at 90 degrees held 1.3e-3 mm loosely; see forge_plan.seams).
+        ball = made
+        if u[2] < 1.0 - 1e-12:  # placed upright (on a ball, on a cone) it is made so already
+            seam = occ_first_axis(u)
+            turn = Rigid.between(Frame(w, (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+                                 Frame(w, seam, (u[1] * seam[2] - u[2] * seam[1], u[2] * seam[0] - u[0] * seam[2],
+                                                 u[0] * seam[1] - u[1] * seam[0]), u))  # fmt: skip
+            ball = chain.step(f"{made}.up", "transform", transform_params(turn), item=item.id, inputs=(made,))
+        if _choice(item, "portion") != "upper_half":
+            return ball, (w[0] - r, w[1] - r, w[2] - r), (w[0] + r, w[1] + r, w[2] + r)
+        wide = {a: 2 * r for a in "xyz" if a != axis_of(u)}
+        half = chain.box(_id(item.id, k, "half"), *_span_box(w, u, 0.0, 2 * r, wide), item=item.id)
+        dome = chain.boolean(_id(item.id, k, "dome"), "intersect", [ball, half], item=item.id)
+        foot = chain.cylinder(_id(item.id, k, "foot"), add(w, u, -reach), u, d, reach, item=item.id)
+        # Its foot's side is a side of it: where it meets what it stands on is its joint (edges.md, "joint").
+        chain.name(item.id, k, "side", Ref(foot, "lateral"))
+        tool = chain.boolean(_id(item.id, k, "carried"), "union", [dome, foot], item=item.id)
+        lo, hi = _span_box(w, u, -reach, r, {a: r for a in "xyz" if a != axis_of(u)})
+        return tool, lo, hi
+
     def body_tool(
         self, chain: Chain, ctx: Context, item: Item, copy: Instance, dome_cut: bool
     ) -> str:

@@ -1040,6 +1040,12 @@ class Frustum(Solid):
 class Ball(Solid):
     centre: Vec
     r: float
+    #: How far from ``pole`` (its polar angle) its surface is a piece of the part's: all of it (pi), or a dome's cap
+    #: (pi/2) whose rim runs on into a carried foot's side, tangent to it, where the rest of the ball would be within
+    #: ``OFF`` of the part's surface, not on it, its points read as on it (V2-stage4b-0c.md 3.5, revision 28, step 4's
+    #: thirty-third part). Its solid is the whole ball either way.
+    pole: Vec = (0.0, 0.0, 1.0)
+    cap: float = math.pi
     lo: Vec = field(init=False)
     hi: Vec = field(init=False)
 
@@ -1686,10 +1692,12 @@ class SpherePatch(Patch):
     e2: Vec
     w: Vec
     r: float
+    #: Its polar arc's angle from ``w``: the whole ball's (pi), or a cap's.
+    polar: float = math.pi
     size: tuple[float, float] = field(init=False)
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "size", (math.pi * self.r, 2 * math.pi * self.r))
+        object.__setattr__(self, "size", (self.polar * self.r, 2 * math.pi * self.r))
 
     def at(self, u: Array, v: Array) -> tuple[Array, Array, NDArray[np.bool_]]:
         phi, theta = u / self.r, v / self.r
@@ -1939,16 +1947,21 @@ def patches(solid: Solid, lo: Vec, hi: Vec) -> list[Patch]:
             for _, (x0, y0, x1, y1) in solid.meridian.sides
         ]
     if isinstance(solid, Ball):
-        return [
-            SpherePatch(
-                solid,
-                solid.centre,
-                (1.0, 0.0, 0.0),
-                (0.0, 1.0, 0.0),
-                (0.0, 0.0, 1.0),
-                solid.r,
-            )
-        ]
+        if solid.cap >= math.pi:
+            return [
+                SpherePatch(
+                    solid,
+                    solid.centre,
+                    (1.0, 0.0, 0.0),
+                    (0.0, 1.0, 0.0),
+                    (0.0, 0.0, 1.0),
+                    solid.r,
+                )
+            ]
+        w = np.asarray(solid.pole, dtype=float)
+        e1 = np.cross(w, (1.0, 0.0, 0.0) if abs(w[0]) < 0.9 else (0.0, 1.0, 0.0))
+        e1 = e1 / fv.norm(e1)
+        return [SpherePatch(solid, solid.centre, _vec(e1), _vec(np.cross(w, e1)), solid.pole, solid.r, solid.cap)]
     if isinstance(solid, Torus):
         f = solid.frame
         return [TorusPatch(solid, f.origin, f.u, f.v, f.w, solid.big, solid.r)]

@@ -879,7 +879,7 @@ def _hollow(item: Item, key: tuple[str, int], lo: Vec, hi: Vec, up: str, layout:
     entry = SOLVE[item.kind]
     if not entry.hollowable:
         layout.issue("unable", shell_at,
-                     f"Forge hollows blocks, cylinders, cones and balls for now, not a {item.kind}")  # fmt: skip
+                     f"Forge hollows blocks, cylinders, cones and balls for now, not {_one(item.kind)}")  # fmt: skip
         return
     outer = entry.open_faces_allowed(item)
     bad = sorted(open_faces - outer)
@@ -2059,6 +2059,29 @@ def _check_depth(item: Item, outline: tuple[Part, ...], material_of: Callable[[t
                            [*values, *layout.values_of(sources)])  # fmt: skip
 
 
+def _round_outline_axes(item: Item, face: SideFace) -> tuple[str, str]:
+    """A cut's outline's axes round a side: the first round it (named by the axis a slot running round it runs along,
+    else the side's reference's first), the second along the side's axis (generated parts 9326, 9861: a slot running
+    round a hollowed rod's side, its length taken along the axis by the check of what goes right through into a hollow,
+    asked about where it lay over the hollow)."""
+    entry = SOLVE[item.kind]
+    runs = _choice_of(item, "along") if entry.cut and not entry.round_foot else None
+    return (runs, face.axis) if runs is not None and runs != face.axis else (face.reference[0], face.axis)
+
+
+def _one(kind: str) -> str:
+    """A kind with its article: "a block", "an extrusion"."""
+    return ("an " if kind[:1] in "aeiou" else "a ") + kind
+
+
+#: Round a side or on a cone's side, straight along their axis, what stands with its foot's rim on the plane touching
+#: it at its point (a cone's base, a dome's flat face: SolveKind.rim_on_straight) would touch it there, where its
+#: foot has no height: a touch OpenCascade doesn't join (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-second
+#: part; place.md).
+_RIM_ON_STRAIGHT = ("{} would stand {}, its foot's rim touching the side where its foot has no height: Forge stands "
+                    "it so on a ball, not there, for now")  # fmt: skip
+
+
 def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layout: Layout,
                     at: str, first: int) -> list[_Copy]:  # fmt: skip
     place = _place_of(item)
@@ -2067,7 +2090,11 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
     if not entry.on_round_side:
         layout.issue("unable", at + pointer("on"),
                      f"on a round side, Forge cuts round holes, keyways and pockets and stands bosses, posts, tabs, "
-                     f"ribs, blocks, cylinders and tubes; not a {item.kind}, for now (a square lug there is a tab)")  # fmt: skip
+                     f"ribs, blocks, cylinders, tubes, cones and balls; not {_one(item.kind)}, for now (a square lug there "
+                     "is a tab)")  # fmt: skip
+        return []
+    if entry.rim_on_straight(item):
+        layout.issue("unable", at + pointer("on"), _RIM_ON_STRAIGHT.format(item.id, "round a side, along its axis"))
         return []
     # A slot round a side (slot.md, "Round a side"): a keyway, along the side's axis, square to the plane touching it;
     # to a depth, right through, through the next face, through everything or up to a face (revision 28, step 4); or
@@ -2075,11 +2102,7 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
     # round the side and its width along it (pocket.md, "Round a side"). Round the side of what stands on a turned or
     # leaning item's face, as on that face upright (its face is so here).
     flat = entry.cut and not entry.round_foot  # its floor flat: a keyway's or a pocket's
-    reference = face.reference
-    runs = _choice_of(item, "along") if flat else None
-    # Its outline's axes: the first round the side (named by the axis a slot running round it runs along), the
-    # second along the side's axis.
-    flat_axes = (runs, axis) if runs is not None and runs != axis else (reference[0], axis)
+    flat_axes = _round_outline_axes(item, face)
     if place is not None and (
         (place.pattern and not PATTERN_SOLVE[place.pattern.kind].round
          and not (PATTERN_SOLVE[place.pattern.kind].along_a_side and face.half is None))
@@ -2460,7 +2483,7 @@ def _ball_instances(item: Item, face: BallFace, host: tuple[str, int, str], layo
     if not entry.on_ball:
         layout.issue("unable", at + pointer("on"),
                      f"on a ball's surface, Forge cuts round holes, pockets and slots and stands bosses, posts, ribs, tabs, "
-                     f"blocks, cylinders, tubes and cones; not a {item.kind}, for now")  # fmt: skip
+                     f"blocks, cylinders, tubes, cones and balls; not {_one(item.kind)}, for now")  # fmt: skip
         return []
     if place is not None and ((place.pattern and not PATTERN_SOLVE[place.pattern.kind].round) or place.concentric):
         layout.issue("unable", at + pointer("place"),
@@ -2738,7 +2761,10 @@ def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layo
     if not entry.on_cone:
         layout.issue("unable", at + pointer("on"),
                      f"on a cone's side, Forge cuts round holes, pockets and slots and stands bosses, posts, ribs, tabs, "
-                     f"blocks, cylinders and tubes; not a {item.kind}, for now")  # fmt: skip
+                     f"blocks, cylinders, tubes, cones and balls; not {_one(item.kind)}, for now")  # fmt: skip
+        return []
+    if entry.rim_on_straight(item):
+        layout.issue("unable", at + pointer("on"), _RIM_ON_STRAIGHT.format(item.id, "on a cone's side, up its slope"))
         return []
     floored = entry.cut and not entry.on_curved  # a cut of its own outline, its floor flat (a pocket's)
     if place is not None and ((place.pattern and not PATTERN_SOLVE[place.pattern.kind].round) or place.concentric):
@@ -3586,7 +3612,7 @@ def _across(item: Item, cut: Instance, face: Face | None, way: Vec, layout: Layo
         size = fs.hypot(*round_)
         if size > EPS:
             directions = ((round_[0] / size, round_[1] / size, round_[2] / size), along)
-            axes = (face.reference[0], face.axis)
+            axes = _round_outline_axes(item, face)
     if directions is None or axes is None:
         return found
     shape = turned_outline(item, layout, axes)
@@ -3708,8 +3734,10 @@ def _check_cone_exit(item: Item, cut: Instance, cone: ConeFace, standing: Mappin
     """Right through a cone's side (revision 28, step 4), a hole's tool reaching past a free end comes out of it there:
     where it crosses that end's plane, within ``r / |sin|`` of where its axis does (``sin`` the sine of the cone's half
     angle, its way in to the plane). Not under what stands on that end there: asked about, as on any face across
-    (:func:`_check_exits`). On a cone moved with what it stands on, under anything standing on that end."""
-    if cut.host is None or cut.depth is None:
+    (:func:`_check_exits`). On a cone moved with what it stands on, under anything standing on that end. Hollowed, it
+    goes into its hollow, not out of an end (generated part 8375: a hole right through a sealed cone's side into its
+    hollow, asked about as coming out of its base under a tab)."""
+    if cut.host is None or cut.depth is None or cone.hollow is not None:
         return
     host, index, _ = cut.host
     radius = layout.diameters.get(item.id, 0.0) / 2
@@ -3974,7 +4002,7 @@ def _check_into_hollows(spec: PartSpec, layout: Layout) -> None:
             if isinstance(near, SideFace) and isinstance(inner, SideFace):
                 k = _INDEX[inner.axis]
                 # How far it reaches along the axis (a slot's half length; its corners' reach is farther, round it).
-                outline = _outline(item, layout, (near.reference[0], inner.axis))
+                outline = _outline(item, layout, _round_outline_axes(item, near))
                 half = bbox(outline)[1] if outline else 0.0
                 lo, hi = inner.start[k], inner.start[k] + inner.length
                 if lo - EPS <= mine.origin[k] - half and mine.origin[k] + half <= hi + EPS:

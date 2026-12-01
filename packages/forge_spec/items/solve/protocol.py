@@ -119,6 +119,12 @@ class SolveKind:
         step 4's twenty-fourth part)."""
         return self.on_ball
 
+    def rim_on_straight(self, item: Item) -> bool:
+        """Whether its foot's rim lies on the plane touching what it stands on at its point, so that round a side or on
+        a cone's side, straight along their axis, it would touch them there, where its foot has no height (a cone's
+        base, a dome's flat face: V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-second and thirty-third parts)."""
+        return False
+
     # ------------------------------------------------------------------
     # Its own
     # ------------------------------------------------------------------
