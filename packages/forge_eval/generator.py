@@ -2927,8 +2927,10 @@ def _standing_round(f: Feature, side: _Round, index: int, part: _Part, strict: b
         )
         made.append(Copy(f.id, copy_index, side.key, _t(p), _t(u),
                          _flat_axes(up) if entry.flat_outline else (third, side.axis)))  # fmt: skip
-        if entry.flat_outline:
-            continue  # its far end takes nothing the generator draws, for now
+        if entry.flat_outline:  # its far end its outline, over its own length (its forty-third part)
+            _profile_far(f, (f.id, copy_index, "+end"), p, u, (_v(solid.first), _v(solid.second)), _flat_axes(up),
+                         oriented, entry.far_material(f), part)  # fmt: skip
+            continue
         # Only its far face takes anything (place.md, for now), over its own height.
         fa = _flat_axes(up)
         if entry.round_foot:  # its far end round (a disc, a ring), or none (a cone's point, a ball)
@@ -3367,8 +3369,7 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
         if not cut:
             lo, hi = bounds(replace(solid, low=0.0))
             part.kept.append((f"{f.id} on {host}'s surface", lo - GAP / 2, hi + GAP / 2, f.id))
-            if not entry.flat_outline:  # an extrusion's far end takes nothing the generator draws, for now
-                _ball_far(f, copy_index, p, (out, east, south), ball, latitude, (h1, h2), reach, part)
+            _ball_far(f, copy_index, p, (out, east, south), ball, latitude, (h1, h2), reach, part)
         meridian, east_name = TURN_AXES[ball.up[1]]
         made.append(Copy(f.id, copy_index, ball.key, _t(p), _t(out),
                          None if cut and not floored else (east_name, meridian)))  # fmt: skip
@@ -3797,7 +3798,7 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
         c, si = _cos_sin(below)
         up = _named(c * cone.frame.u + si * cone.frame.v)
         axes = (next(x for x in "xyz" if x not in (up[1], cone.axis)), cone.axis)
-        if not cut and not entry.flat_outline:  # an extrusion's far end takes nothing the generator draws, for now
+        if not cut:
             _cone_far(f, copy_index, p, (normal, around, slant), cone, below, axes, (h1, h2), part)
         elif floored and entry.curved_floor and not through and f.depth is not None:  # its floor takes things
             _cone_floor(f, copy_index, p, (normal, around, slant), cone, below, axes, (h1, h2), corner, rad, f.depth,
@@ -3851,6 +3852,11 @@ def _cone_far(f: Feature, index: int, p: Array, ways: tuple[Array, Array, Array]
     height = _draw(f.kind).rise(f)
     key = (f.id, index, name)
     shape, inner = "rect", 0.0
+    if _draw(f.kind).flat_outline:  # an extrusion's: its outline, along the axes it was drawn along (its 43rd part)
+        _profile_far(f, (f.id, index, "+end"), p, normal, (_v(moved(faces[0])), _v(moved(faces[1]))), faces,
+                     (moved(faces[0]), moved(faces[1])), _draw(f.kind).far_material(f), part,
+                     (cone, p.copy(), normal.copy(), slant.copy(), 0.0, height))  # fmt: skip
+        return
     if _draw(f.kind).round_foot:  # a disc, a tube's ring, a cone's top; none where it comes to a point
         end = _draw(f.kind).far_end(f)
         if end is None:
@@ -3978,19 +3984,47 @@ def _ball_far(f: Feature, index: int, p: Array, ways: tuple[Array, Array, Array]
     meridian, east_name = TURN_AXES[up[1]]
     sizes = {east_name: half[0], meridian: half[1]}  # its length round the pole, its width along its meridian
     shape, inner = "rect", 0.0
+    key = (f.id, index, name)
+    height = _draw(f.kind).rise(f)
+    own = _draw(f.kind).far_material(f) + (least if _draw(f.kind).far_through(f) else 0.0)
+    if _draw(f.kind).flat_outline:  # an extrusion's: its outline, along the axes it was drawn along (its 43rd part)
+        _profile_far(f, (f.id, index, "+end"), p, out, (_v(moved(axes[0])), _v(moved(axes[1]))), axes,
+                     (moved(axes[0]), moved(axes[1])), own, part, (ball, p.copy(), out.copy(), None, latitude, height))  # fmt: skip
+        return
     if _draw(f.kind).round_foot:  # a disc, a tube's ring, a cone's top; none where it comes to a point
         end = _draw(f.kind).far_end(f)
         if end is None:
             return
         shape, radius, inner = end
         sizes = {east_name: radius, meridian: radius}
-    key = (f.id, index, name)
-    height = _draw(f.kind).rise(f)
-    own = _draw(f.kind).far_material(f) + (least if _draw(f.kind).far_through(f) else 0.0)
     part.flats[key] = _Flat(key, p + height * out, out.copy(), axes, shape, (sizes[axes[0]], sizes[axes[1]]),
                             own, None, oriented=(moved(axes[0]), moved(axes[1])),
                             far_of=(ball, p.copy(), out.copy(), None, latitude, height), inner=inner,
                             flare=_draw(f.kind).far_flare(f))  # fmt: skip
+
+
+def _profile_far(f: Feature, key: tuple[str, int, str], p: Array, n: Array, ways: tuple[Array, Array],
+                 axes: tuple[str, str], oriented: tuple[Vec, Vec] | None, material: float, part: _Part,
+                 far_of: tuple[_Ball | _Cone, Array, Array, Array | None, float, float] | None = None) -> None:
+    """An extrusion's far end standing round a side, on a ball's surface or on a cone's side (V2-stage4b-0c.md 3.5,
+    revision 28, step 4's forty-third part: it took nothing the generator drew there): its outline as it was drawn,
+    along ``ways`` from its point ``p`` (as on a flat face facing its way out there, then moved), its length on along
+    ``n``; named ``axes``, oriented so where its axes aren't the part's (``oriented``, else ``ways`` where they run
+    otherwise); the least material under it ``material``."""
+    assert f.outline is not None
+    shape = outline_of(f.outline[0], dict(f.outline[1]))
+    top = p + _draw(f.kind).rise(f) * n
+    first, second = ways
+    frame = _FaceFrame(top, *(oriented or (unit_of("+" + axes[0]), unit_of("+" + axes[1]))), _t(n))
+    if np.max(np.abs(frame.u - first)) > 1e-12 or np.max(np.abs(frame.v - second)) > 1e-12:
+        oriented = (_t(first), _t(second))
+        frame = _FaceFrame(top, oriented[0], oriented[1], _t(n))
+    at = frame.plane(top)
+    moved = _moved(shape, at[0], at[1])
+    (l1, l2), (h1, h2) = moved.box()
+    part.flats[key] = _Flat(key, frame.point(((l1 + h1) / 2, (l2 + h2) / 2)), _v(n), axes, "profile",
+                            ((h1 - l1) / 2, (h2 - l2) / 2), material, None, oriented=oriented, outline=moved,
+                            widest=_widest(moved), far_of=far_of)  # fmt: skip
 
 
 def _foot_in_ball(f: Feature, solid: Prism, ball: _Ball, part: _Part) -> None:

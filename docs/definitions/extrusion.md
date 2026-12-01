@@ -27,7 +27,8 @@ two ends.
   below its angle round a side or a cone, at a ball's pole), as it stands on
   such a face, then moved there; carried into what it stands on and
   following its curve. Its +end takes things as a block's far face does
-  there; its side and its -end (it has none there) take nothing, and
+  there, over its length (and what it stands on's, as there: V2-stage4b-0c.md
+  3.5, its forty-third part); its side and its -end (it has none there) take nothing, and
   hollowed it waits, for now. It has no `bottom` edges there (its foot
   carried in), nor a joint to round instead, for now; its edges along it run
   on down to what it stands on.

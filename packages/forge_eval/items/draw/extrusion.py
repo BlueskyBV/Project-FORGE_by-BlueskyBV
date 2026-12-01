@@ -46,7 +46,7 @@ class Extrusion(DrawKind):
     turns_its_outline = True
     #: Round a side, on a ball's surface or a cone's side, a post just drawn there now and then (revision 28, step 4's
     #: thirty-fourth part: generator._as_extrusion), its outline as on a flat face facing its way out; its far end
-    #: takes nothing the generator draws, for now.
+    #: takes things, its outline there over its own length (its forty-third part: generator._profile_far).
     on_curved = True
     flat_outline = True
 

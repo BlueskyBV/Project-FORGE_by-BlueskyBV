@@ -108,7 +108,7 @@
 150 tests/test_v2_plan_curvedbody.py
 100 tests/test_v2_plan_curvedcone.py
 80 tests/test_v2_plan_curveddome.py
-180 tests/test_v2_plan_curvedextrusion.py
+200 tests/test_v2_plan_curvedextrusion.py
 69 tests/test_v2_plan_curvedfar.py
 90 tests/test_v2_plan_curvedflare.py
 100 tests/test_v2_plan_curvedhollow.py

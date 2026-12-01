@@ -11,7 +11,9 @@ way out there has (as it stands on such a face, then moved), carried into what i
 
 - **Placed:** the solver and the judge each put each copy where the other
   does (it was UNABLE); round a rod along x at 100 degrees too, three round
-  a cone, on a hollowed dome, a hole into its far end.
+  a cone, on a hollowed dome, a hole into its far end on the dome and the
+  cone, and on through it into the dome and the rod. Under its far end its
+  length, and the dome's or the rod's, the ways worked out by hand.
 - **It stands where it says:** built, the part is material within the D's
   outline 2 out of the dome and air past it, the ways worked out by hand.
 - **Edges:** its edges along it rounded, carried down to what it stands
@@ -26,7 +28,11 @@ way out there has (as it stands on such a face, then moved), carried into what i
 - **The generator draws it:** a stadium on a dome (three of them), on a
   cone at 30 and 100 degrees, round a rod at 30 and 120, round a tube, as
   its own shape, where the solver places it. A post drawn there is one now
-  and then (``_as_extrusion``).
+  and then (``_as_extrusion``). Its far end takes things (revision 28, step
+  4's forty-third part): its outline there over its own length, and the
+  dome's least too, worked out by hand; a hole into it at its middle, off
+  it, right through on its axis on the dome and the cone, where the solver
+  places it and as its own shape.
 """
 
 from __future__ import annotations
@@ -95,6 +101,8 @@ def _round(kind: str, which: str, size: float) -> dict[str, Any]:
 
 TOP = {"id": "h", "kind": "hole", "words": [0], "diameter": _a(1), "depth": _a(2), "on": {"item": "r", "face": "+end"},
        "place": {"u": {"offset": _a(-1.0)}, "v": MIDDLE}}  # fmt: skip
+#: Into its far end 7 deep: 2 past its foot, on into what it stands on.
+DEEP = {**TOP, "depth": _a(7)}
 
 #: The fuzz's: an L facing -y, along a frame axis, so its place along the tube is fitted (not where it is turned off
 #: one, held by face accounting); its outline's box's middle 2.5 above its point along z.
@@ -112,6 +120,11 @@ CASES: dict[str, list[dict[str, Any]]] = {
     "an L round a tube at 270 degrees, 5.5 below its middle": [TUBE, OFF_MIDDLE],
     "a D on a hollowed dome": [DOME, _pushed(), SHELL],
     "a hole into a D's far end on a dome": [DOME, _pushed(), TOP],
+    # Its length under its far end on a cone too, where the solver held none of it (revision 28, step 4's forty-third
+    # part: it rises by its length, not a height), and asked whether a hole 2 deep there should go through.
+    "a hole into a D's far end on a cone": [CONE, _pushed("side", 200.0), TOP],
+    "a hole on through a D's far end on a dome, into the dome": [DOME, _pushed(), DEEP],
+    "a hole on through a D's far end round a rod, into the rod": [ROD, _pushed("side"), DEEP],
     "an L's edges along it rounded, on a dome": [DOME, _pushed(profile=L), _round("fillet", "vertical", 0.5)],
     "a D's every edge rounded, on a dome": [DOME, _pushed(), _round("fillet", "all", 0.4)],
     "a D's far end bevelled, on a dome": [DOME, _pushed(), _round("chamfer", "top", 0.4)],
@@ -134,6 +147,27 @@ class Placed(unittest.TestCase):
                 report = _report(items)
                 self.assertEqual([p.message for p in report.problems], [])
                 self.assertEqual(compare_layouts(place(report.spec), solve(report.spec)), ())
+
+    def test_the_material_under_its_far_end(self) -> None:
+        # Its length 5 and, on the dome, the dome's least under it along its axis, 25 - rho cot(50 degrees): the
+        # solver's rho the farthest its outline's box reaches from its point (3.5 ahead, 2.5 aside), the judge's its
+        # outline's own farthest point (its corners 3 behind, 2.5 aside); on the cone its own alone; round the rod the
+        # rod's 30 too.
+        from forge_checks.place import Solid, place
+        from forge_spec.placement import solve
+
+        cot = 1.0 / math.tan(math.radians(50.0))
+        for host, on, angle, solved, judged in (
+            (DOME, "surface", 30.0, 30.0 - math.hypot(3.5, 2.5) * cot, 30.0 - math.hypot(3.0, 2.5) * cot),
+            (CONE, "side", 200.0, 5.0, 5.0),
+            (ROD, "side", 30.0, 35.0, 35.0),
+        ):  # fmt: skip
+            with self.subTest(host["kind"]):
+                spec = _report([host, _pushed(on, angle)]).spec
+                self.assertAlmostEqual(solve(spec).faces[("r", 0)]["+end"].depth_below, solved, places=9)
+                material = place(spec).faces[("r", 0)]["+end"].material
+                assert isinstance(material, Solid)
+                self.assertAlmostEqual(material.depth, judged, places=9)
 
     def test_what_is_said(self) -> None:
         lettered = {"id": "r", "kind": "text", "words": [0], "text": {"text": "AB", "from": {"assumed": "so"}},
@@ -263,6 +297,66 @@ class TheGeneratorDrawsIt(unittest.TestCase):
         from v2_exit4 import _built, _graded, _spec
 
         for k, plan in enumerate(self._plans()):
+            with self.subTest(k):
+                case = render(plan)
+                _, built = _built(_spec(case.items))
+                self.assertIsNone(built.gap, built.refusals)
+                self.assertEqual(_graded(built.result.shape, case.truth, 0), [])
+
+    def test_its_far_end_takes_things(self) -> None:
+        # Its far end its outline (a stadium 7 by 3) over its own length 4 (revision 28, step 4's forty-third part:
+        # it took nothing the generator drew there), and on the dome the dome's least too, 25 - rho cot(50 degrees),
+        # rho the farthest its box reaches from its point (3.5 along it, 1.5 across).
+        from forge_eval.generator import _build
+
+        on_dome = 4.0 + 25.0 - math.hypot(3.5, 1.5) / math.tan(math.radians(50.0))
+        for k, plan in enumerate(self._plans()):
+            with self.subTest(k):
+                tops = {key: v for key, v in _build(plan, False).flats.items() if key[0] == "i0"}
+                self.assertEqual(sorted(tops), [("i0", j, "+end") for j in range(3 if plan[-1].pattern else 1)])
+                for top in tops.values():
+                    self.assertEqual(top.shape, "profile")
+                    self.assertEqual([round(h, 9) for h in top.half], [3.5, 1.5])
+                    self.assertAlmostEqual(top.material, on_dome if plan[0].kind == "sphere" else 4.0, places=9)
+                    assert top.outline is not None
+                    (l1, l2), (h1, h2) = top.outline.box()
+                    cu, cv = top.coords()
+                    self.assertAlmostEqual((l1 + h1) / 2, cu, places=9)
+                    self.assertAlmostEqual((l2 + h2) / 2, cv, places=9)
+
+    def _holed(self) -> list[Any]:
+        # A hole 1 across into each one's far end at its middle 2 deep, 1.5 along it from there 1 deep, and right
+        # through on its axis on the dome and the cone, on through what it stands on.
+        from forge_eval.generator import Feature, Position, _build
+
+        found = []
+        for k, plan in enumerate(self._plans()):
+            top = _build(plan, False).flats[("i0", 0, "+end")]
+            for off, depth in ((0.0, 2.0), (1.5, 1.0), (0.0, None)):
+                if depth is None and (k not in (0, 2)):
+                    continue
+                first = Position("offset", off) if off else Position("centred")
+                found.append((*plan, Feature("i1", "hole", {"diameter": 1.0}, ("i0", "+end"), depth, {}, None,
+                                             {top.axes[0]: first, top.axes[1]: Position("centred")},
+                                             own_axes=top.axes)))  # fmt: skip
+        return found
+
+    def test_into_its_far_end_where_the_solver_places_it(self) -> None:
+        from forge_eval.generator import render
+        from test_v2_plan_leanround import solved_like_drawn
+
+        for k, plan in enumerate(self._holed()):
+            with self.subTest(k):
+                case = render(plan)
+                solved_like_drawn(self, case, plan[-2])
+                solved_like_drawn(self, case, plan[-1])
+
+    @needs_occ
+    def test_into_its_far_end_its_own_shape(self) -> None:
+        from forge_eval.generator import render
+        from v2_exit4 import _built, _graded, _spec
+
+        for k, plan in enumerate(self._holed()):
             with self.subTest(k):
                 case = render(plan)
                 _, built = _built(_spec(case.items))

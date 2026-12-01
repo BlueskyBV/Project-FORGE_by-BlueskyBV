@@ -43,6 +43,12 @@ class Extrusion(SolveKind):
     def far_face(self, up: str) -> str:
         return "+end"
 
+    def under_far(self, item: Item, extra: float) -> float:
+        """Its length, ``extra`` more of what it stands on: every line down through its +end runs right down through
+        it to its foot (revision 28, step 4's forty-third part: it rises by its length, not a height, and its own was
+        missing there, a hole into it on a cone asked about as in no material)."""
+        return _size(item, "length") + extra
+
     def stand(self, item: Item, base: Vec, up: str, axes: tuple[str, str], key: tuple[str, int], layout: Layout,
               host: str | None, joined: str) -> tuple[Vec, Vec, str, dict[str, str]]:  # fmt: skip
         lo, hi = profiled(

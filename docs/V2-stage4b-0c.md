@@ -4777,6 +4777,44 @@ each designed when it is reached:
    knob's disc less the generator's gap not drawn).
    `.github/test_seconds.txt`: that file estimated again.
 
+43. *The generator draws into an extrusion's far end round a side, on a
+   ball and a cone (designed and built 1 December 2026).* The generator
+   draws into the +end of an extrusion standing round a round side, on a
+   ball's or a dome's surface or on a cone's side what it draws into a flat
+   face, where it drew nothing there (its thirty-fourth part; the solver
+   and the judge took them since): its +end its outline as it was drawn
+   there, along the axes it was drawn along (as on a flat face facing its
+   way out, then moved: `_profile_far`), over its own length, and on a ball
+   the ball's least under it too, as under a post's far face there; a hole
+   right through it on its axis, on through what it stands on, on a ball
+   and a cone, where its point is its outline's box's middle (a
+   stadium's). The solver held none of an extrusion's own length under its
+   far end there (it rises by its `length`, not a `height`, which its
+   entry's `under_far` read): a hole 2 deep into one on a cone was asked
+   about as in no material, and on a ball or a dome it held the ball's
+   alone (the solver's extrusion `under_far`).
+   Of seeds 0 to 499, 25, 72, 188, 225, 393, 422, 450 and 497 change (225
+   and 393 holes into an extrusion's far end round a rod and a tube, 422 a
+   pocket into one and text on another, 450 a pocket and a hole into two
+   on a dome, 497 a pocket and an extrusion on one round a tube; the rest
+   drawn on otherwise), each passing the exit harness.
+   A fuzz of this part (stadiums, Ls, Ts and cut corners round rods and
+   tubes, on cones and cones on blocks, on domes and balls on blocks,
+   hollowed hosts or not, a hole into what they stand on before or after
+   them, and into their +end where it lies on its outline, two to four in
+   a circle now and then): 308 parts of 450 seeds drawn (154 with a hole
+   into a +end), every one solved where drawn, judged, built and graded
+   as its own shape.
+   Tests: `tests/test_v2_plan_curvedextrusion.py` (a hole into a D's far
+   end on a cone, on through one into the dome and into the rod: placed
+   alike, built and judged; the material under its far end on the dome,
+   the cone and the rod, each program's way, worked out by hand; the
+   generator's far ends, a stadium's outline over its length and the
+   dome's least, worked out by hand; a hole into one at its middle, off
+   it, and right through on its axis on the dome and the cone, where the
+   solver places it and as its own shape).
+   `.github/test_seconds.txt`: that file estimated again.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on
