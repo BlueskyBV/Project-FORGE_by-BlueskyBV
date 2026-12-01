@@ -15,6 +15,22 @@ from forge_checks.place import Face, Material, PlaceError, Vec, _Layout, _mm, _r
 class Tube(PlaceKind):
     key = "tube"
 
+    @property
+    def goes_round_side(self) -> bool:
+        """It stands round a round side, on a ball's surface or a cone's side, as a boss there does (revision 28, step
+        4's thirty-second part)."""
+        return True
+
+    @property
+    def goes_on_ball(self) -> bool:
+        return True
+
+    rise = "length"
+
+    def far(self, up: str) -> str:
+        """Its far end, where it stands round a side, on a ball or on a cone."""
+        return "+end"
+
     axial = True
     joined_by_end = True
     both_ends = True

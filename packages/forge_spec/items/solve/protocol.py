@@ -209,6 +209,12 @@ class SolveKind:
         """Its far face, standing round a side: the only one that takes anything there, for now."""
         return up
 
+    def far_over_foot(self, item: Item) -> bool:
+        """Whether its far face is all over its foot, standing round a side, on a ball or on a cone, so that it takes
+        things there (a cone wider at its top than its base: its far end's rim is over its own flare, not what it
+        stands on, and takes nothing there, for now)."""
+        return True
+
     def floor(self, item: Item, copy: Instance, face: FlatFace, material: float, key: tuple[str, int],
               layout: Layout) -> None:  # fmt: skip
         """A floor others can go into (a pocket's)."""

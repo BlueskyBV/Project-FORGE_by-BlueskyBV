@@ -16,6 +16,17 @@ may be the wider one; a `top_diameter` of 0 makes a point.
   runs from 0 to +`length` along that axis.
 - Standing on a face: its -end is centred where `place` puts it, and it runs
   out of the face along the face's outward direction.
+- On a ball's or a dome's surface (V2-stage4b-0c.md 3.5, revision 28,
+  step 4's thirty-second part): it stands as a cylinder there does
+  ([place.md](place.md), "On a ball's surface"), its axis out along the
+  radius, its foot as wide as its base carried into the ball and following
+  its curve, with no gap under it. Round a side and on a cone's side, which
+  are straight along their axis, its foot's rim would touch them there,
+  where its foot has no height (a touch OpenCascade doesn't join): it
+  waits there, for now (UNABLE). Its `+end` takes things as a
+  cylinder's does there, where it is no wider than its base; wider (its
+  rim over its own flare, not over what it stands on), it takes nothing
+  there, for now, nor does its side. It isn't hollowed there, for now.
 
 ## Fields
 
@@ -95,7 +106,7 @@ alone, turned so about its own origin before it is moved there (schema
 - `+end`: its flat +end, a disc. A cone that comes to a point has none.
 - `-end`: its flat -end, a disc. Standing on a face, it is joined by this
   end, which can't be used.
-- `side`: its tapered side. A hole, a pocket, a slot, a boss, a post, a rib, a tab, a block or a cylinder goes
+- `side`: its tapered side. A hole, a pocket, a slot, a boss, a post, a rib, a tab, a block, a cylinder or a tube goes
   on it, along its axis and round it ([place.md](place.md), "On a cone's
   side"; a pocket, a slot: pocket.md, slot.md, "On a cone's side"); on a
   hollowed cone's, where all

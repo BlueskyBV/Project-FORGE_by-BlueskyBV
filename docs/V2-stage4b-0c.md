@@ -4129,6 +4129,50 @@ each designed when it is reached:
    wrapper's: its solid, its contours, what it modifies, removes and
    generates).
 
+32. *More bodies round a side, on a ball and a cone: a tube and a cone
+   (designed and built 1 December 2026).* A tube stands round a round
+   side, on a ball's or a dome's surface and on a cone's side, and a cone
+   on a ball's or a dome's surface, where they were UNABLE (tube.md,
+   cone.md; place.md), as a cylinder there does, its axis out along the
+   radius, its foot carried into what it stands on and following its
+   curve: a tube's bore open down to what it stands on (which shows
+   there), a cone's foot as wide as its base. Round a side and on a cone's
+   side, straight along their axis, a cone's foot's rim would touch them
+   there, where its foot has no height: a fuzz's part had two of its edges
+   touching where they weren't joined (the judge's topology), and it
+   waits there (UNABLE: the solver's ``on_cone``, the judge's
+   ``goes_on_cone``). Its far end (`+end`: a tube's ring, a cone's top,
+   none where it comes to a point) and a tube's side from its point out
+   take things as a cylinder's do; a tube's bore and a cone's side take
+   nothing there, nor does a cone's far end wider than its base, its rim
+   over its own flare, not over what it stands on (each program's
+   `far_over_foot`). Hollowed it waits, as a cylinder there does. The
+   judge's tube and cone rise by their length (`rise`); the oracle's tube
+   is its rod less its bore's, each outside what it stands on, and its
+   cone itself with its foot carried; the planner's tube and cone are
+   round sections (`round_section`), its prism a tube's rod less its bore,
+   a cone's foot carried under it, and a round section's foot on a cone's
+   side as wide as `foot_radius` (a tube's outside). The generator, now
+   and then from the stream that makes a boss a cylinder there (part 30's
+   `_body_now_and_then`, `_round_body_now_and_then`), makes one 3 mm
+   across or more a tube, its bore half as wide, or on a ball a cone, its
+   top half as wide (`_as_body`), drawn as a cylinder there is (each
+   kind's `foot_radius`, `standing_truth`, `far_end`, `side_is_round`).
+   Of seeds 0 to 499, 24, 142, 148, 196 and 403 change, each passing the
+   exit harness. A fuzz of this part (tubes and cones round rods and
+   tubes, on balls and cones, hollowed hosts or not, holes into their far
+   ends): 103 parts of 300 seeds drawn, every one solved where drawn,
+   judged, built and graded as its own shape, the cone whose rim touched
+   a cone's side said where it was drawn.
+   Tests: `tests/test_v2_plan_curvedtube.py` (a tube and a cone on a dome,
+   one come to a point, one wider at its top; a tube on a cone, three
+   round a cone, round a rod and a tube; holes into a tube's ring and a
+   cone's top; a tube on a hollowed dome: placed alike, built and judged,
+   the second kernel agreeing; built, material in a tube's wall and air in
+   its bore, a cone's within its taper, the ways worked out by hand; a
+   flared cone's far end, a hollowed cone, and a cone round a rod and on a
+   cone said; the generator's own shape).
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

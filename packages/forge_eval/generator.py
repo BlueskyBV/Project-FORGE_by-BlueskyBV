@@ -2794,8 +2794,9 @@ def _standing_round(f: Feature, side: _Round, index: int, part: _Part, strict: b
         raise DoesNotFitError(f"{f.id}: round a side, placed along its axis")
     s = f.sizes
     entry = _draw(f.kind)
-    if entry.round_foot:  # a boss's or a cylinder's (revision 28, step 4's thirtieth part), its rise its height
-        rounded, wide, height = s["diameter"] / 2, s["diameter"] / 2, entry.rise(f)
+    if entry.round_foot:  # a boss's, a cylinder's, a tube's or a cone's (revision 28, step 4's 30th and 32nd parts)
+        rounded = wide = entry.foot_radius(f)
+        height = entry.rise(f)
     else:
         rounded, wide, height = s["length"] / 2, s["width"] / 2, entry.rise(f)
     start = f.angle if f.angle is not None else (side.half or 0.0)
@@ -2880,7 +2881,8 @@ def _standing_round(f: Feature, side: _Round, index: int, part: _Part, strict: b
                 c, d = bounds(earlier.solid)
                 if earlier.item not in beside and np.all(lo <= d) and np.all(c <= hi):
                     raise DoesNotFitError(f"{f.id} stands into {earlier.item}")
-        part.steps.append(Step(f.id, copy_index, True, solid, (REACH, 0.0)))
+        truth = entry.standing_truth(f, solid) if entry.round_foot else solid  # a tube's bore, a cone's taper
+        part.steps.append(Step(f.id, copy_index, True, truth, (REACH, 0.0)))
         part.kept.append(
             (f"{f.id} round {side.key[0]}'s side", lo - GAP / 2, hi + GAP / 2, f.id)
         )
@@ -2888,22 +2890,17 @@ def _standing_round(f: Feature, side: _Round, index: int, part: _Part, strict: b
         # Only its far face takes anything (place.md, for now), over its own height.
         fa = _flat_axes(up)
         if entry.round_far_end:
+            end = entry.far_end(f)
             far = (f.id, copy_index, "+end")
-            part.flats[far] = _Flat(
-                far,
-                p + height * u,
-                u.copy(),
-                fa,
-                "disc",
-                (rounded, rounded),
-                height,
-                None,
-                oriented=oriented,
-            )
-            if oriented is None:  # its round side, from its point out (revision 28, step 3), at a quarter turn
+            if end is not None:
+                shape, radius, inner = end
+                part.flats[far] = _Flat(far, p + height * u, u.copy(), fa, shape, (radius, radius), height, None,
+                                        oriented=oriented, inner=inner)  # fmt: skip
+            if oriented is None and entry.side_is_round:  # its round side, from its point out (revision 28, step 3)
                 key = (f.id, copy_index, "side")
                 begins = p if up[0] == "+" else p + height * u  # its end with the lesser coordinate along its axis
-                part.rounds[key] = _Round(key, up[1], begins + 0.0, height, rounded, footed=True)
+                part.rounds[key] = _Round(key, up[1], begins + 0.0, height, rounded, footed=True,
+                                          bore=0.0 if end is None else end[2])  # fmt: skip
         else:
             far = (f.id, copy_index, up)
             half = {third: rounded, side.axis: wide}
@@ -3180,8 +3177,10 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
             raise DoesNotFitError(f"{f.id}: on a ball's surface, the generator cuts rectangular and round pockets")
         (h1, h2), corner = _footprint(f, _drawn_on_curved(f, ball.up[1]))
         corner = min(corner, h1, h2)
-    elif cut or entry.round_foot:
+    elif cut:
         h1 = h2 = s["diameter"] / 2
+    elif entry.round_foot:  # a boss's, a cylinder's, a tube's or a cone's (revision 28, step 4's 30th and 32nd parts)
+        h1 = h2 = entry.foot_radius(f)
     else:  # a post's, a rib's or a tab's box, along what it runs along there (revision 28, step 4's 29th part)
         (h1, h2), _ = _footprint(f, _drawn_on_curved(f, ball.up[1]))
     r = ball.radius
@@ -3299,7 +3298,8 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
             sag = r - math.sqrt(max(r * r - reach * reach, 0.0))
             corner = h1 if entry.round_foot else 0.0
             solid = Prism(_t(p), _t(east), _t(south), _t(out), (h1, h2), corner, -(sag + REACH), entry.rise(f))
-            step = Step(f.id, copy_index, True, solid, (REACH, 0.0))
+            truth = entry.standing_truth(f, solid) if entry.round_foot else solid  # a tube's bore, a cone's taper
+            step = Step(f.id, copy_index, True, truth, (REACH, 0.0))
         if strict and not everything:  # through everything goes through what is behind it, all across (above)
             lo, hi = bounds(replace(solid, low=0.0)) if not cut else bounds(solid)
             for earlier in (*part.steps, *part.late):
@@ -3558,6 +3558,8 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
     entry = _draw(f.kind)
     if not (entry.on_curved or entry.outlined_on_curved):
         raise DoesNotFitError(f"{f.id}: on a cone's side, a hole, a pocket, a slot, a boss or a post")
+    if not entry.on_cone_side:  # a cone's foot's rim would touch the side along its slope (revision 28, step 4's 32nd)
+        raise DoesNotFitError(f"{f.id}: on a cone's side, not a {f.kind}")
     if f.pattern is not None and not _pattern_draw(f.pattern.kind).round_whole:
         raise DoesNotFitError(f"{f.id}: round a cone, copies go round it (a circle)")
     if set(f.place) - {cone.axis} or f.turn is not None or f.tilt is not None or f.recess is not None:
@@ -3583,8 +3585,10 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
             raise DoesNotFitError(f"{f.id}: a pocket on a cone's side, blind or right through")
         (h1, h2), corner = _footprint(f, _drawn_on_curved(f, cone.axis))
         corner = min(corner, h1, h2)
-    elif cut or entry.round_foot:
+    elif cut:
         h1 = h2 = s["diameter"] / 2
+    elif entry.round_foot:  # a boss's, a cylinder's, a tube's or a cone's (revision 28, step 4's 30th and 32nd parts)
+        h1 = h2 = entry.foot_radius(f)
     else:  # a post's, a rib's or a tab's box, along what it runs along there (revision 28, step 4's 29th part)
         (h1, h2), _ = _footprint(f, _drawn_on_curved(f, cone.axis))
     reach = (fs.hypot(h1 - corner, h2 - corner) + corner if floored
@@ -3685,7 +3689,8 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
             step = Step(f.id, copy_index, False, solid, (REACH if past else 0.0, REACH))
         else:
             solid = Prism(_t(p), _t(around), _t(slant), _t(normal), (h1, h2), rounded, -carry, entry.rise(f))
-            step = Step(f.id, copy_index, True, solid, (REACH, 0.0))
+            truth = entry.standing_truth(f, solid) if entry.round_foot else solid  # a tube's bore, a cone's taper
+            step = Step(f.id, copy_index, True, truth, (REACH, 0.0))
         if strict and not everything:  # through everything goes through what is behind it, all across (above)
             # Right through, with the air it is carried into past it, which nothing else is in.
             lo, hi = (bounds(replace(solid, low=0.0)) if not cut
@@ -3739,10 +3744,16 @@ def _cone_far(f: Feature, index: int, p: Array, ways: tuple[Array, Array, Array]
     sizes = {axes[0]: half[0], axes[1]: half[1]}  # its length round the cone, its width along it
     height = _draw(f.kind).rise(f)
     key = (f.id, index, name)
-    shape = "disc" if _draw(f.kind).round_foot else "rect"
+    shape, inner = "rect", 0.0
+    if _draw(f.kind).round_foot:  # a disc, a tube's ring, a cone's top; none where it comes to a point
+        end = _draw(f.kind).far_end(f)
+        if end is None:
+            return
+        shape, radius, inner = end
+        sizes = {axes[0]: radius, axes[1]: radius}
     part.flats[key] = _Flat(key, p + height * normal, normal.copy(), faces, shape, (sizes[faces[0]], sizes[faces[1]]),
                             height, None, oriented=(moved(faces[0]), moved(faces[1])),
-                            far_of=(cone, p.copy(), normal.copy(), slant.copy(), 0.0, height))  # fmt: skip
+                            far_of=(cone, p.copy(), normal.copy(), slant.copy(), 0.0, height), inner=inner)  # fmt: skip
 
 
 def _ball_floor(f: Feature, index: int, p: Array, ways: tuple[Array, Array, Array], ball: _Ball, latitude: float,
@@ -3859,12 +3870,18 @@ def _ball_far(f: Feature, index: int, p: Array, ways: tuple[Array, Array, Array]
 
     meridian, east_name = TURN_AXES[up[1]]
     sizes = {east_name: half[0], meridian: half[1]}  # its length round the pole, its width along its meridian
-    shape = "disc" if _draw(f.kind).round_foot else "rect"
+    shape, inner = "rect", 0.0
+    if _draw(f.kind).round_foot:  # a disc, a tube's ring, a cone's top; none where it comes to a point
+        end = _draw(f.kind).far_end(f)
+        if end is None:
+            return
+        shape, radius, inner = end
+        sizes = {east_name: radius, meridian: radius}
     key = (f.id, index, name)
     height = _draw(f.kind).rise(f)
     part.flats[key] = _Flat(key, p + height * out, out.copy(), axes, shape, (sizes[axes[0]], sizes[axes[1]]),
                             height + least, None, oriented=(moved(axes[0]), moved(axes[1])),
-                            far_of=(ball, p.copy(), out.copy(), None, latitude, height))  # fmt: skip
+                            far_of=(ball, p.copy(), out.copy(), None, latitude, height), inner=inner)  # fmt: skip
 
 
 def _foot_in_ball(f: Feature, solid: Prism, ball: _Ball, part: _Part) -> None:
@@ -6611,7 +6628,7 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
             _pocket_now_and_then(random.Random(f"forge-eval pockets on cones {seed} {k}"), len(plan) - 1, plan)
             _slot_now_and_then(random.Random(f"forge-eval slots on cones {seed} {k}"), len(plan) - 1, plan, part)
             _rib_now_and_then(random.Random(f"forge-eval ribs on cones {seed} {k}"), len(plan) - 1, plan, part)
-            _body_now_and_then(random.Random(f"forge-eval blocks on cones {seed} {k}"), len(plan) - 1, plan)
+            _body_now_and_then(random.Random(f"forge-eval blocks on cones {seed} {k}"), len(plan) - 1, plan, False)
             continue
         if _onto_end(random.Random(f"forge-eval on round ends {seed} {k}"), k, plan, part, len(plan) < size,
                      random.Random(f"forge-eval cut round ends {seed} {k}")):  # fmt: skip
@@ -7244,7 +7261,7 @@ def _rib_now_and_then(rng: random.Random, at: int, plan: list[Feature], part: _P
 _BODY_ON_CURVED, _BODY_ROUND_SIDE = 0.25, 0.25
 
 
-def _body_now_and_then(rng: random.Random, at: int, plan: list[Feature]) -> None:
+def _body_now_and_then(rng: random.Random, at: int, plan: list[Feature], cones: bool = True) -> None:
     """Now and then (:data:`_BODY_ON_CURVED`) a post or a boss just drawn on a ball's or a dome's surface, or on a
     cone's side, its copies as drawn, left so by the streams before it (a rib's or a tab's), is a body standing there
     as it does, from a stream of its own (:func:`_as_body`): a block as long, as wide and as tall; a cylinder as wide,
@@ -7252,7 +7269,7 @@ def _body_now_and_then(rng: random.Random, at: int, plan: list[Feature]) -> None
     f = plan[at]
     if rng.random() >= _BODY_ON_CURVED or f.on is None:
         return
-    body = _as_body(f)
+    body = _as_body(f, rng.random(), cones)
     if body is None:
         return
     trial = [*plan]
@@ -7269,18 +7286,25 @@ def _round_body_now_and_then(rng: random.Random, f: Feature) -> Feature:
     there (:func:`_as_body`), from a stream of its own; else as drawn."""
     if rng.random() >= _BODY_ROUND_SIDE:
         return f
-    return _as_body(f) or f
+    return _as_body(f, rng.random(), False) or f
 
 
-def _as_body(f: Feature) -> Feature | None:
+def _as_body(f: Feature, pick: float, cones: bool) -> Feature | None:
     """A post or a boss drawn standing round a side, on a ball or on a cone, as a body standing there as it does
-    (revision 28, step 4's thirtieth part), or None: a post (its foot a box) a block as long, as wide and as tall; a
-    boss (its foot round) a cylinder as wide, as long as it was tall."""
+    (revision 28, step 4's thirtieth and thirty-second parts), or None: a post (its foot a box) a block as long, as
+    wide and as tall; a boss (its foot round), by ``pick``, a cylinder as wide, as long as it was tall, or one 3 mm
+    across or more a tube, its bore half as wide, or (on a ball, ``cones``) a cone, its top half as wide."""
     entry = _draw(f.kind)
     if not entry.on_curved or entry.cut_out:
         return None
     if entry.round_foot and set(f.sizes) == {"diameter", "height"}:
-        return replace(f, kind="cylinder", sizes={"diameter": f.sizes["diameter"], "length": f.sizes["height"]})
+        across, long = f.sizes["diameter"], f.sizes["height"]
+        if pick < 1 / 3 or across < 3.0:
+            return replace(f, kind="cylinder", sizes={"diameter": across, "length": long})
+        if pick < 2 / 3 or not cones:
+            return replace(f, kind="tube", sizes={"outer_diameter": across, "inner_diameter": _q(across / 2),
+                                                  "length": long})  # fmt: skip
+        return replace(f, kind="cone", sizes={"base_diameter": across, "top_diameter": _q(across / 2), "length": long})
     if not entry.round_foot and set(f.sizes) == {"length", "width", "height"}:
         return replace(f, kind="block")
     return None

@@ -2067,7 +2067,7 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
     if not entry.on_round_side:
         layout.issue("unable", at + pointer("on"),
                      f"on a round side, Forge cuts round holes, keyways and pockets and stands bosses, posts, tabs, "
-                     f"ribs, blocks and cylinders; not a {item.kind}, for now (a square lug there is a tab)")  # fmt: skip
+                     f"ribs, blocks, cylinders and tubes; not a {item.kind}, for now (a square lug there is a tab)")  # fmt: skip
         return []
     # A slot round a side (slot.md, "Round a side"): a keyway, along the side's axis, square to the plane touching it;
     # to a depth, right through, through the next face, through everything or up to a face (revision 28, step 4); or
@@ -2460,7 +2460,7 @@ def _ball_instances(item: Item, face: BallFace, host: tuple[str, int, str], layo
     if not entry.on_ball:
         layout.issue("unable", at + pointer("on"),
                      f"on a ball's surface, Forge cuts round holes, pockets and slots and stands bosses, posts, ribs, tabs, "
-                     f"blocks and cylinders; not a {item.kind}, for now")  # fmt: skip
+                     f"blocks, cylinders, tubes and cones; not a {item.kind}, for now")  # fmt: skip
         return []
     if place is not None and ((place.pattern and not PATTERN_SOLVE[place.pattern.kind].round) or place.concentric):
         layout.issue("unable", at + pointer("place"),
@@ -2738,7 +2738,7 @@ def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layo
     if not entry.on_cone:
         layout.issue("unable", at + pointer("on"),
                      f"on a cone's side, Forge cuts round holes, pockets and slots and stands bosses, posts, ribs, tabs, "
-                     f"blocks and cylinders; not a {item.kind}, for now")  # fmt: skip
+                     f"blocks, cylinders and tubes; not a {item.kind}, for now")  # fmt: skip
         return []
     floored = entry.cut and not entry.on_curved  # a cut of its own outline, its floor flat (a pocket's)
     if place is not None and ((place.pattern and not PATTERN_SOLVE[place.pattern.kind].round) or place.concentric):
@@ -5090,7 +5090,7 @@ def _curved_footed(item: Item, layout: Layout, key: tuple[str, int], face: Face 
     far = SOLVE[item.kind].far_face(up) if up else None
     for name in list(layout.faces.get(key, {})):
         found = layout.faces[key][name]
-        if up and name == far and isinstance(found, FlatFace):
+        if up and name == far and isinstance(found, FlatFace) and SOLVE[item.kind].far_over_foot(item):
             # On a cone's side, its own height alone (revision 28, step 2): what of the cone is under it is a later
             # step's depth by geometry.
             under = (_on_ball_under(item, face, layout) if isinstance(face, BallFace)
@@ -5243,7 +5243,7 @@ def _round_footed(item: Item, layout: Layout, key: tuple[str, int], up: str) -> 
     (docs/definitions/frame.md). Its other faces (a boss's round side) take
     nothing, for now.
     """
-    far = SOLVE[item.kind].far_face(up)
+    far = SOLVE[item.kind].far_face(up) if SOLVE[item.kind].far_over_foot(item) else None
     for name, face in list(layout.faces.get(key, {}).items()):
         if name != far and not _clear_sides(face, up):  # a guard: none other (revision 28, step 3)
             layout.close(key, name, "unable",

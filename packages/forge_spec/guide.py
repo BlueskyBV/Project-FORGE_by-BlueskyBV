@@ -81,7 +81,7 @@ __all__ = [
 
 #: Changes whenever what the writer is told changes, so a recorded answer is
 #: never replayed against instructions it wasn't written for.
-GUIDE_VERSION = 57
+GUIDE_VERSION = 58
 
 #: The worked example the writer is shown: a brief written for it (not from
 #: the corpus or a blind set), and a draft the checks pass with no problem,
@@ -792,9 +792,9 @@ round side, place gives the position along the rod's axis and an "angle" \
 round it (0 deg towards the next axis: for a rod along z, +x; along x, +y; \
 along y, +z); copies go round it ("circle", "arc") or in a "row" along its \
 axis (its "axis" the rod's, a "count" and a "pitch": holes along a tube). \
-A boss, a post, a tab, a rib, a block or a cylinder stands round it at any \
-angle (a block or a cylinder unhollowed, its axis out along the radius; a \
-square lug there is a tab); \
+A boss, a post, a tab, a rib, a block, a cylinder or a tube stands round it \
+at any angle (a body unhollowed, its axis out along the radius; a square \
+lug there is a tab); \
 at one that isn't 0, 90, 180 or 270 deg its faces and axes are named as at \
 the one of those at or below it, turned with the side about its axis, and \
 what goes on its far face is placed along that face's own "u" and "v"; its \
@@ -836,9 +836,10 @@ there does. A slot goes there as a pocket does, its ends round or square, \
 "along" the ball's pole's axis (along its meridian) or either other (round \
 the pole); its floor takes nothing. A rib or a tab stands there as a post \
 does, "along" (a tab's "thickness_along") the pole's axis or either other \
-as a slot's; a block as a post, a cylinder as a boss (unhollowed, its axis \
-out along the radius). A boss's, a post's, a block's or a cylinder's far \
-face there takes things, named as with it at the pole and placed along its \
+as a slot's; a block as a post, a cylinder, a tube or a cone as a boss \
+(unhollowed, its axis out along the radius; a tube's bore open down to the \
+ball). A boss's, a post's, a block's, a cylinder's, a tube's or a cone's far \
+face there takes things (a cone's no wider than its base), named as with it at the pole and placed along its \
 own "u" and "v": the material under it is its own height and the ball's \
 along its axis, the least of it over all of it (on a dome, less towards its \
 rim); a cut into it goes to a depth, through the next face or through \
@@ -859,8 +860,8 @@ side along its slope ("length" round the cone, "width" up its slope, or a \
 "diameter"), in square to that plane to a flat floor, deeper than the side \
 falls away under its edges round it; its "bottom" takes things. A slot \
 too, "along" the cone's axis (up its slope) or either other (round it); a \
-rib (a fin) or a tab stands there as a post does, named so; a block or a \
-cylinder as a post or a boss does. On a \
+rib (a fin) or a tab stands there as a post does, named so; a block, a \
+cylinder or a tube as a post or a boss does. On a \
 hollowed cone's side, all of a cut is over the hollow (not near an end's \
 wall): blind, no deeper than the shell's thickness, or right through into \
 the hollow. \

@@ -339,10 +339,12 @@ an angle round it.
   things as a round side does (revision 28, step 3).
 - A block stands there as a post does, a cylinder as a boss does, its
   axis out along the radius (block.md, cylinder.md; revision 28, step 4's
-  thirtieth part); hollowed, leaning, with a second direction or a start
-  off its face, it waits, for now.
-- Only holes, keyways, pockets, bosses, posts, tabs, ribs, blocks and
-  cylinders go on a round side, for now, and only one at a place, a `circle` or `arc` of them round
+  thirtieth part); a tube so too (tube.md; its thirty-second part);
+  hollowed, leaning, with a second direction or a start off its face, it
+  waits, for now. A cone's foot's rim would touch the side along its axis,
+  and it waits too (cone.md).
+- Only holes, keyways, pockets, bosses, posts, tabs, ribs, blocks,
+  cylinders and tubes go on a round side, for now, and only one at a place, a `circle` or `arc` of them round
   it, or a `row` of them along its axis: no other pattern, and nothing
   `concentric`.
 
@@ -453,10 +455,11 @@ pole**:
   other (slot.md, "On a ball's surface").
 - A rib or a tab stands there as a post does, its foot following the
   ball's curve; what it runs along named so (rib.md, tab.md; revision 28,
-  step 4's twenty-ninth part). A block so too, a cylinder as a boss does
-  (block.md, cylinder.md; its thirtieth part).
-- Only holes, pockets, slots, bosses, posts, ribs, tabs, blocks and
-  cylinders go on a ball's surface, for now.
+  step 4's twenty-ninth part). A block so too, a cylinder, a tube or a
+  cone as a boss does (block.md, cylinder.md, tube.md, cone.md; its
+  thirtieth and thirty-second parts).
+- Only holes, pockets, slots, bosses, posts, ribs, tabs, blocks,
+  cylinders, tubes and cones go on a ball's surface, for now.
 
 ## On a cone's side
 
@@ -528,10 +531,11 @@ along the cone's axis and an angle round it.
   along the cone's axis, round the cone where along either other (slot.md,
   "On a cone's side").
 - A rib (a fin up its slope, or round it) or a tab stands there as a post
-  does (rib.md, tab.md); a block so too, a cylinder as a boss does
-  (block.md, cylinder.md).
-- Only holes, pockets, slots, bosses, posts, ribs, tabs, blocks and
-  cylinders go on a cone's side, for now.
+  does (rib.md, tab.md); a block so too, a cylinder or a tube as a boss
+  does (block.md, cylinder.md, tube.md); not a cone, whose foot's rim
+  would touch the side along its slope (cone.md).
+- Only holes, pockets, slots, bosses, posts, ribs, tabs, blocks,
+  cylinders and tubes go on a cone's side, for now.
 
 ## Concentric
 

@@ -30,6 +30,29 @@ class Tube(BodyPlan):
     key = "tube"
 
     bored = True
+    round_section = True
+
+    def foot_radius(self, item: Item) -> float:
+        return _mm(item, "outer_diameter") / 2
+
+    def round_side_prism(
+        self, chain: Chain, item: Item, copy: Instance, reach: float
+    ) -> tuple[str, Vec, Vec]:
+        """Standing round a side, on a ball or on a cone (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-second
+        part), as a cylinder there: its rod from ``reach`` behind its point out to its length, less its bore so far (what
+        it stands on shows in its bore), its far end its +end."""
+        k, w, u = copy.index, copy.origin, copy.normal
+        outer, inner, long = _mm(item, "outer_diameter"), _mm(item, "inner_diameter"), _mm(item, "length")
+        start = add(w, u, -reach)
+        rod = chain.cylinder(_id(item.id, k, "outer"), start, u, outer, reach + long, item=item.id)
+        bore = chain.cylinder(_id(item.id, k, "bore"), add(start, u, -_BORE_PAST), u, inner,
+                              reach + long + 2 * _BORE_PAST, item=item.id)  # fmt: skip
+        tool = chain.boolean(_id(item.id, k, "tube"), "subtract", [rod, bore], item=item.id)
+        chain.name(item.id, k, "+end", Ref(rod, "top"))
+        chain.name(item.id, k, "side", Ref(rod, "lateral"))
+        chain.name(item.id, k, "bore", Ref(bore, "lateral"))
+        lo, hi = _bounds_of_cylinder(start, u, outer / 2, reach + long)
+        return tool, lo, hi
 
     def body_tool(
         self, chain: Chain, ctx: Context, item: Item, copy: Instance, dome_cut: bool

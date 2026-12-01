@@ -27,6 +27,20 @@ if TYPE_CHECKING:
 class Tube(SolveKind):
     key = "tube"
 
+    @property
+    def on_round_side(self) -> bool:
+        """It stands round a round side, on a ball's surface and on a cone's side as a boss there does (V2-stage4b-0c.md
+        3.5, revision 28, step 4's thirty-second part): a body standing at its own angle round the side."""
+        return True
+
+    @property
+    def on_ball(self) -> bool:
+        return True
+
+    def far_face(self, up: str) -> str:
+        """Its far end, where it stands round a side, on a ball or on a cone."""
+        return "+end"
+
     rises_by = ("length",)
     round = True
     axial = True

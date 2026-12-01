@@ -33,6 +33,30 @@ from forge_checks.place import (
 class Cone(PlaceKind):
     key = "cone"
 
+    @property
+    def goes_round_side(self) -> bool:
+        """Not round a side, nor on a cone's side, which are straight along their axis: its foot's rim would touch
+        them there (its solver entry's ``on_ball``)."""
+        return False
+
+    @property
+    def goes_on_ball(self) -> bool:
+        """It stands on a ball's surface as a boss there does (revision 28, step 4's thirty-second part)."""
+        return True
+
+    @property
+    def goes_on_cone(self) -> bool:
+        return False
+
+    rise = "length"
+
+    def far(self, up: str) -> str:
+        """Its far end, where it stands round a side, on a ball or on a cone."""
+        return "+end"
+
+    def far_over_foot(self, item: Item) -> bool:
+        return _mm(item, "top_diameter", zero=True) <= _mm(item, "base_diameter") + TOL
+
     axial = True
     joined_by_end = True
     both_ends = True

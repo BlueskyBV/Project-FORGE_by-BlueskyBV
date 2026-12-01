@@ -2979,8 +2979,8 @@ def _round_copies(item: Item, side: RoundSide, host: tuple[str, int, str], layou
     if not entry.goes_round_side:
         raise PlaceError(
             item.id,
-            f"only holes, keyways, pockets, bosses, posts, tabs, ribs, blocks and cylinders go on a round side, not a "
-            f"{item.kind}",
+            f"only holes, keyways, pockets, bosses, posts, tabs, ribs, blocks, cylinders and tubes go on a round "
+            f"side, not a {item.kind}",
         )
     place = _place(item)
     if place is not None and place.turn is not None:
@@ -3094,8 +3094,8 @@ def _ball_copies(item: Item, ball: RoundBall, host: tuple[str, int, str], layout
     latitude and round its pole to its angle."""
     entry = _entry(item.kind)
     if not entry.goes_on_ball:
-        raise PlaceError(item.id, f"only holes, pockets, slots, bosses, posts, ribs, tabs, blocks and cylinders go on a "
-                         f"ball's surface, not a {item.kind}")  # fmt: skip
+        raise PlaceError(item.id, f"only holes, pockets, slots, bosses, posts, ribs, tabs, blocks, cylinders, tubes and "
+                         f"cones go on a ball's surface, not a {item.kind}")  # fmt: skip
     place = _place(item)
     if place is not None and (place.turn is not None or place.concentric or place.axes):
         raise PlaceError(item.id, "on a ball's surface, a latitude and an angle round its pole only")
@@ -3271,8 +3271,8 @@ def _cone_copies(item: Item, cone: RoundCone, host: tuple[str, int, str], layout
     with the side's slope about its way round and turned about the axis by the rest."""
     entry = _entry(item.kind)
     if not entry.goes_on_cone:
-        raise PlaceError(item.id, f"only holes, pockets, slots, bosses, posts, ribs, tabs, blocks and cylinders go on a "
-                         f"cone's side, not a {item.kind}")  # fmt: skip
+        raise PlaceError(item.id, f"only holes, pockets, slots, bosses, posts, ribs, tabs, blocks, cylinders and tubes "
+                         f"go on a cone's side, not a {item.kind}")  # fmt: skip
     # A cut of its own outline, its floor flat (a pocket's: revision 28, step 4's twenty-fourth part): placed as what
     # stands there is, cut in as into the plane square to the radius at the frame axis, then leaned and turned.
     floored = entry.taken and not entry.goes_on_curved
@@ -3808,7 +3808,9 @@ def _far(own: Solid | Taper | Turned, host: tuple[tuple[Outline, ...], Material]
         return own
     over, material = host
     if not over:  # a round side: under the whole far face
-        assert isinstance(own, Solid) and isinstance(material, Solid)
+        assert isinstance(material, Solid)
+        if not isinstance(own, Solid):  # a cone wider at its top: its far end takes nothing there (far_over_foot)
+            return own
         return Solid(own.depth + material.depth)
     return Over(own, (*within, *over), material)
 
@@ -3919,7 +3921,7 @@ def _body(item: Item, layout: _Layout, index: int, host: tuple[str, int, str] | 
     if on_side:
         # Its far face and its flat sides from its point out (its box's), clear of the side where its foot follows
         # the curve below them; its other faces take nothing, for now.
-        far = entry.far(up)
+        far = entry.far(up) if entry.far_over_foot(item) else None
         for name, found in list(layout.faces[key].items()):
             if name != far and not (isinstance(found, FlatFace) and up[1] in found.axes) \
                     and not (isinstance(found, RoundSide) and found.outward and found.axis == up[1]):  # fmt: skip
@@ -3936,7 +3938,7 @@ def _body(item: Item, layout: _Layout, index: int, host: tuple[str, int, str] | 
         far = entry.far(up)
         for name in list(layout.faces[key]):
             found = layout.faces[key][name]
-            if name == far and isinstance(found, FlatFace):
+            if name == far and isinstance(found, FlatFace) and entry.far_over_foot(item):
                 # On a cone's side, its own height alone (step 2): what of the cone is under it, a later step's.
                 held = (_ball_under(item, face, layout, axes) if isinstance(face, RoundBall)
                         else _mm(item, _entry(item.kind).rise))  # fmt: skip

@@ -15,6 +15,15 @@ all the way through.
   runs from 0 to +`length` along that axis.
 - Standing on a face: its -end is centred where `place` puts it, and it runs
   out of the face along the face's outward direction.
+- Round a round side, on a ball's or a dome's surface, or on a cone's side
+  (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-second part): it
+  stands as a cylinder there does ([place.md](place.md), "Round a side",
+  "On a ball's surface", "On a cone's side"), its axis out along the
+  radius, its foot carried into what it stands on and following its curve,
+  with no gap under its wall; its bore is open down to what it stands on,
+  which shows there. Its `+end` (a ring) and its side from its point out
+  take things as a cylinder's there do; its bore takes nothing there, for
+  now.
 
 ## Fields
 

@@ -693,7 +693,7 @@ def _on_cone(chain: Chain, ctx: Context, item: Item, copy: Instance, face: ConeF
         halves, _ = PLAN[item.kind].section(item, copy.face_axes)
         along_half, far = halves[face.axis], fs.hypot(*halves.values())
     else:
-        along_half = far = _mm(item, "diameter") / 2
+        along_half = far = PLAN[item.kind].foot_radius(item)
     lean, _ = face.lean
     at = sum((copy.origin[i] - frame.origin[i]) * frame.n[i] for i in range(3)) - face.length / 2
     narrowest = min(face.radius_at(at - along_half * lean), face.radius_at(at + along_half * lean))

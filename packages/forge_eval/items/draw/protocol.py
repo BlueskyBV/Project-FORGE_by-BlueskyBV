@@ -224,6 +224,28 @@ class DrawKind:
         s = f.sizes
         return s["height"]
 
+    #: Its side is a round side, standing round a side, on a ball or on a cone with its foot round (``round_foot``):
+    #: a boss's, a cylinder's, a tube's (a cone's is a cone's).
+    side_is_round = True
+    #: It goes on a cone's side where it goes on a curved surface (``on_curved``): not a cone, whose foot's rim would
+    #: touch the side along its slope (revision 28, step 4's thirty-second part).
+    on_cone_side = True
+
+    def foot_radius(self, f: Feature) -> float:
+        """Its round foot's radius (``round_foot``), standing round a side, on a ball or on a cone: a boss's or a
+        cylinder's diameter's half."""
+        return f.sizes["diameter"] / 2
+
+    def standing_truth(self, f: Feature, rod: Any) -> Any:
+        """What it is standing round a side, on a ball or on a cone with its foot round, given the rod (``truth.Prism``)
+        as wide as its foot, carried from as deep as it goes out to its far end: that rod (a boss's, a cylinder's)."""
+        return rod
+
+    def far_end(self, f: Feature) -> tuple[str, float, float] | None:
+        """Its far end standing round a side, on a ball or on a cone with its foot round: its shape, its radius and
+        its bore's (a disc, as wide as its foot); None where it has none (a cone come to a point)."""
+        return "disc", self.foot_radius(f), 0.0
+
     def on_round(
         self, f: Feature, side: _Round, index: int, part: _Part, strict: bool
     ) -> list[Copy]:

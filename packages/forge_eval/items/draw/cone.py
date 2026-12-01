@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import random
 from collections.abc import Callable
+from typing import Any
 
 import numpy as np
 
@@ -27,7 +28,7 @@ from forge_eval.generator import (
     _v,
 )
 from forge_eval.items.draw.protocol import DrawKind
-from forge_eval.truth import Copy, Frustum, Step
+from forge_eval.truth import Copy, Frustum, Outline2, Step, Turned
 
 
 class Cone(DrawKind):
@@ -38,6 +39,31 @@ class Cone(DrawKind):
     openable = ("+end", "-end")
     shelled = 0.5  # a cup, a funnel: half the time
     first_hosts_standing = True
+    #: On a ball's surface, a boss just drawn there now and then (revision 28, step 4's thirty-second part:
+    #: generator._body_now_and_then), its foot round, no wider at its top; not round a side nor on a cone's side, where
+    #: its foot's rim would touch them along their axis.
+    on_curved = True
+    round_foot = True
+    round_far_end = True
+    side_is_round = False
+    on_cone_side = False
+
+    def foot_radius(self, f: Feature) -> float:
+        return f.sizes["base_diameter"] / 2
+
+    def standing_truth(self, f: Feature, rod: Any) -> Any:
+        """Its foot, the rod as wide as its base, carried up to its point; from there itself."""
+        s = f.sizes
+        rb, rt = s["base_diameter"] / 2, s["top_diameter"] / 2
+        corners: tuple[tuple[float, float], ...] = ((0.0, rod.low), (rb, rod.low), (rb, 0.0), (rt, rod.high),
+                                                    (0.0, rod.high))  # fmt: skip
+        if rt <= 0.0:  # come to a point
+            corners = corners[:3] + corners[4:]
+        return Turned(rod.centre, rod.normal, Outline2(corners[0], tuple((c, None, False) for c in (*corners[1:], corners[0]))))
+
+    def far_end(self, f: Feature) -> tuple[str, float, float] | None:
+        top = f.sizes["top_diameter"] / 2
+        return ("disc", top, 0.0) if top > 0.0 else None
 
     def first(self, f: Feature, part: _Part) -> None:
         """The first body (cone.md): its -end at the origin, rising along +z; its ends discs (none at a point), the

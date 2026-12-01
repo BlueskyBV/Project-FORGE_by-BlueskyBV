@@ -163,6 +163,13 @@ class PlanKind:
         halves, _ = self.section(item, _axes(copy))
         return (rect(halves[face.axes[0]], halves[face.axes[1]]),), halves
 
+    def foot_radius(self, item: Item) -> float:
+        """A round section's (:attr:`round_section`) foot's radius: how far it reaches from its axis where it stands
+        round a side, on a ball or on a cone (a boss's, a cylinder's: its diameter's half)."""
+        from forge_plan.items.plan._tools import _mm
+
+        return _mm(item, "diameter") / 2
+
     def round_side_prism(
         self, chain: Chain, item: Item, copy: Instance, reach: float
     ) -> tuple[str, Vec, Vec]:

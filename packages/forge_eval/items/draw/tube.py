@@ -8,6 +8,7 @@ tube's branches here (V2-stage4b-0b.md, 7).
 from __future__ import annotations
 
 import random
+from typing import Any
 
 import numpy as np
 
@@ -22,11 +23,12 @@ from forge_eval.generator import (
     _Part,
     _q,
     _Round,
+    _standing_round,
     _standing_tube,
     _v,
 )
 from forge_eval.items.draw.protocol import DrawKind
-from forge_eval.truth import Copy, Prism, Step
+from forge_eval.truth import Copy, Outline2, Prism, Step, Turned
 
 
 class Tube(DrawKind):
@@ -34,6 +36,28 @@ class Tube(DrawKind):
     new_weight = 1
     new_rank = 2
     hosts_standing = True
+    #: Round a side, on a ball's surface or a cone's side, a boss just drawn there now and then (revision 28, step 4's
+    #: thirty-second part: generator._body_now_and_then), its foot round.
+    on_curved = True
+    round_foot = True
+    round_far_end = True
+
+    def foot_radius(self, f: Feature) -> float:
+        return f.sizes["outer_diameter"] / 2
+
+    def standing_truth(self, f: Feature, rod: Any) -> Any:
+        """Its rod less its bore so far (what it stands on shows in its bore)."""
+        s = f.sizes
+        outer, inner = s["outer_diameter"] / 2, s["inner_diameter"] / 2
+        corners = ((inner, rod.low), (outer, rod.low), (outer, rod.high), (inner, rod.high))
+        return Turned(rod.centre, rod.normal, Outline2(corners[0], tuple((c, None, False) for c in (*corners[1:], corners[0]))))
+
+    def on_round(self, f: Feature, side: _Round, index: int, part: _Part, strict: bool) -> list[Copy]:
+        """Standing round a rod's side as a boss there does (revision 28, step 4's thirty-second part)."""
+        return _standing_round(f, side, index, part, strict)
+
+    def far_end(self, f: Feature) -> tuple[str, float, float] | None:
+        return "ring", f.sizes["outer_diameter"] / 2, f.sizes["inner_diameter"] / 2
 
     def footprint(
         self, f: Feature, axes: tuple[str, str]

@@ -10,10 +10,24 @@ from forge_numeric import scalar as fs
 from forge_spec.draft import Item
 
 from forge_checks import rounds
-from forge_checks.csg import Node
-from forge_checks.items.oracle._shapes import _mm, _rim_chains, _unit2, round_footprint
+from forge_checks.csg import Node, Union
+from forge_checks.items.oracle._shapes import (
+    _mm,
+    _rim_chains,
+    _unit2,
+    rod_node,
+    round_footprint,
+)
 from forge_checks.items.oracle.protocol import OracleKind
-from forge_checks.place import Copy, Face, Hollow, Placed
+from forge_checks.place import (
+    Copy,
+    Face,
+    Hollow,
+    Placed,
+    RoundBall,
+    RoundCone,
+    RoundSide,
+)
 from forge_checks.shapes import Complement, Frame, Frustum, Halfspace
 
 if TYPE_CHECKING:
@@ -32,7 +46,12 @@ class Cone(OracleKind):
             _mm(item.get("base_diameter")) / 2,
             _mm(item.get("top_diameter")) / 2,
         )
-        return Frustum(frame, 0.0, _mm(item.get("length")), base, top)
+        frustum = Frustum(frame, 0.0, _mm(item.get("length")), base, top)
+        if isinstance(face, (RoundSide, RoundBall, RoundCone)):
+            # Round a side, on a ball or on a cone (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-second part):
+            # its foot, as wide as its base, carried from as deep as it goes to its point, outside what it stands on.
+            return Union((frustum, rod_node(copy, face, base, 0.0)))
+        return frustum
 
     def hollow(self, item: Item, copy: Copy, placed: Placed) -> Node:
         t0, t1, a, b, _ = _hollow_of(item, placed.hollows[(item.id, copy.index)], 0.0)
@@ -44,7 +63,7 @@ class Cone(OracleKind):
         hollow = placed.hollows[(body.id, copy.index)]
         u = np.asarray(copy.direction, dtype=float)
         frame = Frame.along(copy.point, u)
-        t0, t1, a, b, (lo, hi, a_far, b_far) = _hollow_of(body, hollow, 1.0)
+        t0, t1, _a, _b, (lo, hi, a_far, b_far) = _hollow_of(body, hollow, 1.0)
         found: dict[str, Node] = {"side": Complement(Frustum(frame, lo, hi, a_far, b_far))}
         point = np.asarray(copy.point, dtype=float)
         if hollow.walls.get("+end", 0.0) > 0.0:

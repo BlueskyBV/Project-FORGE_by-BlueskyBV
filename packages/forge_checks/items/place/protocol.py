@@ -192,6 +192,11 @@ class PlaceKind:
         """The face that takes things where it stands round a side: its far one."""
         return up
 
+    def far_over_foot(self, item: Item) -> bool:
+        """Whether its far face is all over its foot (a cone wider at its top than its base: not), so that it takes
+        things where it stands round a side, on a ball or on a cone."""
+        return True
+
     # ------------------------------------------------------------------
     # Published: asked of the item another acts on
     # ------------------------------------------------------------------

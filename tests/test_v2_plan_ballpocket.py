@@ -144,13 +144,14 @@ class Placed(unittest.TestCase):
         self.assertEqual(compare_layouts(place(report.spec), solve(report.spec)), ())
 
     def test_what_is_said(self) -> None:
-        tube = {"id": "b", "kind": "tube", "words": [0], "outer_diameter": _a(6), "inner_diameter": _a(3),
-                "length": _a(3), "on": {"item": "d", "face": "surface"}, "place": {"latitude": _a(50, "deg"), "angle": _a(30, "deg")}}  # fmt: skip
+        ball = {"id": "b", "kind": "sphere", "words": [0], "diameter": _a(6),
+                "portion": {"choose": "whole", "from": {"assumed": "so"}},
+                "on": {"item": "d", "face": "surface"}, "place": {"latitude": _a(50, "deg"), "angle": _a(30, "deg")}}  # fmt: skip
         # Asked (resting on an assumed value, the writer's to choose: a fault), or waiting.
         for items, kinds, words in (
             ([DOME, _pocket(50.0, _a(0.5))], ("question", "fault"), "is no deeper than d's surface falls away"),
             ([DOME, _pocket(50.0, _a(25))], ("question", "fault"), "25 mm deep in 20.4083 mm of material"),
-            ([DOME, tube], ("unable",), "stands bosses, posts, ribs, tabs, blocks and cylinders; not a tube"),
+            ([DOME, ball], ("unable",), "blocks, cylinders, tubes and cones; not a sphere"),
         ):  # fmt: skip
             with self.subTest(words):
                 said = [(p.kind, p.message) for p in _report(items).problems]

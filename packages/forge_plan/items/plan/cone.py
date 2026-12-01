@@ -31,6 +31,26 @@ Vec = tuple[float, float, float]
 class Cone(BodyPlan):
     key = "cone"
 
+    round_section = True
+
+    def round_side_prism(
+        self, chain: Chain, item: Item, copy: Instance, reach: float
+    ) -> tuple[str, Vec, Vec]:
+        """Standing on a ball (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-second part): its foot, a rod as wide
+        as its base, from ``reach`` behind its point to it, and itself from there out to its length, its far end its
+        +end (none where it comes to a point)."""
+        k, w, u = copy.index, copy.origin, copy.normal
+        base, top, long = _mm(item, "base_diameter"), _mm(item, "top_diameter"), _mm(item, "length")
+        start = add(w, u, -reach)
+        foot = chain.cylinder(_id(item.id, k, "foot"), start, u, base, reach, item=item.id)
+        made = chain.cone(_id(item.id, k, "frustum"), w, u, base, top, long, item=item.id)
+        tool = chain.boolean(_id(item.id, k, "carried"), "union", [made, foot], item=item.id)
+        if top > 0.0:
+            chain.name(item.id, k, "+end", Ref(made, "top"))
+        chain.name(item.id, k, "side", Ref(made, "lateral"))
+        lo, hi = _bounds_of_cylinder(start, u, max(base, top) / 2, reach + long)
+        return tool, lo, hi
+
     def body_tool(
         self, chain: Chain, ctx: Context, item: Item, copy: Instance, dome_cut: bool
     ) -> str:
