@@ -444,13 +444,16 @@ def build(truth: Truth) -> Any:
         try:
             before = part
             part = boolean(kind, [part], tools).shape
-            if (kind == "union" and isinstance(step.solid, Turned) and _whole_ball(step.solid.outline) is not None
-                    and len(solids(part)) > len(solids(before))):  # fmt: skip
+            if kind == "union" and isinstance(step.solid, Turned) and _whole_ball(step.solid.outline) is not None:
                 # A whole ball the union left apart, unwarned, where it is joined to the part (generated part 2211: a
-                # ball on a flared cone's side, the part held 58.2 mm3 twice over): its seam turned an eighth about
-                # its pole, the same points, fused so.
-                turned = replace(step.solid, seam=step.solid.seam + math.pi / 4)
-                part = boolean(kind, [before], [_solid(replace(step, solid=turned))]).shape
+                # ball on a flared cone's side, the part held 58.2 mm3 twice over): its seam turned about its pole,
+                # the same points, until it fuses (an eighth fused it on one machine, not on CI's: each turn a fifth
+                # of an eighth more, at most seven).
+                for turn in range(1, 8):
+                    if len(solids(part)) <= len(solids(before)):
+                        break
+                    turned = replace(step.solid, seam=step.solid.seam + turn * math.pi / 20)
+                    part = boolean(kind, [before], [_solid(replace(step, solid=turned))]).shape
         except BooleanFlagError as error:
             warned = frozenset(error.detail.get("warnings", ()))
             if not warned or error.detail.get("errors"):

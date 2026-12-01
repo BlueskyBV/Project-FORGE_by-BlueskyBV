@@ -4447,13 +4447,15 @@ each designed when it is reached:
    was (where it had made it where it is moved to, along no frame
    direction: a planner's error). The generator draws no hollowed body
    standing on what it stands on, as before.
-   b_uv126's exit pairs (5179538, seeds 0 to 5000 against main's 318595b):
-   one part failed that main's code passed, 2211, graded wrong: a ball on a
-   flared cone's side, the exact model (`tests/v2_truth_occ.py`) held its
-   58.2 mm3 twice over, OpenCascade's union of it with the cone having left
-   it apart, unwarned; a union that leaves a whole ball apart is made again
-   with its seam turned an eighth about its pole, and fuses so. It passes
-   the exit harness now.
+   b_uv126's exit pairs (5179538, seeds 0 to 5000 against main's 318595b,
+   and 5000 to 10000, none): one part failed that main's code passed, 2211,
+   graded wrong: a ball on a flared cone's side, the exact model
+   (`tests/v2_truth_occ.py`) held its 58.2 mm3 twice over, OpenCascade's
+   union of it with the cone having left it apart, unwarned; a union that
+   leaves a whole ball apart is made again with its seam turned about its
+   pole, a fifth of an eighth more each time, at most seven times, until it
+   fuses (an eighth fused it on one machine, not on CI's: b_uv129's CI). It
+   passes the exit harness now.
    Tests: `tests/test_v2_plan_curvedhollow.py` (a cup on a dome, closed and
    open, round a rod at 30 degrees and at 90 open, on a cone, in a tube's
    bore; a box on a dome, one round a rod at 90 degrees open at a side; a

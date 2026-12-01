@@ -126,11 +126,12 @@ class WhatTheExitPairsFound(unittest.TestCase):
     @needs_occ
     def test_a_ball_on_a_flared_cone_s_side_in_the_exact_model(self) -> None:
         from forge_eval.generator import generate
-        from forge_occ.occt import solids
+        from forge_occ.occt import solids, volume
         from v2_truth_occ import build
 
         model = build(generate(2211).truth)
-        self.assertEqual(len(solids(getattr(model, "shape", model))), 1)
+        found = solids(getattr(model, "shape", model))
+        self.assertEqual(len(found), 1, [round(volume(s), 3) for s in found])
 
 
 if __name__ == "__main__":
