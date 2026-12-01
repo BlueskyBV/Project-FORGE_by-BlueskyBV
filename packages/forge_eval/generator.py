@@ -1862,7 +1862,10 @@ def outline_of(shape: str, p: Mapping[str, float]) -> Outline2:
     - ``knob`` (turned): a stem ``rs`` in radius to ``h1``, a disc ``R`` in radius from ``h1`` to ``h2``,
       its rim rounded ``c`` above and below;
     - ``pulley`` (turned): ``R`` in radius and ``h`` high, a groove ``g`` in radius round its rim at
-      half its height, a bore ``rb`` in radius.
+      half its height, a bore ``rb`` in radius;
+    - ``spire`` (turned): a foot ``R`` in radius narrowing straight up to ``rt`` at ``h1``, a stem that wide on
+      up to ``h`` (its side leaving its -end's rim sloping: V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-ninth
+      part).
     """
 
     def need(*conditions: bool) -> None:
@@ -1916,6 +1919,10 @@ def outline_of(shape: str, p: Mapping[str, float]) -> Outline2:
         m = h / 2
         return Outline2((rb, 0.0), (((big, 0.0), None, False), ((big, m - g), None, False), ((big, m + g), (big, m), True),
                                     ((big, h), None, False), ((rb, h), None, False), ((rb, 0.0), None, False)))  # fmt: skip
+    if shape == "spire":
+        big, rt, h1, h = p["R"], p["rt"], p["h1"], p["h"]
+        need(0.5 < rt < big - 0.5, 0.5 < h1 < h - 0.5)
+        return Outline2((0.0, 0.0), straight((big, 0.0), (rt, h1), (rt, h), (0.0, h), (0.0, 0.0)))
     raise DoesNotFitError(f"no outline {shape!r}")
 
 
@@ -1931,6 +1938,8 @@ def _turned_ends(
     if shape == "knob":
         return {"+end": (p["h2"], 0.0, p["R"] - p["c"], p["h2"] - p["h1"], False),
                 "-end": (0.0, 0.0, p["rs"], p["h2"], True)}  # fmt: skip
+    if shape == "spire":  # its -end's rim has its sloping foot over it, nothing under its edge
+        return {"+end": (p["h"], 0.0, p["rt"], p["h"], True), "-end": (0.0, 0.0, p["R"], 0.0, False)}
     least = p["h"] / 2 - p["g"]
     return {
         "+end": (p["h"], p["rb"], p["R"], least, False),
@@ -4281,7 +4290,8 @@ _MEASURES = {"length": "long", "width": "wide", "height": "tall", "diameter": "a
 #: number).
 _OUTLINE_WORDS = {"L": "an L-shaped outline", "T": "a T-shaped outline", "stadium": "a stadium-shaped outline",
                   "corner": "a plate outline with a corner rounded and a corner cut back",
-                  "flange": "a flange's outline", "knob": "a knob's outline", "pulley": "a pulley's outline"}  # fmt: skip
+                  "flange": "a flange's outline", "knob": "a knob's outline", "pulley": "a pulley's outline",
+                  "spire": "a spire's outline"}  # fmt: skip
 #: Each edge set in words (edges.md).
 _EDGE_WORDS = {"all": "all the edges of {of}", "top": "the top edges of {of}", "bottom": "the bottom edges of {of}",
                "vertical": "the vertical edges of {of}", "both": "the edges at each end of {of}",
@@ -7413,14 +7423,23 @@ def _as_extrusion(f: Feature) -> Feature | None:
 
 def _as_revolution(f: Feature, pick: float) -> Feature | None:
     """A boss drawn standing round a side, on a ball or on a cone, by ``pick`` a third of the time, as a revolution: a
-    flange as wide and as tall, its disc a third of its height thick, its hub half as wide, half the time with a bore a
+    flange as wide and as tall, its disc a third of its height thick, its hub half as wide, now and then with a bore a
     quarter as wide (revision 28, step 4's thirty-fifth part), its foot its disc's or ring's, carried into what it
-    stands on; None for anything else, or one too small for a flange."""
+    stands on; or, the last twelfth of the time, a spire, its foot as wide narrowing to half as wide two thirds of the
+    way up (its thirty-ninth part: round a side and on a cone's side its foot following its slope); None for anything
+    else, or one too small for either."""
     entry = _draw(f.kind)
     if pick < 2 / 3 or not entry.on_curved or entry.cut_out or not entry.round_foot \
             or set(f.sizes) != {"diameter", "height"}:  # fmt: skip
         return None
     big, tall = f.sizes["diameter"] / 2, f.sizes["height"]
+    if pick >= 11 / 12:
+        spire = (("R", _q(big)), ("rt", _q(big / 2)), ("h1", _q(2 * tall / 3)), ("h", _q(tall)))
+        try:
+            outline_of("spire", dict(spire))
+        except DoesNotFitError:
+            return None
+        return replace(f, kind="revolution", sizes={}, outline=("spire", spire), choices={})
     for rb in (_q(big / 4), 0.0) if pick >= 5 / 6 else (0.0,):  # a bore where it fits, else none
         outline = (("rb", rb), ("R", _q(big)), ("t", _q(tall / 3)), ("rh", _q(big / 2)), ("h", _q(tall)))
         try:

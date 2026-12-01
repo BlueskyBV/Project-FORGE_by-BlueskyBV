@@ -26,7 +26,7 @@ from forge_checks.place import (
     _turned_end,
     opposite,
     section_of,
-    turned_foot_square,
+    turned_rim_slopes,
     unit,
 )
 
@@ -37,8 +37,9 @@ class Revolution(PlaceKind):
     @property
     def goes_round_side(self) -> bool:
         """It stands round a round side, on a ball's surface and on a cone's side as a cylinder there does (revision
-        28, step 4's thirty-fifth part), its -end's disc or ring carried into what it stands on; but where its foot's
-        rim would touch it (rim_on_straight)."""
+        28, step 4's thirty-fifth part), its -end's disc or ring carried into what it stands on; round a side and on a
+        cone's side, where its side leaves its -end's rim other than square, its foot following it (taper_foot: its
+        thirty-ninth part); but where its ring's bore so leaves it (rim_on_straight)."""
         return True
 
     @property
@@ -46,8 +47,20 @@ class Revolution(PlaceKind):
         return True
 
     def rim_on_straight(self, item: Item) -> bool:
-        """Where its sides leave its -end's rims other than square to it (a cone's base's)."""
-        return not turned_foot_square(section_of(item))
+        """Where its ring's bore leaves its -end's inner rim other than square to it (its outer rim's foot follows its
+        side there: taper_foot)."""
+        slopes = turned_rim_slopes(section_of(item))
+        return slopes is None or any(k != 0.0 for _, k in slopes[1:])
+
+    def taper_foot(self, item: Item) -> tuple[float, float, float] | None:
+        """Round a side or on a cone's side, where its side leaves its -end's outer rim other than square, its foot
+        follows it there as a cone's its taper (revision 28, step 4's thirty-ninth part): the cone along its side's
+        tangent there, as wide as its -end, its radius 1 mm up it and 1."""
+        slopes = turned_rim_slopes(section_of(item))
+        if not slopes or slopes[0][1] == 0.0:
+            return None
+        outer, k = slopes[0]
+        return outer, outer - k, 1.0
 
     def far(self, up: str) -> str:
         """Its far end, where it stands round a side, on a ball or on a cone."""

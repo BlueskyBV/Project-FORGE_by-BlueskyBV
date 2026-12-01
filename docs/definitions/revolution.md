@@ -23,10 +23,16 @@ from the axis and height along it lie inside the outline.
   from the plane touching what it stands on at its point; its -end's disc
   (or ring) carried into what it stands on, a rod (or a tube) as wide,
   following its curve, its sides running on down from the -end's rims.
-  Round a side or on a cone's side its sides leave those rims square to the
-  -end, straight along its axis: one that slopes or curves away there would
-  have its rim on that plane, touching them where its foot has no height,
-  and it waits there (on a ball it stands). Its +end, no wider than its
+  Round a side or on a cone's side, a side that slopes or curves away from
+  the -end's outer rim would have a foot as wide as the -end touch them
+  there along their axis, where it has no height (a touch OpenCascade
+  doesn't join): its foot follows its side there instead, the cone along
+  its tangent at the rim (an arc's too), carried 0.05 mm past where it
+  meets them all round, as a cone's foot follows its taper (cone.md;
+  V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-ninth part); where it
+  doesn't meet them (a steep one on a thin rod), or a ring's bore slopes
+  away from its inner rim, it waits there (on a ball it stands, its foot a
+  rod or a tube as wide as its -end). Its +end, no wider than its
   -end, takes things as a cylinder's far end does there, the material under
   it its outline's own and, where the line runs right down through it, what
   it stands on's; its side takes nothing, its -end is none there, and

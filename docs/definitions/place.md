@@ -352,9 +352,11 @@ an angle round it.
   cone stands there as a cylinder, its foot following its taper, where
   that meets the side all round (cone.md; its thirty-seventh part), and a
   dome as the ball it is half of, centred on its point, its foot following
-  its curve (sphere.md; its thirty-eighth part). A revolution's -end's rim,
-  where its side slopes away from it, would touch the side along its axis,
-  where its foot has no height, and it waits (revolution.md).
+  its curve (sphere.md; its thirty-eighth part), a revolution whose side
+  slopes away from its -end's rim its foot following it, as a cone's its
+  taper (revolution.md; its thirty-ninth part). Where a ring's bore slopes
+  away from its -end's inner rim, that rim would touch the side along its
+  axis, where its foot has no height, and it waits.
 - What stands there has its foot carried into the rod: it has no base,
   nor edges round one. Its `bottom` edges are asked about (its joint is
   meant), or said where it has no joint to round (an extrusion's, a
@@ -362,8 +364,9 @@ an angle round it.
   `outer`, a tube's `bore`) rounds the rest (edges.md).
 - Only holes, keyways, pockets, bosses, posts, tabs, ribs, blocks,
   cylinders, tubes, cones, balls, extrusions and revolutions go on a round
-  side, for now (a revolution where its rim doesn't touch it, a cone where
-  its taper meets it), and only one at a place, a `circle` or `arc` of them round
+  side, for now (a revolution where its inner rim doesn't touch it, a cone
+  or a revolution where its foot following its side meets it), and only one
+  at a place, a `circle` or `arc` of them round
   it, or a `row` of them along its axis: no other pattern, and nothing
   `concentric`.
 
@@ -562,8 +565,9 @@ along the cone's axis and an angle round it.
   (sphere.md), an extrusion as a block does (extrusion.md), a revolution as
   a cylinder does (revolution.md), a cone as a cylinder, its foot following
   its taper where that meets the side all round, where it is narrowest
-  (cone.md); not a revolution whose side slopes away from its -end, whose
-  foot's rim would touch the side along its slope (revolution.md).
+  (cone.md), a revolution whose side slopes away from its -end so too
+  (revolution.md); not one whose bore slopes away from its -end, whose
+  inner rim would touch the side along its slope.
 - Only holes, pockets, slots, bosses, posts, ribs, tabs, blocks,
   cylinders, tubes, cones, balls, extrusions and revolutions go on a
   cone's side, for now.

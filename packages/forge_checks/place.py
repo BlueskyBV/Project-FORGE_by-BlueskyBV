@@ -1733,17 +1733,19 @@ def taper_carried(base: float, top: float, length: float, radius: float) -> floa
     return None if found is None else found + _TAPER_ROOM
 
 
-def turned_foot_square(section: Outline) -> bool:
-    """Whether a revolution's sides leave its -end's rims square to it, along its axis (revision 28, step 4's
-    thirty-fifth part): standing round a side, on a ball or on a cone, its foot carried down along them runs on from
-    them with no edge; where one slopes or curves away there, its rim lies on the plane its -end is on (a cone's base's),
-    and round a side or on a cone's side would touch them where its foot has no height."""
+def turned_rim_slopes(section: Outline) -> tuple[tuple[float, float], ...] | None:
+    """A revolution's -end's rims off its axis, outermost first, each its radius and how fast its side, leaving it,
+    narrows up its axis (``-dr/dh``, an arc's along its tangent there: 0 where it leaves it square, along its axis),
+    the judge's way (revision 28, step 4's thirty-fifth and thirty-ninth parts): standing round a side or on a cone's
+    side, its foot follows it from its outer rim, as a cone's its taper; None where it has no flat -end, or a side
+    leaves a rim along the -end's plane."""
     end = _turned_end(section, False)
     if end is None:
-        return False
+        return None
     height = end[0]
     flat = next(q for q in section.pieces() if isinstance(q, Segment) and abs(q.a[1] - height) <= TOL
                 and abs(q.b[1] - height) <= TOL and abs(q.a[0] - q.b[0]) > TOL)  # fmt: skip
+    slopes: list[tuple[float, float]] = []
     for rim in flat.ends():
         if rim[0] <= TOL:
             continue  # on the axis: no rim there
@@ -1751,13 +1753,18 @@ def turned_foot_square(section: Outline) -> bool:
             if q is flat or not any(fs.dist(p, rim) <= TOL for p in q.ends()[:2]):
                 continue
             if isinstance(q, Segment):
-                along = (q.b[0] - q.a[0], q.b[1] - q.a[1])
+                far = q.b if fs.dist(q.a, rim) <= TOL else q.a
+                along = (far[0] - rim[0], far[1] - rim[1])  # leaving the rim
             else:
                 out = (rim[0] - q.centre[0], rim[1] - q.centre[1])
-                along = (-out[1], out[0])
-            if abs(along[0]) > 1e-9 * max(fs.hypot(along[0], along[1]), 1e-12):
-                return False
-    return True
+                along = (-out[1], out[0])  # its tangent there, up its axis (below)
+                if along[1] < 0.0:
+                    along = (-along[0], -along[1])
+            size = fs.hypot(along[0], along[1])
+            if along[1] <= 1e-9 * size:
+                return None
+            slopes.append((rim[0], 0.0 if abs(along[0]) <= 1e-9 * size else -along[0] / along[1]))
+    return tuple(sorted(slopes, reverse=True))
 
 
 def _base(item: Item) -> Outline:

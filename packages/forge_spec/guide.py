@@ -81,7 +81,7 @@ __all__ = [
 
 #: Changes whenever what the writer is told changes, so a recorded answer is
 #: never replayed against instructions it wasn't written for.
-GUIDE_VERSION = 64
+GUIDE_VERSION = 65
 
 #: The worked example the writer is shown: a brief written for it (not from
 #: the corpus or a blind set), and a draft the checks pass with no problem,
@@ -798,9 +798,10 @@ face, its foot not left open; a square lug there is a tab), a whole ball, \
 centred on its point (not hollowed), a dome as the ball it is half of, its \
 foot following its curve, an extrusion \
 as a block, its "profile" along the axes a flat face facing its way out \
-has, a revolution as a cylinder, its "-end" carried in, and a cone as a \
+has, a revolution as a cylinder, its "-end" carried in (where its side \
+slopes away from its "-end", following it), and a cone as a \
 cylinder, its foot following its taper, where that meets the side all round \
-(not a revolution whose side slopes away from its "-end": its \
+(not a revolution whose bore slopes away from its "-end": its inner \
 rim would touch the side; what stands there has no "bottom" edges, its foot \
 carried in: round its "joint", where it has one); \
 at one that isn't 0, 90, 180 or 270 deg its faces and axes are named as at \
@@ -875,9 +876,10 @@ too, "along" the cone's axis (up its slope) or either other (round it); a \
 rib (a fin) or a tab stands there as a post does, named so; a block, a \
 cylinder or a tube as a post or a boss does, a whole ball centred on its \
 point, a dome as the ball it is half of, an extrusion as a block, a \
-revolution as a cylinder, a cone as a \
+revolution as a cylinder (its foot following its side where that slopes \
+away from its "-end"), a cone as a \
 cylinder, its foot following its taper where that meets the side all round \
-(not a revolution whose side slopes away from its "-end"). On a \
+(not a revolution whose bore slopes away from its "-end"). On a \
 hollowed cone's side, all of a cut is over the hollow (not near an end's \
 wall): blind, no deeper than the shell's thickness, or right through into \
 the hollow. \

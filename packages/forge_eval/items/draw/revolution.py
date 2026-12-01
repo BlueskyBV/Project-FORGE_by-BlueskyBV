@@ -10,8 +10,11 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from forge_numeric import scalar as fs
+
 from forge_eval.generator import (
     Array,
+    DoesNotFitError,
     Feature,
     _first_revolution,
     _Flat,
@@ -34,7 +37,8 @@ class Revolution(DrawKind):
     spun = True
     #: Round a side, on a ball's surface or on a cone's side, a boss just drawn there now and then (revision 28, step 4's
     #: thirty-fifth part: generator._as_revolution), its foot its -end carried into what it stands on, a rod or a tube as
-    #: wide; its far end takes nothing the generator draws there, for now.
+    #: wide (round a side and on a cone's side, a spire's following its slope: its thirty-ninth part); its far end takes
+    #: nothing the generator draws there, for now.
     on_curved = True
     round_foot = True
     side_is_round = False
@@ -43,21 +47,53 @@ class Revolution(DrawKind):
         assert f.outline is not None
         return _turned_ends(f.outline[0], dict(f.outline[1]))["-end"][2]
 
-    def standing_truth(self, f: Feature, rod: Any) -> Any:
+    def taper_foot(self, f: Feature) -> tuple[float, float, float] | None:
+        """Round a side or on a cone's side, where its side leaves its -end's outer rim sloping (a spire's), its foot
+        follows it as a cone's its taper (revision 28, step 4's thirty-ninth part): its -end's radius, the tangent
+        cone's 1 mm up and 1."""
+        assert f.outline is not None
+        outer = _turned_ends(f.outline[0], dict(f.outline[1]))["-end"][2]
+        k = _rim_slope(outline_of(f.outline[0], dict(f.outline[1])), outer)
+        return None if k == 0.0 else (outer, outer - k, 1.0)
+
+    def side_truth(self, f: Feature, rod: Any) -> Any:
+        """Round a side or on a cone's side: as on a ball (:meth:`standing_truth`), its foot following its side from
+        its -end's outer rim where that slopes (a flaring one's to short of its apex: its thirty-ninth part)."""
+        taper = self.taper_foot(f)
+        if taper is None:
+            return self.standing_truth(f, rod)
+        k = taper[0] - taper[1]
+        deep = -rod.low if k >= 0.0 else min(-rod.low, 0.99 * taper[0] / -k)
+        return self.standing_truth(f, rod, (k * deep, -deep))
+
+    def standing_truth(self, f: Feature, rod: Any, foot: tuple[float, float] | None = None) -> Any:
         """Its half outline, its -end's piece carried down to the rod's foot (a rod or a tube as wide as its -end),
-        turned about the rod's axis."""
+        turned about the rod's axis (``foot``: its outer rim's spread there and how deep, following its side:
+        :meth:`side_truth`)."""
         assert f.outline is not None
         shape = outline_of(f.outline[0], dict(f.outline[1]))
         _, inner, outer, _, _ = _turned_ends(f.outline[0], dict(f.outline[1]))["-end"]
+        spread, low = foot if foot is not None else (0.0, rod.low)
         rims = {(round(inner, 9), 0.0), (round(outer, 9), 0.0)}
         here, sides = shape.start, list(shape.sides)
+
+        def out(x: float) -> float:
+            return x + spread if abs(x - outer) <= 1e-9 else x
+
         for n, (to, centre, clockwise) in enumerate(sides):
             if centre is None and {(round(here[0], 9), round(here[1], 9)), (round(to[0], 9), round(to[1], 9))} == rims:
-                down = [((here[0], rod.low), None, False), ((to[0], rod.low), None, False), (to, None, clockwise)]
+                down = [((out(here[0]), low), None, False), ((out(to[0]), low), None, False), (to, None, clockwise)]
                 return Turned(rod.centre, rod.normal, Outline2(shape.start, (*sides[:n], *down, *sides[n + 1:])),
                               math.pi / 4)
             here = to
         raise AssertionError(f"{f.id}: its outline has no -end across its axis at height 0")
+
+    def rim_on_straight(self, f: Feature) -> bool:
+        """Where its ring's bore leaves its -end's inner rim sloping, that rim lies on the plane touching what it
+        stands on at its point (its outer rim's foot follows its side there: :meth:`taper_foot`)."""
+        assert f.outline is not None
+        inner = _turned_ends(f.outline[0], dict(f.outline[1]))["-end"][1]
+        return inner > 0.0 and _rim_slope(outline_of(f.outline[0], dict(f.outline[1])), inner) != 0.0
 
     def far_end(self, f: Feature) -> tuple[str, float, float] | None:
         return None  # its far end takes nothing the generator draws there, for now
@@ -93,3 +129,32 @@ class Revolution(DrawKind):
 
 
 ENTRY = Revolution()
+
+
+def _rim_slope(shape: Outline2, rim: float) -> float:
+    """How fast a revolution's side, leaving its -end's rim ``rim`` from its axis, narrows up its axis (``-dr/dh``, an
+    arc's along its tangent there; 0 where it leaves it square): the generator's own (revision 28, step 4's
+    thirty-ninth part)."""
+    at = (rim, 0.0)
+    for start, to, centre, _, _, _ in shape.pieces():
+        if abs(start[1]) <= 1e-9 and abs(to[1]) <= 1e-9:
+            continue  # the -end itself
+        if fs.dist(start, at) <= 1e-9:
+            other = to
+        elif fs.dist(to, at) <= 1e-9:
+            other = start
+        else:
+            continue
+        if centre is None:
+            along = (other[0] - rim, other[1])
+        else:
+            along = (centre[1], rim - centre[0])  # square to the radius there, up its axis (below)
+            if along[1] < 0.0:
+                along = (-along[0], -along[1])
+        size = fs.hypot(along[0], along[1])
+        if abs(along[0]) <= 1e-9 * size:
+            return 0.0
+        if along[1] <= 1e-9 * size:
+            raise DoesNotFitError("a revolution's side leaves its -end's rim along it")
+        return -along[0] / along[1]
+    return 0.0

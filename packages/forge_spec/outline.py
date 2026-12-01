@@ -589,15 +589,17 @@ def turned_extremes(shape: Shape, top: bool) -> tuple[float, float, float] | Non
     return end.a[1], max(r0, 0.0), r1
 
 
-def turned_foot_square(shape: Shape) -> bool:
-    """Whether a revolution's sides leave its -end's rims square to it, straight along its axis (revolution.md): its
-    foot carried down along them, a rod or a tube as wide, runs on from them with no edge (V2-stage4b-0c.md 3.5,
-    revision 28, step 4's thirty-fifth part); not where one slopes or curves away there, its rim then lying on the plane
-    its -end is on (a cone's base's)."""
+def turned_rim_slopes(shape: Shape) -> tuple[tuple[float, float], ...] | None:
+    """A revolution's -end's rims off its axis, outermost first, each its radius and how fast its side, leaving it,
+    narrows up its axis (``-dr/dh`` there, an arc's along its tangent: 0 where it leaves it square, as a rod's; less
+    than 0 where it flares out, as a cone wider at its top), for its foot to follow round a side and on a cone's side
+    (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-ninth part); None where it has no flat -end, or a side leaves a
+    rim along the -end's plane."""
     found = _turned_end(shape, False)
     if found is None:
-        return False
+        return None
     end = shape.pieces[found]
+    slopes: list[tuple[float, float]] = []
     for rim in end.ends():
         if rim[0] <= TOL:
             continue  # on the axis: no rim there
@@ -608,12 +610,14 @@ def turned_foot_square(shape: Shape) -> bool:
             if fs.dist(a, rim) <= TOL:
                 way = _direction(q, False)
             elif fs.dist(b, rim) <= TOL:
-                way = _direction(q, True)
+                back = _direction(q, True)
+                way = (-back[0], -back[1])  # leaving the rim
             else:
                 continue
-            if abs(way[0]) > 1e-9:
-                return False
-    return True
+            if way[1] <= 1e-9:
+                return None
+            slopes.append((rim[0], 0.0 if abs(way[0]) <= 1e-9 else -way[0] / way[1]))
+    return tuple(sorted(slopes, reverse=True))
 
 
 def _direction(q: Piece, at_end: bool) -> Point:

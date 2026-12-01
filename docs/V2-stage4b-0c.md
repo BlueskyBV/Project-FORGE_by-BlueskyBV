@@ -4584,6 +4584,56 @@ each designed when it is reached:
    can't be made is a steep cone on a thin rod's now.
    `.github/test_seconds.txt`: the new file estimated.
 
+39. *A revolution whose side slopes away from its -end, round a side and on
+   a cone (designed and built 1 December 2026).* A revolution whose side
+   leaves its -end's outer rim sloping or curving away (a cone's outline, a
+   spire, a cap) stands round a round side and on a cone's side, where it
+   was UNABLE (revolution.md; place.md): a rod as wide as its -end, carried
+   down, had its rim touch them along their axis, where it has no height
+   (a touch OpenCascade doesn't join: its thirty-fifth part); its foot
+   follows its side from that rim instead, the cone along its tangent there
+   (an arc's too), as a cone's follows its taper (its thirty-seventh part:
+   each kind's `taper_foot`, a revolution's its -end's radius and its
+   side's slope there, each program's own `turned_rim_slopes`, the
+   generator's `_rim_slope`, where `turned_foot_square` was), carried
+   0.05 mm past where it meets them all round, and waiting where it
+   doesn't (a steep one on a thin rod). A ring whose bore so leaves its
+   inner rim still waits there (`rim_on_straight`, now its inner rim's
+   alone). On a ball it stands as before, its foot a rod or a tube as wide
+   as its -end. The planner turns its half outline with its foot carried
+   down its side's tangent from its outer rim in the one revolve
+   (`_carried`'s spread; each kind's `taper_reach`, `foot_radius(item,
+   depth)`), a straight side one line on down (two, OpenCascade cutting a
+   spire's from a cone held it 0.127 mm loosely); the oracle joins it to
+   that cone, outside what it stands on (the judge's `taper_carried`; a
+   flaring one's no further than its apex). The generator, from the stream
+   that makes a boss there a flange, makes it a spire the last twelfth of
+   the time (`_as_revolution`: a foot as wide narrowing to half as wide two
+   thirds of the way up, a stem on up; a new turned outline, `spire`), its
+   truth its foot following its slope (each kind's `side_truth`).
+   Of seeds 0 to 499, 230 and 369 change (a flange with a bore round a side
+   a spire now), each passing the exit harness.
+   A fuzz of this part (spires, and flanges, round rods and tubes, on cones
+   and cones on blocks, on domes and balls on blocks, hollowed hosts or
+   not, a hole into what they stand on before or after them, two to four
+   in a circle now and then): 228 parts of 300 seeds drawn (106 spires
+   round a side or on a cone), every one solved where drawn, judged, built
+   and graded as its own shape.
+   The guide: GUIDE_VERSION 65.
+   Tests: `tests/test_v2_plan_curvedslope.py` (a cone's outline round a rod
+   at 30 and 90 degrees, a spire, a cap, one flaring and a ring round a
+   rod, round a tube and in its bore, on a cone, a spire and a cap on a
+   cone, three round a cone, a hole into a spire's top: placed alike, built
+   and judged, the second kernel agreeing; each program's slope at the rim,
+   a line's and an arc's, the ways worked out by hand; built, the spire's
+   foot within its slope below the plane and air past it, its slope and its
+   stem, the ways worked out by hand; a ring whose bore slopes, and a steep
+   one on a thin rod, said; the generator's own shape, round a rod, a tube
+   and a cone and on a dome, where the solver places it, and what it makes
+   a boss); `test_v2_plan_curvedrevolution.py` says a ring whose bore
+   slopes waits there, where a cone's outline did.
+   `.github/test_seconds.txt`: the new file estimated.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on
