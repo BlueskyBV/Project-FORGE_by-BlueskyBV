@@ -19,8 +19,8 @@ with it.
   its way out there, leaning with the cone's half angle, worked out by
   hand.
 - **Said:** right through a cone's side on through its foot (into the
-  rod: not yet), a cut out of a bore below its foot, and a cone's side in a
-  tube's bore (not yet).
+  rod: not yet), and a cut out of a bore below its foot (a cone's side in
+  a tube's bore takes things too: test_v2_plan_curvedbore.py).
 - **Built and judged:** each passes its own spec's judge, the second
   kernel agreeing.
 - **The generator draws it:** a hole and a boss on cones round a rod (at 0
@@ -45,7 +45,6 @@ from test_v2_plan_curvedball import (
     DOME,
     MIDDLE,
     ROD,
-    WIDE,
     _a,
     _confirmed,
     _report,
@@ -126,13 +125,10 @@ class Placed(unittest.TestCase):
             self.assertAlmostEqual(got, want, places=9)
 
     def test_what_is_said(self) -> None:
-        in_bore = {**_cone("bore", 180.0, 3.0, 2.0), "length": _a(3)}
         for items, kinds, words in (
             ([ROD, _cone(), _into("side", "x", -3.0, None)], ("unable",),
              "h would go on through the end it stands on, into a face that isn't flat"),
             ([ROD, _tube(), _into("bore", "x", -3.6, None)], ("fault",), "h runs past the end of r"),
-            ([WIDE, in_bore, _into("side", "x")], ("unable",),
-             "r stands round a side: only its far face and its flat sides"),
         ):  # fmt: skip
             with self.subTest(words):
                 said = [(p.kind, p.message) for p in _report(items).problems]

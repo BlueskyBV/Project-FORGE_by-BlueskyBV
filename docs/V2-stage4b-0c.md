@@ -4950,6 +4950,49 @@ each designed when it is reached:
    `test_v2_plan_curvedhollow.py` no longer says its inside takes nothing.
    `.github/test_seconds.txt`: the new file estimated.
 
+47. *A ball's or a dome's surface, or a cone's side, in a tube's bore
+   takes things; what stands on a body in a bore keeps clear of its wall
+   (designed and built 1 December 2026).* A ball or a dome standing in a
+   tube's bore (or a hollow's inside) has its surface take things, and a
+   cone there its side, as from outside a round side (sphere.md; cone.md;
+   place.md), where they took nothing (their forty-fourth and forty-fifth
+   parts): placed on as with it standing upright, then moved with it.
+   There the bore's wall rises round it from where it stands, where a
+   rod's side falls away: what stands on a body standing in a bore, on any
+   face of it, keeps within the bore, the corners of its box as it stands
+   upright, where the part has them, each clear of the wall; and what is
+   cut into its ball's or cone's surface so too, its mouth from where its
+   farthest reach meets the surface (a cone's, as far as a foot there is
+   carried into it) out to its point, as far round as it reaches (the bore
+   is convex: within it at those, within it all). One that would run into
+   the wall is asked about, and the judge refuses it (the solver's
+   `_into_bore_wall`, `_stands_into_bore_wall`; the judge's own). The
+   planner, the oracle and the compiler already made what is on a moved
+   ball or cone. The generator stands nothing in a tube's bore.
+   Of seeds 0 to 499, none is solved or judged otherwise (the generator is
+   as it was).
+   A fuzz of this part (balls, domes, cones, flared or not, and cylinders
+   in the bore of a tube alone or of one standing round a rod, on their
+   surface, side or far face a hole, blind or through everything, a boss,
+   a post or a round pocket): 240 parts of 300 seeds drawn solved where
+   drawn, judged, built and graded as their own shape; 34 said to run
+   into the bore's wall, the judge refusing each.
+   The guide: GUIDE_VERSION 71.
+   Tests: `tests/test_v2_plan_curvedbore.py` (a hole and a boss on a ball
+   in a tube's bore, a hole into a dome there, a hole and a boss on a
+   cone's side there, a hole past the ball's centre and one through
+   everything, a boss 3 high along the bore's axis, one 13 high on a
+   cylinder's far face, past the bore's axis, a boss on a ball in the bore
+   of a tube standing round a rod: placed alike, built and judged, the
+   second kernel agreeing; the boss 3 high round the bore worked out by
+   hand, its top's centre in the wall; it, a hole there, a boss 5.5 high on
+   the cone, 14.5 high from the ball's pole and on the cylinder's far face,
+   across the bore, and one on the ball round the rod said in both
+   programs); `test_v2_plan_curveddome.py` and
+   `test_v2_plan_curvedsides.py` no longer say that a ball's surface or a
+   cone's side in a bore takes nothing.
+   `.github/test_seconds.txt`: the new file estimated.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

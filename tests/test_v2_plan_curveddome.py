@@ -18,9 +18,10 @@ curve, what of the ball is outside the side joined to it. On a ball its foot is 
   the ball there, where a foot as wide as its flat face would be material;
   its top 6 out.
 - **Said:** its bottom edges are none there (a fault: its joint is meant);
-  hollowed, and anything into its surface in a tube's bore, wait (from
-  outside a side, its surface takes things: test_v2_plan_curvedsurface.py); its foot's rim touching
-  the side is not said of a dome any more.
+  hollowed, it waits (its surface takes things, from outside a side and
+  in a tube's bore: test_v2_plan_curvedsurface.py,
+  test_v2_plan_curvedbore.py); its foot's rim touching the side is not
+  said of a dome any more.
 - **Built and judged:** each passes its own spec's judge, the second
   kernel agreeing.
 - **The generator draws it:** round a rod at 30 and 90 degrees, round a
@@ -112,16 +113,13 @@ class Placed(unittest.TestCase):
                 self.assertEqual(compare_layouts(place(report.spec), solve(report.spec)), ())
 
     def test_what_is_said(self) -> None:
-        hole = {"id": "h", "kind": "hole", "words": [0], "diameter": _a(1), "depth": _a(1),
-                "on": {"item": "r", "face": "surface"}, "place": {"latitude": _a(60, "deg"), "angle": _a(0, "deg")}}  # fmt: skip
         for items, kinds, words in (
             ([ROD, _dome(), _rounded(0.5, "bottom")], ("question", "fault"),
              "r stands on d's side, its foot carried into it, so its base has no edges"),
             ([ROD, _dome(), _shell("r", 1.0)], ("unable",),
              "its hollow would reach below the plane touching what it stands on"),
-            # From outside a round side, its surface takes things (test_v2_plan_curvedsurface.py); in a bore, not yet.
-            ([TUBE, _dome("bore", 180.0, 4.0), hole], ("unable",),
-             "r stands round a side: only its far face and its flat sides"),
+            # Its surface takes things, from outside a round side and in a tube's bore (test_v2_plan_curvedsurface.py,
+            # test_v2_plan_curvedbore.py).
         ):  # fmt: skip
             with self.subTest(words):
                 said = [(p.kind, p.message) for p in _report(items).problems]

@@ -2142,6 +2142,8 @@ def _on_hosts(item: Item, on: On, layout: _Layout) -> tuple[Copy, ...]:
                 # reaches from where it is moved to (on a flat face, _end_depth found that, upright).
                 moved = _with_depth(moved, _everything_at(moved.point, moved.direction, layout))
             made.append(moved)
+    if not _entry(item.kind).taken:
+        _stands_into_bore_wall(item, made, layout)  # in a tube's bore, within it (revision 28, step 4's 47th part)
     count = item.get("count")
     if isinstance(count, Count) and count.n != len(made):
         raise PlaceError(
@@ -3296,6 +3298,9 @@ def _ball_copies(item: Item, ball: RoundBall, host: tuple[str, int, str], layout
                 for name, found in list(layout.faces.get(key, {}).items()):
                     layout.faces[key][name] = replace(found, local=copy.frame)
         made.append(copy)
+    if entry.taken:  # in a tube's bore, its mouth within it (revision 28, step 4's forty-seventh part)
+        _cut_into_bore_wall(item, made, reach, ball.radius - math.sqrt(max(ball.radius * ball.radius - reach * reach, 0.0)),
+                            layout)  # fmt: skip
     return made
 
 
@@ -3494,6 +3499,8 @@ def _cone_copies(item: Item, cone: RoundCone, host: tuple[str, int, str], layout
             copy = _with_depth(copy, _next_outlined(item, _footprint(curved_named(item, axes, axis), layout.diameters, axes),
                                                     first_way, second_way, copy.point, copy.direction, layout))  # fmt: skip
         made.append(copy)
+    if entry.taken and made:  # in a tube's bore, its mouth within it (revision 28, step 4's forty-seventh part)
+        _cut_into_bore_wall(item, made, far, _curve_sag(cone, made[0].point, far, reach), layout)
     return made
 
 
@@ -3874,6 +3881,61 @@ def _through_curved_far(item: Item, copy: Copy, layout: _Layout) -> float:
     return along + 2 * curved.radius
 
 
+def _bore_stood_in(host: tuple[str, int, str], layout: _Layout) -> tuple[str, RoundSide] | None:
+    """The bore, or a hollow's inside, the body an item is on (``host``) stands in, and whose it is; none where the body
+    stands round no inward side."""
+    body = next((c for c in layout.copies.get(host[0], ()) if c.index == host[1]), None)
+    if body is None or body.host is None:
+        return None
+    side = layout.faces.get((body.host[0], body.host[1]), {}).get(body.host[2])
+    if not isinstance(side, RoundSide) or side.outward:
+        return None
+    return body.host[0], side
+
+
+def _into_bore_wall(item: Item, host: tuple[str, int, str], ends: Iterable[tuple[Vec, float]], layout: _Layout) -> None:
+    """What stands on, or is cut into, a body standing in a tube's bore keeps within the bore (V2-stage4b-0c.md 3.5,
+    revision 28, step 4's forty-seventh part): every one of ``ends`` (points of it where the part has them, each with
+    how far it reaches round them) that far and more off the bore's wall, the bore being convex."""
+    found = _bore_stood_in(host, layout)
+    if found is None:
+        return
+    tube, side = found
+    axis = side.placed_frame
+    for point, spread in ends:
+        off = (point[0] - axis.origin[0], point[1] - axis.origin[1], point[2] - axis.origin[2])
+        along = off[0] * axis.n[0] + off[1] * axis.n[1] + off[2] * axis.n[2]
+        square = (off[0] - along * axis.n[0], off[1] - along * axis.n[1], off[2] - along * axis.n[2])
+        if math.sqrt(square[0] * square[0] + square[1] * square[1] + square[2] * square[2]) + spread \
+                >= side.radius - TOL:  # fmt: skip
+            raise PlaceError(item.id, f"it runs into the wall of {tube}'s {side.name}, which {host[0]} stands in")
+
+
+def _cut_into_bore_wall(item: Item, made: Sequence[Copy], reach: float, sag: float, layout: _Layout) -> None:
+    """A cut into a ball's or a cone's surface standing in a tube's bore: its mouth, from ``sag`` in (where its farthest
+    reach meets the ball, or a foot there would be carried into the cone) out to its point, ``reach`` round it, kept
+    within the bore (:func:`_into_bore_wall`); where the part has it (``layout.motion``, placed upright)."""
+    for copy in made:
+        assert copy.host is not None
+        point, way = copy.point, copy.direction
+        if layout.motion is not None:
+            point, way = layout.motion.point(point), layout.motion.vector(way)
+        _into_bore_wall(item, copy.host, ((_add(point, way, -sag), reach), (point, reach)), layout)
+
+
+def _stands_into_bore_wall(item: Item, made: Sequence[Copy], layout: _Layout) -> None:
+    """What stands on a body standing in a tube's bore keeps within it (:func:`_into_bore_wall`): the corners of its box
+    as it stands upright, where the part has them."""
+    for copy in made:
+        upright = copy.local if copy.local is not None and copy.frame is not None else copy
+        if copy.host is None or upright.lo is None or upright.hi is None:
+            continue
+        corners = [(c[0], c[1], c[2]) for c in itertools.product(*zip(upright.lo, upright.hi, strict=True))]
+        if copy.frame is not None and copy.local is not None:
+            corners = [copy.frame.point(c) for c in corners]
+        _into_bore_wall(item, copy.host, ((c, 0.0) for c in corners), layout)
+
+
 def _on_a_ball(item_id: str, layout: _Layout) -> bool:
     """Whether an item stands on a ball's or a dome's surface or a cone's side, or on what stands there (revision 28,
     steps 1 and 2)."""
@@ -4043,13 +4105,13 @@ def _body(item: Item, layout: _Layout, index: int, host: tuple[str, int, str] | 
     if on_side:
         # Its far face and its flat sides from its point out (its box's), clear of the side where its foot follows
         # the curve below them, a boss's round side so, and a tube's bore (revision 28, step 4's forty-fifth part);
-        # from outside the side, a ball's or a dome's surface and a cone's side as standing on a face (its forty-fourth
-        # and forty-fifth parts: nothing right through on through what it stands on). It has no other face.
+        # a ball's or a dome's surface and a cone's side as standing on a face (its forty-fourth and forty-fifth parts:
+        # nothing right through on through what it stands on), in a tube's bore too, what is on it within the bore
+        # (its forty-seventh part: _into_bore_wall). It has no other face.
         far = entry.far(up)
         for name, found in list(layout.faces[key].items()):
-            if ((isinstance(found, RoundBall) and found.standing) or (isinstance(found, RoundCone) and found.joined)) \
-                    and isinstance(face, RoundSide) and face.outward:  # fmt: skip
-                continue  # in a bore, it takes nothing, for now
+            if (isinstance(found, RoundBall) and found.standing) or (isinstance(found, RoundCone) and found.joined):
+                continue  # as standing on a face, moved with it
             if name != far and not (isinstance(found, FlatFace) and up[1] in found.axes) \
                     and not (isinstance(found, RoundSide) and found.axis == up[1]):  # fmt: skip
                 layout.close(

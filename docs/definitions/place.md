@@ -338,10 +338,10 @@ an angle round it.
   rod at its point's level. A boss's round side, from its point out, takes
   things as a round side does (revision 28, step 3), and a tube's bore
   (its forty-fifth part); a ball's or a dome's surface, or a cone's side,
-  from outside the side, as one standing on a face does (a ball's above
-  its equator), placed on as with it standing upright and moved with it,
-  nothing right through it on through what it stands on (its forty-fourth
-  and forty-fifth parts; in a bore, not yet).
+  as one standing on a face does (a ball's above its equator), placed on
+  as with it standing upright and moved with it, nothing right through it
+  on through what it stands on (its forty-fourth and forty-fifth parts),
+  in a tube's bore too (its forty-seventh part).
 - A block stands there as a post does, a cylinder as a boss does, its
   axis out along the radius (block.md, cylinder.md; revision 28, step 4's
   thirtieth part); a tube so too (tube.md; its thirty-second part), and
@@ -365,6 +365,12 @@ an angle round it.
   fortieth parts). Where a side leaves the -end's rim along it (a lip
   curling out), that rim would touch the side along its axis, where its
   foot has no height, and it waits.
+- In a tube's bore (or a hollow's inside) the wall rises round what stands
+  there from its point, where a rod's side falls away: what stands on it,
+  or is cut into its ball's or cone's surface, keeps clear of that wall
+  (its box as it stands, a cut's mouth from where its farthest reach meets
+  the surface out to its point, all within the bore), or is asked about
+  (revision 28, step 4's forty-seventh part).
 - What stands there has its foot carried into the rod: it has no base,
   nor edges round one. Its `bottom` edges are asked about (its joint is
   meant), or said where it has no joint to round (an extrusion's, a

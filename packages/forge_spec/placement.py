@@ -2652,6 +2652,16 @@ def _ball_instances(item: Item, face: BallFace, host: tuple[str, int, str], layo
             down = Rigid.turn_about(frame.origin, frame.v, *_turn(90.0 - latitude))
             motion = Rigid.turn_about(frame.origin, frame.n, *_turn(angle)).after(down)
         motions.append(motion)
+    if entry.cut:
+        # Cut into a ball standing in a tube's bore (revision 28, step 4's forty-seventh part): its mouth, from where
+        # its outline's farthest reach meets the ball out to its point, clear of the bore's wall.
+        sag = face.radius - math.sqrt(max(face.radius * face.radius - far * far, 0.0))
+        mouths = [(pole.origin, pole.n) if m is None else (m.point(pole.origin), m.vector(pole.n)) for m in motions]
+        if layout.motion is not None:
+            mouths = [(layout.motion.point(o), layout.motion.vector(n)) for o, n in mouths]
+        if _into_bore_wall(item, host, [((o[0] - sag * n[0], o[1] - sag * n[1], o[2] - sag * n[2]), far) for o, n in mouths]
+                           + [(o, far) for o, _ in mouths], layout, at, sizes):  # fmt: skip
+            return []
     standing_through: list[float] | None = None
     if severs and face.standing and face.inner <= 0.0 and not isinstance(end_of(item), (ThroughNext, ThroughEverything)):
         # Standing on a face, right through it and on through what it stands on, from its centre on that face as a
@@ -2979,6 +2989,16 @@ def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layo
                            f"{item.id} ({shallow:g} mm deep) is no deeper than {host[0]}'s side falls away under "
                            f"its edges round it ({sag:.3g} mm): its floor would come out of the cone there; deeper, or "
                            "narrower round it?", [*_flatten(item.get("depth")), *across_values])  # fmt: skip
+            return []
+    if entry.cut:
+        # Cut into a cone standing in a tube's bore (revision 28, step 4's forty-seventh part): its mouth, from as far
+        # as a foot there would be carried into the cone out to its point, clear of the bore's wall.
+        sag = 2 * cone_sag(face, narrowest, far)
+        mouths = [(here.origin, here.n) for here in (face.frame_at(_turn(a), along) for a in angles)]
+        if layout.motion is not None:
+            mouths = [(layout.motion.point(o), layout.motion.vector(n)) for o, n in mouths]
+        if _into_bore_wall(item, host, [((o[0] - sag * n[0], o[1] - sag * n[1], o[2] - sag * n[2]), far) for o, n in mouths]
+                           + [(o, far) for o, _ in mouths], layout, at, across_values):  # fmt: skip
             return []
     if len(angles) > 1:
         _check_cone_overlaps(item, face, angles, along, across_size, layout, at, first)
@@ -4636,8 +4656,8 @@ def _place_on_hosts(item: Item, placed_item: Item, on: On, hosts: list[tuple[int
         if moved:
             placed = replace(placed, origin=inst.origin)  # its point on the face, where its foot was
             _behind_closed(item, placed, up, behind, layout)
-        if isinstance(host_side := _host_face(inst, layout), SideFace):
-            _round_footed(item, layout, (item.id, placed.index), up, host_side.outward)
+        if isinstance(_host_face(inst, layout), SideFace):
+            _round_footed(item, layout, (item.id, placed.index), up)
         elif isinstance(_host_face(inst, layout), (BallFace, ConeFace)):
             _curved_footed(item, layout, (item.id, placed.index), _host_face(inst, layout), up)
         if motion is not None:
@@ -4652,6 +4672,8 @@ def _place_on_hosts(item: Item, placed_item: Item, on: On, hosts: list[tuple[int
                     (min(c[0] for c in corners), min(c[1] for c in corners), min(c[2] for c in corners)),
                     (max(c[0] for c in corners), max(c[1] for c in corners), max(c[2] for c in corners)))  # fmt: skip
         standing.append(placed)
+    if _stands_into_bore_wall(item, standing, layout, at):
+        return []  # what stands on a body in a tube's bore keeps within it (revision 28, step 4's forty-seventh part)
     return standing
 
 
@@ -5249,6 +5271,63 @@ def _stood_surface(face: Face) -> bool:
     return (isinstance(face, BallFace) and face.standing) or (isinstance(face, ConeFace) and face.joined is not None)
 
 
+def _bore_stood_in(host: tuple[str, int, str], layout: Layout) -> tuple[str, SideFace] | None:
+    """The bore, or a hollow's inside, the body an item is on stands in (``host``, the face it is on), and whose it is:
+    where the body stands round no inward side, none."""
+    placed = layout.instances.get(host[0], [])
+    body = placed[host[1]] if host[1] < len(placed) else None
+    side = _host_face(body, layout) if body is not None else None
+    if body is None or body.host is None or not isinstance(side, SideFace) or side.outward:
+        return None
+    return body.host[0], side
+
+
+def _into_bore_wall(item: Item, host: tuple[str, int, str], ends: Sequence[tuple[Vec, float]], layout: Layout,
+                    at: str, values: Sequence[object]) -> bool:
+    """Whether what stands on, or is cut into, a body standing in a tube's bore (or a hollow's inside) runs into that
+    bore's wall, and if so says so (V2-stage4b-0c.md 3.5, revision 28, step 4's forty-seventh part; place.md, "Round a
+    side"): the wall rises round it from where the body stands, where a rod's side falls away. ``ends``: points of it
+    where the part has them, each with how far it reaches round its axis there, a line of them round it; the bore
+    being convex, the whole of it is in the bore when every one of them is, that far off the bore's axis and more
+    clear of its wall."""
+    found = _bore_stood_in(host, layout)
+    if found is None:
+        return False
+    tube, side = found
+    start, way = side.start, _dir("+" + side.axis)
+    if side.local is not None:
+        start, way = side.local.point(start), side.local.vector(way)
+    for point, spread in ends:
+        off = tuple(point[k] - start[k] for k in range(3))
+        along = sum(off[k] * way[k] for k in range(3))
+        out = math.sqrt(max(sum((off[k] - along * way[k]) * (off[k] - along * way[k]) for k in range(3)), 0.0))
+        if out + spread >= side.radius - EPS:
+            layout.problem("question", at,
+                           f"{item.id}, on {host[0]} in {tube}'s {side.name} (\u00d8{2 * side.radius:g} mm), runs into "
+                           "its wall", [*values, *layout.values_of(side.radius_sources)])  # fmt: skip
+            return True
+    return False
+
+
+def _stands_into_bore_wall(item: Item, placed: Sequence[Instance], layout: Layout, at: str) -> bool:
+    """Whether what stands on a body standing in a tube's bore runs into that bore's wall (:func:`_into_bore_wall`):
+    the corners of its box as it stands upright, where the part has them, its foot carried into what it stands on
+    with it (the box is convex)."""
+    height = height_of(item)
+    values = [*_item_values(item, *_outline_fields(item)), *([item.get(height[1])] if height is not None else []),
+              *_place_values(item)]  # fmt: skip
+    for inst in placed:
+        kept = inst.local if inst.local is not None and inst.frame is not None else inst
+        if inst.host is None or kept.lo is None or kept.hi is None:
+            continue
+        corners = [(c[0], c[1], c[2]) for c in itertools.product(*zip(kept.lo, kept.hi, strict=True))]
+        if inst.frame is not None and inst.local is not None:
+            corners = [inst.frame.point(c) for c in corners]
+        if _into_bore_wall(item, inst.host, [(c, 0.0) for c in corners], layout, at, values):
+            return True
+    return False
+
+
 def _ball_under(item: Item, face: BallFace, layout: Layout) -> float:
     """The least material under the plane touching a ball's or a dome's surface at an item's point, along its axis
     over all its outline (``rho`` the farthest it reaches from its point): ``R + sqrt(R^2 - rho^2)`` through a free
@@ -5361,22 +5440,22 @@ def _stands_on_a_ball(item_id: str, layout: Layout) -> bool:
     return False
 
 
-def _round_footed(item: Item, layout: Layout, key: tuple[str, int], up: str, outward: bool = True) -> None:
+def _round_footed(item: Item, layout: Layout, key: tuple[str, int], up: str) -> None:
     """A feature standing round a side: its far face and its flat sides take things (place.md, "Round a side").
 
     Its box stays the box from its point, as its height is measured, and its
     flat sides are that box's: from its point out, wholly clear of the side
     it stands on, where its foot follows the curve below them
     (docs/definitions/frame.md); a boss's round side so too (revision 28,
-    step 3), and a tube's bore (its forty-fifth part); from outside the side
-    (``outward``), a ball's or a dome's surface and a cone's side, as
-    standing on a face (its forty-fourth and forty-fifth parts:
-    :func:`_stood_surface`; in a bore they take nothing, for now). It has no
-    other face (a guard).
+    step 3), and a tube's bore (its forty-fifth part); a ball's or a dome's
+    surface and a cone's side, as standing on a face (its forty-fourth and
+    forty-fifth parts: :func:`_stood_surface`), in a tube's bore too, what
+    is on it kept within the bore (its forty-seventh part:
+    :func:`_into_bore_wall`). It has no other face (a guard).
     """
     far = SOLVE[item.kind].far_face(up)
     for name, face in list(layout.faces.get(key, {}).items()):
-        if outward and _stood_surface(face):
+        if _stood_surface(face):
             continue
         if name.startswith("inner "):
             continue  # hollowed, its inside as on a flat face (its forty-sixth part)

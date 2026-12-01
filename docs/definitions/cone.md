@@ -34,10 +34,11 @@ may be the wider one; a `top_diameter` of 0 makes a point.
   its base's radius is its own alone, falling away to its rim, as on a flat
   face (V2-stage4b-0c.md 3.5, revision 28, step 4's forty-first part:
   it took nothing there). Its side takes things there as one standing on
-  a face does (from outside a round side; in a tube's bore, not yet),
-  placed on as with it standing upright and moved with it, nothing right
-  through it on through its foot (V2-stage4b-0c.md 3.5, revision 28, step
-  4's forty-fifth part). Hollowed, it is hollowed as on a flat face
+  a face does, placed on as with it standing upright and moved with it,
+  nothing right through it on through its foot (V2-stage4b-0c.md 3.5,
+  revision 28, step 4's forty-fifth part); in a tube's bore so too, what
+  is on it clear of the bore's wall (place.md, "On a round side"; its
+  forty-seventh part). Hollowed, it is hollowed as on a flat face
   (shell.md; revision 28, step 4's thirty-sixth part).
   Its foot's side, carried down to the ball, meets its own at a crease
   round its base: a rounding of its joint runs up that side no further
