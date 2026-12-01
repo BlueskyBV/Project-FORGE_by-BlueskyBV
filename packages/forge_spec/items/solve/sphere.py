@@ -45,8 +45,9 @@ class Sphere(SolveKind):
     @property
     def on_round_side(self) -> bool:
         """A ball or a dome stands round a round side, on a ball's surface and on a cone's side (V2-stage4b-0c.md 3.5,
-        revision 28, step 4's thirty-third part): a ball centred on its point, a dome as a boss there does (but where
-        its flat face's rim would touch it: rim_on_straight). Its surface takes nothing there, for now."""
+        revision 28, step 4's thirty-third part): a ball centred on its point; a dome on a ball as a boss there does,
+        round a side and on a cone's side its foot following its curve, the ball it is half of (its thirty-eighth
+        part: its flat face's rim had touched them along their axis). Its surface takes nothing there, for now."""
         return True
 
     @property
@@ -56,9 +57,6 @@ class Sphere(SolveKind):
     #: Hollowed, its hollow reaches below the plane touching what it stands on (a whole ball's centred on its point, a
     #: dome's from its flat face): it waits there (revision 28, step 4's thirty-sixth part).
     hollow_over_foot = False
-
-    def rim_on_straight(self, item: Item) -> bool:
-        return _choice_of(item, "portion") == "upper_half"
 
     def height(self, item: Item) -> tuple[float, str] | None:
         found = super().height(item)

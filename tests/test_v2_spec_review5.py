@@ -566,13 +566,13 @@ class WhatDiffersIsSaidRightly(unittest.TestCase):
 
     def test_drafts_that_can_t_be_made_aren_t_compared(self) -> None:
         rod = thing("rod", "cylinder", diameter=given(20), length=given(40))
-        other = thing("b", "sphere", diameter=given(4), portion=chose("upper_half"),
+        other = thing("b", "cone", base_diameter=given(10), top_diameter=given(5), length=given(2),
                       on={"item": "rod", "face": "side"})  # fmt: skip
         unable = check_draft(PART, draft("part", [rod, other]))
         self.assertEqual(
             [p.kind for p in unable.problems], ["unable"]
-        )  # a dome round a rod's side isn't made yet, its rim touching it (a ball there is: revision 28, step 4's
-        # thirty-third part)
+        )  # a cone so steep round a rod so thin isn't made yet, its foot, following its taper, outgrowing the rod
+        # before it meets it all round (revision 28, step 4's thirty-seventh part)
         with self.assertRaises(ValueError):
             differences(unable, unable)
 

@@ -228,9 +228,10 @@ class DrawKind:
     #: a boss's, a cylinder's, a tube's (a cone's is a cone's).
     side_is_round = True
     def rim_on_straight(self, f: Feature) -> bool:
-        """Whether its foot's rim lies on the plane touching what it stands on at its point (a cone's base, a dome's
-        flat face), so that round a side or on a cone's side, straight along their axis, it would touch them there and
-        it goes on a ball only (revision 28, step 4's thirty-second and thirty-third parts; the solver's own)."""
+        """Whether its foot's rim lies on the plane touching what it stands on at its point (a revolution's whose side
+        slopes away from its -end; a cone's foot follows its taper there, a dome's its curve), so that round a side or
+        on a cone's side, straight along their axis, it would touch them there and it goes on a ball only (revision 28,
+        step 4's thirty-fifth part; the solver's own)."""
         return False
 
     #: Standing round a side, on a ball or on a cone, its outline drawn along the axes a flat face facing its way out
@@ -252,6 +253,11 @@ class DrawKind:
         """How deep under its point it reaches of itself, standing round a side, on a ball or on a cone with its foot
         round: a whole ball's radius, centred on its point (revision 28, step 4's thirty-third part); none else."""
         return 0.0
+
+    def side_foot_depth(self, f: Feature) -> float:
+        """Round a side or on a cone's side: as on a ball (:meth:`foot_depth`), but where its foot follows its own curve
+        there (a dome's, the ball it is half of: revision 28, step 4's thirty-eighth part)."""
+        return self.foot_depth(f)
 
     def foot_radius(self, f: Feature) -> float:
         """Its round foot's radius (``round_foot``), standing round a side, on a ball or on a cone: a boss's or a

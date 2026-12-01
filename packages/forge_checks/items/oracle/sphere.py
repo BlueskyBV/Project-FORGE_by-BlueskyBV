@@ -45,7 +45,11 @@ class Sphere(OracleKind):
         u = np.asarray(copy.direction, dtype=float)
         radius = _mm(item.get("diameter")) / 2
         if _choice(item, "portion") == "upper_half":
-            if isinstance(face, (RoundSide, RoundBall, RoundCone)):
+            if isinstance(face, (RoundSide, RoundCone)):
+                # Round a side or on a cone's side (its thirty-eighth part): its foot following its curve, the ball it
+                # is half of, what of it is outside what it stands on, as a ball's there.
+                return outside_host(Ball(_vec(copy.point), radius), copy, face)
+            if isinstance(face, RoundBall):
                 # On a ball (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-third part): its flat face's disc
                 # carried from as deep as it goes to its point, outside the ball, as a boss's foot is; its rim runs on
                 # into that foot's side, tangent to it, and its surface is its cap's alone (Ball.cap).

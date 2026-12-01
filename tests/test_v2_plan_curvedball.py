@@ -16,8 +16,7 @@ it stands on; a dome as a boss there does, its flat face's disc carried into the
   ball and air past it; on a hollowed dome, the dome's hollow is air where
   the ball's lower half would reach into it (it fills no hollow: what of it
   is outside what it stands on, as a boss's foot is).
-- **Said:** a dome round a rod or on a cone, its flat face's rim touching
-  them along their axis, waits; anything into a ball standing there, or
+- **Said:** anything into a ball standing there, or
   the ball hollowed (its hollow below its foot's plane), waits; a ball as wide as the rod is a fault; the
   bottom edges of what stands there are asked about (its foot carried into
   it, it has no base: a cylinder's was a planner's error).
@@ -30,8 +29,8 @@ it stands on; a dome as a boss there does, its flat face's disc carried into the
 - **The generator draws it:** a ball on a dome (three of them), a dome on
   one, a ball on a cone, round a rod (four of them) and round a tube, as
   its own shape, where the solver places it (a ball on a cone the exact
-  model left out: a fuzz's); a dome round a rod it doesn't draw. A boss
-  drawn there is a ball now and then (``_as_ball``).
+  model left out: a fuzz's). A boss drawn there is a ball now and then, or
+  a dome (``_as_ball``; round a side and on a cone, test_v2_plan_curveddome.py).
 """
 
 from __future__ import annotations
@@ -145,11 +144,6 @@ class Placed(unittest.TestCase):
         hole = {"id": "h", "kind": "hole", "words": [0], "diameter": _a(1), "depth": _a(2),
                 "on": {"item": "r", "face": "surface"}, "place": {"latitude": _a(60, "deg"), "angle": _a(0, "deg")}}  # fmt: skip
         for items, kinds, words in (
-            ([ROD, _ball("side", portion="upper_half")], ("unable",),
-             "r would stand round a side, along its axis, its foot's rim touching the side where its foot has no "
-             "height: Forge stands it so on a ball, not there, for now"),
-            ([CONE, _ball("side", portion="upper_half")], ("unable",),
-             "r would stand on a cone's side, up its slope, its foot's rim touching the side"),
             ([DOME, _ball(), hole], ("unable",), "r stands on a ball's surface: its faces take nothing, for now"),
             ([ROD, _ball("side"), hole], ("unable",), "r stands round a side: only its far face and its flat sides"),
             ([DOME, _ball(), {**SHELL, "of": "r", "thickness": _a(1)}], ("unable",),
@@ -269,26 +263,15 @@ class TheGeneratorDrawsIt(unittest.TestCase):
                 self.assertIsNone(built.gap, built.refusals)
                 self.assertEqual(_graded(built.result.shape, case.truth, 0), [])
 
-    def test_what_it_doesnt_draw(self) -> None:
-        from forge_eval.generator import (
-            DoesNotFitError,
-            Feature,
-            Position,
-            _as_ball,
-            render,
-        )
+    def test_what_it_makes_a_boss(self) -> None:
+        from forge_eval.generator import Feature, _as_ball
 
-        rod = Feature("body", "cylinder", {"diameter": 30.0, "length": 60.0})
-        dome = Feature("i0", "sphere", {"diameter": 6.0}, ("body", "side"), None, {"portion": "upper_half"}, None,
-                       {"z": Position("centred")}, 30.0)  # fmt: skip
-        with self.assertRaises(DoesNotFitError):
-            render((rod, dome))
         boss = Feature("i0", "boss", {"diameter": 6.0, "height": 4.0}, ("body", "side"))
         post = Feature("i0", "post", {"length": 6.0, "width": 4.0, "height": 4.0}, ("body", "side"))
-        self.assertEqual([(b.kind, b.sizes, b.choices) for b in (_as_ball(boss, 0.2, True), _as_ball(boss, 0.2, False))],
+        self.assertEqual([(b.kind, b.sizes, b.choices) for b in (_as_ball(boss, 0.2), _as_ball(boss, 0.7))],
                          [("sphere", {"diameter": 6.0}, {"portion": "upper_half"}),
                           ("sphere", {"diameter": 6.0}, {"portion": "whole"})])  # fmt: skip
-        self.assertIsNone(_as_ball(post, 0.2, True))
+        self.assertIsNone(_as_ball(post, 0.2))
 
 
 if __name__ == "__main__":

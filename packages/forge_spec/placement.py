@@ -2105,7 +2105,7 @@ def _one(kind: str) -> str:
 
 
 #: Round a side or on a cone's side, straight along their axis, what stands with its foot's rim on the plane touching
-#: it at its point (a dome's flat face, a revolution's sloping away: SolveKind.rim_on_straight) would touch it there,
+#: it at its point (a revolution's -end's, its side sloping away: SolveKind.rim_on_straight) would touch it there,
 #: where its foot has no height: a touch OpenCascade doesn't join (V2-stage4b-0c.md 3.5, revision 28, step 4's
 #: thirty-second part; place.md).
 _RIM_ON_STRAIGHT = ("{} would stand {}, its foot's rim touching the side where its foot has no height: Forge stands "

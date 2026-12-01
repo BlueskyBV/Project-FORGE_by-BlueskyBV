@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import random
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
@@ -44,17 +45,25 @@ class Sphere(DrawKind):
     hosts_standing = True
     sinks_into_its_face = True
     #: Round a side, on a ball's surface or a cone's side, a boss just drawn there now and then (revision 28, step 4's
-    #: thirty-third part: generator._as_ball): a ball centred on its point, or on a ball a dome; its surface takes
+    #: thirty-third and thirty-eighth parts: generator._as_ball): a ball centred on its point, or a dome, on a ball its
+    #: flat face's disc carried into it, round a side and on a cone's side the ball it is half of; its surface takes
     #: nothing there.
     on_curved = True
     round_foot = True
     side_is_round = False
 
-    def rim_on_straight(self, f: Feature) -> bool:
-        return f.choices.get("portion") == "upper_half"
-
     def foot_depth(self, f: Feature) -> float:
         return f.sizes["diameter"] / 2 if f.choices.get("portion") == "whole" else 0.0
+
+    def side_foot_depth(self, f: Feature) -> float:
+        """Round a side or on a cone's side a dome's foot follows its curve, the ball it is half of (revision 28,
+        step 4's thirty-eighth part): its lower half reaches as deep as a whole ball's."""
+        return f.sizes["diameter"] / 2
+
+    def side_truth(self, f: Feature, rod: Any) -> Any:
+        """Round a side or on a cone's side, a ball centred on its point, a dome too: the ball it is half of, its
+        foot following its curve (revision 28, step 4's thirty-eighth part)."""
+        return Turned(rod.centre, rod.normal, _ball(replace(f, choices={**f.choices, "portion": "whole"})))
 
     def foot_radius(self, f: Feature) -> float:
         return f.sizes["diameter"] / 2

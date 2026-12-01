@@ -350,10 +350,11 @@ an angle round it.
   part); a ball or a dome hollowed, leaning, with a second direction or a
   start off its face, it waits, for now. A
   cone stands there as a cylinder, its foot following its taper, where
-  that meets the side all round (cone.md; its thirty-seventh part). A
-  dome's flat face's rim, or a revolution's whose side slopes away from
-  its -end, would touch the side along its axis, where its foot has no
-  height, and it waits (sphere.md, revolution.md).
+  that meets the side all round (cone.md; its thirty-seventh part), and a
+  dome as the ball it is half of, centred on its point, its foot following
+  its curve (sphere.md; its thirty-eighth part). A revolution's -end's rim,
+  where its side slopes away from it, would touch the side along its axis,
+  where its foot has no height, and it waits (revolution.md).
 - What stands there has its foot carried into the rod: it has no base,
   nor edges round one. Its `bottom` edges are asked about (its joint is
   meant), or said where it has no joint to round (an extrusion's, a
@@ -361,8 +362,8 @@ an angle round it.
   `outer`, a tube's `bore`) rounds the rest (edges.md).
 - Only holes, keyways, pockets, bosses, posts, tabs, ribs, blocks,
   cylinders, tubes, cones, balls, extrusions and revolutions go on a round
-  side, for now (a dome or a revolution where its rim doesn't touch it, a
-  cone where its taper meets it), and only one at a place, a `circle` or `arc` of them round
+  side, for now (a revolution where its rim doesn't touch it, a cone where
+  its taper meets it), and only one at a place, a `circle` or `arc` of them round
   it, or a `row` of them along its axis: no other pattern, and nothing
   `concentric`.
 
@@ -556,16 +557,16 @@ along the cone's axis and an angle round it.
   "On a cone's side").
 - A rib (a fin up its slope, or round it) or a tab stands there as a post
   does (rib.md, tab.md); a block so too, a cylinder or a tube as a boss
-  does (block.md, cylinder.md, tube.md), a ball centred on its point
+  does (block.md, cylinder.md, tube.md), a ball centred on its point, a
+  dome as the ball it is half of, its foot following its curve
   (sphere.md), an extrusion as a block does (extrusion.md), a revolution as
   a cylinder does (revolution.md), a cone as a cylinder, its foot following
   its taper where that meets the side all round, where it is narrowest
-  (cone.md); not a dome, nor a revolution whose side slopes away from its
-  -end, whose foot's rim would touch the side along its slope (sphere.md,
-  revolution.md).
+  (cone.md); not a revolution whose side slopes away from its -end, whose
+  foot's rim would touch the side along its slope (revolution.md).
 - Only holes, pockets, slots, bosses, posts, ribs, tabs, blocks,
   cylinders, tubes, cones, balls, extrusions and revolutions go on a
-  cone's side, for now (not a dome).
+  cone's side, for now.
 
 ## Concentric
 

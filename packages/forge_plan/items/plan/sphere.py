@@ -178,13 +178,20 @@ class Sphere(BodyPlan):
     def foot_radius(self, item: Item, depth: float = 0.0) -> float:
         return _mm(item, "diameter") / 2
 
+    def side_prism(self, chain: Chain, item: Item, copy: Instance, reach: float) -> tuple[str, Vec, Vec]:
+        """Round a side or on a cone's side: a ball centred on its point, a dome too, its foot following its curve,
+        the ball it is half of (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-eighth part: its flat face's rim,
+        on the plane touching the side, had touched it along its axis)."""
+        return self.round_side_prism(chain, item, copy, reach, whole=True)
+
     def round_side_prism(
-        self, chain: Chain, item: Item, copy: Instance, reach: float
+        self, chain: Chain, item: Item, copy: Instance, reach: float, whole: bool = False
     ) -> tuple[str, Vec, Vec]:
         """Standing round a side, on a ball or on a cone (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-third
         part): a ball centred on its point (it needs no carrying: its lower half is in what it stands on, or out of its
-        far side), or a dome, its flat face's disc carried from ``reach`` behind its point to it, as a boss's foot is.
-        Its surface is named (what is joined to it rounds there)."""
+        far side), or a dome, its flat face's disc carried from ``reach`` behind its point to it, as a boss's foot is
+        (but ``whole``, round a side and on a cone's side, the ball it is half of: :meth:`side_prism`). Its surface is
+        named (what is joined to it rounds there)."""
         from forge_spec.frames import Frame, Rigid
 
         from forge_plan.moved import transform_params
@@ -205,7 +212,7 @@ class Sphere(BodyPlan):
                                  Frame(w, seam, (u[1] * seam[2] - u[2] * seam[1], u[2] * seam[0] - u[0] * seam[2],
                                                  u[0] * seam[1] - u[1] * seam[0]), u))  # fmt: skip
             ball = chain.step(f"{made}.up", "transform", transform_params(turn), item=item.id, inputs=(made,))
-        if _choice(item, "portion") != "upper_half":
+        if whole or _choice(item, "portion") != "upper_half":
             return ball, (w[0] - r, w[1] - r, w[2] - r), (w[0] + r, w[1] + r, w[2] + r)
         wide = {a: 2 * r for a in "xyz" if a != axis_of(u)}
         half = chain.box(_id(item.id, k, "half"), *_span_box(w, u, 0.0, 2 * r, wide), item=item.id)

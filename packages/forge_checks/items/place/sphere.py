@@ -39,8 +39,8 @@ class Sphere(PlaceKind):
     @property
     def goes_round_side(self) -> bool:
         """A ball or a dome stands round a round side, on a ball's surface or a cone's side (revision 28, step 4's
-        thirty-third part): a ball centred on its point, a dome as a boss there does, but where its flat face's rim
-        would touch it (rim_on_straight)."""
+        thirty-third part): a ball centred on its point; a dome on a ball as a boss there does, round a side and on a
+        cone's side its foot following its curve, the ball it is half of (its thirty-eighth part)."""
         return True
 
     @property
@@ -50,9 +50,6 @@ class Sphere(PlaceKind):
     #: Hollowed, its hollow reaches below the plane touching what it stands on: it waits there (revision 28, step 4's
     #: thirty-sixth part).
     hollow_over_foot = False
-
-    def rim_on_straight(self, item: Item) -> bool:
-        return _choice(item, "portion") == "upper_half"
 
     joined_by_end = True
     cavity_boxed = False

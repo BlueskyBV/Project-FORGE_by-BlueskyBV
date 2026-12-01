@@ -2824,7 +2824,7 @@ def _standing_round(f: Feature, side: _Round, index: int, part: _Part, strict: b
     sag = side.radius - math.sqrt(
         max(side.radius * side.radius - rounded * rounded, 0.0)
     )
-    carry = max(sag, entry.foot_depth(f)) + REACH  # a whole ball's lower half (its thirty-third part)
+    carry = max(sag, entry.side_foot_depth(f)) + REACH  # a whole ball's lower half (its thirty-third part), a dome's
     if strict:
         if (
             along - wide < GAP + side.margin[0]
@@ -3656,7 +3656,7 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
     narrowest = min(cone.radius_at(along - reach_along), cone.radius_at(along + reach_along))
     curve = narrowest / lc
     sag = curve - math.sqrt(max(curve * curve - reach * reach, 0.0))
-    carry = max(2 * sag, entry.foot_depth(f)) + REACH  # a whole ball's lower half (its thirty-third part)
+    carry = max(2 * sag, entry.side_foot_depth(f)) + REACH  # a whole ball's lower half (its 33rd part), a dome's (38th)
     taper = entry.taper_foot(f) if entry.round_foot and not cut else None
     if taper is not None:  # its foot following its taper (its 37th part): just past where it meets the side all round,
         # short of where a steep one's would come out again
@@ -6720,7 +6720,7 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
             _pocket_now_and_then(random.Random(f"forge-eval pockets on cones {seed} {k}"), len(plan) - 1, plan)
             _slot_now_and_then(random.Random(f"forge-eval slots on cones {seed} {k}"), len(plan) - 1, plan, part)
             _rib_now_and_then(random.Random(f"forge-eval ribs on cones {seed} {k}"), len(plan) - 1, plan, part)
-            _body_now_and_then(random.Random(f"forge-eval blocks on cones {seed} {k}"), len(plan) - 1, plan, False)
+            _body_now_and_then(random.Random(f"forge-eval blocks on cones {seed} {k}"), len(plan) - 1, plan)
             continue
         if _onto_end(random.Random(f"forge-eval on round ends {seed} {k}"), k, plan, part, len(plan) < size,
                      random.Random(f"forge-eval cut round ends {seed} {k}")):  # fmt: skip
@@ -7357,7 +7357,7 @@ _BODY_ON_CURVED, _BODY_ROUND_SIDE = 0.25, 0.25
 _BALL_ON_CURVED = 0.25
 
 
-def _body_now_and_then(rng: random.Random, at: int, plan: list[Feature], cones: bool = True) -> None:
+def _body_now_and_then(rng: random.Random, at: int, plan: list[Feature]) -> None:
     """Now and then (:data:`_BODY_ON_CURVED`) a post or a boss just drawn on a ball's or a dome's surface, or on a
     cone's side, its copies as drawn, left so by the streams before it (a rib's or a tab's), is a body standing there
     as it does, from a stream of its own (:func:`_as_body`): a block as long, as wide and as tall; a cylinder as wide,
@@ -7369,7 +7369,7 @@ def _body_now_and_then(rng: random.Random, at: int, plan: list[Feature], cones: 
     if rng.random() >= _BODY_ON_CURVED:
         if rng.random() < _BALL_ON_CURVED:
             pick = rng.random()
-            body = _as_revolution(f, pick) or _as_ball(f, pick, cones) or _as_extrusion(f)
+            body = _as_revolution(f, pick) or _as_ball(f, pick) or _as_extrusion(f)
         else:
             body = None
     else:
@@ -7393,7 +7393,7 @@ def _round_body_now_and_then(rng: random.Random, f: Feature) -> Feature:
         if rng.random() >= _BALL_ON_CURVED:
             return f
         pick = rng.random()
-        return _as_revolution(f, pick) or _as_ball(f, pick, False) or _as_extrusion(f) or f
+        return _as_revolution(f, pick) or _as_ball(f, pick) or _as_extrusion(f) or f
     return _as_body(f, rng.random()) or f
 
 
@@ -7444,14 +7444,15 @@ def _taper_meets(base: float, top: float, length: float, radius: float) -> float
     return (b - math.sqrt(c)) / (1.0 + k * k)
 
 
-def _as_ball(f: Feature, pick: float, domes: bool) -> Feature | None:
+def _as_ball(f: Feature, pick: float) -> Feature | None:
     """A boss drawn standing round a side, on a ball or on a cone as a ball of its diameter centred on its point
-    (revision 28, step 4's thirty-third part), or by ``pick``, on a ball (``domes``), a dome, its flat face's disc
-    carried into the ball as a boss's foot is; None for anything else."""
+    (revision 28, step 4's thirty-third part), or by ``pick`` a dome: on a ball its flat face's disc carried into the
+    ball as a boss's foot is, round a side and on a cone's side its foot following its curve, the ball it is half of
+    (its thirty-eighth part: on a ball alone before); None for anything else."""
     entry = _draw(f.kind)
     if not entry.on_curved or entry.cut_out or not entry.round_foot or set(f.sizes) != {"diameter", "height"}:
         return None
-    portion = "upper_half" if domes and pick < 0.5 else "whole"
+    portion = "upper_half" if pick < 0.5 else "whole"
     return replace(f, kind="sphere", sizes={"diameter": f.sizes["diameter"]}, choices={"portion": portion})
 
 

@@ -4539,6 +4539,51 @@ each designed when it is reached:
    `test_v2_plan_curvedtube.py` no longer says a cone waits there.
    `.github/test_seconds.txt`: the new file estimated.
 
+38. *A dome round a side and on a cone, its foot following its curve
+   (designed and built 1 December 2026).* A dome stands round a round side
+   and on a cone's side, where it was UNABLE (sphere.md; place.md), as a
+   ball there does: centred on its point, the ball it is half of, what of
+   it is outside what it stands on joined to it. Its flat face's disc, on
+   the plane touching the side at its point and carried down as a boss's
+   foot is, had its rim touch the side along its axis, where it has no
+   height (a touch OpenCascade doesn't join: its thirty-third part); below
+   that plane its foot follows its own curve instead, as a cone's follows
+   its taper (its thirty-seventh part), and that is the ball's lower half.
+   Its faces are a dome's there: its surface takes nothing, it has no
+   `-end`, nor `bottom` edges (its joint is meant), and hollowed it waits,
+   as before. On a ball its flat face's disc is carried down still (its
+   thirty-third part). Neither program's `rim_on_straight` holds for a
+   sphere now: a revolution whose side slopes away from its -end alone
+   waits there. The planner makes it the ball (the sphere's `side_prism`,
+   its `round_side_prism` whole); the oracle reads it as the ball outside
+   what it stands on (`outside_host`), as a ball's; the generator's stream
+   that makes a boss there a ball makes it a dome where its pick says, as
+   on a ball (`_as_ball`, on every host now), its truth the ball (the sphere's
+   `side_truth`), as deep in what it stands on as a ball's
+   (`side_foot_depth`: a tube's wall holds it).
+   Of seeds 0 to 499, 76, 199, 270, 325, 329, 397 and 445 change (a ball
+   round a side or on a cone a dome now), each passing the exit harness.
+   A fuzz of this part (domes, and balls, round rods and tubes, on cones and
+   cones on blocks, on domes and balls on blocks, hollowed hosts or not, a
+   hole into what they stand on before or after them, two to four in a
+   circle now and then): 230 parts of 300 seeds drawn (114 domes round a
+   side or on a cone), every one solved where drawn, judged, built and
+   graded as its own shape.
+   The guide: GUIDE_VERSION 64.
+   Tests: `tests/test_v2_plan_curveddome.py` (a dome round a rod at 30 and
+   90 degrees, a big one, one round a thin rod, round a tube and in its
+   bore, on a cone, three round a cone, round a hollowed rod, its joint
+   rounded: placed alike, built and judged, the second kernel agreeing;
+   built, the big one's foot within its ball below the plane and air past
+   it, where a foot as wide as its flat face would be material, its top,
+   the ways worked out by hand; its bottom edges, hollowed and a hole into
+   its surface said; the generator's own shape, round a rod, a tube and a
+   cone, where the solver places it); `test_v2_plan_curvedball.py` no
+   longer says a dome waits there, and the generator makes a boss a dome
+   or a ball by its pick alone; `test_v2_spec_review5.py`'s spec that
+   can't be made is a steep cone on a thin rod's now.
+   `.github/test_seconds.txt`: the new file estimated.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

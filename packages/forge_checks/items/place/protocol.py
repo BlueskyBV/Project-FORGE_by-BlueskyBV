@@ -206,8 +206,9 @@ class PlaceKind:
         return None
 
     def rim_on_straight(self, item: Item) -> bool:
-        """Whether its foot's rim lies on the plane touching what it stands on at its point (a cone's base, a dome's
-        flat face), so that round a side or on a cone's side, straight along their axis, it would touch them there."""
+        """Whether its foot's rim lies on the plane touching what it stands on at its point (a revolution's whose side
+        slopes away from its -end; a cone's foot follows its taper there, a dome's its curve), so that round a side or
+        on a cone's side, straight along their axis, it would touch them there."""
         return False
 
     def far_over_foot(self, item: Item) -> bool:

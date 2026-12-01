@@ -27,9 +27,12 @@ step 4's thirty-third part), its centre on its point, its lower half in
 what it stands on: what of it is outside that is joined to it, so it fills
 no hollow of it, nor a tube's bore. A dome stands on a ball's or a dome's
 surface as a boss does, its axis out along the radius, its flat face's
-disc carried into the ball and following its curve; round a side and on
-a cone's side, straight along their axis, its flat face's rim would touch
-them there, where its foot has no height, and it waits, for now. Its
+disc carried into the ball and following its curve. Round a side and on
+a cone's side, straight along their axis, that disc's rim would touch them
+there, where its foot has no height: there its foot follows its own curve
+instead, the ball it is half of, centred on its point as a ball there is,
+what of it is outside what it stands on joined to it (V2-stage4b-0c.md
+3.5, revision 28, step 4's thirty-eighth part). Its
 surface takes nothing there, and hollowed it waits, for now; it has no
 `bottom` edges there (its foot carried in: they are asked about), and its
 `joint` is where its surface, or a dome's carried foot, meets what it
