@@ -503,7 +503,12 @@ says so.
 - No face, edge or vertex carries a tolerance above 1e-4 mm: OpenCascade
   widens a tolerance to cover any gap it finds, and the checker passes a
   vertex whose tolerance was widened over a gap of centimetres (a bend's
-  warp, before its old curves were removed, made one of 43 mm).
+  warp, before its old curves were removed, made one of 43 mm). A fillet
+  OpenCascade makes looser than that (approximating its surfaces and
+  curves to 1e-4 mm, its own default) is made again approximated to 1e-8
+  mm, and kept where that holds it closer (`forge_occ.make._CLOSER`: a
+  box's joint with a ball it stands on, rounded round its corners, was
+  2.9e-3 mm loose, and none is so made again).
 - For booleans: the pave filler's and the operation's error flags are
   clear; their warnings are read, and each warning kind either is on the
   short allowed list (with the reason in code) or fails the step.

@@ -35,8 +35,22 @@ from forge_checks.place import (
 class Cylinder(PlaceKind):
     key = "cylinder"
 
+    @property
+    def goes_round_side(self) -> bool:
+        """It stands round a round side, on a ball's surface or a cone's side, as a standing feature there does
+        (revision 28, step 4's thirtieth part)."""
+        return True
+
+    @property
+    def goes_on_ball(self) -> bool:
+        return True
+
     leans = True
     rise = "length"
+
+    def far(self, up: str) -> str:
+        """Its far end, where it stands round a side, on a ball or on a cone (its thirtieth part)."""
+        return "+end"
 
     axial = True
     joined_by_end = True

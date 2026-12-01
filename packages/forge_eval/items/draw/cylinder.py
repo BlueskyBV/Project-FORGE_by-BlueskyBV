@@ -20,6 +20,7 @@ from forge_eval.generator import (
     _Part,
     _Round,
     _round_rod,
+    _standing_round,
     _v,
 )
 from forge_eval.items.draw.protocol import DrawKind
@@ -36,6 +37,14 @@ class Cylinder(DrawKind):
     hosts_standing = True
     threadable = True
     round_far_end = True
+    #: Round a side, on a ball's surface or a cone's side, a boss just drawn there now and then (revision 28, step 4's
+    #: thirtieth part: generator._body_now_and_then), its foot round.
+    on_curved = True
+    round_foot = True
+
+    def on_round(self, f: Feature, side: _Round, index: int, part: _Part, strict: bool) -> list[Copy]:
+        """Standing round a rod's side as a post (a boss) there does (revision 28, step 4's thirtieth part)."""
+        return _standing_round(f, side, index, part, strict)
 
     def footprint(
         self, f: Feature, axes: tuple[str, str]

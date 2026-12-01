@@ -2794,10 +2794,10 @@ def _standing_round(f: Feature, side: _Round, index: int, part: _Part, strict: b
         raise DoesNotFitError(f"{f.id}: round a side, placed along its axis")
     s = f.sizes
     entry = _draw(f.kind)
-    if entry.round_foot:
-        rounded, wide, height = s["diameter"] / 2, s["diameter"] / 2, s["height"]
+    if entry.round_foot:  # a boss's or a cylinder's (revision 28, step 4's thirtieth part), its rise its height
+        rounded, wide, height = s["diameter"] / 2, s["diameter"] / 2, entry.rise(f)
     else:
-        rounded, wide, height = s["length"] / 2, s["width"] / 2, s["height"]
+        rounded, wide, height = s["length"] / 2, s["width"] / 2, entry.rise(f)
     start = f.angle if f.angle is not None else (side.half or 0.0)
     n = f.pattern.counts["count"] if f.pattern is not None else 1
     angles = [start + k * 360.0 / n for k in range(n)]
@@ -6596,6 +6596,8 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
             _slot_now_and_then(random.Random(f"forge-eval slots on balls {seed} {k}"), len(plan) - 1, plan, part)
             # A rib or a tab in a post's place now and then (its twenty-ninth part).
             _rib_now_and_then(random.Random(f"forge-eval ribs on balls {seed} {k}"), len(plan) - 1, plan, part)
+            # A block in a post's place, a cylinder in a boss's, now and then (its thirtieth part).
+            _body_now_and_then(random.Random(f"forge-eval blocks on balls {seed} {k}"), len(plan) - 1, plan)
             continue
         if _onto_cone(random.Random(f"forge-eval on cones {seed} {k}"), k, plan, part, len(plan) < size):
             _next_now_and_then(random.Random(f"forge-eval through next round {seed} {k}"), len(plan) - 1, plan, part)
@@ -6609,6 +6611,7 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
             _pocket_now_and_then(random.Random(f"forge-eval pockets on cones {seed} {k}"), len(plan) - 1, plan)
             _slot_now_and_then(random.Random(f"forge-eval slots on cones {seed} {k}"), len(plan) - 1, plan, part)
             _rib_now_and_then(random.Random(f"forge-eval ribs on cones {seed} {k}"), len(plan) - 1, plan, part)
+            _body_now_and_then(random.Random(f"forge-eval blocks on cones {seed} {k}"), len(plan) - 1, plan)
             continue
         if _onto_end(random.Random(f"forge-eval on round ends {seed} {k}"), k, plan, part, len(plan) < size,
                      random.Random(f"forge-eval cut round ends {seed} {k}")):  # fmt: skip
@@ -6668,6 +6671,10 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
                 row = _row_now_and_then(rows, candidate, part.rounds[key])
                 if standing_ok and around.random() < _AROUND:
                     candidate = _side_standing(around, k, key[0], part.rounds[key])
+                    # A block or a cylinder now and then, from a stream of its own (revision 28, step 4's thirtieth
+                    # part).
+                    candidate = _round_body_now_and_then(random.Random(f"forge-eval bodies round sides {seed} {k}"),
+                                                         candidate)  # fmt: skip
                     # At any angle round it now and then, from a stream of its own (item 3b's first step): tried
                     # first, and where it doesn't fit, as drawn.
                     turned = _angled_now_and_then(angling, candidate)
@@ -7230,6 +7237,53 @@ def _rib_now_and_then(rng: random.Random, at: int, plan: list[Feature], part: _P
     except DoesNotFitError:
         return
     plan[at] = trial[at]
+
+
+#: How often a post or a boss just drawn on a ball's or a dome's surface, or a cone's side, left so by the streams
+#: before it, is a block or a cylinder instead (revision 28, step 4's thirtieth part); and one drawn round a rod's side.
+_BODY_ON_CURVED, _BODY_ROUND_SIDE = 0.25, 0.25
+
+
+def _body_now_and_then(rng: random.Random, at: int, plan: list[Feature]) -> None:
+    """Now and then (:data:`_BODY_ON_CURVED`) a post or a boss just drawn on a ball's or a dome's surface, or on a
+    cone's side, its copies as drawn, left so by the streams before it (a rib's or a tab's), is a body standing there
+    as it does, from a stream of its own (:func:`_as_body`): a block as long, as wide and as tall; a cylinder as wide,
+    as long as it was tall. Where that doesn't fit, it is as drawn."""
+    f = plan[at]
+    if rng.random() >= _BODY_ON_CURVED or f.on is None:
+        return
+    body = _as_body(f)
+    if body is None:
+        return
+    trial = [*plan]
+    trial[at] = body
+    try:
+        render(tuple(trial))
+    except DoesNotFitError:
+        return
+    plan[at] = body
+
+
+def _round_body_now_and_then(rng: random.Random, f: Feature) -> Feature:
+    """Now and then (:data:`_BODY_ROUND_SIDE`) a post or a boss drawn standing round a rod's side a block or a cylinder
+    there (:func:`_as_body`), from a stream of its own; else as drawn."""
+    if rng.random() >= _BODY_ROUND_SIDE:
+        return f
+    return _as_body(f) or f
+
+
+def _as_body(f: Feature) -> Feature | None:
+    """A post or a boss drawn standing round a side, on a ball or on a cone, as a body standing there as it does
+    (revision 28, step 4's thirtieth part), or None: a post (its foot a box) a block as long, as wide and as tall; a
+    boss (its foot round) a cylinder as wide, as long as it was tall."""
+    entry = _draw(f.kind)
+    if not entry.on_curved or entry.cut_out:
+        return None
+    if entry.round_foot and set(f.sizes) == {"diameter", "height"}:
+        return replace(f, kind="cylinder", sizes={"diameter": f.sizes["diameter"], "length": f.sizes["height"]})
+    if not entry.round_foot and set(f.sizes) == {"length", "width", "height"}:
+        return replace(f, kind="block")
+    return None
 
 
 #: How often the generator puts a hole, a boss or a post on a cone's side, where there is one (item 3b's third step).

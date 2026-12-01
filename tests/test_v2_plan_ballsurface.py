@@ -69,13 +69,15 @@ def _on(b: Any, kind: str, latitude: float | None, angle: float | None = None, *
              "tab": {"length": assumed("out", 6.0), "width": assumed("wide", 5.0), "thickness": assumed("thick", 2.0),
                      "thickness_along": {"choose": "x", "from": {"assumed": "across"}},
                      "end": {"choose": "round", "from": {"assumed": "round"}}},
-             "block": {"length": assumed("long", 6.0), "width": assumed("wide", 4.0), "height": assumed("tall", 3.0)}}[kind]  # fmt: skip
+             "block": {"length": assumed("long", 6.0), "width": assumed("wide", 4.0), "height": assumed("tall", 3.0)},
+             "tube": {"outer_diameter": assumed("across", 6.0), "inner_diameter": assumed("bore", 3.0),
+                      "length": assumed("tall", 3.0)}}[kind]  # fmt: skip
     place: dict[str, Any] = {}
     if latitude is not None:
         place["latitude"] = assumed("up", latitude, "deg")
     if angle is not None:
         place["angle"] = assumed("round", angle, "deg")
-    found = {"id": item or kind, "kind": kind, "words": cite(b, "boss" if kind in ("tab", "block") else kind),
+    found = {"id": item or kind, "kind": kind, "words": cite(b, "boss" if kind in ("tab", "block", "tube") else kind),
              "on": {"item": "ball", "face": "surface"}, **sizes, **fields}  # fmt: skip
     if count is not None:
         place["pattern"] = {"circle": {"count": {"count": count, "from": {"assumed": "so many"}}}}
@@ -181,8 +183,9 @@ class PlacedAsAtItsPoleThenTurned(unittest.TestCase):
 class WhatIsntBuiltYetIsSaid(unittest.TestCase):
     def test_each(self) -> None:
         for make, kind, words in (
-            (lambda b: [_ball(b), _on(b, "block", 30.0)], "unable",
-             "Forge cuts round holes, pockets and slots and stands bosses, posts, ribs and tabs"),
+            (lambda b: [_ball(b), _on(b, "tube", 30.0)], "unable",
+             "Forge cuts round holes, pockets and slots and stands bosses, posts, ribs, tabs, blocks and cylinders; "
+             "not a tube"),
             (lambda b: [_ball(b, "upper_half"), _on(b, "boss", 5.0)], ("question", "fault"), "past the rim of the dome"),
         ):  # fmt: skip
             with self.subTest(words):

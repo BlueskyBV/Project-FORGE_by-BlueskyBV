@@ -38,7 +38,9 @@ from forge_eval.generator import (
     _own_halves,
     _Part,
     _q,
+    _Round,
     _round_box,
+    _standing_round,
     _t,
     _v,
 )
@@ -48,10 +50,17 @@ from forge_eval.truth import Copy, Outline2, Prism, Pushed, Step, unit_of
 
 class Block(DrawKind):
     key = "block"
+    #: Round a side, on a ball's surface or a cone's side, a post just drawn there now and then (revision 28, step 4's
+    #: thirtieth part: generator._body_now_and_then).
+    on_curved = True
     leans = True
     leans_since = (1, 5)
     turnable = True
     flat_weight = 1
+
+    def on_round(self, f: Feature, side: _Round, index: int, part: _Part, strict: bool) -> list[Copy]:
+        """Standing round a rod's side as a post (a boss) there does (revision 28, step 4's thirtieth part)."""
+        return _standing_round(f, side, index, part, strict)
     flat_rank = 5
     openable = ("+x", "-x", "+y", "-y", "+z", "-z")
     hosts_standing = True

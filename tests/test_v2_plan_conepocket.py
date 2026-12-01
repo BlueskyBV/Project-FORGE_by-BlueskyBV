@@ -141,13 +141,13 @@ class Placed(unittest.TestCase):
         self.assertAlmostEqual(sum(a * b for a, b in zip(pocket.normal, hole.normal, strict=True)), 1.0, places=9)
 
     def test_what_is_said(self) -> None:
-        block = {"id": "b", "kind": "block", "words": [0], "length": _a(6), "width": _a(4), "height": _a(3),
-                 "on": {"item": "d", "face": "side"}, "place": {"angle": _a(30, "deg"), "z": MIDDLE}}  # fmt: skip
+        tube = {"id": "b", "kind": "tube", "words": [0], "outer_diameter": _a(6), "inner_diameter": _a(3),
+                "length": _a(3), "on": {"item": "d", "face": "side"}, "place": {"angle": _a(30, "deg"), "z": MIDDLE}}  # fmt: skip
         # Asked (resting on an assumed value, the writer's to choose: a fault), or waiting.
         for items, kinds, words in (
             ([CONE, _pocket(_a(0.3))], ("question", "fault"), "is no deeper than d's side falls away under its edges"),
             ([CONE, _pocket(_a(40))], ("question", "fault"), "40 mm deep in 39.4774 mm of material"),
-            ([CONE, block], ("unable",), "Forge cuts round holes, pockets and slots and stands bosses, posts, ribs and tabs"),
+            ([CONE, tube], ("unable",), "stands bosses, posts, ribs, tabs, blocks and cylinders; not a tube"),
         ):  # fmt: skip
             with self.subTest(words):
                 said = [(p.kind, p.message) for p in _report(items).problems]

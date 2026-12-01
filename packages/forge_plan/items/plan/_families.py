@@ -28,8 +28,14 @@ class BodyPlan(PlanKind):
     def tool(
         self, chain: Chain, ctx: Context, item: Item, copy: Instance, how: str
     ) -> list[str]:
+        from forge_spec.geometry import BallFace, ConeFace, SideFace
+
         from forge_plan.tools import from_behind
 
+        if copy.host is not None and isinstance(ctx.face(copy), (SideFace, BallFace, ConeFace)):
+            # Standing round a side, on a ball or on a cone, as a standing feature there does (V2-stage4b-0c.md 3.5,
+            # revision 28, step 4's thirtieth part): its foot following the curve.
+            return [ctx.standing_tool(chain, item, copy, False)]
         item, copy = from_behind(item, copy)  # with a second direction (schema 1.14): from behind its foot
         return [self.body_tool(chain, ctx, item, copy, how == "dome_cut")]
 

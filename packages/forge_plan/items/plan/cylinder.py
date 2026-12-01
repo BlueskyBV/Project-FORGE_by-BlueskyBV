@@ -16,7 +16,12 @@ from forge_spec.placement import Instance
 from forge_plan.items.plan._edges import Queries, _mm, _rims, circle_where
 from forge_plan.items.plan._families import BodyPlan
 from forge_plan.items.plan._shells import _check_walls, _inner, _round, _span, _walls
-from forge_plan.items.plan._tools import _rod, leaning_standing
+from forge_plan.items.plan._tools import (
+    _bounds_of_cylinder,
+    _id,
+    _rod,
+    leaning_standing,
+)
 from forge_plan.write import Box, Chain, Hollow, Ref, add, axis_of, ordered
 
 if TYPE_CHECKING:
@@ -84,6 +89,20 @@ class Cylinder(BodyPlan):
     key = "cylinder"
 
     threadable = True
+    round_section = True
+
+    def round_side_prism(
+        self, chain: Chain, item: Item, copy: Instance, reach: float
+    ) -> tuple[str, Vec, Vec]:
+        """Standing round a side, on a ball or on a cone (revision 28, step 4's thirtieth part), as a boss there: its
+        rod from ``reach`` behind its point out to its length, its far end its +end."""
+        k, w, u = copy.index, copy.origin, copy.normal
+        d, h = _mm(item, "diameter"), _mm(item, "length")
+        prism = chain.cylinder(_id(item.id, k, "rod"), add(w, u, -reach), u, d, reach + h, item=item.id)
+        chain.name(item.id, k, "+end", Ref(prism, "top"))
+        chain.name(item.id, k, "side", Ref(prism, "lateral"))
+        lo, hi = _bounds_of_cylinder(add(w, u, -reach), u, d / 2, reach + h)
+        return prism, lo, hi
 
     def body_tool(
         self, chain: Chain, ctx: Context, item: Item, copy: Instance, dome_cut: bool

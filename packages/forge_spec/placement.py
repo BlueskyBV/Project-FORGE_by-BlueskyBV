@@ -512,7 +512,13 @@ def _standing(item: Item, inst: Instance, up: str, layout: Layout, at: str, host
             )
         else:  # a boss is always joined by its foot: its kind has no such face
             faces.pop(face, None)
-    if item.id in layout.shells and entry.body and (turn is None or motion is not None):
+    if item.id in layout.shells and entry.body and isinstance(host_face, (SideFace, BallFace, ConeFace)):
+        # A body standing round a side, on a ball or on a cone (revision 28, step 4's thirtieth part): its hollow's
+        # floor over the curve its foot follows is a later step's.
+        layout.issue("unable", pointer("items", list(layout.items).index(layout.shells[item.id].id)),
+                     f"{item.id} stands round a side, on a ball or on a cone: Forge hollows a body standing on a flat "
+                     "face, for now")  # fmt: skip
+    elif item.id in layout.shells and entry.body and (turn is None or motion is not None):
         _hollow(item, key, lo, hi, up, layout, fields if entry.shell_fields else {})
         if motion is not None:
             # Round, turned with its face (V2-stage4b-0c.md 3.5, revision 26, item 8): hollowed as it stands unturned,
@@ -2060,8 +2066,8 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
     entry = SOLVE[item.kind]
     if not entry.on_round_side:
         layout.issue("unable", at + pointer("on"),
-                     f"on a round side, Forge cuts round holes, keyways and pockets and stands bosses, posts, tabs and "
-                     f"ribs; not a {item.kind}, for now (a round leg or peg there is a post, a square lug a tab)")  # fmt: skip
+                     f"on a round side, Forge cuts round holes, keyways and pockets and stands bosses, posts, tabs, "
+                     f"ribs, blocks and cylinders; not a {item.kind}, for now (a square lug there is a tab)")  # fmt: skip
         return []
     # A slot round a side (slot.md, "Round a side"): a keyway, along the side's axis, square to the plane touching it;
     # to a depth, right through, through the next face, through everything or up to a face (revision 28, step 4); or
@@ -2181,7 +2187,7 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
         outward = r if face.outward else (-r[0], -r[1], -r[2])
         face_axes: tuple[str, str] | None = None
         motion: Rigid | None = None
-        if entry.adds and _direction_of(outward) is None:
+        if entry.solid and _direction_of(outward) is None:
             # Standing at an angle that isn't a frame axis's (item 3b's first step): placed as at the frame axis at or
             # below it, then turned with the side about its axis by the rest (as a turned item's faces are moved).
             below = 90.0 * math.floor(angle / 90.0)
@@ -2190,7 +2196,7 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
             outward = r if face.outward else (-r[0], -r[1], -r[2])
             frame = face.frame
             motion = Rigid.turn_about(frame.origin, frame.n, *_turn(angle - below))
-        if entry.adds:
+        if entry.solid:
             up = _direction_of(outward)
             if up is None:
                 layout.issue("unable", at,
@@ -2323,7 +2329,7 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
                            f"{item.id} ({2 * across_size:g} mm wide) is as wide as the bore of {host[0]} "
                            f"(\u00d8{2 * bore:g} mm): through one wall only, or right across through both?",
                            across_values)  # fmt: skip
-    if entry.adds and not face.outward:
+    if entry.solid and not face.outward:
         height = height_of(item)
         if height is not None and height[0] >= 2 * face.radius - EPS:
             layout.problem("question", at,
@@ -2359,7 +2365,7 @@ def _check_round_overlaps(item: Item, face: SideFace, footprints: Sequence[tuple
             else (mm(end.depth) if isinstance(end, Blind) else 0.0)
         )
         inner = face.radius - depth
-    elif not face.outward and entry.adds:
+    elif not face.outward and entry.solid:
         height = height_of(item)
         inner = face.radius - (height[0] if height is not None else 0.0)
     else:
@@ -2453,8 +2459,8 @@ def _ball_instances(item: Item, face: BallFace, host: tuple[str, int, str], layo
     entry = SOLVE[item.kind]
     if not entry.on_ball:
         layout.issue("unable", at + pointer("on"),
-                     f"on a ball's surface, Forge cuts round holes, pockets and slots and stands bosses, posts, ribs and "
-                     f"tabs; not a {item.kind}, for now")  # fmt: skip
+                     f"on a ball's surface, Forge cuts round holes, pockets and slots and stands bosses, posts, ribs, tabs, "
+                     f"blocks and cylinders; not a {item.kind}, for now")  # fmt: skip
         return []
     if place is not None and ((place.pattern and not PATTERN_SOLVE[place.pattern.kind].round) or place.concentric):
         layout.issue("unable", at + pointer("place"),
@@ -2596,7 +2602,7 @@ def _ball_instances(item: Item, face: BallFace, host: tuple[str, int, str], layo
     for k, motion in enumerate(motions):
         depth = (depths[k] if depths else standing_through[k] if standing_through is not None
                  else through_dome if through_dome is not None else _next_on(item))  # fmt: skip
-        out.append(_Copy(Instance(item.id, 0, pole.origin, pole.n, host, axes if entry.adds or floored else None,
+        out.append(_Copy(Instance(item.id, 0, pole.origin, pole.n, host, axes if entry.solid or floored else None,
                                   depth=depth), face.wall, face.depth_sources, motion=motion))  # fmt: skip
     return out
 
@@ -2731,8 +2737,8 @@ def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layo
     axis = face.axis
     if not entry.on_cone:
         layout.issue("unable", at + pointer("on"),
-                     f"on a cone's side, Forge cuts round holes, pockets and slots and stands bosses, posts, ribs and "
-                     f"tabs; not a {item.kind}, for now")  # fmt: skip
+                     f"on a cone's side, Forge cuts round holes, pockets and slots and stands bosses, posts, ribs, tabs, "
+                     f"blocks and cylinders; not a {item.kind}, for now")  # fmt: skip
         return []
     floored = entry.cut and not entry.on_curved  # a cut of its own outline, its floor flat (a pocket's)
     if place is not None and ((place.pattern and not PATTERN_SOLVE[place.pattern.kind].round) or place.concentric):
@@ -2795,7 +2801,7 @@ def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layo
     along_values = [*_item_values(item, *_outline_fields(named, (reference[0], axis), 1)),
                     *_place_values(item, axis), *layout.values_of(face.length_sources)]  # fmt: skip
     face_axes = (axis, axis)
-    if entry.adds or floored:
+    if entry.solid or floored:
         up = _direction_of(frame.radial(1.0, 0.0))
         assert up is not None
         face_axes = (next(a for a in "xyz" if a not in (up[1], axis)), axis)
@@ -2820,7 +2826,7 @@ def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layo
                        f"there (\u00d8{2 * max(narrowest, 0.0):g} mm)", across_values)  # fmt: skip
         return []
     # Its foot is carried into the cone twice as far as the side falls away under its farthest reach, at its narrowest.
-    far = reach(_outline(item, layout, face_axes)) if entry.adds or floored else across_size
+    far = reach(_outline(item, layout, face_axes)) if entry.solid or floored else across_size
     foot = reach_along + 2 * cone_sag(face, narrowest, far) * abs(s)
     if abs(along) + foot > half + EPS:
         layout.problem("question", at, f"{item.id} runs past the end of {host[0]}'s side", along_values)

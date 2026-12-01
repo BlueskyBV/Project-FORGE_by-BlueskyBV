@@ -40,9 +40,25 @@ if TYPE_CHECKING:
 class Cylinder(SolveKind):
     key = "cylinder"
 
+    @property
+    def on_round_side(self) -> bool:
+        """It stands round a round side as a boss there does (V2-stage4b-0c.md 3.5,
+        revision 28, step 4's thirtieth part): a body standing at its own angle round the side."""
+        return True
+
+    @property
+    def on_ball(self) -> bool:
+        """It stands on a ball's surface or a cone's side as a boss there does (its
+        thirtieth part)."""
+        return True
+
     rises_by = ("length",)
     round = True
     axial = True
+
+    def far_face(self, up: str) -> str:
+        """Its far end, where it stands round a side, on a ball or on a cone (its thirtieth part)."""
+        return "+end"
 
     def outline_fields(
         self, item: Item, axes: tuple[str, str] | None = None, k: int | None = None

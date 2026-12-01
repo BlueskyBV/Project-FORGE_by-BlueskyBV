@@ -2979,7 +2979,8 @@ def _round_copies(item: Item, side: RoundSide, host: tuple[str, int, str], layou
     if not entry.goes_round_side:
         raise PlaceError(
             item.id,
-            f"only holes, keyways, pockets, bosses, posts, tabs and ribs go on a round side, not a {item.kind}",
+            f"only holes, keyways, pockets, bosses, posts, tabs, ribs, blocks and cylinders go on a round side, not a "
+            f"{item.kind}",
         )
     place = _place(item)
     if place is not None and place.turn is not None:
@@ -3093,8 +3094,8 @@ def _ball_copies(item: Item, ball: RoundBall, host: tuple[str, int, str], layout
     latitude and round its pole to its angle."""
     entry = _entry(item.kind)
     if not entry.goes_on_ball:
-        raise PlaceError(item.id, f"only holes, pockets, slots, bosses, posts, ribs and tabs go on a ball's surface, "
-                         f"not a {item.kind}")  # fmt: skip
+        raise PlaceError(item.id, f"only holes, pockets, slots, bosses, posts, ribs, tabs, blocks and cylinders go on a "
+                         f"ball's surface, not a {item.kind}")  # fmt: skip
     place = _place(item)
     if place is not None and (place.turn is not None or place.concentric or place.axes):
         raise PlaceError(item.id, "on a ball's surface, a latitude and an angle round its pole only")
@@ -3270,8 +3271,8 @@ def _cone_copies(item: Item, cone: RoundCone, host: tuple[str, int, str], layout
     with the side's slope about its way round and turned about the axis by the rest."""
     entry = _entry(item.kind)
     if not entry.goes_on_cone:
-        raise PlaceError(item.id, f"only holes, pockets, slots, bosses, posts, ribs and tabs go on a cone's side, not "
-                         f"a {item.kind}")  # fmt: skip
+        raise PlaceError(item.id, f"only holes, pockets, slots, bosses, posts, ribs, tabs, blocks and cylinders go on a "
+                         f"cone's side, not a {item.kind}")  # fmt: skip
     # A cut of its own outline, its floor flat (a pocket's: revision 28, step 4's twenty-fourth part): placed as what
     # stands there is, cut in as into the plane square to the radius at the frame axis, then leaned and turned.
     floored = entry.taken and not entry.goes_on_curved
@@ -3600,8 +3601,6 @@ def _standing(item: Item, face: Face, host: tuple[str, int, str], index: int, po
               axes: tuple[str, str], layout: _Layout) -> Copy:  # fmt: skip
     entry = _entry(item.kind)
     if entry.is_body:
-        if isinstance(face, RoundSide):
-            raise PlaceError(item.id, "a body stands on a flat face")
         axis = _choice(item, "axis")
         if entry.axial and axis not in (None, up[1]):
             raise PlaceError(

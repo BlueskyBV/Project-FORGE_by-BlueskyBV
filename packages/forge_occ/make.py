@@ -25,7 +25,16 @@ from OCP.TopoDS import TopoDS, TopoDS_Compound
 from .errors import BooleanFlagError, OccError, OperationError
 from .geom import Vector, vec
 from .names import History
-from .occt import boundary, edges, faces, is_valid, shape_list, solids, tightened
+from .occt import (
+    boundary,
+    edges,
+    faces,
+    is_valid,
+    loosest_tolerance,
+    shape_list,
+    solids,
+    tightened,
+)
 
 __all__ = [
     "FUZZY",
@@ -191,6 +200,29 @@ class Rounded:
     sizes: tuple[float, ...] = ()
 
 
+#: A fillet's tolerances where OpenCascade's own leave it looser than the after-check takes
+#: (:data:`~.aftercheck.TOLERANCE`): angular, spatial, 2d, then its surfaces' and curves' approximation (3d and 2d) and
+#: its deflection (``BRepFilletAPI_MakeFillet::SetParams``; its own are 0.01, 1e-4, 1e-5, 1e-4, 1e-5 and 1e-6).
+#: Approximated to 1e-4 mm, a box's sides' joint with a ball it stands on, rounded round its corners, left vertices
+#: there 2.9e-3 mm loose (1.4e-3 mm worked out again); approximated to 1e-8 mm, none loose (V2-stage4b-0c.md 3.5,
+#: revision 28, step 4's thirtieth part).
+_CLOSER = (1e-2, 1e-7, 1e-5, 1e-8, 1e-8, 1e-8)
+
+
+def _rounder(shape: Any, chosen: Sequence[Any], sizes: Sequence[float], bevel: bool,
+             params: tuple[float, float, float, float, float, float] | None) -> Any:  # fmt: skip
+    """OpenCascade's fillet (or chamfer) of ``chosen``, each by its size, built; with ``params``, a fillet's tolerances."""
+    maker: Any = (
+        BRepFilletAPI_MakeChamfer(shape) if bevel else BRepFilletAPI_MakeFillet(shape)
+    )
+    if params is not None:
+        maker.SetParams(*params)
+    for edge, each in zip(chosen, sizes, strict=True):
+        maker.Add(each, TopoDS.Edge(edge))
+    maker.Build()
+    return maker
+
+
 def round_edges(
     shape: Any,
     chosen: Iterable[Any],
@@ -209,20 +241,22 @@ def round_edges(
     )
     if len(sizes) != len(chosen):
         raise OperationError("one size an edge", edges=len(chosen), sizes=len(sizes))
+    from .aftercheck import too_loose
+
     what = "a chamfer" if bevel else "a fillet"
     with boundary(what, size=max(sizes)):
-        maker: Any = (
-            BRepFilletAPI_MakeChamfer(shape)
-            if bevel
-            else BRepFilletAPI_MakeFillet(shape)
-        )
-        for edge, each in zip(chosen, sizes, strict=True):
-            maker.Add(each, TopoDS.Edge(edge))
-        maker.Build()
+        maker = _rounder(shape, chosen, sizes, bevel, None)
         if not maker.IsDone():
             raise OperationError(
                 f"OpenCascade could not make {what} of {max(sizes):g} mm here"
             )
+        if not bevel and too_loose(loosest_tolerance(maker.Shape())):
+            # Made again with its surfaces and curves approximated closer (_CLOSER), kept where that is done and holds
+            # the solid closer.
+            closer = _rounder(shape, chosen, sizes, bevel, _CLOSER)
+            loose = loosest_tolerance(maker.Shape())
+            if closer.IsDone() and loosest_tolerance(closer.Shape()) < loose:
+                maker = closer
         rounded: list[Any] = []
         each_size: list[float] = []
         new: list[Any] = []

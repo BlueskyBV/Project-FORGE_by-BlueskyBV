@@ -33,6 +33,16 @@ from forge_checks.place import (
 class Block(PlaceKind):
     key = "block"
 
+    @property
+    def goes_round_side(self) -> bool:
+        """It stands round a round side, on a ball's surface or a cone's side, as a standing feature there does
+        (revision 28, step 4's thirtieth part)."""
+        return True
+
+    @property
+    def goes_on_ball(self) -> bool:
+        return True
+
     leans = True
 
     def turnable(self, item: Item) -> bool:

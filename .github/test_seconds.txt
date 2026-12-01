@@ -1,4 +1,4 @@
-# Each test file's seconds on a runner (tests mode, run 46537993659, 1 Dec 2026; test_v2_eval_reference.py split since, its halves and test_v2_plan_curvedslot.py as estimated): .github/test_shard.py splits by them.
+# Each test file's seconds on a runner (tests mode, run 46537993659, 1 Dec 2026; test_v2_eval_reference.py split since, its halves, test_v2_plan_curvedslot.py, test_v2_plan_curvedrib.py and test_v2_plan_curvedbody.py as estimated): .github/test_shard.py splits by them.
 0 tests/test_ci_shares.py
 10 tests/test_claude_runs.py
 53 tests/test_cli_design.py
@@ -103,7 +103,9 @@
 113 tests/test_v2_plan_coneside.py
 71 tests/test_v2_plan_conethrough.py
 1062 tests/test_v2_plan_corpus.py
+150 tests/test_v2_plan_curvedbody.py
 69 tests/test_v2_plan_curvedfar.py
+200 tests/test_v2_plan_curvedrib.py
 280 tests/test_v2_plan_curvedslot.py
 51 tests/test_v2_plan_cut_second.py
 52 tests/test_v2_plan_domethrough.py

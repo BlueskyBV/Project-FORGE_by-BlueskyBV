@@ -4034,6 +4034,49 @@ each designed when it is reached:
    tab's across its thickness and along its width, the ways worked out by
    hand; ``u`` said; the generator's own shape).
 
+30. *More kinds round a side, on a ball and a cone: a block and a cylinder
+   (designed and built 1 December 2026).* A block or a cylinder (a body)
+   stands round a round side, on a ball's or a dome's surface and on a
+   cone's side, where it was UNABLE (block.md, cylinder.md; place.md,
+   "Round a side", "On a ball's surface", "On a cone's side"): a block as a
+   post there does, a cylinder as a boss does, its axis out along the
+   radius (an `axis` given is that one, or a fault), its foot carried into
+   what it stands on and following its curve; its far face and its sides
+   from its point out take things as theirs do (a cylinder's far face is
+   its `+end`: each program's `far`). Hollowed there it waits (the
+   solver's `_standing`: a body is hollowed standing on a flat face, for
+   now), and a lean, a second direction or a start off its face is a
+   fault there, as for a post. The solver reads what a body adds as what it
+   makes solid (`entry.solid`, where it read `adds`); the judge no longer
+   refuses a body round a side in `_standing`, its kinds held by
+   `goes_round_side` and `goes_on_ball`; the planner's cylinder is a round
+   section (`round_section`), its prism round a side as a boss's, and a
+   body on a curved face stands as what stands there does
+   (`BodyPlan.tool`). A block's or a post's joint with a ball rounded was
+   held by OpenCascade 2.9e-3 mm loosely and refused, as the after-check
+   refuses anything looser than 1e-4 mm (V2-stage3.md, 8.1): a fillet
+   that loose is made again with its surfaces and curves approximated to
+   1e-8 mm, and kept where that holds it closer (`forge_occ.make._CLOSER`:
+   none so is loose). The generator, now and then from a stream of its own,
+   stands a block in the place of a post and a cylinder in the place of a
+   boss just drawn on a ball's surface or a cone's side
+   (`_body_now_and_then`, `_as_body`), and round a rod's side
+   (`_round_body_now_and_then`). Of seeds 0 to 499, 27 change, each
+   passing the exit harness; a fuzz of this part (blocks, cylinders, posts
+   and bosses round rods and tubes, on balls and cones, hollowed or not,
+   holes into their far faces): 219 parts of 286 seeds drawn, every one
+   solved where drawn, judged, built and graded as its own shape. Tests:
+   `tests/test_v2_plan_curvedbody.py`
+   (a block and a cylinder on a dome, a cone and a rod, three round a cone,
+   a block round a tube; holes into a cylinder's far end, a block's far
+   face, a block's side and a cylinder's round side; on a hollowed dome,
+   cone and rod; a block's and a post's joint with a dome rounded: placed
+   alike, built and judged, the second kernel agreeing; built, material
+   round the way a block's length runs and air along its width, a
+   cylinder's within its radius, the ways worked out by hand; hollowed,
+   leaning, a second direction, a start and an axis across said; the
+   generator's own shape).
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

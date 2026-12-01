@@ -15,6 +15,15 @@ Every point within `diameter`/2 of its axis, between its -end and its +end,
 - Standing on a face: its -end is centred where `place` puts it, and it runs
   out of the face along the face's outward direction. It may overhang the
   face, but must meet it.
+- Round a round side, on a ball's or a dome's surface, or on a cone's
+  side (V2-stage4b-0c.md 3.5, revision 28, step 4's thirtieth part): it
+  stands as a boss there does ([place.md](place.md), "Round a side", "On a
+  ball's surface", "On a cone's side"), its axis out along the radius (an
+  `axis` given is that one), placed so and moved; its foot is carried into
+  what it stands on and follows its curve, with no gap under it. Its `+end`
+  and its round side from its point out take things as a boss's there do.
+  It isn't hollowed there, nor leaned, nor given a second direction or a
+  start, for now.
 
 ## Fields
 

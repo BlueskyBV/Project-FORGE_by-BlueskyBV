@@ -15,6 +15,19 @@ it along its up direction.
 - Standing on a face: its base is centred where `place` puts it on that
   face, its first and second axes are the face's, and up is the face's
   outward direction. It may overhang the face, but must meet it.
+- Round a round side, on a ball's or a dome's surface, or on a cone's
+  side (V2-stage4b-0c.md 3.5, revision 28, step 4's thirtieth part): it
+  stands as a post there does ([place.md](place.md), "Round a side", "On a
+  ball's surface", "On a cone's side"): out along the radius at an `angle`
+  round the side, by a `latitude` and an `angle` round the ball's pole, or
+  by a position along the cone's axis and an `angle` round it, or a circle
+  of them; placed as at the frame axis at or below its angle (as at the
+  ball's pole), then moved. Its `length` runs round the side (the pole, the
+  cone) and its `width` along the side's axis (the meridian, up the slope);
+  its foot is carried into what it stands on and follows its curve, with no
+  gap under it. Its far face and its sides from its point out take things
+  as a post's there do. It isn't hollowed there, nor leaned, nor given a
+  second direction or a start, for now.
 
 ## Fields
 
