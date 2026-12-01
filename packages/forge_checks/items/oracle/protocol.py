@@ -81,7 +81,13 @@ class OracleKind:
         face: Face | None,
         making: _Making,
     ) -> list[Step]:
-        """One copy's step: its solid taken from the part (a cut's), or added to it and kept as the copy's own."""
+        """One copy's step: its solid taken from the part (a cut's), or added to it and kept as the copy's own. On a
+        ball's surface or a cone's side, what it runs along named by its copy's axes (revision 28, step 4's
+        twenty-seventh and twenty-ninth parts: :func:`~forge_checks.place.curved_named`)."""
+        from forge_checks.place import RoundBall, RoundCone, curved_named
+
+        if isinstance(face, (RoundBall, RoundCone)) and copy.axes is not None:
+            item = curved_named(item, copy.axes, face.up[1] if isinstance(face, RoundBall) else face.axis)
         if self.taken:
             assert face is not None
             return [

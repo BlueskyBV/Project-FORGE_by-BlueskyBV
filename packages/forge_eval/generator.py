@@ -3182,8 +3182,8 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
         corner = min(corner, h1, h2)
     elif cut or entry.round_foot:
         h1 = h2 = s["diameter"] / 2
-    else:
-        h1, h2 = s["length"] / 2, s["width"] / 2
+    else:  # a post's, a rib's or a tab's box, along what it runs along there (revision 28, step 4's 29th part)
+        (h1, h2), _ = _footprint(f, _drawn_on_curved(f, ball.up[1]))
     r = ball.radius
     reach = (fs.hypot(h1 - corner, h2 - corner) + corner if floored
              else fs.hypot(h1, h2) if not (cut or entry.round_foot) else h1)  # fmt: skip
@@ -3298,7 +3298,7 @@ def _on_ball(f: Feature, ball: _Ball, index: int, part: _Part, strict: bool) -> 
         else:
             sag = r - math.sqrt(max(r * r - reach * reach, 0.0))
             corner = h1 if entry.round_foot else 0.0
-            solid = Prism(_t(p), _t(east), _t(south), _t(out), (h1, h2), corner, -(sag + REACH), s["height"])
+            solid = Prism(_t(p), _t(east), _t(south), _t(out), (h1, h2), corner, -(sag + REACH), entry.rise(f))
             step = Step(f.id, copy_index, True, solid, (REACH, 0.0))
         if strict and not everything:  # through everything goes through what is behind it, all across (above)
             lo, hi = bounds(replace(solid, low=0.0)) if not cut else bounds(solid)
@@ -3328,8 +3328,9 @@ def _drawn_on_curved(f: Feature, axis: str) -> tuple[str, str]:
     """The axes an outline on a ball's surface or a cone's side is drawn along, its first round the pole (the cone),
     its second along its meridian (up its slope): of one that runs along one of them (a slot's ``along``: slot.md,
     "On a ball's surface"; revision 28, step 4's twenty-seventh part), along the host's own axis ``axis`` (the ball's
-    pole's, the cone's) the second, along either other the first, named by it; of any other, x and y."""
-    runs = f.choices.get("along")
+    pole's, the cone's) the second, along either other the first, named by it (a rib's ``along``, a tab's
+    ``thickness_along`` so too: its twenty-ninth part); of any other, x and y."""
+    runs = f.choices.get("along", f.choices.get("thickness_along"))
     if runs is None:
         return ("x", "y")
     return (runs, axis) if runs != axis else (next(a for a in "xyz" if a != axis), axis)
@@ -3584,8 +3585,8 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
         corner = min(corner, h1, h2)
     elif cut or entry.round_foot:
         h1 = h2 = s["diameter"] / 2
-    else:
-        h1, h2 = s["length"] / 2, s["width"] / 2
+    else:  # a post's, a rib's or a tab's box, along what it runs along there (revision 28, step 4's 29th part)
+        (h1, h2), _ = _footprint(f, _drawn_on_curved(f, cone.axis))
     reach = (fs.hypot(h1 - corner, h2 - corner) + corner if floored
              else fs.hypot(h1, h2) if not (cut or entry.round_foot) else h1)  # fmt: skip
     rad = reach if floored else h1  # how far it reaches round its axis, as a hole's radius does: a pocket's box's
@@ -3683,7 +3684,7 @@ def _on_cone(f: Feature, cone: _Cone, index: int, part: _Part, strict: bool) -> 
             past = everything or through or (found is not None and found[1])  # out into air past its far end
             step = Step(f.id, copy_index, False, solid, (REACH if past else 0.0, REACH))
         else:
-            solid = Prism(_t(p), _t(around), _t(slant), _t(normal), (h1, h2), rounded, -carry, s["height"])
+            solid = Prism(_t(p), _t(around), _t(slant), _t(normal), (h1, h2), rounded, -carry, entry.rise(f))
             step = Step(f.id, copy_index, True, solid, (REACH, 0.0))
         if strict and not everything:  # through everything goes through what is behind it, all across (above)
             # Right through, with the air it is carried into past it, which nothing else is in.
@@ -3736,7 +3737,7 @@ def _cone_far(f: Feature, index: int, p: Array, ways: tuple[Array, Array, Array]
                   + float(fv.matmul(e, cone.frame.n)) * slant + 0.0)  # fmt: skip
 
     sizes = {axes[0]: half[0], axes[1]: half[1]}  # its length round the cone, its width along it
-    height = f.sizes["height"]
+    height = _draw(f.kind).rise(f)
     key = (f.id, index, name)
     shape = "disc" if _draw(f.kind).round_foot else "rect"
     part.flats[key] = _Flat(key, p + height * normal, normal.copy(), faces, shape, (sizes[faces[0]], sizes[faces[1]]),
@@ -3860,7 +3861,7 @@ def _ball_far(f: Feature, index: int, p: Array, ways: tuple[Array, Array, Array]
     sizes = {east_name: half[0], meridian: half[1]}  # its length round the pole, its width along its meridian
     shape = "disc" if _draw(f.kind).round_foot else "rect"
     key = (f.id, index, name)
-    height = f.sizes["height"]
+    height = _draw(f.kind).rise(f)
     part.flats[key] = _Flat(key, p + height * out, out.copy(), axes, shape, (sizes[axes[0]], sizes[axes[1]]),
                             height + least, None, oriented=(moved(axes[0]), moved(axes[1])),
                             far_of=(ball, p.copy(), out.copy(), None, latitude, height))  # fmt: skip
@@ -6593,6 +6594,8 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
             # twenty-seventh).
             _pocket_now_and_then(random.Random(f"forge-eval pockets on balls {seed} {k}"), len(plan) - 1, plan)
             _slot_now_and_then(random.Random(f"forge-eval slots on balls {seed} {k}"), len(plan) - 1, plan, part)
+            # A rib or a tab in a post's place now and then (its twenty-ninth part).
+            _rib_now_and_then(random.Random(f"forge-eval ribs on balls {seed} {k}"), len(plan) - 1, plan, part)
             continue
         if _onto_cone(random.Random(f"forge-eval on cones {seed} {k}"), k, plan, part, len(plan) < size):
             _next_now_and_then(random.Random(f"forge-eval through next round {seed} {k}"), len(plan) - 1, plan, part)
@@ -6605,6 +6608,7 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
             # twenty-seventh).
             _pocket_now_and_then(random.Random(f"forge-eval pockets on cones {seed} {k}"), len(plan) - 1, plan)
             _slot_now_and_then(random.Random(f"forge-eval slots on cones {seed} {k}"), len(plan) - 1, plan, part)
+            _rib_now_and_then(random.Random(f"forge-eval ribs on cones {seed} {k}"), len(plan) - 1, plan, part)
             continue
         if _onto_end(random.Random(f"forge-eval on round ends {seed} {k}"), k, plan, part, len(plan) < size,
                      random.Random(f"forge-eval cut round ends {seed} {k}")):  # fmt: skip
@@ -7188,6 +7192,44 @@ def _slot_now_and_then(rng: random.Random, at: int, plan: list[Feature], part: _
         except DoesNotFitError:
             return
         plan[at] = trial[at]
+
+
+#: How often a post just drawn on a ball's or a dome's surface, or a cone's side, is a rib or a tab instead (revision 28,
+#: step 4's twenty-ninth part).
+_RIB_ON_CURVED = 0.3
+
+
+def _rib_now_and_then(rng: random.Random, at: int, plan: list[Feature], part: _Part) -> None:
+    """Now and then (:data:`_RIB_ON_CURVED`) a post just drawn on a ball's or a dome's surface, or on a cone's side,
+    its copies as drawn, is a rib or a square-ended tab instead, from a stream of its own (a seed that makes none so
+    stays as it was drawn): a rib as long as the post, a third to two thirds as thick as it is wide, as tall; a tab as
+    wide as the post is long, as thick as it is wide, as long as it is tall; along the host's axis (its meridian, up
+    its slope) or round it. Where that doesn't fit, it is as drawn."""
+    f = plan[at]
+    entry = _draw(f.kind)
+    if rng.random() >= _RIB_ON_CURVED or not entry.on_curved or entry.cut_out or entry.round_foot or f.on is None \
+            or f.recess is not None or f.tilt is not None:  # fmt: skip
+        return
+    key = (f.on[0], 0, f.on[1])
+    ball, cone = part.balls.get(key), part.cones.get(key)
+    axis = ball.up[1] if ball is not None else cone.axis if cone is not None else None
+    if axis is None:
+        return
+    s = f.sizes
+    runs = axis if rng.random() < 0.5 else rng.choice([a for a in "xyz" if a != axis])
+    trial = [*plan]
+    if rng.random() < 0.5:
+        thick = _q(max(0.5, rng.uniform(s["width"] / 3, 2 * s["width"] / 3)), 0.1)
+        trial[at] = replace(f, kind="rib", sizes={"length": s["length"], "thickness": thick, "height": s["height"]},
+                            choices={"along": runs})  # fmt: skip
+    else:
+        trial[at] = replace(f, kind="tab", sizes={"width": s["length"], "thickness": s["width"], "length": s["height"]},
+                            choices={"thickness_along": runs, "end": "square"})  # fmt: skip
+    try:
+        render(tuple(trial))
+    except DoesNotFitError:
+        return
+    plan[at] = trial[at]
 
 
 #: How often the generator puts a hole, a boss or a post on a cone's side, where there is one (item 3b's third step).

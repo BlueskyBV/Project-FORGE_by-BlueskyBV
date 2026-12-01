@@ -95,7 +95,7 @@ alone, turned so about its own origin before it is moved there (schema
 - `+end`: its flat +end, a disc. A cone that comes to a point has none.
 - `-end`: its flat -end, a disc. Standing on a face, it is joined by this
   end, which can't be used.
-- `side`: its tapered side. A hole, a pocket, a slot, a boss or a post goes
+- `side`: its tapered side. A hole, a pocket, a slot, a boss, a post, a rib or a tab goes
   on it, along its axis and round it ([place.md](place.md), "On a cone's
   side"; a pocket, a slot: pocket.md, slot.md, "On a cone's side"); on a
   hollowed cone's, where all

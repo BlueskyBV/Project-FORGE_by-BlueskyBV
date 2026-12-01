@@ -26,6 +26,11 @@ from forge_checks.place import (
 class Rib(PlaceKind):
     key = "rib"
 
+    @property
+    def goes_on_ball(self) -> bool:
+        """On a ball's surface, or a cone's side, as a post there (revision 28, step 4's twenty-ninth part)."""
+        return True
+
     def turnable(self, item: Item) -> bool:
         return True
 

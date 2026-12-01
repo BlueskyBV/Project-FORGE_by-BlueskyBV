@@ -4001,6 +4001,39 @@ each designed when it is reached:
    through over the bore and past it said and refused; the generator's own
    shape).
 
+29. *More kinds on a ball and a cone: a rib and a tab (designed and built 1
+   December 2026).* A rib or a tab stands on a ball's or a dome's surface
+   and on a cone's side, where it was UNABLE (rib.md, tab.md; place.md, "On
+   a ball's surface", "On a cone's side"), as a post there does: placed so,
+   as at the ball's pole (the cone's frame axis at or below its angle),
+   its foot carried into the ball (the cone) and following its curve, then
+   moved; a tab's end square or round. What it runs along (a rib's
+   `along`, a tab's `thickness_along`) is named as a slot's there: the
+   host's own axis, along its meridian (up its slope: a fin); either other,
+   round it. Each program reads the item so named by its copy's own axes
+   there, once (the solver's and the planner's `curved_named`, the judge's
+   and the oracle's `forge_checks.place.curved_named`): the slot's outline
+   (step 4's twenty-seventh part) now so too, where it was drawn along axes
+   named for it. Its far face and its sides from its point out take
+   things as a post's do; a round end takes nothing yet. The judge's tab
+   rises by its length (`rise`), as the solver's does; the planner's round
+   section turned an eighth on a ball or a cone is a boss's
+   (`round_section`), not any that isn't a box (a round-ended tab's isn't);
+   the oracle's round-ended tab stands from the plane through the ball's
+   centre (from as deep as its foot goes on a cone), outside it. The
+   generator, now and then from a stream of its own, stands a rib or a
+   square-ended tab in the place of a post just drawn on a ball's surface
+   or a cone's side (`_rib_now_and_then`), along the host's axis or round
+   it. Of seeds 0 to 499, 45, 50, 62, 128, 207, 261, 282, 288, 291, 311,
+   314, 323 and 354 change, each passing the exit harness. Tests: `tests/test_v2_plan_curvedrib.py`
+   (a rib along a dome's meridian and round its pole, a tab its thickness
+   along and round, a round-ended tab, a hole into a rib's far face; a fin
+   up a cone's slope, a rib round it, four fins round it, a tab, a
+   round-ended tab: placed alike, built and judged, the second kernel
+   agreeing; built, material along the way a rib runs and air across it, a
+   tab's across its thickness and along its width, the ways worked out by
+   hand; ``u`` said; the generator's own shape).
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

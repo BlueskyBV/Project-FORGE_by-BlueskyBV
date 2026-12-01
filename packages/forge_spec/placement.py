@@ -136,6 +136,7 @@ __all__ = [
     "Layout",
     "SideFace",
     "as_placed",
+    "curved_named",
     "edges_of",
     "footing_values",
     "height_of",
@@ -2452,8 +2453,8 @@ def _ball_instances(item: Item, face: BallFace, host: tuple[str, int, str], layo
     entry = SOLVE[item.kind]
     if not entry.on_ball:
         layout.issue("unable", at + pointer("on"),
-                     f"on a ball's surface, Forge cuts round holes, pockets and slots and stands bosses and posts; not a "
-                     f"{item.kind}, for now")  # fmt: skip
+                     f"on a ball's surface, Forge cuts round holes, pockets and slots and stands bosses, posts, ribs and "
+                     f"tabs; not a {item.kind}, for now")  # fmt: skip
         return []
     if place is not None and ((place.pattern and not PATTERN_SOLVE[place.pattern.kind].round) or place.concentric):
         layout.issue("unable", at + pointer("place"),
@@ -2513,7 +2514,7 @@ def _ball_instances(item: Item, face: BallFace, host: tuple[str, int, str], layo
     # along its meridian, running along the pole's axis, or round the pole (revision 28, step 4's twenty-seventh part).
     meridian, east = _REFERENCE[up[1]]
     axes = (east, meridian)
-    outline = _outline(item, layout, _runs_round(item, axes, up[1]))
+    outline = _outline(curved_named(item, axes, up[1]), layout, axes)
     far = reach(outline)
     sizes = [*_item_values(item, *_outline_fields(item, axes)), *layout.values_of(face.radius_sources)]
     severs = entry.cut and _is_through(item)
@@ -2600,16 +2601,24 @@ def _ball_instances(item: Item, face: BallFace, host: tuple[str, int, str], layo
     return out
 
 
-def _runs_round(item: Item, axes: tuple[str, str], axis: str) -> tuple[str, str]:
-    """The axes an outline on a ball's surface or a cone's side is drawn along, its first round the ball's pole (the
-    cone) and its second along its meridian (up its slope), ``axes``, named for what runs along one of them (a slot's
-    ``along``: slot.md, "On a ball's surface", "On a cone's side"): along the host's own axis (``axis``: the ball's
-    pole's, the cone's), along the second; along either other axis, round it, along the first, named by it (as round
-    a side)."""
-    runs = _choice_of(item, "along")
-    if runs is None:
-        return axes
-    return (runs, axis) if runs != axis else (axes[0], axis)
+#: What an item on a ball's surface or a cone's side may name the way it runs by (revision 28, step 4).
+_RUNS = ("along", "thickness_along")
+
+
+def curved_named(item: Item, axes: tuple[str, str], axis: str) -> Item:
+    """An item on a ball's surface or a cone's side as each program reads it there: what it runs along (a slot's or a
+    rib's ``along``, a tab's ``thickness_along``: slot.md, rib.md, tab.md, "On a ball's surface", "On a cone's side")
+    named by ``axes``, its copy's own, the first round the ball's pole (the cone) and the second along its meridian (up
+    its slope). The host's own axis (``axis``: the ball's pole's, the cone's) names the second; either other axis, the
+    first, as round a side (revision 28, step 4's twenty-seventh and twenty-ninth parts)."""
+    fields = dict(item.fields)
+    for name in _RUNS:
+        chosen = fields.get(name)
+        if isinstance(chosen, Choice):
+            named = axes[1] if chosen.value == axis else axes[0]
+            if named != chosen.value:
+                fields[name] = replace(chosen, value=named)
+    return item if fields == item.fields else replace(item, fields=fields)
 
 
 def _through_standing_dome(item: Item, face: BallFace, host: tuple[str, int, str], copies: Sequence[tuple[Vec, Vec]],
@@ -2722,8 +2731,8 @@ def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layo
     axis = face.axis
     if not entry.on_cone:
         layout.issue("unable", at + pointer("on"),
-                     f"on a cone's side, Forge cuts round holes, pockets and slots and stands bosses and posts; not a "
-                     f"{item.kind}, for now")  # fmt: skip
+                     f"on a cone's side, Forge cuts round holes, pockets and slots and stands bosses, posts, ribs and "
+                     f"tabs; not a {item.kind}, for now")  # fmt: skip
         return []
     floored = entry.cut and not entry.on_curved  # a cut of its own outline, its floor flat (a pocket's)
     if place is not None and ((place.pattern and not PATTERN_SOLVE[place.pattern.kind].round) or place.concentric):
@@ -2780,16 +2789,17 @@ def _cone_instances(item: Item, face: ConeFace, host: tuple[str, int, str], layo
     c, s = face.lean
     frame = face.frame
     # As round a side: its length round the cone, its width along it (up its slope, once leaned).
-    across_values = [*_item_values(item, *_outline_fields(item, _runs_round(item, (reference[0], axis), axis), 0)),
+    named = curved_named(item, (reference[0], axis), axis)
+    across_values = [*_item_values(item, *_outline_fields(named, (reference[0], axis), 0)),
                      *layout.values_of(face.radius_sources)]  # fmt: skip
-    along_values = [*_item_values(item, *_outline_fields(item, _runs_round(item, (reference[0], axis), axis), 1)),
+    along_values = [*_item_values(item, *_outline_fields(named, (reference[0], axis), 1)),
                     *_place_values(item, axis), *layout.values_of(face.length_sources)]  # fmt: skip
     face_axes = (axis, axis)
     if entry.adds or floored:
         up = _direction_of(frame.radial(1.0, 0.0))
         assert up is not None
         face_axes = (next(a for a in "xyz" if a not in (up[1], axis)), axis)
-        across_size, along_size = bbox(_outline(item, layout, _runs_round(item, face_axes, axis)))
+        across_size, along_size = bbox(_outline(curved_named(item, face_axes, axis), layout, face_axes))
     else:
         across_size = along_size = reach(_outline(item, layout, face_axes))
     # Along the axis its foot reaches its width up and down the slope (measured from an end, to its edge so), and
@@ -4489,9 +4499,15 @@ def _place_on_hosts(item: Item, placed_item: Item, on: On, hosts: list[tuple[int
                                                                  for k in range(3)))  # type: ignore[arg-type]  # fmt: skip
         # On a turned item's face, made upright and then moved (its rim, hollowed, takes nothing yet: _hollow).
         layout.motion = motion if getattr(host_face, "local", None) is not None else None
+        standing_as = whole
+        if isinstance(host_face, (BallFace, ConeFace)) and inst.face_axes is not None:
+            # On a ball's surface or a cone's side, what it runs along named by its copy's own axes (revision 28,
+            # step 4's twenty-ninth part: a rib's along, a tab's thickness along).
+            standing_as = curved_named(whole, inst.face_axes, host_face.up[1] if isinstance(host_face, BallFace)
+                                        else host_face.axis)  # fmt: skip
         try:
-            placed = _standing(whole, base, up, layout, at, on.item, None if host_face is None else _upright(host_face),
-                               copy.depth_sources, max(behind, 0.0))  # fmt: skip
+            placed = _standing(standing_as, base, up, layout, at, on.item,
+                               None if host_face is None else _upright(host_face), copy.depth_sources, max(behind, 0.0))  # fmt: skip
         finally:
             layout.motion = None
         if moved:

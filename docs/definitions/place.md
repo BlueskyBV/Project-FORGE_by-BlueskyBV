@@ -447,8 +447,11 @@ pole**:
   surface"; revision 28, step 4). A slot so too, along its meridian
   where it runs along the pole's axis, round the pole where along either
   other (slot.md, "On a ball's surface").
-- Only holes, pockets, slots, bosses and posts go on a ball's surface, for
-  now.
+- A rib or a tab stands there as a post does, its foot following the
+  ball's curve; what it runs along named so (rib.md, tab.md; revision 28,
+  step 4's twenty-ninth part).
+- Only holes, pockets, slots, bosses, posts, ribs and tabs go on a ball's
+  surface, for now.
 
 ## On a cone's side
 
@@ -519,8 +522,10 @@ along the cone's axis and an angle round it.
 - A slot goes there too, as a pocket does, up its slope where it runs
   along the cone's axis, round the cone where along either other (slot.md,
   "On a cone's side").
-- Only holes, pockets, slots, bosses and posts go on a cone's side, for
-  now.
+- A rib (a fin up its slope, or round it) or a tab stands there as a post
+  does (rib.md, tab.md).
+- Only holes, pockets, slots, bosses, posts, ribs and tabs go on a cone's
+  side, for now.
 
 ## Concentric
 

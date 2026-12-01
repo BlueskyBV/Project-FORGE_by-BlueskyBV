@@ -73,13 +73,14 @@ def _on(b: Any, kind: str, angle: float | None = None, along: float | None = Non
              "hole": {"diameter": assumed("across", 3.0), "depth": assumed("deep", depth)},
              "tab": {"length": assumed("out", 6.0), "width": assumed("wide", 5.0), "thickness": assumed("thick", 2.0),
                      "thickness_along": {"choose": "x", "from": {"assumed": "across"}},
-                     "end": {"choose": "round", "from": {"assumed": "round"}}}}[kind]  # fmt: skip
+                     "end": {"choose": "round", "from": {"assumed": "round"}}},
+             "block": {"length": assumed("long", 6.0), "width": assumed("wide", 4.0), "height": assumed("tall", 3.0)}}[kind]  # fmt: skip
     place: dict[str, Any] = {}
     if angle is not None:
         place["angle"] = assumed("round", angle, "deg")
     if along is not None:
         place[axis] = {"offset": assumed("along", along)}
-    found = {"id": item or kind, "kind": kind, "words": cite(b, "boss" if kind == "tab" else kind),
+    found = {"id": item or kind, "kind": kind, "words": cite(b, "boss" if kind in ("tab", "block") else kind),
              "on": {"item": "cone", "face": "side"}, **sizes, **fields}  # fmt: skip
     if count is not None:
         place["pattern"] = {"circle": {"count": {"count": count, "from": {"assumed": "so many"}}}}
@@ -198,7 +199,8 @@ class WhatIsntBuiltYetOrDoesntFitIsSaid(unittest.TestCase):
     def test_each(self) -> None:
         through = {"through": True, "from": {"assumed": "through"}}
         for make, kind, words in (
-            (lambda b: [_cone(b), _on(b, "tab", 30.0)], "unable", "Forge cuts round holes, pockets and slots and stands bosses and posts"),
+            (lambda b: [_cone(b), _on(b, "block", 30.0)], "unable",
+             "Forge cuts round holes, pockets and slots and stands bosses, posts, ribs and tabs"),
             (lambda b: [_plate(b), _cone(b, 24.0, 8.0, 25.0, on="plate"), {**_on(b, "hole", 160.0, -6.0), "depth": through}],
              "unable", "would come out of its far side and go on through the end it stands on"),
             (lambda b: [_cone(b), {**_on(b, "boss"), "place": {"latitude": assumed("up", 30.0, "deg")}}], "fault",

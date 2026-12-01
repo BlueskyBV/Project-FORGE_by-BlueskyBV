@@ -10,7 +10,7 @@ from forge_numeric import vector as fv
 from forge_spec.draft import Item
 
 from forge_checks import rounds
-from forge_checks.csg import Node
+from forge_checks.csg import Inter, Node
 from forge_checks.items.oracle._shapes import (
     _axis,
     _box_edge,
@@ -21,12 +21,23 @@ from forge_checks.items.oracle._shapes import (
     _prism_of,
     _vec,
     box_chains,
+    cone_seen_upright,
     copy_axes,
     standing_box,
 )
 from forge_checks.items.oracle.protocol import OracleKind
-from forge_checks.place import Copy, Face, FlatFace, Hollow, Placed, RoundSide, in_axes
-from forge_checks.shapes import Prism, RoundRect
+from forge_checks.place import (
+    Copy,
+    Face,
+    FlatFace,
+    Hollow,
+    Placed,
+    RoundBall,
+    RoundCone,
+    RoundSide,
+    in_axes,
+)
+from forge_checks.shapes import Ball, Complement, Prism, RoundRect
 
 if TYPE_CHECKING:
     from forge_checks.oracle import _Making
@@ -70,6 +81,10 @@ def _round_end_tab(copy: Copy, item: Item, face: Face | None) -> Node:
     )
     u = np.asarray(copy.direction, dtype=float)
     bottom = -face.radius if isinstance(face, RoundSide) and face.outward else 0.0
+    if isinstance(face, RoundBall):  # from the plane through its centre (revision 28, step 4's twenty-ninth part)
+        bottom = -face.radius
+    elif isinstance(face, RoundCone):  # from as deep as its foot goes
+        bottom = -copy.foot
     span = length - bottom
     middle = np.asarray(copy.point) + u * (bottom + length) / 2
     r = width / 2
@@ -81,6 +96,10 @@ def _round_end_tab(copy: Copy, item: Item, face: Face | None) -> Node:
     prism = Prism(frame, section, -thickness / 2, thickness / 2)
     if isinstance(face, RoundSide):
         return _on_side(prism, face)
+    if isinstance(face, RoundBall):  # outside the ball, its foot following its curve
+        return Inter((prism, Complement(Ball(face.centre, face.radius))))
+    if isinstance(face, RoundCone):  # outside the cone as it sees it
+        return Inter((prism, Complement(cone_seen_upright(face, copy))))
     return prism
 
 

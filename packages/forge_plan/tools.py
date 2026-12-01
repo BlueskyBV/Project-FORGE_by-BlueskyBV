@@ -43,7 +43,7 @@ from forge_spec.geometry import (
 )
 from forge_spec.items.solve import SOLVE
 from forge_spec.outline import Shape
-from forge_spec.placement import Instance, Layout
+from forge_spec.placement import Instance, Layout, curved_named
 from forge_spec.values import Value
 
 from .errors import PlanError
@@ -643,8 +643,10 @@ def _on_ball(chain: Chain, ctx: Context, item: Item, copy: Instance, face: BallF
     from .moved import transform_params
 
     k = copy.index
+    if copy.face_axes is not None:  # what it runs along named by its axes there (revision 28, step 4's 29th part)
+        item = curved_named(item, copy.face_axes, face.up[1])
     prism, lo, hi = PLAN[item.kind].round_side_prism(chain, item, copy, face.radius)
-    if not PLAN[item.kind].box_like(item):
+    if PLAN[item.kind].round_section:
         # A round section turned an eighth about its own axis: a rod along an axis has its seam where the ball's runs.
         turned = Rigid.turn_about(copy.origin, copy.normal, 0.7071067811865476, 0.7071067811865476)
         prism = chain.step(f"{prism}.turned", "transform", transform_params(turned), item=item.id, inputs=(prism,))
@@ -672,7 +674,9 @@ def _on_cone(chain: Chain, ctx: Context, item: Item, copy: Instance, face: ConeF
 
     k = copy.index
     frame = face.frame
-    if PLAN[item.kind].box_like(item):
+    if copy.face_axes is not None:  # what it runs along named by its axes there (revision 28, step 4's 29th part)
+        item = curved_named(item, copy.face_axes, face.axis)
+    if not PLAN[item.kind].round_section:  # a post's, a rib's or a tab's box (a round-ended tab's too)
         assert copy.face_axes is not None
         halves, _ = PLAN[item.kind].section(item, copy.face_axes)
         along_half, far = halves[face.axis], fs.hypot(*halves.values())
@@ -682,7 +686,7 @@ def _on_cone(chain: Chain, ctx: Context, item: Item, copy: Instance, face: ConeF
     at = sum((copy.origin[i] - frame.origin[i]) * frame.n[i] for i in range(3)) - face.length / 2
     narrowest = min(face.radius_at(at - along_half * lean), face.radius_at(at + along_half * lean))
     prism, lo, hi = PLAN[item.kind].round_side_prism(chain, item, copy, 2 * cone_sag(face, narrowest, far))
-    if not PLAN[item.kind].box_like(item):
+    if PLAN[item.kind].round_section:
         # A round section turned an eighth about its own axis, its seam off the cone's (as on a ball).
         turned = Rigid.turn_about(copy.origin, copy.normal, 0.7071067811865476, 0.7071067811865476)
         prism = chain.step(f"{prism}.turned", "transform", transform_params(turned), item=item.id, inputs=(prism,))

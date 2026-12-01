@@ -60,6 +60,9 @@ class PlanKind:
     bottom_edges = False
     #: It goes into a round side (a hole).
     goes_round_side = False
+    #: Its section is round about its axis (a boss's): on a ball's surface or a cone's side, turned an eighth about it,
+    #: its seam off theirs (a box's, a rib's or a tab's, straight or round-ended, isn't).
+    round_section = False
     #: It is cut into a round side square to the plane touching it, its floor flat (a slot, a keyway, along its axis; a
     #: pocket: slot.md, pocket.md, "Round a side").
     flat_round = False

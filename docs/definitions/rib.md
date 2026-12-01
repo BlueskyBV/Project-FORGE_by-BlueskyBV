@@ -23,6 +23,18 @@ angles to `u` that `u` points to; inside a bore or a hollow, nearer `A` than
 the side's radius. Its
 cross-section is its `length` by `thickness` rectangle.
 
+On a ball's or a dome's surface, or a cone's side (V2-stage4b-0c.md 3.5,
+revision 28, step 4's twenty-ninth part), it stands as a post there does
+([place.md](place.md), "On a ball's surface", "On a cone's side"): placed
+by a `latitude` and an `angle` round the ball's pole (a position along the
+cone's axis and an `angle` round it), or a circle of them; as at the
+ball's pole (the cone's frame axis at or below its angle), then moved. Its
+foot is carried into the ball (the cone) and follows its curve, with no
+gap under it. `along` names the way it runs as round a side: the ball's
+pole's axis (the cone's), along its meridian (up its slope: a fin); either
+other axis, round the pole (the cone). Its far face and its sides from its
+point out take things as a post's there do.
+
 ## Fields
 
 ### `on`

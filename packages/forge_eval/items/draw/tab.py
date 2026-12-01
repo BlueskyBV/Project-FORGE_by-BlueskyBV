@@ -25,6 +25,8 @@ from forge_eval.items.draw.protocol import DrawKind
 class Tab(DrawKind):
     key = "tab"
     turnable = True
+    #: On a ball's surface or a cone's side, a post just drawn there now and then (revision 28, step 4's 29th part).
+    on_curved = True
     flat_weight = 1
     flat_rank = 6
 

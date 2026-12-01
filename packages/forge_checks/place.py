@@ -3093,8 +3093,8 @@ def _ball_copies(item: Item, ball: RoundBall, host: tuple[str, int, str], layout
     latitude and round its pole to its angle."""
     entry = _entry(item.kind)
     if not entry.goes_on_ball:
-        raise PlaceError(item.id, f"only holes, pockets, slots, bosses and posts go on a ball's surface, not a "
-                         f"{item.kind}")  # fmt: skip
+        raise PlaceError(item.id, f"only holes, pockets, slots, bosses, posts, ribs and tabs go on a ball's surface, "
+                         f"not a {item.kind}")  # fmt: skip
     place = _place(item)
     if place is not None and (place.turn is not None or place.concentric or place.axes):
         raise PlaceError(item.id, "on a ball's surface, a latitude and an angle round its pole only")
@@ -3119,8 +3119,8 @@ def _ball_copies(item: Item, ball: RoundBall, host: tuple[str, int, str], layout
     up = ball.up
     meridian, east = TURN_AXES[up[1]]  # its length round the pole (east at its point), its width along its meridian
     axes = (east, meridian)
-    drawn = _runs_round(item, axes, up[1])  # a slot's along its meridian, or round the pole (its 27th part)
-    reach = entry.footprint(item, layout.diameters, drawn).farthest((0.0, 0.0))
+    named = curved_named(item, axes, up[1])  # what runs along its meridian, or round the pole (its 27th, 29th parts)
+    reach = entry.footprint(named, layout.diameters, axes).farthest((0.0, 0.0))
     if reach >= ball.radius - TOL:
         raise PlaceError(item.id, "it is as wide as the ball it is on")
     if latitude - math.degrees(fs.asin(reach / ball.radius)) < ball.lowest - TOL:
@@ -3133,7 +3133,7 @@ def _ball_copies(item: Item, ball: RoundBall, host: tuple[str, int, str], layout
     # A cut of its own outline, its floor flat (a pocket's: revision 28, step 4's twenty-third part): its outline on
     # the plane touching the ball at its point, along its axes there, its floor that plane's, moved with it.
     floored = entry.taken and not entry.goes_on_curved
-    plane = FlatFace("plane", pole, up, axes, Outline.disc(ball.radius), Solid(_ball_plane_under(item, ball, layout, drawn)))
+    plane = FlatFace("plane", pole, up, axes, Outline.disc(ball.radius), Solid(_ball_plane_under(named, ball, layout, axes)))
     made = []
     for n, angle in enumerate(angles):
         index = first + n
@@ -3151,7 +3151,7 @@ def _ball_copies(item: Item, ball: RoundBall, host: tuple[str, int, str], layout
                 depth = _mm(item, "depth")
             copy = Copy(item.id, index, host, pole, frame.n, axes if floored else None, span=(0.0, depth))
         else:
-            copy = _standing(item, ball, host, index, pole, up, axes, layout)
+            copy = _standing(named, ball, host, index, pole, up, axes, layout)
         if abs(latitude - 90.0) > TOL or abs(math.remainder(angle, 360.0)) > TOL:
             down = Motion.about(frame.origin, frame.v, turn(90.0 - latitude))
             copy = _moved_copy(copy, Motion.about(frame.origin, frame.n, turn(angle)).after(down), layout)
@@ -3160,7 +3160,7 @@ def _ball_copies(item: Item, ball: RoundBall, host: tuple[str, int, str], layout
             first_way, second_way = unit("+" + axes[0]), unit("+" + axes[1])
             if frame_of is not None:
                 first_way, second_way = frame_of.vector(first_way), frame_of.vector(second_way)
-            copy = _with_depth(copy, _next_outlined(item, entry.footprint(item, layout.diameters, drawn), first_way,
+            copy = _with_depth(copy, _next_outlined(item, entry.footprint(named, layout.diameters, axes), first_way,
                                                     second_way, copy.point, copy.direction, layout))  # fmt: skip
         elif entry.taken and isinstance(end_of(item), ThroughNext) and not layout.upright:  # upright: where moved to
             copy = _with_depth(copy, _next_round(item, copy.point, copy.direction, layout.diameters[item.id] / 2,
@@ -3175,7 +3175,7 @@ def _ball_copies(item: Item, ball: RoundBall, host: tuple[str, int, str], layout
             # step 4).
             copy = _with_depth(copy, _through_standing_dome(item, ball, host, copy, reach, layout))
         if floored and copy.span is not None:  # its floor, made at the pole as deep as it goes, moved with it
-            mouth = entry.footprint(item, layout.diameters, drawn).moved(*plane.frame.plane(pole))  # where it is on it
+            mouth = entry.footprint(named, layout.diameters, axes).moved(*plane.frame.plane(pole))  # where it is on it
             entry.after_cut(item, plane, index, pole, mouth, copy.span[1], layout)
             floor = layout.faces.get((item.id, index), {}).get("bottom")
             if isinstance(floor, FlatFace) and floor.axes != FLAT_AXES[up[1]]:
@@ -3191,15 +3191,20 @@ def _ball_copies(item: Item, ball: RoundBall, host: tuple[str, int, str], layout
     return made
 
 
-def _runs_round(item: Item, axes: tuple[str, str], axis: str) -> tuple[str, str]:
-    """The axes an outline on a ball's surface or a cone's side is drawn along, its first round the pole (the cone) and
-    its second along its meridian (up its slope), ``axes``, named for what runs along one of them (a slot's ``along``:
-    slot.md, "On a ball's surface"): along the host's own axis (``axis``: the ball's pole's, the cone's), along the
-    second; along either other, round it, along the first, named by it, as round a side."""
-    runs = _choice(item, "along")
-    if runs is None:
-        return axes
-    return (runs, axis) if runs != axis else (axes[0], axis)
+def curved_named(item: Item, axes: tuple[str, str], axis: str) -> Item:
+    """An item on a ball's surface or a cone's side as the judge reads it there: what it runs along (a slot's or a
+    rib's ``along``, a tab's ``thickness_along``: slot.md, rib.md, tab.md) named by ``axes``, its copy's own, the first
+    round the pole (the cone) and the second along its meridian (up its slope). The host's own axis (``axis``: the
+    ball's pole's, the cone's) names the second; either other axis, the first, as round a side (revision 28, step 4's
+    twenty-seventh and twenty-ninth parts)."""
+    fields = dict(item.fields)
+    for name in ("along", "thickness_along"):
+        chosen = fields.get(name)
+        if isinstance(chosen, Choice):
+            named = axes[1] if chosen.value == axis else axes[0]
+            if named != chosen.value:
+                fields[name] = replace(chosen, value=named)
+    return item if fields == item.fields else replace(item, fields=fields)
 
 
 def _seen_swapped(outline: Outline) -> Outline:
@@ -3265,8 +3270,8 @@ def _cone_copies(item: Item, cone: RoundCone, host: tuple[str, int, str], layout
     with the side's slope about its way round and turned about the axis by the rest."""
     entry = _entry(item.kind)
     if not entry.goes_on_cone:
-        raise PlaceError(item.id, f"only holes, pockets, slots, bosses and posts go on a cone's side, not a "
-                         f"{item.kind}")  # fmt: skip
+        raise PlaceError(item.id, f"only holes, pockets, slots, bosses, posts, ribs and tabs go on a cone's side, not "
+                         f"a {item.kind}")  # fmt: skip
     # A cut of its own outline, its floor flat (a pocket's: revision 28, step 4's twenty-fourth part): placed as what
     # stands there is, cut in as into the plane square to the radius at the frame axis, then leaned and turned.
     floored = entry.taken and not entry.goes_on_curved
@@ -3303,8 +3308,8 @@ def _cone_copies(item: Item, cone: RoundCone, host: tuple[str, int, str], layout
         up = direction_of(frame.u)
         assert up is not None
         axes = (next(a for a in "xyz" if a not in (up[1], axis)), axis)
-        reach = _footprint(item, layout.diameters, _runs_round(item, axes, axis)).half[1]
-        far = _footprint(item, layout.diameters, _runs_round(item, axes, axis)).farthest((0.0, 0.0))
+        reach = _footprint(curved_named(item, axes, axis), layout.diameters, axes).half[1]
+        far = _footprint(curved_named(item, axes, axis), layout.diameters, axes).farthest((0.0, 0.0))
     reach_along = reach * lc  # up and down its slope, so far along its axis
     along = _anchor(item, positions.get(axis), cone.length / 2, (-reach_along, reach_along))
     if abs(along) + reach_along > cone.length / 2 + TOL:
@@ -3347,11 +3352,11 @@ def _cone_copies(item: Item, cone: RoundCone, host: tuple[str, int, str], layout
             copy = Copy(item.id, index, host, upright.origin, radial, axes, span=(0.0, depth))
             plane = FlatFace("plane", upright.origin, up, axes, Outline.disc(cone.radius_at(along)),
                              Solid(cone.material))  # fmt: skip
-            mouth = _footprint(item, layout.diameters, _runs_round(item, axes, axis)).moved(
+            mouth = _footprint(curved_named(item, axes, axis), layout.diameters, axes).moved(
                 *plane.frame.plane(upright.origin))
             entry.after_cut(item, plane, index, upright.origin, mouth, depth, layout)
         else:
-            copy = _standing(item, cone, host, index, upright.origin, up, axes, layout)
+            copy = _standing(curved_named(item, axes, axis), cone, host, index, upright.origin, up, axes, layout)
         motion: Motion | None = None
         if abs(ls) > TOL:  # leaned with the slope, about its way round, from the radius to the normal
             motion = Motion.about(upright.origin, upright.u, (lc, ls))
@@ -3363,7 +3368,7 @@ def _cone_copies(item: Item, cone: RoundCone, host: tuple[str, int, str], layout
             first_way, second_way = unit("+" + axes[0]), unit("+" + axes[1])
             if motion is not None:
                 first_way, second_way = motion.vector(first_way), motion.vector(second_way)
-            copy = _with_depth(copy, _next_outlined(item, _footprint(item, layout.diameters, _runs_round(item, axes, axis)),
+            copy = _with_depth(copy, _next_outlined(item, _footprint(curved_named(item, axes, axis), layout.diameters, axes),
                                                     first_way, second_way, copy.point, copy.direction, layout))  # fmt: skip
         made.append(copy)
     return made

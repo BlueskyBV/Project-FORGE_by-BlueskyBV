@@ -16,6 +16,8 @@ from forge_eval.items.draw.protocol import DrawKind
 class Rib(DrawKind):
     key = "rib"
     turnable = True
+    #: On a ball's surface or a cone's side, a post just drawn there now and then (revision 28, step 4's 29th part).
+    on_curved = True
     new_weight = 2
     new_rank = 0
     stand_height = "height"

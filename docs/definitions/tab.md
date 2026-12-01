@@ -32,6 +32,16 @@ the side's radius.
 Its cross-section is its `thickness` by `width` rectangle, and its far end
 is shaped as above.
 
+On a ball's or a dome's surface, or a cone's side (V2-stage4b-0c.md 3.5,
+revision 28, step 4's twenty-ninth part), it stands as a post there does
+([place.md](place.md), "On a ball's surface", "On a cone's side"), its
+foot carried into the ball (the cone) and following its curve, its far end
+square or round. `thickness_along` names the way its thickness runs as
+round a side: the ball's pole's axis (the cone's), along its meridian (up
+its slope); either other axis, round the pole (the cone). A square end's
+far face and its sides from its point out take things as a post's there
+do; a round end there takes nothing, for now.
+
 ## Fields
 
 ### `on`

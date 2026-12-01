@@ -88,6 +88,13 @@ def _tab(item: Item, base: Vec, up: str, axes: tuple[str, str], key: tuple[str, 
 class Tab(SolveKind):
     key = "tab"
 
+    @property
+    def on_ball(self) -> bool:
+        """On a ball's surface, or a cone's side, as a post there (rib.md, tab.md; V2-stage4b-0c.md 3.5, revision 28,
+        step 4's twenty-ninth part): what it runs along the ball's pole's axis (the cone's), along its meridian (up its
+        slope); along either other, round it."""
+        return True
+
     rises_by = ("length",)
 
     def outline_fields(
