@@ -67,8 +67,11 @@ position or by number.
 - A rounding (a bevel) is made after what is on the faces either side of
   its edges: a hole's mouth, or what stands there, within its size of an
   edge it rounds would be run into, and the round wouldn't be one (on a
-  face square to a rounded edge, within the corner it rounds). You are
-  asked: further from the edge, or a smaller rounding. (A block's faces; a
+  face square to a rounded edge, within the corner it rounds); so would
+  what stands there wider than the face, over the edge. You are
+  asked: further from the edge, or a smaller rounding. An item moved with
+  what it stands on (on a ball, a cone or a side, or on a turned or leaning
+  item's face) is asked about so as it stands upright. (A block's faces; a
   cylinder's and a cone's ends and sides; a boss's end and side, a post's,
   a rib's and a tab's faces, a tube's ends, their rims round its side and
   its bore: V2-stage4b-0c.md 3.5, revision 28, step 4's fiftieth part.)

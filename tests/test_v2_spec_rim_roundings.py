@@ -157,6 +157,42 @@ NEAR_EDGES: dict[str, Any] = {
 }
 
 
+
+def _post_on(b: Any, on: str, face: str, place: dict[str, Any]) -> dict[str, Any]:
+    return {"id": "p", "kind": "post", "words": cite(b, "post"), "length": assumed("long", 4.0),
+            "width": assumed("wide", 4.0), "height": assumed("high", 4.0), "on": {"item": on, "face": face},
+            "place": place}  # fmt: skip
+
+
+def _tube_on_post(b: Any, face: str, across: float) -> dict[str, Any]:
+    return {"id": "t", "kind": "tube", "words": cite(b, "tube"), "outer_diameter": assumed("across", across),
+            "inner_diameter": assumed("across", across / 2), "length": assumed("long", 3.0),
+            "on": {"item": "p", "face": face}, "place": _at()}  # fmt: skip
+
+
+#: What stands over a post's rounded edge, wider than its side (revision 28, step 4's fifty-second part), or on a
+#: post moved with a ball it stands on: asked about, or (None) not.
+OVER_EDGES: dict[str, tuple[Any, str | None]] = {
+    "a tube on a post's side wider than it, its vertical edges rounded": (
+        lambda b: [_block(b), _post_on(b, "b", "+z", _at()), _tube_on_post(b, "+x", 6.0),
+                   _round(b, "g", "p", 0.5, which="vertical")],
+        "t copy 1 on p's +x face is within 0.5 mm of an edge that g rounds"),
+    "its top edges rounded, the tube over them too": (
+        lambda b: [_block(b), _post_on(b, "b", "+z", _at()), _tube_on_post(b, "+x", 6.0),
+                   _round(b, "g", "p", 0.5)],
+        "t copy 1 on p's +x face is within 0.5 mm of an edge that g rounds"),
+    "a tube on its top within it, its vertical edges rounded": (
+        lambda b: [_block(b), _post_on(b, "b", "+z", _at()), _tube_on_post(b, "+z", 2.0),
+                   _round(b, "g", "p", 0.5, which="vertical")], None),
+    "a hole near a rounded vertical edge of a post on a ball": (
+        lambda b: [{"id": "s", "kind": "sphere", "words": cite(b, "rod"), "diameter": assumed("across", 30.0),
+                    "portion": {"choose": "upper_half", "from": SO}},
+                   _post_on(b, "s", "surface", {"latitude": assumed("up", 50.0, "deg"),
+                                                "angle": assumed("round", 30.0, "deg")}),
+                   _hole(b, "h", 1.0, _at(1.2), on="p", face="+x"), _round(b, "g", "p", 0.5, which="vertical")],
+        "h copy 1 on p's +x face is within 0.5 mm of an edge that g rounds"),
+}
+
 def _report(make: Any) -> Any:
     from forge_spec.checks import check_draft
     from forge_spec.words import number_words
@@ -174,6 +210,15 @@ class Asked(unittest.TestCase):
                     self.assertEqual(found, [])
                 else:
                     self.assertTrue(any(said in m and "would run" in m for m in found), found)
+
+    def test_over_a_post_s_rounded_edges(self) -> None:
+        for name, (make, said) in OVER_EDGES.items():
+            with self.subTest(name):
+                found = [p.message for p in _report(make).problems]
+                if said is None:
+                    self.assertEqual(found, [])
+                else:
+                    self.assertTrue(any(said in m for m in found), found)
 
     def test_near_a_boss_s_a_post_s_or_a_tube_s_rounded_edges(self) -> None:
         for name, make in NEAR_EDGES.items():

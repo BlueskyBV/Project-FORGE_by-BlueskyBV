@@ -396,6 +396,9 @@ class FlatFace:
     #: motion that takes its item as it would stand upright onto the part. Its ``normal``, ``axes`` and ``turn`` are
     #: then its own there (its ``centre`` is the part's): it is placed on as that upright face is, and moved so.
     local: Rigid | None = None
+    #: A pocket's floor: walls rise round its edges (what stands on it lies within them: frame.md), turned with its
+    #: pocket or moved round a side too.
+    walled: bool = False
 
     @property
     def sources(self) -> tuple[Source, ...]:

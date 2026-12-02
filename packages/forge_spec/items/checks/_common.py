@@ -20,6 +20,7 @@ from forge_spec.geometry import (
     BallFace,
     ConeFace,
     FlatFace,
+    Footprint,
     SideFace,
     bbox,
     disc,
@@ -172,6 +173,7 @@ def joint_buried(spec: PartSpec, item: Item, target: Item, meets: str | None, la
     from forge_spec.items.solve._common import _item_values
     from forge_spec.placement import (
         _covered,
+        _in_a_cut,
         _inside_body,
         _outline_fields,
         _place_values,
@@ -185,8 +187,8 @@ def joint_buried(spec: PartSpec, item: Item, target: Item, meets: str | None, la
     bodies = [b for b in spec.items if b.id not in (standing.id, host.id) and _solid(b)]
     for copy in layout.instances.get(standing.id) or []:
         face = layout.faces.get((copy.host[0], copy.host[1]), {}).get(copy.host[2]) if copy.host else None
-        if not isinstance(face, FlatFace) or face.local is not None:
-            continue
+        if not isinstance(face, FlatFace) or face.local is not None or _in_a_cut(copy, layout):
+            continue  # in a cut's room (on a pocket's floor), which the bodies' own material doesn't leave
         here = face.frame.on(copy.origin)
         parts: list[Part] = list(_covered(standing, layout, face))
         corners = [face.frame.at(here[0] + p.centre[0] + s1 * p.half[0], here[1] + p.centre[1] + s2 * p.half[1])
@@ -480,16 +482,20 @@ def reached_into(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, size:
     from forge_spec.placement import _covered, _footing, _place_values, turned_outline
 
     copies = layout.instances.get(target.id) or []
+    shown = size
     size += 0.0 if bevel else 2 * EPS  # a round's band, touched, is reached into
     for copy in copies:
-        k = max(range(3), key=lambda i: abs(copy.normal[i]))
-        rising = copy.normal[k] > 0  # its -end at the smaller coordinate along its axis
+        # Moved with what it stands on (a ball, a cone, a side, a turned or leaning item's face), as it is upright:
+        # its faces, and what is on them (revision 28, step 4's fifty-second part).
+        normal = (copy.local or copy).normal
+        k = max(range(3), key=lambda i: abs(normal[i]))
+        rising = normal[k] > 0  # its -end at the smaller coordinate along its axis
         pairs = edges_of(target.kind, edges.which, ("+" if rising else "-") + "xyz"[k])
-        faces = layout.faces.get((target.id, copy.index), {})
-        side = next((f for f in faces.values() if isinstance(f, ConeFace) and f.local is None), None)
+        faces = {name: found.upright() for name, found in layout.faces.get((target.id, copy.index), {}).items()}
+        side = next((f for f in faces.values() if isinstance(f, ConeFace)), None)
         for name, face in faces.items():
             ends = [a if b == name else b for a, b in pairs if name in (a, b)]
-            if isinstance(face, (SideFace, ConeFace)) and face.local is None and ends:
+            if isinstance(face, (SideFace, ConeFace)) and ends:
                 if isinstance(face, SideFace) and not face.outward:
                     continue
                 axis = "xyz".index(face.axis)
@@ -499,9 +505,10 @@ def reached_into(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, size:
                     band = _cone_band(face, at_start, size, bevel)[1] if isinstance(face, ConeFace) else size
                     low, high = (low + band, high) if at_start else (low, high - band)
                 for other in spec.items:
-                    for inst in layout.instances.get(other.id) or []:
-                        if inst.host != (target.id, copy.index, name):
+                    for moved in layout.instances.get(other.id) or []:
+                        if moved.host != (target.id, copy.index, name):
                             continue
+                        inst = moved.local or moved
                         if inst.lo is not None and inst.hi is not None:  # what stands round it: its box along it
                             first, last = inst.lo[axis], inst.hi[axis]
                         else:  # a cut: its outline along it (a cone's: along its slope, seen along its axis)
@@ -514,10 +521,10 @@ def reached_into(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, size:
                             where = other.get("place")
                             along_values = [p.distance for a, p in where.axes.items() if a == face.axis] if isinstance(
                                 where, Place) else []  # fmt: skip
-                            _asked(item, other, inst.index, target, name, size, bevel, at, c, along_values)  # not round it
+                            _asked(item, other, inst.index, target, name, shown, bevel, at, c, along_values)  # not round it
                             break
                 continue
-            if not isinstance(face, FlatFace) or face.local is not None or face.turn != 0.0:
+            if not isinstance(face, FlatFace) or face.turn != 0.0:
                 continue
             band = size
             if side is not None and face.shape == "disc" and ends:  # a cone's end: as far in as the round meets it
@@ -528,9 +535,10 @@ def reached_into(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, size:
                 continue
             rounded, middle = found
             for other in spec.items:
-                for inst in layout.instances.get(other.id) or []:
-                    if inst.host != (target.id, copy.index, name):
+                for moved in layout.instances.get(other.id) or []:
+                    if moved.host != (target.id, copy.index, name):
                         continue
+                    inst = moved.local or moved
                     footing = _footing(other)
                     turned = turned_outline(other, layout, face.axes)
                     footprint = turned if turned is not None else footing if footing is not None else _covered(
@@ -539,10 +547,40 @@ def reached_into(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, size:
                         continue
                     p1, p2 = face.frame.on(inst.origin)
                     cut = SOLVE[other.kind].cut
-                    if face.holds(footprint, (p1, p2), cut=cut) and not rounded.holds(
-                            footprint, (p1 - middle[0], p2 - middle[1]), cut=cut):  # fmt: skip
-                        _asked(item, other, inst.index, target, name, size, bevel, at, c, _place_values(other))
+                    on = face.holds(footprint, (p1, p2), cut=cut)
+                    if (on and not rounded.holds(footprint, (p1 - middle[0], p2 - middle[1]), cut=cut)) or (
+                            not on and _over_rounded_side(face, rounded, middle, footprint, (p1, p2))):  # fmt: skip
+                        _asked(item, other, inst.index, target, name, shown, bevel, at, c, _place_values(other))
                         break
+
+
+def _over_rounded_side(face: FlatFace, rounded: FlatFace, middle: tuple[float, float], footprint: Footprint,
+                       at: tuple[float, float]) -> bool:  # fmt: skip
+    """Whether what overhangs a rectangular face lies over a side of it a rounding takes in (where the face as the
+    rounding leaves it, ``rounded`` about ``middle``, stops short of it): over the edge it rounds, joined there, the
+    round would run into it (a tube on a post's side, wider than it, its vertical edges rounded: a fuzz's,
+    OpenCascade's solid invalid). What overhangs only sides not rounded is left."""
+    if face.shape != "rect":
+        return False
+    shapes = ([footprint.moved(*at)] if isinstance(footprint, Shape) else
+              [(Shape.disc((q.centre[0] + at[0], q.centre[1] + at[1]), q.half[0]) if q.disc else
+                Shape.rect((q.centre[0] + at[0], q.centre[1] + at[1]), q.half)) for q in footprint])  # fmt: skip
+    far = max(face.half) + max(max(abs(b) for b in shape.box()[k]) for shape in shapes for k in (0, 1))
+    for k in (0, 1):
+        o = 1 - k
+        for sign in (1.0, -1.0):
+            inner = middle[k] + sign * rounded.half[k]
+            if sign * inner >= face.half[k] - EPS:
+                continue  # this side isn't taken in
+            lo, hi = sorted((inner, sign * far))
+            half = [0.0, 0.0]
+            centre = [0.0, 0.0]
+            half[k], centre[k] = (hi - lo) / 2, (hi + lo) / 2
+            half[o], centre[o] = face.half[o], 0.0
+            strip = Shape.rect((centre[0], centre[1]), (half[0], half[1]))
+            if any(shapes_overlap(strip, shape) for shape in shapes):
+                return True
+    return False
 
 
 def rim_reached_into(spec: PartSpec, item: Item, target: Item, size: float, bevel: bool, layout: Layout, at: str,

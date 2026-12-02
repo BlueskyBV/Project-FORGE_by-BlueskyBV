@@ -1505,7 +1505,11 @@ the production form of stage 2's detection harness (`tests/v2_detection.py`).
   field whose faces aren't on the part's surface as the spec has it,
   inside the part or pressed against another item's (a divider flush with
   a box's walls, a bar's ends in the balls on them, a top under what stands
-  on it): built otherwise, such a face changes the surface only where it
+  on it), or taken away by another cut or filled by another body (a slot's
+  side in a round pocket as deep, a tube's bore filled by the copy beside
+  it: any face a check measures, found so before the check is made, a round
+  one over three of the 24 turns it is tried at, at least): built
+  otherwise, such a face changes the surface only where it
   comes out of the material, a surface the spec doesn't have, and face
   accounting holds every point of the surface both ways; built otherwise
   and still inside, the part is the same. It is held by face accounting.

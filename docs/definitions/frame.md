@@ -124,10 +124,10 @@ tab, a rib, a region):
   it is joined by can't be used.
 
 A body may overhang the face it stands on, as a bolt's head overhangs its
-shank, but it must meet the face; on a pocket's floor or a hollow's inside,
-whose edges are walls, it lies wholly on the face, its flat sides flush with
-a wall at most, or it would run into them (V2-stage4b-0c.md 3.5, revision
-28, step 4's forty-eighth part). A standing feature must lie wholly on the
+shank, but it must meet the face; on a pocket's floor (turned with its
+pocket too) or a hollow's inside, whose edges are walls, it lies wholly on
+the face, its flat sides flush with a wall at most, or it would run into
+them (V2-stage4b-0c.md 3.5, revision 28, step 4's forty-eighth part). A standing feature must lie wholly on the
 face. A whole ball standing on a face is centred on the point, half sunk into
 what it stands on.
 
@@ -172,6 +172,13 @@ would leave a hollow sealed in the part (or open only from the far side).
 Forge asks: cut it into the face of what covers it, or on out through it.
 What is made after a cut and covers its mouth is a lid, as drafted: the
 hollow sealed under it is made so.
+
+Cuts in one face may meet: what each takes away is taken away, and where
+one's wall lies in the other's mouth, as deep or deeper, that wall isn't
+made (a slot's side in a round pocket as deep, a keyway's end in another
+in a bore). A cut wholly within another's mouth on the same face, no
+deeper, is nowhere on the part: Forge asks (V2-stage4b-0c.md 3.5, revision
+28, step 4's fifty-second part).
 
 What sinks into the face it stands on (a whole ball, half sunk into it),
 over a cut made there before it where its foot meets the cut's mouth, fills

@@ -105,6 +105,7 @@ from .kinds.position import (
     BallCentre,
     Centre,
     ConeRim,
+    Corner,
     Hub,
     Mean,
     Middle,
@@ -219,6 +220,33 @@ def _between(low: Ref | str, high: Ref | str) -> tuple[Ref | str, Ref | str, Ref
     return low, high, Middle(far, low)
 
 
+
+def _surfaces_of(target: object) -> list[Plane | Round | Ball | Cone]:
+    """The faces of the spec a check measures, or locates, however it is built of them: flat walls with an outline of
+    their own (a cut's walls, a box's sides: :class:`Plane` with a rectangle), round surfaces, balls and cones."""
+    if isinstance(target, Plane):
+        return [target] if target.half is not None else []
+    if isinstance(target, (Round, Ball, Cone)):
+        return [target]
+    if isinstance(target, (Between, Middle, Corner)):
+        return [*_surfaces_of(target.a), *_surfaces_of(target.b)]
+    if isinstance(target, Position):
+        return [*_surfaces_of(target.reference), *_surfaces_of(target.item)]
+    if isinstance(target, Spot):
+        return [*_surfaces_of(target.first), *_surfaces_of(target.second)]
+    if isinstance(target, (Mean, Hub, Copies)):
+        return [face for each in target.each for face in _surfaces_of(each)]
+    if isinstance(target, (Turns, Pitches, Circle)):  # each copy's, and a hub round a side's
+        hub = [target.hub] if isinstance(target, Turns) and target.hub is not None else []
+        return [face for each in (*target.copies, *hub) for face in _surfaces_of(each)]
+    if isinstance(target, (RoundEdge, Centre)):
+        return _surfaces_of(target.round)
+    if isinstance(target, BallCentre):
+        return [target.ball]
+    if isinstance(target, ConeRim):
+        return [target.cone]
+    return []
+
 @dataclass
 class _Compiler:
     spec: PartSpec
@@ -232,6 +260,8 @@ class _Compiler:
     _seen: dict[tuple[Plane, tuple[float, float] | None], bool] = field(
         default_factory=dict
     )
+    #: What :meth:`_on_surface` has found of round surfaces, balls and cones.
+    _seen_curved: dict[Round | Ball | Cone, bool] = field(default_factory=dict)
     #: By item, each leaf its place names along the face's axes as the frame names them, and its own name for it (an
     #: item placed along the face's own u and v, place.md): what checks and notes are named.
     _named: dict[str, dict[str, str]] = field(default_factory=dict)
@@ -253,6 +283,13 @@ class _Compiler:
             "bounded": VerificationClass.BOUNDED,
             "constrained": VerificationClass.CONSTRAINED,
         }[KINDS[item.kind].verification]
+        if any(not self._on_surface(surface) for surface in _surfaces_of(target)):
+            # A face it is measured by nowhere on the part's surface, as the spec has the part: another cut takes it
+            # all (a slot's side in a round pocket as deep, a pocket's end in one it crosses), or a body fills it (a
+            # tube's bore filled by the copy beside it): V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-second
+            # part. Face accounting holds the surface.
+            self.skip(item, name, Buried("a face it is measured by isn't on the part's surface"))
+            return
         name = self._named.get(item.id, {}).get(name, name)
         at = f"{item.id}/{name}" + ("" if copy is None else f"/{copy}")
         again = sum(1 for c in self.checks if c.id == at or c.id.startswith(at + "."))
@@ -329,6 +366,31 @@ class _Compiler:
             if np.any(ahead & behind):
                 return True
         return False
+
+    def _on_surface(self, surface: Plane | Round | Ball | Cone) -> bool:
+        """Whether any of a face of the spec is on the part's surface (:meth:`seen`, :meth:`seen_round`,
+        :meth:`seen_ball`, :meth:`seen_cone`), each asked once."""
+        if isinstance(surface, Plane):
+            return self.seen(surface)
+        if surface not in self._seen_curved:
+            self._seen_curved[surface] = (self._round_left(surface) if isinstance(surface, Round) else
+                                          self.seen_ball(surface) if isinstance(surface, Ball) else
+                                          self.seen_cone(surface))  # fmt: skip
+        return self._seen_curved[surface]
+
+    def _round_left(self, surface: Round) -> bool:
+        """Whether a round surface of the spec is on the part's surface over some of its turn round, as :meth:`seen_round`
+        tries it: at three of its 24 turns at least. A round end lying along another cut's walls (two keyways in a bore
+        as wide, one's end in the other) is on it only at its two edges, the lines where it meets them: there is none
+        of it to measure (a fuzz's)."""
+        w, e1, e2 = basis(surface.axis)
+        turns = np.linspace(0.0, 2 * math.pi, 24, endpoint=False)
+        along = np.linspace(surface.start, surface.end, 11)[1:-1]
+        a, t = np.meshgrid(along, turns)
+        points = (_v(surface.centre) + a.reshape(-1, 1) * w
+                  + surface.radius * (fv.cos(t).reshape(-1, 1) * e1 + fv.sin(t).reshape(-1, 1) * e2))  # fmt: skip
+        on = (self.part.classify(points) == Side.ON).reshape(t.shape)
+        return int(np.count_nonzero(on.any(axis=1))) >= 3
 
     def seen_round(self, surface: Round) -> bool:
         """Whether any of the spec's round surface is on the part's surface: tried every 15 degrees round it, at nine places along it."""

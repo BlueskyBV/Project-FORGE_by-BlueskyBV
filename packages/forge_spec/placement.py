@@ -1202,7 +1202,7 @@ def _check_fits(item: Item, face: FlatFace, positions: Sequence[tuple[float, flo
         # A pocket's floor, or a hollow's inside, has walls at its edges (revision 28, step 4's forty-eighth part): a
         # body standing on it overhangs none of them, or it would run into them (a block on a pocket's floor wider than
         # it filled the pocket, which the part then hadn't: a fuzz's).
-        walled = face.less is not None or face.name.startswith("inner ")
+        walled = face.walled or face.less is not None or face.name.startswith("inner ")
         for n, (p1, p2) in enumerate(positions):
             if not face.meets(footing if footing is not None else parts, (p1, p2)):
                 layout.problem("question", at,
@@ -3648,6 +3648,23 @@ def _inside_body(item: Item, copy: Instance, p: Vec, layout: Layout) -> bool:
     return EPS < t < height[0] - EPS and outline.inside(at) and outline.distance(at) > EPS
 
 
+def _in_a_cut(copy: Instance, layout: Layout) -> bool:
+    """Whether a copy is on a cut's face, or on what stands on one (a hole into a boss on a pocket's floor): in the
+    cut's room, which the bodies' own material, read alone (:func:`_inside_body`), doesn't leave."""
+    seen = 0
+    while copy.host is not None and seen < 64:
+        owner = layout.items.get(copy.host[0])
+        if owner is None:
+            return False
+        if SOLVE[owner.kind].cut:
+            return True
+        copies = layout.instances.get(owner.id) or []
+        if copy.host[1] >= len(copies):
+            return False
+        copy, seen = copies[copy.host[1]], seen + 1
+    return False
+
+
 def _check_buried(spec: PartSpec, layout: Layout) -> None:
     """What is on a face where the face lies inside another body (a copy of the same, or another, standing elsewhere):
     standing there all within that body (its foot and as far out as it reaches, along its way), it would be lost in
@@ -3663,8 +3680,9 @@ def _check_buried(spec: PartSpec, layout: Layout) -> None:
             continue
         cut = SOLVE[item.kind].cut
         for copy in layout.instances.get(item.id, []):
-            # A cut's face (a pocket's floor) has the cut's own room in front of it, inside the body it is cut into.
-            if copy.host is None or SOLVE[layout.items[copy.host[0]].kind].cut:
+            # A cut's face (a pocket's floor), and what stands on one, have the cut's own room round them, inside the
+            # body it is cut into.
+            if copy.host is None or _in_a_cut(copy, layout):
                 continue
             n, o = copy.normal, copy.origin
             points = [(o[0] + _OUT * n[0], o[1] + _OUT * n[1], o[2] + _OUT * n[2])]
@@ -4430,7 +4448,54 @@ def _check_over_openings(item: Item, copy: Instance, face: FlatFace, host: tuple
         _check_mouth_covered(item, copy, here, found, cuts, layout, at)
         if not cuts and SOLVE[item.kind].sinks(item):
             _check_sunk_fills(item, copy, here, found, layout, at)
+        if cuts:
+            _check_cut_within(item, copy, here, found, layout, at)
     found.add(here, cuts)
+
+
+def _cut_reach(item: Item, copy: Instance, layout: Layout) -> float | None:
+    """How deep a cut goes in from its face, square to it: its depth, or right through the material under it (as deep
+    as any); None where that isn't known here (leaning, out of its face, or through the next face not yet found)."""
+    if copy.direction is not None or copy.out:
+        return None
+    end = end_of(item)
+    if isinstance(end, ThroughAll) and not isinstance(end, (ThroughEverything, ThroughNext)):
+        return math.inf
+    return cut_depth(item, copy, layout)
+
+
+def _check_cut_within(item: Item, copy: Instance, here: _Print, found: _Footprints, layout: Layout, at: str) -> None:
+    """A cut whose mouth lies wholly within another's on the same face, the other as deep or deeper, made before it
+    or after: it is nowhere on the part, all of it the other's (made after, it removes nothing; made before, the
+    other takes it all away). Asked about, with the values that put them there: deeper, or elsewhere (a fuzz's hole
+    within a round pocket's mouth, the pocket deeper, refused; a pocket within one as deep, its sizes nowhere to
+    measure)."""
+    mine = _cut_reach(item, copy, layout)
+    if mine is None:
+        return
+    for other in found.cuts:
+        if other.item == item.id:
+            continue  # copies of one item: held apart (_check_overlaps)
+        owner = layout.items[other.item]
+        placed = layout.instances.get(other.item) or []
+        if other.index >= len(placed):
+            continue
+        theirs = _cut_reach(owner, placed[other.index], layout)
+        if theirs is None:
+            continue
+        if theirs >= mine - EPS and _boxed(here, other) and _print_within(here, other):
+            inner, outer = (item, here), (owner, other)
+        elif mine >= theirs - EPS and _boxed(other, here) and _print_within(other, here):
+            inner, outer = (owner, other), (item, here)
+        else:
+            continue
+        values = [*_item_values(item, *_outline_fields(item)), *_place_values(item), item.get("depth"),
+                  *_item_values(owner, *_outline_fields(owner)), *_place_values(owner), owner.get("depth")]  # fmt: skip
+        layout.problem("question", at,
+                       f"{inner[0].id} copy {inner[1].index + 1} lies wholly within the mouth of {outer[0].id} copy "
+                       f"{outer[1].index + 1}, on the same face and no deeper: it is nowhere on the part, all of it "
+                       f"{outer[0].id}'s. Should it go deeper, or lie elsewhere?", values)  # fmt: skip
+        return
 
 
 def _print_shapes(p: _Print) -> list[Shape]:

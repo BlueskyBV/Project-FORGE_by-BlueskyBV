@@ -5224,6 +5224,65 @@ each designed when it is reached:
    rim rounded 0.3, said).
    `.github/test_seconds.txt`: the new file estimated.
 
+52. *Cuts that overlap, and bodies that fill another's bore; a cut wholly
+   within another's mouth; what stands on a turned pocket's floor within
+   its walls; what stands over a rounded edge (designed and built 2
+   December 2026).* A broad fuzz of the
+   solver and the judge (400 parts more, built and graded) found parts
+   built as the spec has them whose faces the judge measured a size by
+   weren't there, and failed: a slot's side in a round pocket as deep, a
+   keyway's end in another as wide in a tube's bore, the bores of tubes in
+   a grid filled by the copies beside them (and, written for its tests, a
+   pocket's end in a round pocket it crosses). What is cut is cut, and what
+   stands joins: such a face is nowhere on the part's surface. The judge
+   now finds whether each face a check measures or locates is on the part's
+   surface as the spec has it before it makes the check (`_surfaces_of`,
+   `_on_surface`: a wall's own rectangle as `seen` tries it, a round
+   surface over three of the 24 turns `seen_round` tries it at, at least,
+   a ball, a cone), and where one isn't, gives the field no check of its own
+   there, face accounting holding the surface (`Buried`), as for a box's
+   side inside another (V2-stage4.md, 9.3). A round end lying along another
+   cut's walls, as wide, is on the surface only along the two lines where
+   it meets them: none of it to measure.
+   And a cut wholly within another's mouth on the same face, no deeper, made
+   after it or before, is nowhere on the part, all of it the other's: asked
+   about (`_check_cut_within`; frame.md): a hole within a deeper round
+   pocket was refused, OpenCascade's cut removing nothing. And what
+   stands on a turned pocket's floor lies within its walls, or is asked
+   about, as on an unturned one's (the solver read the floor's walls by its
+   material, which a turned floor on a face the same all over doesn't keep:
+   `FlatFace.walled` now; the fuzz's three rods on a turned pocket's floor,
+   past its edge, were built filling its walls, its length nowhere to
+   measure). And what stands on a face wider than it, over an edge a
+   rounding rounds, is asked about as what stands within its size of it
+   (`_over_rounded_side`: a fuzz's tube on a post's side, the post's
+   vertical edges rounded, OpenCascade's solid invalid); one over sides no
+   rounding takes in is left. And what is on an item moved with what it
+   stands on (on a ball, a cone or a side, on a turned or leaning item's
+   face) is asked about so as it stands upright (`reached_into` read only
+   unmoved faces: a hole near a rounded vertical edge of a post on a ball
+   wasn't). And what is in a cut's room (on a pocket's floor, or on what
+   stands there) isn't asked about as lost in the bodies round it, nor its
+   joint as lying inside one (`_in_a_cut`): the fiftieth part read their
+   material alone, which the cut takes away, and asked about a hole into a
+   boss on a pocket's floor round a rod's side, the part
+   `tests/test_v2_plan_roundfloorupto.py` builds.
+   Of seeds 0 to 499, none is asked anything otherwise (the generator is as
+   it was).
+   Tests: `tests/test_v2_plan_overlapcuts.py` (a slot's side in a round
+   pocket as deep, a pocket's end in a round pocket it crosses, a keyway's
+   end in another in a tube's bore, tubes in a row each one's bore filled by
+   the next, a hole half in a deeper round pocket, a hole within a round
+   pocket deeper than it, a rod within a turned pocket's floor: built and
+   judged, the slot's width held by face accounting; a hole within a deeper
+   round pocket, a round pocket within a rectangular one as deep made after
+   it and before it, a rod on a turned pocket's floor past its edge, said);
+   `test_v2_spec_rim_roundings.py` (a tube on a post's side wider than it,
+   its vertical edges rounded, or its top edges, said, one on its top
+   within it not; a hole near a rounded vertical edge of a post on a ball,
+   said).
+   `.github/test_seconds.txt`: the new file estimated.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on
