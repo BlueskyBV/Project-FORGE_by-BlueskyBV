@@ -190,6 +190,13 @@ class RoundWhatStandsThere(unittest.TestCase):
         self.assertEqual(boss(10), [])  # 3 mm clear of its foot
         self.assertEqual(runs_into(boss(8)), ["question"])  # 1 mm clear: the fillet's 2 mm would fill over it
 
+    def test_a_hole_under_its_foot(self) -> None:
+        # Under the boss's foot, the joint isn't whole there to round (V2-stage4b-0c.md 3.5, revision 28, step 4's
+        # forty-ninth part): a fuzz's bevel round a ball's foot over a pocket couldn't be made.
+        for at in (4, 6):
+            with self.subTest(at=at):
+                self.assertEqual([k for k, m in boss(at) if "runs under the foot of boss" in m], ["question"])
+
 
 STUD = "A stud: a rod 8 mm across and 30 mm long, with an M8 thread {} and a 1 mm chamfer on its {}."
 

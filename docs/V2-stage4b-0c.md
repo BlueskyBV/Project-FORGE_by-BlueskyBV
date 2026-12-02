@@ -5045,6 +5045,59 @@ each designed when it is reached:
    them, and a cylinder so, said).
    `.github/test_seconds.txt`: the new file estimated.
 
+49. *A pocket's floor in a round-ended tab's end takes things (designed and
+   built 2 December 2026).* A pocket cut into a round-ended tab's end has
+   its floor take things (pocket.md, "Round a side"; tab.md), where it took
+   nothing: made as a floor round a side is, the material under a point of
+   it read along the line through it square to it across the tab's section
+   (the half-disc of its end and the strip as wide behind it, down to its
+   foot) to where the line leaves it, by the tab's flat sides or its foot
+   (what the tab stands on, past that, isn't counted: the least), so far
+   round from its half's middle (the solver's `Across`, its `half` and
+   `behind`, read with `_tab_exit`; the judge's, read with its own
+   `_tab_out`). The section is convex: the least under a run of lines is at
+   one of its ends, the most where they stop rising (a golden section in
+   the solver, thirds in the judge). Right through it goes as far as the
+   most where every line comes out of the tab's sides; where some would go
+   on down the tab through its foot, into what the tab stands on, it is
+   UNABLE in both programs (`across_down_the_tab`, `_down_the_tab`: each
+   line's way down there a straight function of where it starts), as right
+   through a pocket's floor over a tube's bore and past it is. And a pocket
+   into a tab's round end no deeper than the end falls away under its
+   edges round it is asked about, as round a side (its walls facing round
+   it would be in the air): a fuzz's, 0.5 deep at the tip where the end
+   fell 0.555 under its edges, was built with its length nowhere on the
+   part (the solver's `_side_instances` asked it of a round side only).
+   And what runs under the foot of something standing on a face, cut into
+   the face or standing on it, leaves its joint no whole edge to round: a
+   rounding or a bevel of that joint is asked about (the solver's
+   `joint_reached_into`; edges.md), where it was taken and OpenCascade
+   made it with its tolerance far too loose or not at all (a broad fuzz's
+   bevel round a ball's foot over a pocket, the part unable to be built).
+   Of seeds 0 to 499, six (209, 304, 306, 424, 429, 439) have a pocket in
+   a tab's round end whose floor takes things now; none is placed or judged
+   otherwise, nor asked anything (the generator is as it was: it draws
+   pockets into tabs' round ends, and nothing on their floors).
+   A fuzz of this part (tabs 8 to 16 wide, upright or turned, a round or
+   rectangular pocket into the end at its tip or up to 75 degrees round it;
+   on its floor a hole blind or right through, a boss, a post or a
+   cylinder): 142 parts of 200 seeds drawn, every one solved where
+   drawn, judged, built and graded as its own shape; 20 right through
+   down the tab said, the judge refusing each.
+   The guide: GUIDE_VERSION 73.
+   Tests: `tests/test_v2_plan_tabendfloor.py` (a hole into the floor of a
+   pocket 30 degrees round a tab's end, at its middle or 1 off it, a boss on
+   it, a hole right through the floor of one at 60 degrees, a hole 3 deep
+   into one at its tip, one in a turned tab's: placed alike, built and
+   judged, the second kernel agreeing; the least under the hole at 30,
+   down to the tab's foot, and how deep right through at 60 goes, out of
+   the tab's far side, worked out by hand; right through the floor at its
+   tip, down the tab, said in both programs; a pocket 0.3 deep at the
+   tip, no deeper than the end falls away under its edges, said);
+   `test_v2_spec_rounded_edges.py`, a hole under the foot of a boss whose
+   joint is rounded said).
+   `.github/test_seconds.txt`: the new file estimated.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

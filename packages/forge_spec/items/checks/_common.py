@@ -562,7 +562,8 @@ def joint_reached_into(spec: PartSpec, item: Item, target: Item, edges: EdgeSet,
                        at: str, c: Collect) -> None:  # fmt: skip
     """What is on a face round the foot of something standing there, within a joint's rounding (bevel) of it: asked
     about, as by a body's edge (:func:`reached_into`). The rounding fills the corner where it stands, out over the face
-    by its size, after what is cut into the face or stands on it: a hole there would be filled over."""
+    by its size, after what is cut into the face or stands on it: a hole there would be filled over. What runs under
+    its foot leaves the joint no whole edge to round: asked about too."""
     from forge_spec.placement import _covered, _footing, _place_values
 
     other_id = edges.where_meets
@@ -598,7 +599,17 @@ def joint_reached_into(spec: PartSpec, item: Item, target: Item, edges: EdgeSet,
                           for p in parts]  # fmt: skip
                 feet = [Shape.disc(p.centre, p.half[0]) if p.disc else Shape.rect(p.centre, p.half) for p in foot]
                 apart = not any(shapes_overlap(f.moved(*here), q) for f in feet for q in shapes)
-                if apart and any(shapes_overlap(g.moved(*here), q) for g in grown for q in shapes):
+                if not apart:
+                    # Over its foot, cut into the face there or standing on it (revision 28, step 4's forty-ninth
+                    # part): the joint isn't whole there to round (a fuzz's chamfer round a ball's foot over a pocket,
+                    # and a cylinder's over one, OpenCascade made with its tolerance far too loose, or not at all).
+                    c.problem("question", at,
+                              f"{other.id} copy {inst.index + 1} on {host.id}'s {copy.host[2]} face runs under the "
+                              f"foot of {standing.id}, whose joint {item.id} {'bevels' if bevel else 'rounds'}: the "
+                              "joint isn't whole there to round. Should they stand apart, or the joint be left?",
+                              item.get("size" if bevel else "radius"), *_place_values(other), *_place_values(standing))  # fmt: skip
+                    return
+                if any(shapes_overlap(g.moved(*here), q) for g in grown for q in shapes):
                     _asked(item, other, inst.index, host, copy.host[2], size, bevel, at, c,
                            [*_place_values(other), *_place_values(standing)],
                            f"the foot of {standing.id}, whose joint {item.id} {'bevels' if bevel else 'rounds'}")  # fmt: skip

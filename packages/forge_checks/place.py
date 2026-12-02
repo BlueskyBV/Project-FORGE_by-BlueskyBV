@@ -514,6 +514,19 @@ class Across:
     inner: float
     inward: bool
     span: tuple[float, float] | None = None
+    #: Into a round-ended tab's end (revision 28, step 4's forty-ninth part): how far round from its half's middle
+    #: (degrees) the plane touches it, and how far the tab runs on behind the end's axis to its foot; each line read
+    #: across the tab's section (:func:`_tab_out`) to where it leaves it, by the tab's sides or its foot.
+    half: float | None = None
+    behind: float = 0.0
+
+    def _tab_line(self, s: float) -> tuple[float, float, float, float]:
+        """In the tab's section (across its thickness, ``y`` the way its half faces), where the line ``s`` along the
+        face's first axis starts on the plane, and its way in."""
+        assert self.half is not None
+        c, sn = turn(self.half)
+        off = s - self.line
+        return self.outer * sn + off * c, self.outer * c - off * sn, -sn, -c
 
     def bored(self, below: float, above: float) -> tuple[Across, bool]:
         """Under the run from ``below`` to ``above`` along the second axis: as a solid side where it is all past the
@@ -527,6 +540,8 @@ class Across:
 
     def at(self, s: float) -> float:
         """The material under the line at ``s`` along the face's first axis."""
+        if self.half is not None:
+            return _tab_out(self.outer, self.behind, *self._tab_line(s))
         a = abs(s - self.line)
         beyond = math.sqrt(max(self.outer * self.outer - a * a, 0.0))
         if not self.inward:
@@ -536,16 +551,38 @@ class Across:
     def least(self, low: float, high: float) -> float:
         """The least under the lines from ``low`` to ``high`` along the face's first axis: over a tube's bore, nearest
         the line through the point; else farthest from it."""
+        if self.half is not None:  # across a convex section: least at an end of the run
+            return min(self.at(low), self.at(high))
         near, far = _run_off(low - self.line, high - self.line)
         return self.at(self.line + (near if self.inward and near < self.inner else far))
 
     def most(self, low: float, high: float) -> float:
         """The most under them: over a tube's bore, farthest from that line; else nearest it (past a bore, nearest
         past it)."""
+        if self.half is not None:  # across a convex section: rising, then falling; its top found by thirds
+            a, b = low, high
+            for _ in range(120):
+                if b - a <= 1e-12:
+                    break
+                m1, m2 = a + (b - a) / 3, b - (b - a) / 3
+                a, b = (m1, b) if self.at(m1) < self.at(m2) else (a, m2)
+            return max(self.at(low), self.at(high), self.at((a + b) / 2))
         near, far = _run_off(low - self.line, high - self.line)
         if self.inward and self.inner > 0.0:
             return self.at(self.line + (far if far < self.inner else max(near, self.inner)))
         return self.at(self.line + near)
+
+    def down_the_tab(self, low: float, high: float) -> bool:
+        """Into a tab's round end, whether a line of the run from ``low`` to ``high`` leaves the tab by its foot."""
+        if self.half is None:
+            return False
+
+        def foot(s: float) -> float | None:  # across the tab where the line meets its foot's plane, if it goes down
+            x0, y0, dx, dy = self._tab_line(s)
+            return None if dy >= -TOL else x0 + dx * (-self.behind - y0) / dy
+
+        a, b = foot(low), foot(high)
+        return a is not None and b is not None and min(a, b) <= self.outer - TOL and max(a, b) >= -self.outer + TOL
 
     def crosses(self, low: float, high: float) -> bool:
         """Whether the lines from ``low`` to ``high`` are some over a tube's bore and some past it."""
@@ -564,6 +601,38 @@ def _over_bore_and_past(material: Material, mouth: Outline) -> bool:
         return False
     bored, astride = material.bored(*_first_run(mouth, True))
     return astride or bored.crosses(*_first_run(mouth))
+
+
+def _tab_out(radius: float, behind: float, x0: float, y0: float, dx: float, dy: float) -> float:
+    """How far from (x0, y0) along the unit (dx, dy) a line goes until it leaves a round-ended tab's section across its
+    thickness, the judge's way: the half-disc of ``radius`` on the side of +y and the strip as wide behind it,
+    ``behind`` down to its foot. The section is convex: where the line leaves it is the farthest of where it crosses
+    its edge (the arc above, the two sides beside the strip, the foot below), 0 where it misses it."""
+    hits = []
+    b, cc = x0 * dx + y0 * dy, x0 * x0 + y0 * y0 - radius * radius
+    if b * b - cc >= 0.0:
+        t = -b + math.sqrt(b * b - cc)
+        if y0 + t * dy >= -TOL:
+            hits.append(t)
+    for edge in (-radius, radius):
+        if abs(dx) > 1e-15:
+            t = (edge - x0) / dx
+            if -behind - TOL <= y0 + t * dy <= TOL:
+                hits.append(t)
+    if abs(dy) > 1e-15:
+        t = (-behind - y0) / dy
+        if abs(x0 + t * dx) <= radius + TOL:
+            hits.append(t)
+    return max([0.0, *hits])
+
+
+def _down_the_tab(material: Material, mouth: Outline) -> bool:
+    """Whether the material under a mouth comes down to the plane a cut into a round-ended tab's end is measured from
+    (a pocket's floor there: revision 28, step 4's forty-ninth part) where a line of it would leave the tab by its foot:
+    right through would go on into what the tab stands on."""
+    while isinstance(material, Less):
+        mouth, material = _host_outline(material, mouth), material.base
+    return isinstance(material, Across) and material.down_the_tab(*_first_run(mouth))
 
 
 def _run_off(low: float, high: float) -> tuple[float, float]:
@@ -2936,6 +3005,9 @@ def _flat_cut(item: Item, face: FlatFace, host: tuple[str, int, str], index: int
         if _over_bore_and_past(face.material, mouth):
             raise PlaceError(item.id, "right through a pocket's floor round a tube's side where some of it is over the "
                              "bore and some past it: not yet")  # fmt: skip
+        if _down_the_tab(face.material, mouth):
+            raise PlaceError(item.id, "right through a pocket's floor in a round-ended tab's end where some of it would "
+                             "go on down the tab, through its foot: not yet")  # fmt: skip
         depth = face.most_under([mouth])
         if depth <= TOL:
             raise PlaceError(
@@ -3013,12 +3085,13 @@ def round_floor(item: Item, side: RoundSide, host: tuple[str, int, str], copy: C
     the side about its axis to its own angle. Over a tube's bore and past it, round the side or along it, it takes
     things, right through where all of it is over the bore or all past it (revision 28, step 4's twenty-eighth part:
     :func:`_over_bore_and_past`). Up to a face round the side of what stands on a turned or leaning item's face, as deep
-    as from where it is moved to (:func:`round_floored`: its forty-eighth part). Into a round-ended tab's end or a
-    hollowed body's side, it has none it takes anything on (not yet)."""
+    as from where it is moved to (:func:`round_floored`: its forty-eighth part). Into a round-ended tab's end, across
+    the tab's section (its forty-ninth part: :func:`_tab_out`). Round a hollowed body's side whose hollow isn't round,
+    it has none it takes anything on (a guard)."""
     key = (item.id, copy.index)
     hollow = layout.faces.get((host[0], host[1]), {}).get("inner side") if host[0] in layout.shells else None
-    if side.half is not None or (host[0] in layout.shells and side.outward and not isinstance(hollow, RoundSide)):
-        layout.close(key, "bottom", "cut into a round-ended tab's end: not yet")
+    if host[0] in layout.shells and side.outward and not isinstance(hollow, RoundSide):
+        layout.close(key, "bottom", "cut into a hollowed body's side: not yet")
         return
     assert copy.span is not None
     frame = side.frame
@@ -3034,7 +3107,9 @@ def round_floor(item: Item, side: RoundSide, host: tuple[str, int, str], copy: C
         plane_at = FaceFrame.of_names(point, v, side.axis, "+" + u)
         ends = (hollow.start, _add(hollow.start, hollow.frame.n, hollow.length))
         span = (min(plane_at.plane(e)[1] for e in ends), max(plane_at.plane(e)[1] for e in ends))
-    material = (Across(at[0], side.radius, side.other, True, span) if side.outward
+    material = (Across(at[0], side.radius, 0.0, True, half=angle - side.middle, behind=side.behind)
+                if side.half is not None  # into a round-ended tab's end (revision 28, step 4's forty-ninth part)
+                else Across(at[0], side.radius, side.other, True, span) if side.outward
                 else Across(at[0], side.other, side.radius, False))  # fmt: skip
     plane = FlatFace("plane", point, "+" + u, (v, side.axis), Outline.rect(side.radius, side.length, at), material)
     mouth = mouth.moved(*at)

@@ -81,7 +81,7 @@ __all__ = [
 
 #: Changes whenever what the writer is told changes, so a recorded answer is
 #: never replayed against instructions it wasn't written for.
-GUIDE_VERSION = 72
+GUIDE_VERSION = 73
 
 #: The worked example the writer is shown: a brief written for it (not from
 #: the corpus or a blind set), and a draft the checks pass with no problem,
@@ -829,8 +829,9 @@ round the side and its "width" along it; a hexagon's two corners round it; \
 a "profile"'s first axis round it, its second along it. From outside, \
 either is deeper than the side falls away under its edges round it (R - \
 sqrt(R^2 - h^2), h half its size round it). A pocket's floor there takes \
-things (up to a face round what stands on a turned face too), placed along \
-its own "u" (round the side) and "v" (along its axis). On \
+things (up to a face round what stands on a turned face, and in a round-ended \
+tab's end, too: right through that only where it comes out of the tab's sides), \
+placed along its own "u" (round the side) and "v" (along its axis). On \
 a ball's or a dome's "surface" ("schema_version": "1.6"), a hole, a boss or \
 a post is placed by "latitude" (from its equator towards its pole, which is \
 the way it stands; 90 deg is the pole) and "angle" round the pole, as round \

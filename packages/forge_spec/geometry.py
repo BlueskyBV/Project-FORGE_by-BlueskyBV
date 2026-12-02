@@ -60,6 +60,7 @@ __all__ = [
     "Turned",
     "Vec",
     "across_astride",
+    "across_down_the_tab",
     "add_material",
     "bbox",
     "centred",
@@ -171,6 +172,13 @@ class Across:
     inner: float = 0.0
     inward: bool = True
     span: tuple[float, float] | None = None
+    #: Into a round-ended tab's end (revision 28, step 4's forty-ninth part): how far round from the middle of its half
+    #: (degrees) the plane touches it, and how far the tab runs on behind the end's axis to its foot. Its section across
+    #: its thickness is the half-disc ``outer`` round and the strip as wide behind it (:func:`_tab_exit`): a line ``s``
+    #: round from the point reads from the plane to where it leaves that, by the tab's sides or its foot (what it
+    #: stands on, past that, isn't counted: the least).
+    half: float | None = None
+    behind: float = 0.0
 
     def bored(self, below: float, above: float) -> tuple[Across, bool]:
         """Under the run from ``below`` to ``above`` along the face's second axis: as a solid side where it is all past
@@ -184,6 +192,9 @@ class Across:
 
     def at(self, s: float) -> float:
         """The material under the line ``s`` off the axis round the side."""
+        if self.half is not None:  # into a tab's round end: across its section, to its sides or its foot
+            c, sn = cos_sin(self.half)
+            return _tab_exit(self.outer, self.behind, self.outer * sn + s * c, self.outer * c - s * sn, -sn, -c)
         a = abs(s)
         far = math.sqrt(max(self.outer * self.outer - a * a, 0.0))
         if not self.inward:
@@ -201,16 +212,53 @@ class Across:
     def least(self, low: float, high: float) -> float:
         """The least material under the lines from ``low`` to ``high`` (the face's first coordinates): over a tube's
         bore, where nearest the axis (the bore nearest there); else where farthest (the side falls away)."""
+        if self.half is not None:  # the tab's section is convex: least at an end of the run
+            return min(self.at(self.offset + low), self.at(self.offset + high))
         near, far = _near_far(self.offset + low, self.offset + high)
         return self.at(near if self.inward and near < self.inner else far)
 
     def most(self, low: float, high: float) -> float:
         """The most material under the lines from ``low`` to ``high``: where farthest from the axis over a tube's bore;
         else where nearest (past a tube's bore, the nearest past it)."""
+        if self.half is not None:  # convex: the most where it stops rising, sought along the run
+            return _most_along(self.at, self.offset + low, self.offset + high)
         near, far = _near_far(self.offset + low, self.offset + high)
         if self.inward and self.inner > 0.0:
             return self.at(far) if far < self.inner else self.at(max(near, self.inner))
         return self.at(near)
+
+    def down_the_tab(self, low: float, high: float) -> bool:
+        """Into a tab's round end, whether some line of the run from ``low`` to ``high`` leaves its section by the tab's
+        foot, on into what it stands on (each line's way out down there a straight function of where it starts)."""
+        if self.half is None:
+            return False
+        c, sn = cos_sin(self.half)
+        if c <= EPS:
+            return False  # level with its axis or past it: out of the tab's side, never down to its foot
+        r = self.outer
+
+        def across(s: float) -> float:  # where the line meets the foot's plane, across the tab
+            x0, y0 = r * sn + s * c, r * c - s * sn
+            return x0 - sn * (y0 + self.behind) / c
+
+        a, b = across(self.offset + low), across(self.offset + high)
+        return min(a, b) <= r - EPS and max(a, b) >= -r + EPS
+
+
+def _most_along(f: Callable[[float], float], low: float, high: float) -> float:
+    """The most of a concave function over the run from ``low`` to ``high``: its ends, and where it stops rising, sought
+    by golden section."""
+    ratio = 0.6180339887498949
+    a, b = low, high
+    for _ in range(80):
+        if b - a <= 1e-12:
+            break
+        c, d = b - ratio * (b - a), a + ratio * (b - a)
+        if f(c) < f(d):
+            a = c
+        else:
+            b = d
+    return max(f(low), f(high), f((a + b) / 2))
 
 
 def _near_far(low: float, high: float) -> tuple[float, float]:
@@ -1751,6 +1799,18 @@ def across_astride(face: FlatFace, footprint: Footprint, p1: float, p2: float) -
         return False
     found, astride = model.bored(*_across_run(footprint, p1, p2, True))
     return astride or found.crosses(*_across_run(footprint, p1, p2))
+
+
+def across_down_the_tab(face: FlatFace, footprint: Footprint, p1: float, p2: float) -> bool:
+    """Whether the material under a footprint at (p1, p2) comes down to the plane a cut into a round-ended tab's end is
+    measured from (an :class:`Across` of a tab's: a pocket's floor there, revision 28, step 4's forty-ninth part) where
+    some line of it would leave the tab by its foot: right through there would go on into what the tab stands on."""
+    while face.less is not None and face.less.turn == 0.0:
+        p1, p2, face = p1 + face.less.at[0], p2 + face.less.at[1], face.less.base
+    model = face.depth_model
+    if face.less is not None or not isinstance(model, Across):
+        return False
+    return model.down_the_tab(*_across_run(footprint, p1, p2))
 
 
 def reaches_slant(face: FlatFace, footprint: Footprint, p1: float, p2: float) -> int | None:

@@ -85,6 +85,7 @@ from .geometry import (
     _parts_overlap,
     _point_in_parts,
     across_astride,
+    across_down_the_tab,
     add_material,
     bbox,
     centred,
@@ -2394,9 +2395,11 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
             _check_depth(item, _outline(item, layout, flat_axes),
                          lambda mouth: side_material(face, bbox(mouth)[0]), layout, at, face.depth_sources,
                          up_to=up_to, most_of=lambda mouth: side_most_material(face, bbox(mouth)[0]))  # fmt: skip
+        if flat:
             # From outside, its walls facing round the side start where the side falls away under its edges round it:
             # no deeper than that, they are in the air, the cut a flat narrower round it than it says (its size round
-            # the side would do nothing).
+            # the side would do nothing). Into a tab's round end so too, all of it on its half (revision 28, step 4's
+            # forty-ninth part: a fuzz's pocket at its tip, 0.5 deep where the end fell 0.555 under its edges).
             end = end_of(item)
             shallow = min(depths) if depths else mm(end.depth) if isinstance(end, Blind) else None
             round_half = bbox(_outline(item, layout, flat_axes))[0]
@@ -4515,6 +4518,7 @@ def _place_on_hosts(item: Item, placed_item: Item, on: On, hosts: list[tuple[int
     rounded: list[bool] = []  # each copy's host face curved (round a side, on a ball or a cone)
     slanted: list[bool] = []  # each copy's host face a leaning item's far face, the material under it its own
     astride: list[bool] = []  # each copy over a tube's bore and past it, on a pocket's floor round its side
+    tabbed: list[bool] = []  # each copy some of it down a tab to its foot, on a pocket's floor in its round end
     for host_index, face in hosts:
         host = (on.item, host_index, on.face)
         motion = face.local
@@ -4562,8 +4566,21 @@ def _place_on_hosts(item: Item, placed_item: Item, on: On, hosts: list[tuple[int
             # On a pocket's floor round a tube's side, over its bore and past it (revision 28, step 4's 28th part).
             astride.append(isinstance(face, FlatFace) and SOLVE[item.kind].cut and across_astride(
                 face, _outline(item, layout, face.axes), *face.frame.on(copy.instance.origin)))  # fmt: skip
+            # On a pocket's floor in a round-ended tab's end, down the tab (revision 28, step 4's 49th part).
+            tabbed.append(isinstance(face, FlatFace) and SOLVE[item.kind].cut and across_down_the_tab(
+                face, _outline(item, layout, face.axes), *face.frame.on(copy.instance.origin)))  # fmt: skip
     if not SOLVE[item.kind].stands:
         found_cuts = [_moved_instance(c.instance, m) for c, m in zip(copies, motions, strict=True)]
+        if isinstance(end_of(item), ThroughAll) and not isinstance(end_of(item), (ThroughNext, ThroughEverything)) \
+                and any(tabbed):  # fmt: skip
+            # Right through a pocket's floor in a round-ended tab's end where some of it would leave the tab by its foot
+            # (revision 28, step 4's forty-ninth part): it would go on into what the tab stands on.
+            layout.issue("unable", at + pointer("depth"),
+                         f"{item.id} goes right through {on.item}'s {on.face}, in a round-ended tab's end, where some of it "
+                         "would go on down the tab through its foot: Forge cuts right through there where all of it "
+                         "comes out of the tab's sides, for now; give it a depth, or go through the next face or "
+                         "through everything")  # fmt: skip
+            return []
         if isinstance(end_of(item), ThroughAll) and not isinstance(end_of(item), ThroughNext) and any(astride):
             # Right through a pocket's floor round a tube's side where some of it is over the bore and some past it
             # (revision 28, step 4's twenty-eighth part): over the bore it comes out into it, past it it goes on
@@ -5104,14 +5121,16 @@ def _side_numbered(item: Item, placed: Instance, face: Face, host: tuple[str, in
     it takes things, right through only where all of it is over the bore or all past it (revision 28, step 4's
     twenty-eighth part: :func:`~forge_spec.geometry.across_astride`, said where the copies are found). Up to a face
     round the side of what stands on a turned or leaning item's face, as deep as from where it is moved to (found so,
-    :func:`_curved_up_to`: its forty-eighth part). Into a round-ended tab's end it takes nothing, for now."""
+    :func:`_curved_up_to`: its forty-eighth part). Into a round-ended tab's end, across the tab's section, to its
+    sides or its foot (its forty-ninth part: right through where some of it would go on down the tab, said where the
+    copies are found). Round a hollowed body's side whose hollow isn't round it takes nothing (a guard)."""
     if not SOLVE[item.kind].cut or not KINDS[item.kind].faces:
         return  # what stands round a side has its faces (_round_footed); no other cut has any
     assert isinstance(face, SideFace)
     key = (item.id, placed.index)
     hollow = layout.faces.get((host[0], host[1]), {}).get("inner side") if host[0] in layout.shells else None
-    if face.half is not None or (host[0] in layout.shells and face.outward and not isinstance(hollow, SideFace)):
-        where = "a round-ended tab's end" if face.half is not None else "a hollowed body's side"
+    if host[0] in layout.shells and face.outward and not isinstance(hollow, SideFace):
+        where = "a hollowed body's side"
         for name in KINDS[item.kind].faces:
             layout.close(key, name, "unable", f"{item.id}'s {name}, cut into {where}, takes nothing, for now")
         return
@@ -5123,7 +5142,11 @@ def _side_numbered(item: Item, placed: Instance, face: Face, host: tuple[str, in
     base = 0.0 if face.outward else 180.0  # where its outline's first axis, a x n, is the frame's second axis's way
     along = sum((placed.origin[k] - frame.origin[k]) * a[k] for k in range(3)) - face.length / 2
     upright = face.frame_at(_turn(base), along)
-    if face.outward:
+    if face.half is not None:
+        # Into a round-ended tab's end (revision 28, step 4's forty-ninth part): across the tab's section, the half-disc
+        # and the strip behind it to its foot, read from where the plane touches it, so far round from its half's middle.
+        model = Across(0.0, face.radius, 0.0, True, None, half=angle - face.middle, behind=face.behind)
+    elif face.outward:
         inner = 0.0 if face.wall >= 2 * face.radius - EPS else face.radius - face.wall
         span: tuple[float, float] | None = None
         if isinstance(hollow, SideFace):  # bored only along its hollow, from its point

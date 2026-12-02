@@ -145,4 +145,7 @@ item hangs over the face's edge, the corner is under the overhang, between
 the overhang's underside and the host's side. Where a side of the standing
 item is flush with an edge of the face, there is no corner along that side;
 flush on every side, there is no joint to round, and the rounding can't be
-made (a CAN'T).
+made (a CAN'T). Where something cut into the face, or standing on it,
+runs under the standing item's foot, the joint isn't whole there to
+round: you are asked to stand them apart or leave the joint (V2-stage4b-0c.md
+3.5, revision 28, step 4's forty-ninth part).

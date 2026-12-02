@@ -92,8 +92,16 @@ forty-eighth part). What stands on it shares its names, as what stands
 on any face does: a body round, a cylinder, a boss or a cone, standing on
 the floor of one round a side along x (named round it first, where faces
 facing its way are named along x first) has its far face named as that
-floor is. Not yet: into a round-ended tab's end, its floor takes
-nothing.
+floor is. Into a round-ended tab's end its floor takes things too
+(revision 28, step 4's forty-ninth part): the material under a point of
+it is read along the line through it square to it, across the tab's
+section (the half-disc of its end and the strip as wide behind it, down
+to its foot) to where the line leaves it, by the tab's flat sides or its
+foot (what the tab stands on, past that, isn't counted: the least),
+falling away round it; right through it goes as far as the most, where
+every line of it comes out of the tab's sides, and where some would go
+on down the tab through its foot it waits (give it a depth, or go
+through the next face or through everything).
 
 ## On a ball's surface
 
