@@ -112,6 +112,21 @@ class Cone(SolveKind):
     ) -> tuple[Part, ...]:
         return (disc(max(_size(item, "diameter"), _size(item, "base_diameter")) / 2),)
 
+    widens_by = ("top_diameter", "length", "height")
+
+    def rises_square(self, item: Item) -> bool:
+        """Tapering, its side leaves its foot's rim at a slant."""
+        top = _length_of(item, "top_diameter")
+        return top is None or abs(top - _size(item, "base_diameter")) <= EPS
+
+    def widest(self, item: Item, layout: Layout, axes: tuple[str, str], height: float) -> tuple[Part, ...] | None:
+        """Wider at its top than its base: as wide as it is ``height`` up its axis (its top past its length)."""
+        base = (_length_of(item, "diameter") or _length_of(item, "outer_diameter") or _size(item, "base_diameter")) / 2
+        top, length = _length_of(item, "top_diameter"), _length_of(item, "length") or _size(item, "height")
+        if top is None or top / 2 <= base + EPS or length <= 0.0:
+            return None
+        return (disc(base + (top / 2 - base) * min(height, length) / length),)
+
     def stand(self, item: Item, base: Vec, up: str, axes: tuple[str, str], key: tuple[str, int], layout: Layout,
               host: str | None, joined: str) -> tuple[Vec, Vec, str, dict[str, str]]:  # fmt: skip
         length = _length_of(item, "length") or _size(item, "height")

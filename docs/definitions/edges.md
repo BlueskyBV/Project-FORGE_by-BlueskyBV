@@ -39,7 +39,8 @@ position or by number.
   along each corner's bevel, cut back at each end where it meets the edges
   beside it: it is less than `s (1 + 1/√2)`, about 1.7 times the bevel, so
   that some of the corner's bevel is left to run along. An edge already
-  rounded or bevelled isn't rounded again.
+  rounded or bevelled isn't rounded again, whatever set names it (a
+  tube's `top` and its `outer` both hold its far end's rim round its side).
 - On a body a shell opens, an edge that borders an open face is the rim's:
   rounding it rounds the outside edge and the inside edge of the walls' ends
   alike, so each rounding is at most half the wall's thickness. At exactly
@@ -68,8 +69,10 @@ position or by number.
   its edges: a hole's mouth, or what stands there, within its size of an
   edge it rounds would be run into, and the round wouldn't be one (on a
   face square to a rounded edge, within the corner it rounds); so would
-  what stands there wider than the face, over the edge. You are
-  asked: further from the edge, or a smaller rounding. An item moved with
+  what stands there wider than the face, over the edge (over a round end's
+  rim, rounded all round it), and what is cut
+  into another face and comes out on this one there (a hole right through).
+  You are asked: further from the edge, or a smaller rounding. An item moved with
   what it stands on (on a ball, a cone or a side, or on a turned or leaning
   item's face) is asked about so as it stands upright. (A block's faces; a
   cylinder's and a cone's ends and sides; a boss's end and side, a post's,
@@ -80,13 +83,23 @@ position or by number.
   by its size all round the mouth. Another copy's mouth within twice its
   size (each rounded), another cut's mouth or what stands there within it
   (and further, by as much as a rounding of that one's rim or of its joint
-  runs out), the face's edge within it, or where a rounding of the face's
-  edges starts on it: the round would run into it, or off the face. You are
+  runs out), a mouth of a cut coming out there from another face, the
+  face's edge within it, or where a rounding of the face's edges starts on
+  it: the round would run into it, or off the face. You are
   asked: further apart, or a smaller rounding. Round a side, so on the side
   unrolled flat (which keeps how far apart things on it are), its ends'
   edges too, and a round-ended tab's end's where its half meets the tab's
   flat sides. The face's edge a mouth lies along (a pocket flush with it: a
   step) is no rim's: the round stops there.
+- A hollowed body's edges bordering a face its shell leaves open are
+  rounded after the hollow, round the rim (frame.md, "The order"). Where
+  one meets there an edge not bordering it, rounded before the hollow (a
+  block's bottom edges rounded, hollowed open at a side), the rim runs on
+  smoothly round that one's end and up the rim's edge beyond it, and the
+  round with it: you are asked to round that edge too, or leave one of
+  them; where another rounding rounds it, the first made would round both
+  (UNABLE for now). A bevel made before ends in a corner the round stops
+  at.
 - A joint lying wholly inside another body (a post's foot on a boss's end,
   both under a dome) has no edge there to round: you are asked to stand
   the body clear of it, or leave the joint. One only some of which lies
@@ -173,4 +186,7 @@ flush on every side, there is no joint to round, and the rounding can't be
 made (a CAN'T). Where something cut into the face, or standing on it,
 runs under the standing item's foot, the joint isn't whole there to
 round: you are asked to stand them apart or leave the joint (V2-stage4b-0c.md
-3.5, revision 28, step 4's forty-ninth part).
+3.5, revision 28, step 4's forty-ninth part); within the rounding's size
+of the foot, it would be run into: you are asked, further apart or a
+smaller rounding. So too a cut made into another face coming out on this
+one there (a hole right through: its fifty-third part).

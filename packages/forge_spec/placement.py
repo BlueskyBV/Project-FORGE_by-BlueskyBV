@@ -1201,18 +1201,25 @@ def _check_fits(item: Item, face: FlatFace, positions: Sequence[tuple[float, flo
     if entry.body:
         # A pocket's floor, or a hollow's inside, has walls at its edges (revision 28, step 4's forty-eighth part): a
         # body standing on it overhangs none of them, or it would run into them (a block on a pocket's floor wider than
-        # it filled the pocket, which the part then hadn't: a fuzz's).
-        walled = face.walled or face.less is not None or face.name.startswith("inner ")
+        # it filled the pocket, which the part then hadn't: a fuzz's); as high as they rise, where it is wider there
+        # than at its foot (a cone wider at its top: its fifty-third part).
+        rise = _walls(face)
+        foot = footing if footing is not None else parts
+        within = (entry.widest(item, layout, face.axes, rise) if rise > 0.0 else None) or foot
         for n, (p1, p2) in enumerate(positions):
-            if not face.meets(footing if footing is not None else parts, (p1, p2)):
+            if not face.meets(foot, (p1, p2)):
                 layout.problem("question", at,
                                f"{item.id} copy {first + n + 1} doesn't meet the {face.name} face it stands on"
                                + _measured_from(face), blamed([0, 1], placed=True))  # fmt: skip
                 return
-            if walled and not face.holds(footing if footing is not None else parts, (p1, p2)):
+            if rise > 0.0 and not face.holds(within, (p1, p2)):
+                wider = "" if within is foot else f" as high as the wall rises ({rise:g} mm)"
                 layout.problem("question", at,
-                               f"{item.id} copy {first + n + 1} runs past the edge of face {face.name}, into the wall "
-                               "round it" + _measured_from(face), blamed([0, 1], placed=True))  # fmt: skip
+                               f"{item.id} copy {first + n + 1} runs past the edge of face {face.name}{wider}, into "
+                               "the wall round it" + _measured_from(face),
+                               blamed([0, 1], placed=True) + ([*layout.values_of(face.depth_sources),
+                                                               *_item_values(item, *entry.widens_by)]
+                                                              if within is not foot else []))  # fmt: skip
                 return
             if _against_a_wall(item, face, parts, (p1, p2), layout, at, first + n, blamed([0, 1], placed=True)):
                 return
@@ -1257,17 +1264,34 @@ def _check_fits(item: Item, face: FlatFace, positions: Sequence[tuple[float, flo
             return
 
 
+def _walls(face: FlatFace) -> float:
+    """How high walls rise round a face's edges, which what stands on it lies within (frame.md): a pocket's floor's,
+    its depth; a hollow's inside's, across the hollow (to its open side, if it has one); 0 for none."""
+    return face.walls if face.walls > 0.0 or face.less is None else face.less.depth
+
+
 def _against_a_wall(item: Item, face: FlatFace, parts: Sequence[Part], at_: tuple[float, float], layout: Layout,
                     at: str, n: int, values: list[object]) -> bool:  # fmt: skip
-    """Something round standing inside a hollow, on a face at whose edge a wall rises, touching that edge from within:
-    it would lie against the wall along a line, on which the part meets itself (a boss in a box's corner, its side
-    just touching the two walls). Asked how far clear of it (it can't run into the wall: off its face). A flat side
-    flush with the wall joins it."""
-    if not face.name.startswith("inner ") or not parts or not face.touches_its_edge(parts, at_):
+    """Something round standing on a face at whose edge a wall rises (a hollow's inside; a pocket's floor: V2-stage4b-0c.md
+    3.5, revision 28, step 4's fifty-third part), touching that edge from within: it would lie against the wall along a
+    line, on which the part meets itself (a boss in a box's corner, its side just touching the two walls). Asked how
+    far clear of it (it can't run into the wall: off its face). A flat side flush with the wall joins it, and so does
+    a round one as wide as a round face, rising square from its foot along its wall (a rod in a round pocket as wide);
+    one leaving the wall at its foot (a ball's, a cone's) touches it all round (a fuzz's ball as wide as the round
+    pocket it stands in, built with the wall's foot where the spec has none)."""
+    if _walls(face) <= 0.0 or not parts:
+        return False
+    first = parts[0]
+    all_round = (face.shape == "disc" and len(parts) == 1 and first.disc and abs(first.half[0] - face.half[0]) <= EPS
+                 and fs.hypot(first.centre[0] + at_[0], first.centre[1] + at_[1]) < EPS
+                 and not SOLVE[item.kind].rises_square(item))  # fmt: skip
+    if not all_round and not face.touches_its_edge(parts, at_):
         return False
     layout.problem("question", at,
-                   f"{item.id} copy {n + 1} touches the wall at the edge of face {face.name} along a line, where the "
-                   "part would meet itself: how far clear of the wall should it stand?", values)  # fmt: skip
+                   f"{item.id} copy {n + 1} touches the wall at the edge of face {face.name} along a line"
+                   + (" all round it" if all_round else "") + ", where the part would meet itself: "
+                   + ("should it be smaller, or the face wider?" if all_round else
+                      "how far clear of the wall should it stand?"), values)  # fmt: skip
     return True
 
 
@@ -1618,6 +1642,8 @@ def _turned_copies(item: Item, place: Place | None, face: FlatFace, host: tuple[
                 values,
             )
     if lean is not None:
+        if entry.solid and not _leaning_within(item, lean, face, shape, positions, layout, at, first, values):
+            return []
         return _leaning_copies(item, lean, face, host, layout, at, first, positions, values)
     out = []
     for p1, p2 in positions:
@@ -1633,6 +1659,30 @@ def _turned_copies(item: Item, place: Place | None, face: FlatFace, host: tuple[
                      layout, at, face.depth_sources, resolved, _most_of_flat(face, positions, covered),
                      beyond=_standing_beyond(item, face, host, [o.instance for o in out], layout))  # fmt: skip
     return out
+
+
+def _leaning_within(item: Item, lean: Lean, face: FlatFace, foot: Shape, positions: Sequence[tuple[float, float]],
+                    layout: Layout, at: str, first: int, values: list[object]) -> bool:  # fmt: skip
+    """A leaning body on a face with walls round it (a pocket's floor, a hollow's inside) lies within them as high as
+    they rise (frame.md; V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-third part): its section by the face drawn
+    along its lean as far as that goes up to there, or up to its axis's end where that is lower (a little more than
+    all it covers near its top: what leans is as wide all along it). Asked about where it doesn't."""
+    rise = _walls(face)
+    if rise <= 0.0:
+        return True
+    entry = SOLVE[item.kind]
+    height = entry.height(item)
+    up = min(rise, height[0] * lean.c) if height is not None else rise
+    swept = foot.swept(up * lean.tan * lean.way[0], up * lean.tan * lean.way[1])
+    for n, (p1, p2) in enumerate(positions):
+        if not face.holds(swept, (p1, p2)):
+            layout.problem("question", at,
+                           f"{item.id} copy {first + n + 1}, leaning {lean.tilt:g}\u00b0, runs into the wall round face "
+                           f"{face.name} as high as the wall rises ({rise:g} mm)" + _measured_from(face),
+                           [*values, *_item_values(item, *entry.rises_by),
+                            *layout.values_of(face.sources), *layout.values_of(face.depth_sources)])  # fmt: skip
+            return False
+    return True
 
 
 def _leaning_copies(item: Item, lean: Lean, face: FlatFace, host: tuple[str, int, str], layout: Layout, at: str,
@@ -3665,6 +3715,44 @@ def _in_a_cut(copy: Instance, layout: Layout) -> bool:
     return False
 
 
+class _Boxes:
+    """Copies, each found by a point within the box round it (``lo``, ``hi``), in the order given: a grid of cells as
+    wide as the boxes' middle size, each copy in those its box meets; one with no box, or meeting very many, always
+    (3000 posts on a plate and 3000 holes under them were each asked of every post: V2-stage4b-0c.md 3.5, revision
+    28, step 4's fifty-third part)."""
+
+    _MOST = 512
+
+    def __init__(self, entries: Sequence[tuple[Item, Instance]]) -> None:
+        self.entries = list(entries)
+        sized = [c for _, c in self.entries if c.lo is not None and c.hi is not None]
+        sizes = sorted(max(c.hi[k] - c.lo[k] for k in range(3)) for c in sized)  # type: ignore[index]
+        self.cell = max(sizes[len(sizes) // 2], 1e-3) if sizes else 1.0
+        self.always: list[int] = []
+        self.cells: dict[tuple[int, int, int], list[int]] = {}
+        for n, (_, c) in enumerate(self.entries):
+            if c.lo is None or c.hi is None:
+                self.always.append(n)
+                continue
+            lo = [math.floor((c.lo[k] - EPS) / self.cell) for k in range(3)]
+            hi = [math.floor((c.hi[k] + EPS) / self.cell) for k in range(3)]
+            if math.prod(h - lo_ + 1 for lo_, h in zip(lo, hi, strict=True)) > self._MOST:
+                self.always.append(n)
+                continue
+            for cell in itertools.product(*(range(a, b + 1) for a, b in zip(lo, hi, strict=True))):
+                self.cells.setdefault((cell[0], cell[1], cell[2]), []).append(n)
+
+    def near(self, p: Vec) -> list[tuple[Item, Instance]]:
+        """The copies whose boxes hold ``p`` (within EPS), and those with none, in the order given."""
+        cell = (math.floor(p[0] / self.cell), math.floor(p[1] / self.cell), math.floor(p[2] / self.cell))
+        found = []
+        for n in sorted({*self.cells.get(cell, ()), *self.always}):
+            owner, c = self.entries[n]
+            if c.lo is None or c.hi is None or all(c.lo[k] - EPS <= p[k] <= c.hi[k] + EPS for k in range(3)):
+                found.append((owner, c))
+        return found
+
+
 def _check_buried(spec: PartSpec, layout: Layout) -> None:
     """What is on a face where the face lies inside another body (a copy of the same, or another, standing elsewhere):
     standing there all within that body (its foot and as far out as it reaches, along its way), it would be lost in
@@ -3675,6 +3763,7 @@ def _check_buried(spec: PartSpec, layout: Layout) -> None:
     position = {item.id: n for n, item in enumerate(spec.items)}
     behind = {key[0] for key in layout.behind}
     bodies = [owner for owner in spec.items if SOLVE[owner.kind].solid and owner.id not in layout.unplaced]
+    boxes = _Boxes([(owner, other) for owner in bodies for other in layout.instances.get(owner.id, [])])
     for item in spec.items:
         if item.id in layout.unplaced:
             continue
@@ -3693,18 +3782,15 @@ def _check_buried(spec: PartSpec, layout: Layout) -> None:
                           for c in itertools.product(*zip(copy.lo, copy.hi, strict=True))) - _OUT  # fmt: skip
                 points.append((o[0] + far * n[0], o[1] + far * n[1], o[2] + far * n[2]))
             found = None
-            for owner in bodies:
+            for owner, other in boxes.near(points[0]):
                 if owner.id == item.id or (cut and (isinstance(owner.get("at"), At) or owner.id in behind)):
                     continue
-                for other in layout.instances.get(owner.id, []):
-                    if (owner.id, other.index) == copy.host[:2] or other.host == copy.host:
-                        continue
-                    if other.host is not None and other.host[0] == item.id:
-                        continue
-                    if all(_inside_body(owner, other, q, layout) for q in points):
-                        found = (owner, other)
-                        break
-                if found is not None:
+                if (owner.id, other.index) == copy.host[:2] or other.host == copy.host:
+                    continue
+                if other.host is not None and other.host[0] == item.id:
+                    continue
+                if all(_inside_body(owner, other, q, layout) for q in points):
+                    found = (owner, other)
                     break
             if found is None:
                 continue

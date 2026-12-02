@@ -544,6 +544,67 @@ def _regions(ctx: Context, item: Item, part: str | None) -> Construction | None:
     return Construction("regions", "5.6", write, applies)
 
 
+def _turned_bevel(ctx: Context, item: Item, part: str | None) -> Construction | None:
+    """A bevel of a ball's joint with the flat face it stands on, or of a dome's rim, made as its section turned round
+    the ball's axis, joined to the part or taken from it (5.9); None where not offered: a ball moved with what it
+    stands on, hollowed, or with anything on its surface (or, a rim, on its flat face), which the ring would run
+    into."""
+    edges, value = item.get("edges"), item.get("size")
+    if not PLAN[item.kind].bevel or part is not None or not isinstance(edges, EdgeSet) or not isinstance(value, Value):
+        return None
+    size = value.made_in("mm")
+    instances = ctx.layout.instances
+    target = ctx.items.get(edges.of)
+    if target is None:
+        return None
+    joint = edges.which == "joint"
+    if joint:
+        meets = ctx.items.get(edges.where_meets or "")
+        if meets is None:
+            return None
+        standing = next((s for s, h in ((target, meets), (meets, target))
+                         if any(c.host is not None and c.host[0] == h.id for c in instances.get(s.id, ()))), None)  # fmt: skip
+        if standing is None:
+            return None
+        host_id = meets.id if standing is target else target.id
+        copies = [c for c in instances.get(standing.id, []) if c.host is not None and c.host[0] == host_id]
+    else:
+        standing, copies = target, [c for c in instances.get(target.id, []) if c.host is None]
+    if not copies or standing.id in ctx.layout.shells or any(
+            inst.host is not None and inst.host[0] == standing.id for found in instances.values() for inst in found):  # fmt: skip
+        return None
+    sections = []
+    for copy in copies:
+        if copy.direction is not None or copy.frame is not None or copy.local is not None:
+            return None
+        if joint and not isinstance(ctx.face(copy), FlatFace):
+            return None
+        found = PLAN[standing.kind].bevel_section(standing, copy, size, joint)
+        if found is None:
+            return None
+        sections.append((copy, found))
+
+    def write(chain: Chain) -> None:
+        tools = []
+        for copy, points in sections:
+            key = f"{chain.planning}.{copy.index}"
+            plane = chain.datum(f"{key}.plane", "z", 0.0, item=item.id)
+            outline = chain.profile(f"{key}.outline", "profile_outline", plane,
+                                    {"points": {"points": [[num(a), num(b)] for a, b in (*points, points[0])], "unit": "mm"}},
+                                    item=item.id)  # fmt: skip
+            axis = chain.axis(f"{key}.axis", copy.origin, copy.normal, item=item.id)
+            tools.append(chain.revolve(f"{key}.ring", outline, axis, item=item.id))
+            far = max(a for a, _ in points)
+            low, high = min(b for _, b in points), max(b for _, b in points)
+            o, n = copy.origin, copy.normal
+            ends = [tuple(o[i] + h * n[i] for i in range(3)) for h in (low, high)]
+            chain.note(Box(tuple(min(e[i] for e in ends) - far for i in range(3)),  # type: ignore[arg-type]
+                           tuple(max(e[i] for e in ends) + far for i in range(3)), item.id, -1))  # type: ignore[arg-type]
+        (chain.join if joint else chain.take)(chain.planning, tools, item=item.id)
+
+    return Construction("turned", "5.9", write)
+
+
 def _end(item: Item) -> str | None:
     value = item.get("end")
     return value.value if isinstance(value, Choice) else None
@@ -591,8 +652,10 @@ def _constructions(
     if entry.made_into_tools:
         return _item_constructions(ctx, item)
     if entry.rounding:
+        turned = _turned_bevel(ctx, item, part)
         others = (_early(ctx, item, part), _regions(ctx, item, part))
-        return (_rounding(ctx, item, part), *(c for c in others if c is not None))
+        return (*([turned] if turned is not None else []), _rounding(ctx, item, part),
+                *(c for c in others if c is not None))  # fmt: skip
     if entry.hollows:
         return (_shell(ctx, item),)
     if entry.lettered:

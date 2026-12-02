@@ -366,6 +366,58 @@ def uneven_roundings(item: Item, layout: Layout, walls: Mapping[str, float],
                              f"{item.id}'s {a}-{b} edge, between {wa:g} and {wb:g} mm walls (the hollow there is what "
                              "their distances leave)")  # fmt: skip
                 break
+    _rim_runs_on(item, layout, walls, pairs)
+
+
+def _rim_runs_on(item: Item, layout: Layout, walls: Mapping[str, float],
+                 pairs: Callable[[str], list[tuple[str, str]]]) -> None:  # fmt: skip
+    """A rounding or a chamfer of a hollowed body's edge bordering an open face (made after the hollow, round the rim:
+    frame.md, "The order"), where an edge it meets there, not bordering it, is rounded before the hollow and the rim's
+    edge running on from that one isn't rounded: the rim's outline runs on smoothly round the end of the one rounded
+    before and up that edge, and the round of the rim with it, which the spec doesn't ask (a fuzz's block, its bottom
+    edges rounded, hollowed open at a side: V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-third part). Asked: round
+    that edge too, or leave one of these. Where another rounding rounds that one, the first made would round it too:
+    Forge doesn't make one rounding along another's yet. A chamfer made before ends in a corner the round stops at."""
+    from forge_spec.draft import EdgeSet
+    from forge_spec.problems import pointer
+
+    rounds: dict[frozenset[str], tuple[int, Item]] = {}
+    for n, other in enumerate(layout.items.values()):
+        edges = other.get("edges")
+        if isinstance(edges, EdgeSet) and edges.of == item.id and edges.which != "joint":
+            for a, b in pairs(edges.which):
+                rounds.setdefault(frozenset((a, b)), (n, other))
+    every = {frozenset(p) for p in pairs("all")}
+    faces = {f for edge in every for f in edge}
+    opened = {f for f in faces if walls.get(f, 0.0) <= 0.0}
+    for edge, (n, rounding) in rounds.items():
+        if len(edge & opened) != 1:
+            continue
+        (side,) = edge & opened
+        (a,) = edge - opened
+        for c in sorted(faces - edge - opened):
+            before, beyond = rounds.get(frozenset((a, c))), rounds.get(frozenset((side, c)))
+            if (frozenset((a, c)) not in every or frozenset((side, c)) not in every or before is None
+                    or before[1].get("radius") is None or (beyond is not None and beyond[1] is rounding)):  # fmt: skip
+                continue
+            if beyond is not None:
+                layout.issue("unable", pointer("items", n, "edges"),
+                             f"Forge doesn't yet round, after a hollow, a rim's edges that run on smoothly into each "
+                             f"other by two roundings: {rounding.id} rounds {item.id}'s {a}-{side} edge, which borders "
+                             f"its open {side} side, and {beyond[1].id} its {side}-{c} edge, the rim running on round "
+                             f"the end of {before[1].id}'s round of its {a}-{c} edge between them (the first made "
+                             "would round both)")  # fmt: skip
+                return
+            shell = layout.shells.get(item.id)
+            layout.problem("question", pointer("items", n, "edges"),
+                           f"{rounding.id} rounds {item.id}'s {a}-{side} edge, which borders its open {side} side, and "
+                           f"{'' if before[1] is rounding else before[1].id + ' '}its {a}-{c} edge, which ends there: "
+                           "made after the hollow, round the rim, "
+                           f"its round would run on smoothly round the other's end and up the rim's {side}-{c} edge, "
+                           "which isn't rounded. Round that edge too, or leave one of these?",
+                           [*_item_values(rounding, "radius", "size"), *_item_values(before[1], "radius"),
+                            *(_item_values(shell, "open") if shell is not None else [])])  # fmt: skip
+            return
 
 
 def profiled(item: Item, base: Vec, up: str, axes: tuple[str, str], key: tuple[str, int], layout: Layout,

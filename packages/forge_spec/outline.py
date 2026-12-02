@@ -66,6 +66,7 @@ __all__ = [
     "turned_depth",
     "turned_extremes",
     "turned_rims",
+    "turned_widest",
 ]
 
 Point = tuple[float, float]
@@ -316,6 +317,41 @@ class Shape:
         angle = fs.atan2(s, c)
         return Shape(tuple(Line(turn(q.a), turn(q.b)) if isinstance(q, Line)
                            else Arc(turn(q.centre), q.radius, q.start + angle, q.sweep) for q in self.pieces))  # fmt: skip
+
+    def swept(self, d1: float, d2: float) -> Shape:
+        """A convex outline drawn along ``(d1, d2)``: all it covers on its way there from where it is (its sum with that
+        straight way). Each piece facing the way is moved along it and each facing back stays, an arc split where it
+        runs along the way; where one turns into the other, a line along the way joins them.
+
+        >>> Shape.rect((0.0, 0.0), (1.0, 1.0)).swept(3.0, 0.0).box()
+        ((-1.0, -1.0), (4.0, 1.0))
+        >>> round(Shape.disc((0.0, 0.0), 1.0).swept(0.0, 2.0).area(), 9) == round(math.pi + 4.0, 9)
+        True
+        """
+        if d1 == 0.0 and d2 == 0.0:
+            return self
+        shape = self if self.signed_area() >= 0.0 else self.reversed()
+        along = fs.atan2(d2, d1) + math.pi / 2  # where an arc runs along the way
+        split: list[tuple[Piece, bool]] = []
+        for q in shape.pieces:
+            if isinstance(q, Line):
+                t1, t2 = q.b[0] - q.a[0], q.b[1] - q.a[1]
+                split.append((q, t2 * d1 - t1 * d2 > 0.0))  # its outward normal (t2, -t1) along the way
+                continue
+            cuts = [0.0, *q.turning((along, along + math.pi)), 1.0]
+            for a, b in pairwise(cuts):
+                middle = q.start + (a + b) / 2 * q.sweep
+                outward = 1.0 if q.sweep > 0 else -1.0
+                split.append((Arc(q.centre, q.radius, q.start + a * q.sweep, (b - a) * q.sweep),
+                              outward * (fs.cos(middle) * d1 + fs.sin(middle) * d2) > 0.0))  # fmt: skip
+        moved = [_moved(q, d1, d2) if facing else q for q, facing in split]
+        found: list[Piece] = []
+        for k, q in enumerate(moved):
+            found.append(q)
+            end, start = q.ends()[1], moved[(k + 1) % len(moved)].ends()[0]
+            if fs.dist(end, start) > TOL:
+                found.append(Line(end, start))
+        return Shape(tuple(found))
 
     def swapped(self) -> Shape:
         """The outline with its two coordinates swapped: seen from a face that names the same two axes the other way round."""
@@ -622,6 +658,37 @@ def turned_extremes(shape: Shape, top: bool) -> tuple[float, float, float] | Non
     assert isinstance(end, Line)
     r0, r1 = sorted((end.a[0], end.b[0]))
     return end.a[1], max(r0, 0.0), r1
+
+
+def turned_widest(shape: Shape, low: float, high: float) -> float:
+    """How far a revolution's half outline (distance from the axis, height) reaches from its axis between two heights:
+    each piece's ends where the band between them cuts it, and an arc's point furthest out where that is between them
+    (0 where none of it is there).
+
+    >>> cup = Shape.of((0.0, 0.0), [((2.0, 0.0), None, False), ((4.0, 6.0), None, False), ((0.0, 6.0), None, False),
+    ...                              ((0.0, 0.0), None, False)])
+    >>> turned_widest(cup, 0.0, 3.0), turned_widest(cup, 0.0, 10.0)
+    (3.0, 4.0)
+    """
+    found = 0.0
+    for q in shape.pieces:
+        for p0, p1, across in _monotone(q, 1):
+            lo, hi = max(min(p0[1], p1[1]), low), min(max(p0[1], p1[1]), high)
+            if lo > hi + TOL:
+                continue
+            if p0[1] == p1[1]:  # straight across the axis
+                found = max(found, p0[0], p1[0])
+                continue
+            heights = [lo, hi, *([q.centre[1]] if isinstance(q, Arc) and lo < q.centre[1] < hi else [])]
+            found = max(found, *(across(min(max(h, min(lo, hi)), max(lo, hi))) for h in heights))
+    return found
+
+
+def _moved(q: Piece, d1: float, d2: float) -> Piece:
+    """A piece moved by ``(d1, d2)``."""
+    if isinstance(q, Line):
+        return Line((q.a[0] + d1, q.a[1] + d2), (q.b[0] + d1, q.b[1] + d2))
+    return Arc((q.centre[0] + d1, q.centre[1] + d2), q.radius, q.start, q.sweep)
 
 
 def turned_rim_slopes(shape: Shape) -> tuple[tuple[float, float], ...] | None:

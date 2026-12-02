@@ -78,6 +78,10 @@ class Sphere(SolveKind):
     ) -> tuple[Part, ...]:
         return (disc(max(_size(item, "diameter"), _size(item, "base_diameter")) / 2),)
 
+    def rises_square(self, item: Item) -> bool:
+        """A ball's surface leaves its widest circle curving in."""
+        return False
+
     def stand(self, item: Item, base: Vec, up: str, axes: tuple[str, str], key: tuple[str, int], layout: Layout,
               host: str | None, joined: str) -> tuple[Vec, Vec, str, dict[str, str]]:  # fmt: skip
         d = _size(item, "diameter")

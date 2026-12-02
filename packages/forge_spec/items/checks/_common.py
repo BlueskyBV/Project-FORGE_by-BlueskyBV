@@ -552,6 +552,14 @@ def reached_into(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, size:
                             not on and _over_rounded_side(face, rounded, middle, footprint, (p1, p2))):  # fmt: skip
                         _asked(item, other, inst.index, target, name, shown, bevel, at, c, _place_values(other))
                         break
+            if copy.local is not None:
+                continue
+            for other, inst, shapes in coming_out(spec, face, (target.id, copy.index, name), layout):
+                if any(face.holds(s, (0.0, 0.0), cut=True) and not rounded.holds(s, (-middle[0], -middle[1]), cut=True)
+                       for s in shapes):  # fmt: skip
+                    _asked(item, other, inst.index, target, name, shown, bevel, at, c, _place_values(other),
+                           where="coming out on")  # fmt: skip
+                    return
 
 
 def _over_rounded_side(face: FlatFace, rounded: FlatFace, middle: tuple[float, float], footprint: Footprint,
@@ -559,7 +567,12 @@ def _over_rounded_side(face: FlatFace, rounded: FlatFace, middle: tuple[float, f
     """Whether what overhangs a rectangular face lies over a side of it a rounding takes in (where the face as the
     rounding leaves it, ``rounded`` about ``middle``, stops short of it): over the edge it rounds, joined there, the
     round would run into it (a tube on a post's side, wider than it, its vertical edges rounded: a fuzz's,
-    OpenCascade's solid invalid). What overhangs only sides not rounded is left."""
+    OpenCascade's solid invalid). What overhangs only sides not rounded is left. A round end's rim rounded runs all
+    round it: what overhangs it, or a tube's end's bore, lies over a rounded rim (rods on a rod's end past its rim,
+    which is rounded: a fuzz's, held 0.022 mm loosely: V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-third
+    part)."""
+    if face.shape in ("disc", "annulus"):
+        return rounded.half[0] < face.half[0] - EPS or rounded.inner_radius > face.inner_radius + EPS
     if face.shape != "rect":
         return False
     shapes = ([footprint.moved(*at)] if isinstance(footprint, Shape) else
@@ -640,29 +653,33 @@ def rim_reached_into(spec: PartSpec, item: Item, target: Item, size: float, beve
                           f"each other. Should it be further from the edge, or the {what} smaller?",
                           item.get("size" if bevel else "radius"), theirs_size, *mine)  # fmt: skip
                 return
-        for other in spec.items:
-            for inst in layout.instances.get(other.id) or []:
-                if inst.host != copy.host or (other.id == target.id and inst.index <= copy.index):
-                    continue
-                theirs = _print_shapes(other, inst, face, layout)
-                both = other.id == target.id
-                spread, by = (size, None) if both else _spreads(spec, other)
-                need = reach + spread
-                if not theirs or not _within(mouth, theirs, need):
-                    continue
-                theirs_too = "" if by is None else (
-                    f" (with {by.id}'s {spread:g} mm {by.kind} of its "
-                    f"{'rim' if _cut(other) else 'joint'})")
-                c.problem("question", at,
-                          f"{other.id} copy {inst.index + 1} on {copy.host[0]}'s {copy.host[2]} face is within "
-                          f"{size + spread:g} mm of the rim of {target.id} copy "
-                          f"{copy.index + 1}, which {item.id} {verb} {size:g} mm"
-                          + (" (each copy's)" if both else theirs_too)
-                          + f": the {what}, made after it, would run into it. Should they be further apart, or the "
-                          f"{what} smaller?", item.get("size" if bevel else "radius"), *mine,
-                          *([] if both else [*_item_values(other, *_outline_fields(other)), *_place_values(other)]),
-                          *([] if by is None else [by.get("size") or by.get("radius")]))  # fmt: skip
-                return
+        others: list[tuple[Item, Instance, list[Shape], str]] = [
+            (other, inst, _print_shapes(other, inst, face, layout), "on") for other in spec.items
+            for inst in layout.instances.get(other.id) or []
+            if inst.host == copy.host and not (other.id == target.id and inst.index <= copy.index)]  # fmt: skip
+        others += [(other, inst, shapes, "coming out on") for other, inst, shapes in
+                   coming_out(spec, face, copy.host, layout) if other.id != target.id]  # fmt: skip
+        for other, inst, theirs, where in others:
+            both = other.id == target.id
+            spread, by = (size, None) if both else _spreads(spec, other)
+            if where != "on":
+                spread, by = 0.0, None  # its rim's rounding is where it goes in
+            need = reach + spread
+            if not theirs or not _within(mouth, theirs, need, inside=where == "on"):
+                continue
+            theirs_too = "" if by is None else (
+                f" (with {by.id}'s {spread:g} mm {by.kind} of its "
+                f"{'rim' if _cut(other) else 'joint'})")
+            c.problem("question", at,
+                      f"{other.id} copy {inst.index + 1} {where} {copy.host[0]}'s {copy.host[2]} face is within "
+                      f"{size + spread:g} mm of the rim of {target.id} copy "
+                      f"{copy.index + 1}, which {item.id} {verb} {size:g} mm"
+                      + (" (each copy's)" if both else theirs_too)
+                      + f": the {what}, made after it, would run into it. Should they be further apart, or the "
+                      f"{what} smaller?", item.get("size" if bevel else "radius"), *mine,
+                      *([] if both else [*_item_values(other, *_outline_fields(other)), *_place_values(other)]),
+                      *([] if by is None else [by.get("size") or by.get("radius")]))  # fmt: skip
+            return
 
 
 def _side_rim(spec: PartSpec, item: Item, target: Item, copy: Instance, face: SideFace, size: float, bevel: bool,
@@ -862,6 +879,42 @@ def _print_shapes(item: Item, inst: Instance, face: FlatFace, layout: Layout) ->
             for q in parts if q.half[0] > EPS and q.half[1] > EPS]  # fmt: skip
 
 
+def coming_out(spec: PartSpec, face: FlatFace, host: tuple[str, int, str], layout: Layout,
+               ) -> list[tuple[Item, Instance, list[Shape]]]:  # fmt: skip
+    """Where cuts made into other faces come out on this one (a hole right through a block from its far face), as
+    what is cut into it is there (V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-third part): each cut square to
+    its face and unmoved whose way in crosses this face's plane, square to it, within its length, meeting the face
+    there, with its outline where it crosses (:meth:`~forge_spec.items.solve.protocol.SolveKind.far_outline`)."""
+    from forge_spec.items.solve import SOLVE
+
+    if face.local is not None or face.turn != 0.0:
+        return []
+    frame = face.frame
+    found: list[tuple[Item, Instance, list[Shape]]] = []
+    for other in spec.items:
+        entry = SOLVE[other.kind]
+        place = other.get("place")
+        if not entry.cut or entry.lettered or (isinstance(place, Place) and place.turn is not None):
+            continue
+        for inst in layout.instances.get(other.id) or []:
+            if inst.host is None or inst.host == host or inst.local is not None or inst.direction is not None:
+                continue
+            n = inst.normal
+            if sum(n[k] * frame.n[k] for k in range(3)) > -1.0 + 1e-9:
+                continue
+            length = inst.depth if inst.depth is not None else size_of(other, "depth")
+            far = sum((inst.origin[k] - face.centre[k]) * n[k] for k in range(3))
+            if length is None or not EPS < far <= length + EPS:
+                continue
+            p1, p2 = frame.on(tuple(inst.origin[k] - far * n[k] for k in range(3)))  # type: ignore[arg-type]
+            parts = [q for q in entry.far_outline(other, layout, face.axes) if q.half[0] > EPS and q.half[1] > EPS]
+            if not parts or not face.meets(parts, (p1, p2)):
+                continue
+            found.append((other, inst, [(Shape.disc(q.centre, q.half[0]) if q.disc else Shape.rect(q.centre, q.half))
+                                        .moved(p1, p2) for q in parts]))  # fmt: skip
+    return found
+
+
 def _along(wall: Line | Arc, q: Line | Arc) -> bool:
     """Whether a piece of a face's edge and one of a mouth's run along each other for a stretch (a pocket flush with
     the face's edge), not meeting at a point only."""
@@ -871,13 +924,14 @@ def _along(wall: Line | Arc, q: Line | Arc) -> bool:
     return any(abs(a[0] - b[0]) + abs(a[1] - b[1]) > EPS for a in found for b in found)
 
 
-def _within(mine: Sequence[Shape], theirs: Sequence[Shape], gap: float) -> bool:
-    """Whether two outlines (each as parts) share some area, or come within ``gap`` of each other."""
+def _within(mine: Sequence[Shape], theirs: Sequence[Shape], gap: float, *, inside: bool = True) -> bool:
+    """Whether two outlines (each as parts) share some area, or come within ``gap`` of each other; not ``inside``,
+    theirs wholly within mine isn't (a cut coming out within a mouth comes out into it, not at its rim)."""
     for m in mine:
         for t in theirs:
             if pieces_apart(m.pieces, t.pieces) < gap - 1e-9:
                 return True
-            if m.inside(t.pieces[0].at(0.0)) or t.inside(m.pieces[0].at(0.0)):
+            if (inside and m.inside(t.pieces[0].at(0.0))) or t.inside(m.pieces[0].at(0.0)):
                 return True
     return False
 
@@ -909,7 +963,15 @@ def earlier_roundings(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, 
     make it). Round corners another has bevelled ``s``, they run along each corner's bevel, ``s`` root 2 wide, cut
     back at each end by their own size times tan 22.5 degrees where they meet the edges beside it: less than
     ``s (1 + 1/root 2)``, they leave some of it (OpenCascade makes none that takes it all: a box's corners bevelled
-    1 mm, then its top edges 2 mm, wasn't built). Whether it said so."""
+    1 mm, then its top edges 2 mm, wasn't built). Edge sets that share edges by other names share them too (a tube's
+    ``top`` and its ``outer``, both its far end's rim round its side: a fuzz's, its second bevel finding no edge:
+    V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-third part). Whether it said so."""
+    from forge_spec.items.solve import SOLVE
+
+    def named(which: str) -> frozenset[str]:
+        found = SOLVE[target.kind].edges(which, "+z")
+        return frozenset(f"{a} {b}" for a, b in (sorted(p) for p in found))
+
     mine = _SETS.get(edges.which, frozenset({edges.which}))
     bevel = size_name == "size"
     for other in spec.items[: spec.items.index(item)]:
@@ -917,10 +979,14 @@ def earlier_roundings(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, 
         if not isinstance(theirs_edges, EdgeSet) or theirs_edges.of != target.id or theirs_edges.which == "joint":
             continue
         theirs = _SETS.get(theirs_edges.which, frozenset({theirs_edges.which}))
-        if theirs & mine:
+        shared = named(edges.which) & named(theirs_edges.which)
+        if theirs & mine or shared:
+            what = (f"{', '.join(sorted(theirs & mine))} edges" if theirs & mine else
+                    "edge" + ("s" if len(shared) > 1 else "") + " between " + ", and ".join(
+                        " and ".join(e.split(" ")) for e in sorted(shared)))  # fmt: skip
             c.fault(at + pointer("edges", "which"),
-                    f"{item.id} {'bevels' if bevel else 'rounds'} {target.id}'s {', '.join(sorted(theirs & mine))} "
-                    f"edges, which {other.id} has already: an edge is rounded or bevelled once")  # fmt: skip
+                    f"{item.id} {'bevels' if bevel else 'rounds'} {target.id}'s {what}, which {other.id} has "
+                    "already: an edge is rounded or bevelled once")  # fmt: skip
             return True
         if "vertical" not in theirs or not mine & {"top", "bottom"}:
             continue
@@ -1002,35 +1068,33 @@ def joint_reached_into(spec: PartSpec, item: Item, target: Item, edges: EdgeSet,
         grown = [Shape.disc(p.centre, p.half[0] + size) if p.disc else
                  Shape.rect(p.centre, (p.half[0] + size, p.half[1] + size), (size, size, size, size)) for p in foot]  # fmt: skip
         here = face.frame.on(copy.origin)
+        on_it: list[tuple[Item, Instance, list[Shape], str]] = []
         for other in spec.items:
-            if other.id == standing.id:
-                continue
             for inst in layout.instances.get(other.id) or []:
-                if inst.host != copy.host:
-                    continue
-                parts = _covered(other, layout, face)
-                if not parts:
-                    continue
-                there = face.frame.on(inst.origin)
-                shapes = [(Shape.disc(p.centre, p.half[0]) if p.disc else Shape.rect(p.centre, p.half)).moved(*there)
-                          for p in parts]  # fmt: skip
-                feet = [Shape.disc(p.centre, p.half[0]) if p.disc else Shape.rect(p.centre, p.half) for p in foot]
-                apart = not any(shapes_overlap(f.moved(*here), q) for f in feet for q in shapes)
-                if not apart:
-                    # Over its foot, cut into the face there or standing on it (revision 28, step 4's forty-ninth
-                    # part): the joint isn't whole there to round (a fuzz's chamfer round a ball's foot over a pocket,
-                    # and a cylinder's over one, OpenCascade made with its tolerance far too loose, or not at all).
-                    c.problem("question", at,
-                              f"{other.id} copy {inst.index + 1} on {host.id}'s {copy.host[2]} face runs under the "
-                              f"foot of {standing.id}, whose joint {item.id} {'bevels' if bevel else 'rounds'}: the "
-                              "joint isn't whole there to round. Should they stand apart, or the joint be left?",
-                              item.get("size" if bevel else "radius"), *_place_values(other), *_place_values(standing))  # fmt: skip
-                    return
-                if any(shapes_overlap(g.moved(*here), q) for g in grown for q in shapes):
-                    _asked(item, other, inst.index, host, copy.host[2], size, bevel, at, c,
-                           [*_place_values(other), *_place_values(standing)],
-                           f"the foot of {standing.id}, whose joint {item.id} {'bevels' if bevel else 'rounds'}")  # fmt: skip
-                    return
+                parts = _covered(other, layout, face) if inst.host == copy.host and other.id != standing.id else ()
+                if parts:
+                    there = face.frame.on(inst.origin)
+                    on_it.append((other, inst, [(Shape.disc(p.centre, p.half[0]) if p.disc else
+                                                 Shape.rect(p.centre, p.half)).moved(*there) for p in parts], "on"))  # fmt: skip
+        out = [(other, inst, shapes, "coming out on") for other, inst, shapes in coming_out(spec, face, copy.host, layout)]
+        for other, inst, shapes, where in [*on_it, *out]:
+            feet = [Shape.disc(p.centre, p.half[0]) if p.disc else Shape.rect(p.centre, p.half) for p in foot]
+            apart = not any(shapes_overlap(f.moved(*here), q) for f in feet for q in shapes)
+            if not apart:
+                # Over its foot, cut into the face there or standing on it (revision 28, step 4's forty-ninth
+                # part): the joint isn't whole there to round (a fuzz's chamfer round a ball's foot over a pocket,
+                # and a cylinder's over one, OpenCascade made with its tolerance far too loose, or not at all).
+                c.problem("question", at,
+                          f"{other.id} copy {inst.index + 1} {where} {host.id}'s {copy.host[2]} face runs under the "
+                          f"foot of {standing.id}, whose joint {item.id} {'bevels' if bevel else 'rounds'}: the "
+                          "joint isn't whole there to round. Should they stand apart, or the joint be left?",
+                          item.get("size" if bevel else "radius"), *_place_values(other), *_place_values(standing))  # fmt: skip
+                return
+            if any(shapes_overlap(g.moved(*here), q) for g in grown for q in shapes):
+                _asked(item, other, inst.index, host, copy.host[2], size, bevel, at, c,
+                       [*_place_values(other), *_place_values(standing)],
+                       f"the foot of {standing.id}, whose joint {item.id} {'bevels' if bevel else 'rounds'}", where)  # fmt: skip
+                return
 
 
 def _cone_band(cone: ConeFace, at_start: bool, size: float, bevel: bool) -> tuple[float, float]:
@@ -1047,14 +1111,14 @@ def _cone_band(cone: ConeFace, at_start: bool, size: float, bevel: bool) -> tupl
 
 
 def _asked(item: Item, other: Item, index: int, target: Item, face: str, size: float, bevel: bool, at: str,
-           c: Collect, placed: Sequence[object] | None = None, edge: str | None = None) -> None:  # fmt: skip
+           c: Collect, placed: Sequence[object] | None = None, edge: str | None = None, where: str = "on") -> None:  # fmt: skip
     from forge_spec.items.solve._common import _item_values
     from forge_spec.placement import _outline_fields, _place_values
 
     what = "bevel" if bevel else "rounding"
     near = edge or f"an edge that {item.id} {'bevels' if bevel else 'rounds'}"
     c.problem("question", at,
-              f"{other.id} copy {index + 1} on {target.id}'s {face} face is within {size:g} mm of {near}: the "
+              f"{other.id} copy {index + 1} {where} {target.id}'s {face} face is within {size:g} mm of {near}: the "
               f"{what}, made after it, would run into it. Should it be further from {'it' if edge else 'the edge'}, "
               f"or the {what} smaller?",
               item.get("size" if bevel else "radius"), *_item_values(other, *_outline_fields(other)),

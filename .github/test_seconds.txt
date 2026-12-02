@@ -1,4 +1,4 @@
-# Each test file's seconds on a runner (tests mode, run 46537993659, 1 Dec 2026; test_v2_eval_reference.py split since, its halves, test_v2_plan_curvedslot.py, test_v2_plan_curvedrib.py, test_v2_plan_curvedbody.py, test_v2_plan_curvedrounding.py, test_v2_plan_wholerounding.py, test_v2_plan_curvedtube.py, test_v2_plan_curvedball.py, test_v2_eval_pairfinds.py, test_v2_plan_curvedextrusion.py, test_v2_plan_curvedrevolution.py, test_v2_plan_curvedhollow.py, test_v2_plan_curvedcone.py, test_v2_plan_curveddome.py, test_v2_plan_curvedslope.py, test_v2_plan_curvedflare.py, test_v2_plan_curvedsurface.py, test_v2_plan_curvedsides.py, test_v2_plan_curvedinside.py, test_v2_plan_curvedbore.py, test_v2_plan_roundfloorupto.py, test_v2_plan_tabendfloor.py, test_v2_spec_rim_roundings.py, test_v2_spec_buried.py, test_v2_plan_seamcleared.py and test_v2_plan_overlapcuts.py as estimated): .github/test_shard.py splits by them.
+# Each test file's seconds on a runner (tests mode, run 46537993659, 1 Dec 2026; test_v2_eval_reference.py split since, its halves, test_v2_plan_curvedslot.py, test_v2_plan_curvedrib.py, test_v2_plan_curvedbody.py, test_v2_plan_curvedrounding.py, test_v2_plan_wholerounding.py, test_v2_plan_curvedtube.py, test_v2_plan_curvedball.py, test_v2_eval_pairfinds.py, test_v2_plan_curvedextrusion.py, test_v2_plan_curvedrevolution.py, test_v2_plan_curvedhollow.py, test_v2_plan_curvedcone.py, test_v2_plan_curveddome.py, test_v2_plan_curvedslope.py, test_v2_plan_curvedflare.py, test_v2_plan_curvedsurface.py, test_v2_plan_curvedsides.py, test_v2_plan_curvedinside.py, test_v2_plan_curvedbore.py, test_v2_plan_roundfloorupto.py, test_v2_plan_tabendfloor.py, test_v2_spec_rim_roundings.py, test_v2_spec_buried.py, test_v2_plan_seamcleared.py, test_v2_plan_overlapcuts.py, test_v2_spec_walls.py, test_v2_spec_comingout.py, test_v2_plan_rimrounds.py and test_v2_plan_ballbevel.py as estimated): .github/test_shard.py splits by them.
 0 tests/test_ci_shares.py
 10 tests/test_claude_runs.py
 53 tests/test_cli_design.py
@@ -91,6 +91,7 @@
 392 tests/test_v2_plan_agree.py
 506 tests/test_v2_plan_alternatives.py
 48 tests/test_v2_plan_at.py
+20 tests/test_v2_plan_ballbevel.py
 22 tests/test_v2_plan_ballfar.py
 172 tests/test_v2_plan_ballpocket.py
 193 tests/test_v2_plan_ballsurface.py
@@ -147,6 +148,7 @@
 40 tests/test_v2_plan_overlapcuts.py
 31 tests/test_v2_plan_refs.py
 29 tests/test_v2_plan_rim.py
+150 tests/test_v2_plan_rimrounds.py
 39 tests/test_v2_plan_rimzone.py
 86 tests/test_v2_plan_roundangle.py
 34 tests/test_v2_plan_roundfloor.py
@@ -184,6 +186,7 @@
 0 tests/test_v2_spec_accounting.py
 20 tests/test_v2_spec_buried.py
 0 tests/test_v2_spec_citations.py
+25 tests/test_v2_spec_comingout.py
 0 tests/test_v2_spec_compare.py
 11 tests/test_v2_spec_contract.py
 0 tests/test_v2_spec_corpus.py
@@ -218,5 +221,6 @@
 0 tests/test_v2_spec_values.py
 0 tests/test_v2_spec_versions.py
 24 tests/test_v2_spec_views.py
+25 tests/test_v2_spec_walls.py
 0 tests/test_v2_spec_words.py
 0 tests/test_v2_spec_writer.py

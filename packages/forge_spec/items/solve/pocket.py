@@ -138,7 +138,7 @@ class Pocket(SolveKind):
             r = _size(item, "diameter") / 2
             diameter = ((item.id, "diameter"),)
             floor = FlatFace("bottom", centre, face.normal, face.axes, "disc", (r, r), 0.0, material - deep,
-                             axis_sources=(diameter, diameter), depth_sources=depths, less=less, walled=True)  # fmt: skip
+                             axis_sources=(diameter, diameter), depth_sources=depths, less=less, walls=deep)  # fmt: skip
         elif _choice_of(item, "shape") in ("hexagon", "profile"):
             # Its own outline, about the middle of the box round it (a profile's may be off its point), where that
             # middle is, turned with it where it is turned.
@@ -155,14 +155,14 @@ class Pocket(SolveKind):
             own_sizes = ((item.id, "across_flats" if _choice_of(item, "shape") == "hexagon" else "profile"),)
             floor = FlatFace("bottom", centre, face.normal, face.axes, "profile", ((h1 - l1) / 2, (h2 - l2) / 2), 0.0,
                              material - deep, axis_sources=(own_sizes, own_sizes), depth_sources=depths,
-                             profile=own.moved(-m1, -m2), less=less, walled=True)  # fmt: skip
+                             profile=own.moved(-m1, -m2), less=less, walls=deep)  # fmt: skip
         else:
             h1, h2 = _size(item, "length") / 2, _size(item, "width") / 2
             radius = min(_size(item, "corner_radius"), h1, h2)
             floor = FlatFace("bottom", centre, face.normal, face.axes, "rect", (h1, h2), 0.0, material - deep,
                              (radius, radius, radius, radius),
                              axis_sources=(((item.id, "length"), *sizes[3:]), ((item.id, "width"), *sizes[3:])),
-                             depth_sources=depths, less=less, walled=True)  # fmt: skip
+                             depth_sources=depths, less=less, walls=deep)  # fmt: skip
         layout.faces[key] = {"bottom": floor}
 
 

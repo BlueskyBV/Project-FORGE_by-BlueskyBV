@@ -127,7 +127,14 @@ A body may overhang the face it stands on, as a bolt's head overhangs its
 shank, but it must meet the face; on a pocket's floor (turned with its
 pocket too) or a hollow's inside, whose edges are walls, it lies wholly on
 the face, its flat sides flush with a wall at most, or it would run into
-them (V2-stage4b-0c.md 3.5, revision 28, step 4's forty-eighth part). A standing feature must lie wholly on the
+them (V2-stage4b-0c.md 3.5, revision 28, step 4's forty-eighth part): as
+high as they rise (a pocket's depth; across a hollow), as wide as it is
+there (a cone wider at its top), and leaning, its section by the face
+drawn along its lean as far (its fifty-third part). Touching a wall from
+within along a line (a rod's side a rectangular pocket's wall; a ball as
+wide as a round pocket, all round it), the part would meet itself there:
+Forge asks. A rod as wide as a round pocket rises along its wall, flush,
+and joins it. A standing feature must lie wholly on the
 face. A whole ball standing on a face is centred on the point, half sunk into
 what it stands on.
 
@@ -317,6 +324,10 @@ The part is made one item at a time.
    edges that do border an open face, which round the rim's outside and
    inside edges alike. A rounding with edges of both sorts is made in both
    places. The shell hollows that body alone, never what stands on it.
+   Where an edge rounded after the hollow meets one rounded before it, the
+   rim runs on smoothly round that one's end, and the round with it: on
+   up the rim's edge beyond, which is rounded too, by the same rounding,
+   or Forge asks (edges.md).
 5. Every other rounding and chamfer, and every thread, is made last, in the
    spec's order, on the shape made so far.
 

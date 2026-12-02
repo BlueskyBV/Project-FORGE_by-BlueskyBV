@@ -159,7 +159,7 @@ class Cylinder(SolveKind):
             faces[name] = FlatFace(name, (position[0], position[1], position[2]), normal, (a1, a2), "disc",
                                    (radius - t, radius - t), 0.0, depth, axis_sources=(diameter, diameter),
                                    depth_sources=walls, room=room,
-                                   room_sources=((item.id, "length"), *walls))  # fmt: skip
+                                   room_sources=((item.id, "length"), *walls), walls=inner_length)  # fmt: skip
         start = list(centre_line)
         start[k] = min(inner_plus, inner_minus)
         inner_lo = [centre_line[i] - (radius - t) for i in range(3)]

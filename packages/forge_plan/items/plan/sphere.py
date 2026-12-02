@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Any
 
+from forge_numeric import scalar as fs
 from forge_spec.draft import Choice, Item
 from forge_spec.placement import Instance
 from forge_spec.values import Value
@@ -55,6 +56,21 @@ def _poles_out(centre: Vec, u: Vec) -> Any:
     seam = (h * (a[0] + b[0]), h * (a[1] + b[1]), h * (a[2] + b[2]))
     third = (u[1] * seam[2] - u[2] * seam[1], u[2] * seam[0] - u[0] * seam[2], u[0] * seam[1] - u[1] * seam[0])
     return Rigid.between(Frame(centre, (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)), Frame(centre, seam, third, u))
+
+
+def _bevelled(ctx: Context, item: Item) -> bool:
+    """Whether a bevel names its joint with what it stands on (edges.md, "joint"), made as its section turned round its
+    axis (5.9): made about z on a face whose way out isn't z, the face's plane would cut it through its poles, along its
+    seam, and the ring joined there (OpenCascade's union warned: a dome on a block's side, its joint bevelled: V2-stage4b-0c.md
+    3.5, revision 28, step 4's fifty-third part); made with its poles out, the plane cuts it along its equator."""
+    from forge_spec.draft import EdgeSet
+
+    for other in ctx.spec.items:
+        edges = other.get("edges")
+        if (isinstance(edges, EdgeSet) and edges.which == "joint" and item.id in (edges.of, edges.where_meets)
+                and isinstance(other.get("size"), Value)):  # fmt: skip
+            return True
+    return False
 
 
 def _dome(
@@ -250,7 +266,7 @@ class Sphere(BodyPlan):
         r = d / 2
         if _choice(item, "portion") == "upper_half":
             turn = ball_motion(ctx, item.id, k, o, r, u)
-            if turn is None and chain.clearing == item.id:
+            if turn is None and (chain.clearing == item.id or (u[2] < 1.0 - 1e-12 and _bevelled(ctx, item))):
                 turn = _poles_out(o, u)
             if turn is not None:
                 chain.seams[(item.id, k)] = turn
@@ -258,7 +274,8 @@ class Sphere(BodyPlan):
         assert copy.lo is not None and copy.hi is not None
         centre = scale(add(copy.lo, copy.hi), 0.5)
         turn = ball_motion(ctx, item.id, k, centre, r, u if copy.host is not None else None)
-        if turn is None and chain.clearing == item.id and copy.host is not None:
+        if turn is None and copy.host is not None and (chain.clearing == item.id
+                                                       or (u[2] < 1.0 - 1e-12 and _bevelled(ctx, item))):  # fmt: skip
             turn = _poles_out(centre, u)
         if turn is not None:
             chain.seams[(item.id, k)] = turn
@@ -267,6 +284,25 @@ class Sphere(BodyPlan):
         chain.name(item.id, k, "surface", Ref(made, "surface"))
         chain.add_box(Box(copy.lo, copy.hi, item.id, k))
         return tool
+
+    def bevel_section(self, item: Item, copy: Instance, size: float, joint: bool) -> list[tuple[float, float]] | None:
+        """A ball's joint with the flat face it stands on (its equator there: a whole one is centred on it), or a dome's
+        rim, the face square to its axis through its centre: the bevel's legs ``size`` along the face and round the
+        ball, by arc length (chamfer.md, "measured along each face"; forge_checks.rounds). A joint's triangle, carried
+        in under the face's plane and into the ball, all of which is the part's already, to be joined; a rim's, carried
+        out into the air beyond it, to be taken away."""
+        r = _mm(item, "diameter") / 2
+        if not 0.0 < size < r * math.pi / 2:
+            return None
+        a = size / r
+        t2 = (r * fs.cos(a), r * fs.sin(a))
+        if joint:
+            return [(r / 2, 0.0), (r + size, 0.0), t2, (t2[0] / 2, t2[1] / 2)]
+        if _choice(item, "portion") != "upper_half":
+            return None
+        out = 1.0 + size / r
+        return [(r - size, 0.0), (r - size, -size), (r + size, -size), (r + size, t2[1] + size),
+                (t2[0] * out, t2[1] * out), t2]  # fmt: skip
 
     def clears(self, ctx: Context, item: Item) -> bool:
         """A ball standing on a face, or a dome, its way out not +z (OpenCascade makes a ball about z): made with its

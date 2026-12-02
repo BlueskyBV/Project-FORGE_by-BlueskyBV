@@ -20,7 +20,13 @@ from forge_spec.geometry import (
 )
 from forge_spec.items.solve._common import Ends, Face, _profile_shape, profiled
 from forge_spec.items.solve.protocol import SolveKind
-from forge_spec.outline import Shape, turned_depth, turned_extremes, turned_rim_slopes
+from forge_spec.outline import (
+    Shape,
+    turned_depth,
+    turned_extremes,
+    turned_rim_slopes,
+    turned_widest,
+)
 from forge_spec.problems import pointer
 from forge_spec.schema import FACE_AXES
 
@@ -148,6 +154,24 @@ class Revolution(SolveKind):
         if end is None or abs(end[0]) > EPS:
             return None
         return Shape.disc((0.0, 0.0), end[2])
+
+    widens_by = ("profile",)
+
+    def rises_square(self, item: Item) -> bool:
+        """Its side leaving its -end's outer rim square to it (:meth:`_sloped`)."""
+        shape = _profile_shape(item)
+        slopes = turned_rim_slopes(shape) if shape is not None else None
+        return not slopes or slopes[0][1] == 0.0
+
+    def widest(self, item: Item, layout: Layout, axes: tuple[str, str], height: float) -> tuple[Part, ...] | None:
+        """Its outline reaching further from its axis within ``height`` of its -end than the -end does (a cup's
+        flaring side: :func:`~forge_spec.outline.turned_widest`)."""
+        shape = _profile_shape(item)
+        end = turned_extremes(shape, False) if shape is not None else None
+        if shape is None or end is None:
+            return None
+        r = turned_widest(shape, end[0], end[0] + height)
+        return (disc(r),) if r > end[2] + EPS else None
 
     def check_shape(self, item: Item, at: str, layout: Layout) -> None:
         shape = _profile_shape(item)

@@ -191,6 +191,22 @@ OVER_EDGES: dict[str, tuple[Any, str | None]] = {
                                                 "angle": assumed("round", 30.0, "deg")}),
                    _hole(b, "h", 1.0, _at(1.2), on="p", face="+x"), _round(b, "g", "p", 0.5, which="vertical")],
         "h copy 1 on p's +x face is within 0.5 mm of an edge that g rounds"),
+    # Revision 28, step 4's fifty-third part: what overhangs a round end's rounded rim, and a tube's edge sets that
+    # share an edge by other names.
+    "rods on a rod's end past its rim, the rim rounded": (
+        lambda b: [_rod(b), {"id": "q", "kind": "cylinder", "words": cite(b, "rod"), "diameter": assumed("across", 6.0),
+                             "length": assumed("long", 4.0), "on": {"item": "r", "face": "+end"}, "place": _at(8.0)},
+                   _round(b, "g", "r", 0.8, which="both")],
+        "q copy 1 on r's +end face is within 0.8 mm of an edge that g rounds"),
+    "a rod on it within its rim": (
+        lambda b: [_rod(b), {"id": "q", "kind": "cylinder", "words": cite(b, "rod"), "diameter": assumed("across", 6.0),
+                             "length": assumed("long", 4.0), "on": {"item": "r", "face": "+end"}, "place": _at()},
+                   _round(b, "g", "r", 0.8, which="both")], None),
+    "a tube's top edges bevelled, then its outer ones": (
+        lambda b: [{"id": "t", "kind": "tube", "words": cite(b, "tube"), "outer_diameter": assumed("across", 26.88),
+                    "inner_diameter": assumed("across", 13.44), "length": assumed("long", 42.24)},
+                   _round(b, "g", "t", 0.9, bevel=True), _round(b, "k", "t", 0.7, which="outer", bevel=True)],
+        "k bevels t's edge between +end and side, which g has already"),
 }
 
 def _report(make: Any) -> Any:

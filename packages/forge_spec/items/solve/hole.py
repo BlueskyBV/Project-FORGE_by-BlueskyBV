@@ -50,6 +50,10 @@ class Hole(SolveKind):
                 d = max(d, mm(extra.diameter))
         return (disc(d / 2),)
 
+    def far_outline(self, item: Item, layout: Layout, axes: tuple[str, str]) -> tuple[Part, ...]:
+        """Its bore's, not its counterbore's or its countersink's."""
+        return (disc(layout.diameters.get(item.id, 0.0) / 2),)
+
     def resolve_diameter(self, item: Item, at: str, layout: Layout) -> None:
         diameter = item.get("diameter")
         if isinstance(diameter, Value):

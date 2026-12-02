@@ -374,23 +374,57 @@ class _Compiler:
             return self.seen(surface)
         if surface not in self._seen_curved:
             self._seen_curved[surface] = (self._round_left(surface) if isinstance(surface, Round) else
-                                          self.seen_ball(surface) if isinstance(surface, Ball) else
-                                          self.seen_cone(surface))  # fmt: skip
+                                          self._ball_left(surface) if isinstance(surface, Ball) else
+                                          self._cone_left(surface))  # fmt: skip
         return self._seen_curved[surface]
+
+    def _parted(self, points: Array, out: Array) -> Array:
+        """Which points are on the part's surface with the part behind them and air ahead, ``out`` the way out of the
+        material there (:data:`_PARTING` either way, as :meth:`seen` asks): on the surfaces of two items pressed
+        together, the part's on both sides, is none (a rod in a round pocket as wide, filling it: a fuzz's)."""
+        on = self.part.classify(points) == Side.ON
+        found = np.zeros(len(points), dtype=bool)
+        if np.any(on):
+            p, n = points[on], out[on]
+            found[on] = (self.part.classify(p + _PARTING * n) == Side.OUT) & (
+                self.part.classify(p - _PARTING * n) == Side.IN)
+        return found
 
     def _round_left(self, surface: Round) -> bool:
         """Whether a round surface of the spec is on the part's surface over some of its turn round, as :meth:`seen_round`
-        tries it: at three of its 24 turns at least. A round end lying along another cut's walls (two keyways in a bore
-        as wide, one's end in the other) is on it only at its two edges, the lines where it meets them: there is none
-        of it to measure (a fuzz's)."""
+        tries it: at three of its 24 turns at least, the part behind it and air ahead (:meth:`_parted`). A round end
+        lying along another cut's walls (two keyways in a bore as wide, one's end in the other) is on it only at its two
+        edges, the lines where it meets them: there is none of it to measure (a fuzz's)."""
         w, e1, e2 = basis(surface.axis)
         turns = np.linspace(0.0, 2 * math.pi, 24, endpoint=False)
         along = np.linspace(surface.start, surface.end, 11)[1:-1]
         a, t = np.meshgrid(along, turns)
-        points = (_v(surface.centre) + a.reshape(-1, 1) * w
-                  + surface.radius * (fv.cos(t).reshape(-1, 1) * e1 + fv.sin(t).reshape(-1, 1) * e2))  # fmt: skip
-        on = (self.part.classify(points) == Side.ON).reshape(t.shape)
+        radial = fv.cos(t).reshape(-1, 1) * e1 + fv.sin(t).reshape(-1, 1) * e2
+        points = _v(surface.centre) + a.reshape(-1, 1) * w + surface.radius * radial
+        on = self._parted(points, -radial if surface.inside else radial).reshape(t.shape)
         return int(np.count_nonzero(on.any(axis=1))) >= 3
+
+    def _cone_left(self, surface: Cone) -> bool:
+        """Whether any of the spec's cone is on the part's surface, as :meth:`seen_cone` tries it, the part behind it
+        and air ahead (:meth:`_parted`)."""
+        w, e1, e2 = basis(surface.axis)
+        (r0, r1), (s0, s1) = surface.radii, surface.ends
+        turns = np.linspace(0.0, 2 * math.pi, 24, endpoint=False)
+        a, t = np.meshgrid(np.linspace(s0, s1, 11)[1:-1], turns)
+        slope = (r1 - r0) / (s1 - s0)
+        radial = fv.cos(t).reshape(-1, 1) * e1 + fv.sin(t).reshape(-1, 1) * e2
+        points = _v(surface.centre) + a.reshape(-1, 1) * w + (r0 + slope * (a - s0)).reshape(-1, 1) * radial
+        out = (radial - slope * w) / math.sqrt(1.0 + slope * slope)
+        return bool(np.any(self._parted(points, -out if surface.inside else out)))
+
+    def _ball_left(self, ball: Ball) -> bool:
+        """Whether any of the spec's ball is on the part's surface, as :meth:`seen_ball` tries it, the part behind it
+        and air ahead (:meth:`_parted`)."""
+        k = np.arange(400) + 0.5
+        polar = fv.arccos(1 - 2 * k / 400)
+        turn = math.pi * (1 + math.sqrt(5)) * k
+        way = np.stack([fv.cos(turn) * fv.sin(polar), fv.sin(turn) * fv.sin(polar), fv.cos(polar)], axis=1)
+        return bool(np.any(self._parted(_v(ball.centre) + ball.radius * way, -way if ball.inside else way)))
 
     def seen_round(self, surface: Round) -> bool:
         """Whether any of the spec's round surface is on the part's surface: tried every 15 degrees round it, at nine places along it."""

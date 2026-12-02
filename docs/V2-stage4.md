@@ -459,7 +459,9 @@ tool touches the side along a line at its mouth. OpenCascade's boolean
 may refuse that tool, or, worse, cut it wrong without a word: held-out
 seed 10,890 warned, and seed 10,517 left its hole's plug in place. So
 there the carried construction goes first where its proof holds, and the
-definition's goes after it. Each alternative
+definition's goes after it. And a bevel of a ball's joint or rim, which
+OpenCascade's chamfer makes other than the definitions: there the bevel's
+section turned round the ball's axis goes first (5.9). Each alternative
 makes **the same set of points** as the first, outside the zones the
 definitions themselves leave bounded (a thread's run-out, where roundings
 meet: the oracle's zones), and within those zones' bounds. The proof is
@@ -813,6 +815,28 @@ said now (`cut_rounding_limit`: no more than the hole's depth less how far
 the side falls away under its mouth's edges), as are 2 more rims rounded
 as much as their walls are high there or more, built with the round
 running down past them.
+
+### 5.9 A ball's bevel turned round its axis
+
+A bevel's legs lie its size back from the edge, measured along each face
+(chamfer.md): round a ball, by arc length, as the oracle has it (its
+section's triangle turned round the axis, forge_checks.rounds).
+OpenCascade's chamfer of a dome's joint with a block's face set its leg
+round the ball some 2e-3 mm off that, and on a face whose way out isn't z
+(the dome made about z, its joint over its poles) its edge on the face up
+to 0.04 mm in from where the spec has it: every such part, and a small
+dome's bevelled rim, failed (V2-stage4b-0c.md 3.5, revision 28, step 4's
+fifty-third part). So the first construction of a bevel of a ball's joint
+with the flat face it stands on (a dome's, or a whole ball's half sunk into
+it), or of a dome's rim, is the section the definitions give turned round
+the ball's axis (`turned`, `PlanKind.bevel_section`): a joint's triangle
+joined to the part, carried in under the face's plane and into the ball,
+which are the part's already; a rim's taken from it, carried out into the
+air beyond. A ball whose joint is bevelled so is made with its poles along
+its way out (5.8; the face's plane through its poles, the ring joined there
+warned of the union). Where anything is on the ball (or, a rim, on its flat
+face), or it is moved with what it stands on, or hollowed, the ring would
+run into it, and the bevel is made as before (4.7).
 
 ## 6. Extrusions and revolutions
 
@@ -1507,8 +1531,9 @@ the production form of stage 2's detection harness (`tests/v2_detection.py`).
   a box's walls, a bar's ends in the balls on them, a top under what stands
   on it), or taken away by another cut or filled by another body (a slot's
   side in a round pocket as deep, a tube's bore filled by the copy beside
-  it: any face a check measures, found so before the check is made, a round
-  one over three of the 24 turns it is tried at, at least): built
+  it, a rod in a round pocket as wide: any face a check measures, found so
+  before the check is made, a round one over three of the 24 turns it is
+  tried at, at least, each with the part behind it and air ahead): built
   otherwise, such a face changes the surface only where it
   comes out of the material, a surface the spec doesn't have, and face
   accounting holds every point of the surface both ways; built otherwise

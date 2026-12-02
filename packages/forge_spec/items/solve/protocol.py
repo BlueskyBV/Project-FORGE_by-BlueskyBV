@@ -179,6 +179,11 @@ class SolveKind:
         """Its outline on the face, centred on its position, in the face's axes."""
         return ()
 
+    def far_outline(self, item: Item, layout: Layout, axes: tuple[str, str]) -> tuple[Part, ...]:
+        """A cut's outline where its way in crosses another face, coming out there (a hole right through): its
+        outline."""
+        return self.outline(item, layout, axes)
+
     def foot_outline(self, item: Item) -> tuple[Part, ...]:
         """What it covers standing round a side, on a ball or on a cone where it has no outline on its face: the box
         round its own foot, about its point (an extrusion's outline's: V2-stage4b-0c.md 3.5, revision 28, step 4's
@@ -203,6 +208,20 @@ class SolveKind:
 
     def footing(self, item: Item) -> Shape | None:
         """What of a profiled body meets the face it stands on."""
+        return None
+
+    def rises_square(self, item: Item) -> bool:
+        """Whether its side rises square from its foot's rim (a rod's, a box's), lying along a wall it is as wide as;
+        not a ball's or a cone's, leaving it there."""
+        return True
+
+    #: The fields that make it wider above its foot (:meth:`widest`).
+    widens_by: tuple[str, ...] = ()
+
+    def widest(self, item: Item, layout: Layout, axes: tuple[str, str], height: float) -> tuple[Part, ...] | None:
+        """What it covers on a flat face as wide as it is within ``height`` of its foot along its axis, where that is
+        wider than its foot (a cone wider at its top, a revolution wider above its -end): what stands on a pocket's
+        floor lies within its walls as high as they rise (frame.md); None where it is no wider there."""
         return None
 
     def turnable(

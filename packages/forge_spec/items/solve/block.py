@@ -156,7 +156,8 @@ class Block(SolveKind):
             faces[inner] = FlatFace(inner, (centre[0], centre[1], centre[2]), _opposite(d), (a1, a2), "rect", half,
                                     0.0, th[d], axis_sources=((own[0], *walls), (own[1], *walls)),
                                     depth_sources=walls, room=room,
-                                    room_sources=((item.id, fields.get(d[1], "")), *walls))  # fmt: skip
+                                    room_sources=((item.id, fields.get(d[1], "")), *walls),
+                                    walls=cavity_hi[k] - cavity_lo[k])  # fmt: skip
         return
 
     def edges(self, which: str, up: str) -> list[tuple[str, str]]:

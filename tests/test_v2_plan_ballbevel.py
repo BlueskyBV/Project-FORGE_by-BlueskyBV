@@ -1,0 +1,117 @@
+"""V2: a bevel of a ball's joint with the flat face it stands on, or of a dome's rim, made as its section turned round
+the ball's axis (V2-stage4.md, 5.9; V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-third part).
+
+A chamfer's legs lie ``size`` back from the edge measured along each face
+(chamfer.md): round a ball, by arc length, as the oracle has it. OpenCascade's
+chamfer of a dome's joint with a block's face set its leg round the ball some
+2e-3 mm off that, and on a face whose way out isn't z (the dome made about z,
+the joint over its poles) its edge on the face up to 0.04 mm in from where the
+spec has it: every such part failed. The bevel is made now as the section the
+definitions give, turned round the ball's axis: a joint's triangle joined to the
+part (carried in under the face's plane and into the ball, which are the part's
+already), a rim's taken from it (carried out into the air); the ball, its joint
+bevelled, made with its poles out (the face's plane cutting it along its
+equator, not through its poles, where the ring joined there warned of the
+union). Where anything is on the ball, the ring would run into it: made as
+before.
+"""
+
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from v2_drafts import assumed, cite, draft
+from v2_occ import needs_occ
+
+_TEXT = "A block with a dome or a ball, its joint bevelled."
+_ALONE = "A dome, its rim bevelled."
+MIDDLE = {"centred": {"assumed": "middle"}}
+SO = {"assumed": "so"}
+
+
+def _block(b: Any) -> dict[str, Any]:
+    return {"id": "b", "kind": "block", "words": cite(b, "block"), "length": assumed("long", 43.2),
+            "width": assumed("wide", 54.0), "height": assumed("high", 37.8)}  # fmt: skip
+
+
+def _ball(b: Any, face: str, whole: bool = False, u: float | None = None) -> dict[str, Any]:
+    at = {"u": {"offset": assumed("off", u)} if u is not None else MIDDLE, "v": MIDDLE}
+    return {"id": "d", "kind": "sphere", "words": cite(b, "ball" if whole else "dome"),
+            "diameter": assumed("across", 8.64), "portion": {"choose": "whole" if whole else "upper_half", "from": SO},
+            "on": {"item": "b", "face": face}, "place": at}  # fmt: skip
+
+
+def _joint(b: Any) -> dict[str, Any]:
+    return {"id": "c", "kind": "chamfer", "words": cite(b, "joint bevelled"), "size": assumed("so", 1.0),
+            "edges": {"of": "d", "which": "joint", "where_meets": "b"}}  # fmt: skip
+
+
+def _alone(b: Any) -> list[dict[str, Any]]:
+    dome = {"id": "d", "kind": "sphere", "words": cite(b, "dome"), "diameter": assumed("across", 8.64),
+            "portion": {"choose": "upper_half", "from": SO}}  # fmt: skip
+    rim = {"id": "c", "kind": "chamfer", "words": cite(b, "rim bevelled"), "size": assumed("so", 1.0),
+           "edges": {"of": "d", "which": "bottom"}}  # fmt: skip
+    return [dome, rim]
+
+
+#: Each part whose bevel is made turned, and its brief.
+CASES: dict[str, tuple[Any, str]] = {
+    "a dome on a block's top, its joint bevelled": (lambda b: [_block(b), _ball(b, "+z"), _joint(b)], _TEXT),
+    "on its bottom": (lambda b: [_block(b), _ball(b, "-z"), _joint(b)], _TEXT),
+    "on its side, off its middle": (lambda b: [_block(b), _ball(b, "+x", u=2.9), _joint(b)], _TEXT),
+    "on its other side": (lambda b: [_block(b), _ball(b, "+y"), _joint(b)], _TEXT),
+    "a ball half sunk into its side": (lambda b: [_block(b), _ball(b, "+x", whole=True), _joint(b)], _TEXT),
+    "a dome alone, its rim bevelled": (_alone, _ALONE),
+}
+
+
+def _planned(make: Any, text: str = _TEXT) -> tuple[Any, Any]:
+    from forge_plan import plan
+    from forge_spec.checks import check_draft
+    from forge_spec.lock import lock
+    from forge_spec.words import number_words
+
+    report = check_draft(number_words(text), draft("part", make(number_words(text))), strict=False)
+    assert not report.problems, [p.message for p in report.problems]
+    spec = lock(report, number_words(text), by="draft", strict=False)
+    return spec, plan(spec)
+
+
+class Planned(unittest.TestCase):
+    def test_the_bevel_is_made_turned_first(self) -> None:
+        for name, (make, text) in CASES.items():
+            with self.subTest(name):
+                _, planned = _planned(make, text)
+                self.assertEqual(planned.planned("c").constructions[0].name, "turned")
+
+    def test_not_where_anything_is_on_the_ball(self) -> None:
+        hole = {"id": "h", "kind": "hole", "words": [0], "diameter": assumed("across", 1.0),
+                "depth": assumed("deep", 1.0), "on": {"item": "d", "face": "surface"},
+                "place": {"latitude": assumed("lat", 60.0, "deg"), "angle": assumed("round", 0.0, "deg")}}  # fmt: skip
+        _, planned = _planned(lambda b: [_block(b), _ball(b, "+z"), hole, _joint(b)])
+        self.assertNotIn("turned", [c.name for c in planned.planned("c").constructions])
+
+
+@needs_occ
+class BuiltAndJudged(unittest.TestCase):
+    def test_each_passes(self) -> None:
+        from forge_checks.classes import Verdict
+        from test_v2_plan_build import judged_plan
+
+        for name, (make, text) in CASES.items():
+            with self.subTest(name):
+                spec, planned = _planned(make, text)
+                built, accounting, failed = judged_plan(spec.spec, planned)
+                self.assertIsNone(built.gap, built.refusals)
+                self.assertEqual(built.made_by["c"], "turned")
+                self.assertIs(accounting.verdict, Verdict.PASS, accounting.misses[:3])
+                self.assertEqual(failed, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

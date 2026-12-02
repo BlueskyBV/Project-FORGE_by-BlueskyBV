@@ -5283,6 +5283,93 @@ each designed when it is reached:
    said).
    `.github/test_seconds.txt`: the new file estimated.
 
+53. *What stands on a pocket's floor, as high as its walls rise; a hollowed
+   body's rim rounded round an edge rounded before it; a cut coming out
+   near a rounding; a face pressed against another's; a ball's bevel turned
+   round its axis (designed and built 2 December 2026).* The broad fuzz
+   again (seeds 1000 to 1599, built and graded: 600 parts) found seven
+   parts accepted and not built as the spec has them. A cone wider at its
+   top than its base, as wide at its base as the pocket it stood in, ran
+   into the pocket's walls above its floor: what stands on a pocket's floor
+   (or a hollow's inside) lies within its walls as high as they rise
+   (`FlatFace.walls`: a pocket's depth, across a hollow), as wide as it is
+   there (`SolveKind.widest`: a cone wider at its top, a revolution flaring
+   above its -end), and leaning, its section by the face drawn along its
+   lean as far, or to its axis's end where that is lower
+   (`_leaning_within`, `Shape.swept`: a post leaning into a pocket's wall
+   wasn't asked about), or is asked about. A ball as wide as the round
+   pocket it stood in touched its wall along a circle, OpenCascade making
+   the wall's foot there where the spec has none: what stands on a pocket's
+   floor touching its wall from within is asked about now, as on a hollow's
+   inside (`_against_a_wall`), and a round body as wide as a round floor
+   that leaves the wall at its foot (a ball, a dome, a tapering cone or
+   revolution: `SolveKind.rises_square`) touches it all round; a rod as
+   wide rises along the wall, flush, and joins it. Such a rod, in a round
+   pocket round a rod's side, was built as the spec has it and failed: the
+   judge found the pocket's wall on the part's surface where the rod's
+   side lay on it, the part on both sides. A round surface, a ball or a
+   cone is on the part's surface now only where the part is behind it and
+   air ahead, as a flat face's is (`_parted`), the pocket's diameter held by
+   face accounting. A block, its bottom edges rounded, hollowed open at a
+   side, wasn't built: rounded after the hollow, round the rim (frame.md,
+   "The order"), the rim's bottom edge runs on smoothly round the end of
+   its side's bottom edge's round, made before, and up the rim's side,
+   which the spec doesn't round (OpenCascade asked to round edges no query
+   names): asked now (`_rim_runs_on`; edges.md), round that edge too or
+   leave one; where another rounding rounds it, the first made would round
+   both: UNABLE (V2-gaps.md, 4). A dome's joint with a block, bevelled
+   1 mm, ran into a hole right through the block from its far face, coming
+   out within 1 mm of the dome's foot: where a cut made into another face
+   comes out on this one (`coming_out`: square to its face, its way in
+   crossing this one's plane within its length; a hole's bore, not its
+   counterbore: `SolveKind.far_outline`) is asked about as what is cut into
+   it, near a joint's rounding, a body's rounded edge or a cut's rounded
+   rim; one coming out within a mouth comes out into it. And a dome's
+   joint bevelled, wherever it stood, failed with no hole near it:
+   OpenCascade's chamfer set its leg round the ball some 2e-3 mm off the
+   definitions' (by arc length, as the oracle has it), and on a face whose
+   way out isn't z its edge on the face up to 0.04 mm in. The bevel of a
+   ball's joint with the flat face it stands on, or of a dome's rim, is
+   made first as its section turned round the ball's axis now
+   (V2-stage4.md, 5.9; `PlanKind.bevel_section`), the ball made with its
+   poles out. And a tube's `top` edges bevelled, then its `outer`, both
+   holding its far end's rim round its side, wasn't built, the second
+   finding no edge there: edge sets sharing an edge by other names share
+   it (`earlier_roundings`, by each kind's `edges`). And rods standing on a
+   rod's end past its rim, the rim rounded, were held 0.022 mm loosely:
+   what overhangs a round end's rounded rim is asked about, as what
+   overhangs a box's rounded side (`_over_rounded_side`). And 3000 posts
+   on a plate and 3000 holes under it took 15 s to solve, past the 10 its
+   test allows (`test_v2_spec_views.py`): what is lost in other material
+   (the fiftieth part) asked each copy of every body about each; now only
+   those whose boxes hold it (`_Boxes`, a grid of the boxes).
+   Of seeds 0 to 499, none is asked anything otherwise (the generator is as
+   it was).
+   Tests: `tests/test_v2_spec_walls.py` (a cone as wide as its pocket at its
+   base and wider at its top, one wider than its pocket where its walls
+   end, a cup flaring into the wall, a cone widening inside a hollow, a
+   post and a boss leaning into the wall, a ball and a dome as wide as their
+   round pocket, a rod touching a rectangular pocket's wall: said; a cone
+   within its walls there and wider above, a cup flaring past the walls'
+   top, a cone within a hollow, a post leaning short of the wall, a ball
+   narrower than its pocket, a rod as wide as its round pocket: built and
+   judged, the pocket's diameter held by face accounting; `Shape.swept`);
+   `test_v2_spec_comingout.py` (a hole right through coming out near a
+   dome's bevelled joint, a boss's rounded joint, a hole's rounded rim and a
+   rounded vertical edge: said; further from each, and within a pocket's
+   rounded rim clear of it, built); `test_v2_plan_rimrounds.py` (a block's
+   bottom edges rounded, open at a side, with the shell drafted first too:
+   said; its bottom and its vertical edges by two: UNABLE; every edge
+   rounded open at a side, its vertical and top edges open at the top, its
+   bottom edges bevelled open at a side: built); `test_v2_plan_ballbevel.py`
+   (a dome's joint bevelled on a block's top, its bottom, its sides, a ball
+   half sunk into its side, a dome's rim bevelled: made turned first,
+   built and judged; not where anything is on the ball);
+   `test_v2_spec_rim_roundings.py` (rods on a rod's end past its rounded
+   rim, and a tube's top edges bevelled then its outer ones, said; a rod
+   within the rim not).
+   `.github/test_seconds.txt`: the new files estimated.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on
