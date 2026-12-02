@@ -703,7 +703,11 @@ that, so `K` is outside it too, and its vertical edges are rounded early
 on that prism from as deep as it is carried, made upright and then moved:
 offered where no tool added but that item's meets the item's whole box (a
 fuzz found a post's vertical edges on a cone rounded on the part made
-invalid by OpenCascade; made early, it is made).
+invalid by OpenCascade; made early, it is made). An item turned in its
+face's plane (`place.turn`) or leaning is not offered it: its tool is made
+turned or leaned, which takes no rounding early (generated part 312's
+post, turned 154.5 degrees, was offered it, and its tool refused to write
+it: V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-fifth part).
 
 ### 5.6 A rounding made as its regions
 
@@ -841,7 +845,15 @@ the bevel is made as before (4.7). A joint's ring is the bevel's triangle
 alone, its side from the corner to the ball a chord within it. A dome
 hollowed open at its flat face has its rim bevelled after the hollow, its
 outside and inside edges alike: a ring each, the inside one's carried into
-the hollow and under the face; hollowed otherwise, as before.
+the hollow and under the face. Hollowed sealed, its rim is bevelled before
+the hollow, as on one not hollowed, and the hollow keeps the wall's
+thickness inside the bevel: the dome, bevelled, is convex, so its hollow is
+the inner ball above the floor less what is past the bevel's line moved in
+by the wall, a ring taken from it where the hollow's corner reaches past
+that (`sphere._offset_bevel`; OpenCascade's own bevel of the hollow's
+corner, as at a right angle, lay off it: V2-stage4b-0c.md 3.5, revision 28,
+step 4's fifty-fifth part, a fuzz's dome 19.57 across, 0.8 thick, its rim
+bevelled 0.9 mm). Hollowed otherwise, as before.
 
 ## 6. Extrusions and revolutions
 

@@ -5452,6 +5452,87 @@ each designed when it is reached:
    it from near its top, made turned and built; a hole within the band of a
    dome's bevelled joint, not made turned).
    `.github/test_seconds.txt`: the new file estimated.
+55. *A joint on a moved face found; a cut's mouth on a ball or a cone
+   under what stands there, a hole right through a whole ball or a cone's
+   side coming out under it, and a cut right across a side of what stands
+   on a face, asked about; a boss on a cone, its round tools turned, and a
+   turned post's edges planned; a sealed dome's rim bevelled turned
+   (designed and built 2 December 2026).* The broad fuzz again (seeds 4200
+   to 4799, built and graded: 600 parts) found four parts accepted and not
+   built as the spec has them. A post on a pocket's floor on a ball's
+   surface, its joint rounded, crashed the planner (the joint's way out no
+   frame axis): a joint on a flat face of what is moved is found as it
+   stands upright, then moved, as its own edges are
+   (`forge_plan.edges._joint`, as the fifty-fourth part's
+   `flat_cut_chains` finds a cut's).
+   Five holes right through a ball, one of them under the edge of a boss
+   standing on it, made before them, were refused (OpenCascade's subtract
+   warned, every way): a cut on a ball's surface or a cone's side is cut
+   from the plane touching it at its point, flush with it there only, so
+   round its mouth, between that plane and the surface, it takes what
+   stands there too, a sliver no thicker than the surface falls away under
+   its mouth (some 0.03 mm here), which OpenCascade cuts or refuses as it
+   happens; on a cone's side a hole up its slope under a boss's foot was
+   built with faces the judge doesn't have. Its mouth under what stands on
+   the surface, made before it (their caps on a ball, each within its
+   reach of its axis, overlapping; on a cone, their points nearer than
+   their reaches together), is asked about: the cut made first, what
+   stands there standing over it as on a flat face, or the two apart
+   (`_check_curved_mouths`). Round a rod's side the surface falls away
+   across it only, and the sliver is built and judged. Looking round it, a
+   hole beside a boss on a cone's side crashed the planner when the hole
+   was refused and the boss's construction with its round tools turned
+   (5.7, the fortieth part's) was tried: two steps called the same, the
+   turn about its own axis and its eighth off the cone's seam; the eighth
+   is its own step after the turn (`tools._eighth`). A hole right through
+   a whole ball standing on nothing, a boss over where it comes out across
+   it, was built ending in the boss: asked about, as on any face across
+   (`_check_whole_ball_exit`), and so right through a cone's side, coming
+   out of its far side under what stands there, whose depth the judge
+   couldn't settle (`_cone_far_exit`: its axis out `2 rho q / (1 - k^2)`
+   in, its mouth there drawn out to `r q^2 / (1 - k^2)`). A slot right
+   across a post's side and through it was built in two solids: a cut
+   right across a side of what stands on a face, square to the way it
+   stands, and through it, leaves what is beyond it held by nothing, where
+   nothing stands on it but on its far end: CAN'T, at its foot too; at its
+   far end it takes that end away and is asked about, as at a body's end;
+   up its height, a slit, each side still stands (`_severs_standing`). A
+   sealed dome 19.57 across, 0.8 thick, its rim bevelled 0.9 mm, failed
+   (as every such dome had): its rim, bevelled before the hollow, was made
+   by OpenCascade's chamfer, its leg round the ball a chord; it is made
+   turned now (5.9), as on a dome not hollowed, and its hollow keeps the
+   wall's thickness inside the bevel, the dome convex: the inner ball above
+   the floor less what is past the bevel's line moved in by the wall, a
+   ring taken from it where the hollow's corner reaches past that
+   (`sphere._offset_bevel`; OpenCascade's bevel of the hollow's corner, as
+   at a right angle, lay off it). And every construction offered for every
+   item, written where it applies, on the fuzz's parts (seeds 0 to 4999)
+   and the generator's (0 to 1400), found one more: generated parts 312's
+   and 993's posts, turned in their faces, their vertical edges rounded,
+   were offered those rounded early (5.5), which a turned tool refuses to
+   write, and the build loop would have stopped there had their rounding
+   on the part been refused: not offered now.
+   Of seeds 0 to 499, none is asked anything otherwise (the generator is as
+   it was).
+   Tests: `tests/test_v2_spec_curvedmouths.py` (five holes right through a
+   ball round it, one under a boss's edge, and one all under it, said; the
+   hole made first, the boss over it, and clear of it, built; beside a boss
+   on a cone's side and up its slope from it, said; clear of it, built;
+   beside a boss round a rod's side, built; right through a ball, and
+   through a cone's side, a boss over where it comes out, said; clear of
+   it, built; a boss on a cone, its construction with its round tools
+   turned, written); `test_v2_spec_standingsevers.py` (a slot right across
+   a post's side and through it, halfway up, at its foot, across its other
+   side, a boss on its far end, and across a block on a block, CAN'T; at
+   its far end, asked; not through, not all across, and up its height,
+   built); `test_v2_plan_movedcuts.py` (a post on a boss's end at 30.6
+   degrees round a rod, and on a pocket's floor on a ball, its joint
+   rounded: built and judged); `test_v2_plan_ballbevel.py` (a dome
+   hollowed sealed, its rim bevelled before its hollow, made turned and
+   built); `test_v2_plan_alternatives.py` (every construction of generated
+   part 312's items written, its turned post's edges not offered rounded
+   early).
+   `.github/test_seconds.txt`: the new files estimated.
 
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),

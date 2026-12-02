@@ -473,7 +473,9 @@ pole**:
   axis through the centre a radius on in the ball and every other line of
   it less: `R + max(R, (T + r cos(latitude)) / sin(latitude))`. Coming out
   under what stands on that face, or on the far face of what it stands on,
-  is asked about. Otherwise it has a depth no more than the material under it, or goes
+  is asked about; right through a ball standing on nothing, coming out
+  under what stands on its surface across it (the cap its mouth's is,
+  about the point across), so too (its fifty-fifth part). Otherwise it has a depth no more than the material under it, or goes
   through the next face, through everything, or up to a flat face square to
   it (sizes.md).
 - On a hollowed ball's or dome's surface (shell.md), its wall is the
@@ -487,6 +489,14 @@ pole**:
   the hollow all across, `R - sqrt((R - t)^2 - r^2)`; a boss's or a post's
   foot is in the wall, and a hole right through its far face goes on into
   the hollow so (revision 28, step 4).
+- A cut there is cut from the plane touching the ball at its point,
+  flush with it there only: round its mouth, between that plane and the
+  surface, it would take what stands there too, a sliver no thicker than
+  the surface falls away under its mouth. Its mouth under what stands on
+  the surface, made before it (their caps, each within its reach of its
+  axis, overlapping), is asked about: the cut made first, what stands
+  there standing over it as on a flat face, or the two apart (revision 28,
+  step 4's fifty-fifth part).
 - A pocket goes there too, its outline on the plane touching the ball at
   its point, its length round the pole and its width along its meridian,
   in along the ball's radius to a flat floor (pocket.md, "On a ball's
@@ -560,7 +570,15 @@ along the cone's axis and an angle round it.
   out of the far side and some on through that end waits, for now
   (through the next face or through everything is how). Out of a free end
   under what stands there, or out of what it stands on under what stands
-  there, is asked about.
+  there, is asked about; and out of its far side under what stands there
+  (its axis comes out `2 rho q / (1 - k^2)` in, `rho` the radius at its
+  point, `k` how fast the radius grows along the axis and `q` the root of
+  `1 + k^2`, its mouth there drawn out to `r q^2 / (1 - k^2)`: its
+  fifty-fifth part).
+- A cut there is cut from the plane touching the side along its slope
+  through its point, flush with it along that line only: its mouth under
+  what stands on the side, made before it, is asked about, as on a ball's
+  surface (above; its fifty-fifth part).
 - On a hollowed cone's side (shell.md, "cone"), its wall is the material
   under what is cut there, which goes only where all of it is over the
   hollow: in the plane through its point and the axis the hollow's side is
@@ -730,7 +748,20 @@ it:
   comes out of the face across from that one: what stands there over it
   is asked about alike, and so right through a dome from its flat face,
   coming out of its surface under what stands there (V2-stage4b-0c.md 3.5,
-  revision 28, step 4's fifty-fourth part);
+  revision 28, step 4's fifty-fourth part), right through a whole ball or
+  a cone's side, coming out across it under what stands there (its
+  fifty-fifth part);
+- a cut on a ball's surface or a cone's side whose mouth runs under what
+  stands there, made before it: cut from the plane touching it at its
+  point, it would take a sliver off that one's foot (its fifty-fifth
+  part);
+- a cut right across a side of what stands on a face (a post, a rib, a
+  block on a block), square to the way it stands, and through it: what is
+  beyond it, out to its far end, is held by nothing where nothing stands
+  on it but on its far end, and the part is in two, at its foot too; at
+  its far end it takes that end away, leaving it only shorter, and is
+  asked about, as at a body's end. Up its height, a slit, each side still
+  stands on its foot (its fifty-fifth part);
 - a body that doesn't meet the face it stands on;
 - copies of a cut or a standing feature that overlap or land on each other
   (copies of a body may overlap: they join; holes round a side may meet at

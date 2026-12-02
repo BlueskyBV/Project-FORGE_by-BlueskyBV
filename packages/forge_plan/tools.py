@@ -661,7 +661,7 @@ def _on_ball(chain: Chain, ctx: Context, item: Item, copy: Instance, face: BallF
     if PLAN[item.kind].round_section:
         # A round section turned an eighth about its own axis: a rod along an axis has its seam where the ball's runs.
         turned = Rigid.turn_about(copy.origin, copy.normal, 0.7071067811865476, 0.7071067811865476)
-        prism = chain.step(f"{prism}.turned", "transform", transform_params(turned), item=item.id, inputs=(prism,))
+        prism = chain.step(_eighth(chain, prism), "transform", transform_params(turned), item=item.id, inputs=(prism,))
     ball = chain.sphere(_id(item.id, k, "ball"), face.centre, 2 * face.radius, item=item.id)
     if copy.host is not None:  # turned as the ball it is on is made (forge_plan.seams): its foot on the same surface
         ball = chain.seamed(ball, (copy.host[0], copy.host[1]), item=item.id)
@@ -670,6 +670,13 @@ def _on_ball(chain: Chain, ctx: Context, item: Item, copy: Instance, face: BallF
     chain.add_box(Box(lo, hi, item.id, k))
     chain.carried.add((item.id, k))
     return tool
+
+
+def _eighth(chain: Chain, prism: str) -> str:
+    """The step turning a round section an eighth about its own axis on a ball or a cone. Where the construction has
+    turned it already (its round tools turned about their axes, 5.7: a boss on a cone's side), the eighth is turned
+    after it, its own step: a fuzz's boss on a cone, its definition refused, was planned with two steps called so."""
+    return f"{prism}.turned" if prism not in chain.turned else f"{prism}.turned.eighth"
 
 
 def _back(chain: Chain, ctx: Context, item: Item, copy: Instance, made: str) -> str:
@@ -728,7 +735,7 @@ def _on_cone(chain: Chain, ctx: Context, item: Item, copy: Instance, face: ConeF
     if PLAN[item.kind].round_section:
         # A round section turned an eighth about its own axis, its seam off the cone's (as on a ball).
         turned = Rigid.turn_about(copy.origin, copy.normal, 0.7071067811865476, 0.7071067811865476)
-        prism = chain.step(f"{prism}.turned", "transform", transform_params(turned), item=item.id, inputs=(prism,))
+        prism = chain.step(_eighth(chain, prism), "transform", transform_params(turned), item=item.id, inputs=(prism,))
     cone = chain.cone(_id(item.id, k, "cone"), frame.origin, frame.n, 2 * face.start_radius, 2 * face.end_radius,
                       face.length, item=item.id)  # fmt: skip
     if copy.host is not None:  # turned as the cone it is on is made (forge_plan.seams): its foot on the same surface

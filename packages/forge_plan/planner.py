@@ -25,6 +25,7 @@ from forge_spec.values import Value
 from .edges import edge_reference
 from .errors import GapError, PlanError
 from .items.plan import PLAN
+from .items.plan._tools import turned_on
 from .letters import letters_step
 from .moved import moved_tools
 from .regions import (
@@ -422,6 +423,12 @@ def _early(ctx: Context, item: Item, part: str | None) -> Construction | None:
             return None
     if any(copy.direction is not None for copy in copies):
         return None  # leaning: its tool is made leaned, its long edges rounded on the part (generated part 596)
+    if any(isinstance(face, FlatFace) and turned_on(ctx.layout, target, face) is not None
+           for face in (ctx.face(copy.local or copy) for copy in copies if copy.host is not None)):  # fmt: skip
+        # Turned in its face's plane: its tool is made turned, which takes no rounding early (V2-stage4b-0c.md 3.5,
+        # revision 28, step 4's fifty-fifth part: generated part 312's post turned 154.5 degrees, its vertical edges
+        # rounded, planned with a construction its tool refuses to write).
+        return None
     bevel = PLAN[item.kind].bevel
     value = item.get("size" if bevel else "radius")
     if not isinstance(value, Value):
@@ -548,10 +555,11 @@ def _regions(ctx: Context, item: Item, part: str | None) -> Construction | None:
 def _turned_bevel(ctx: Context, item: Item, part: str | None) -> Construction | None:
     """A bevel of a ball's joint with the flat face it stands on, or of a dome's rim, made as its section turned round
     the ball's axis, joined to the part or taken from it (5.9); None where not offered: a ball moved with what it
-    stands on, or hollowed but a dome open at its flat face, its rim made after the hollow (``part``), or where what is
-    on it comes within the bevel's band (the kind's ``bevel_section``), which the ring would run into."""
+    stands on, or made after its hollow but a dome's rim open at its flat face (``part``), or where what is on it
+    comes within the bevel's band (the kind's ``bevel_section``), which the ring would run into. Made before its
+    hollow, as on one not hollowed."""
     edges, value = item.get("edges"), item.get("size")
-    if not PLAN[item.kind].bevel or part == "before" or not isinstance(edges, EdgeSet) or not isinstance(value, Value):
+    if not PLAN[item.kind].bevel or not isinstance(edges, EdgeSet) or not isinstance(value, Value):
         return None
     size = value.made_in("mm")
     instances = ctx.layout.instances
@@ -571,7 +579,8 @@ def _turned_bevel(ctx: Context, item: Item, part: str | None) -> Construction | 
         copies = [c for c in instances.get(standing.id, []) if c.host is not None and c.host[0] == host_id]
     else:
         standing, copies = target, [c for c in instances.get(target.id, []) if c.host is None]
-    if not copies or (standing.id in ctx.layout.shells) != (part == "after"):
+    hollowed = standing.id in ctx.layout.shells
+    if not copies or hollowed != (part is not None):
         return None
     sections = []
     for copy in copies:
@@ -579,7 +588,7 @@ def _turned_bevel(ctx: Context, item: Item, part: str | None) -> Construction | 
             return None
         if joint and not isinstance(ctx.face(copy), FlatFace):
             return None
-        found = PLAN[standing.kind].bevel_section(ctx, standing, copy, size, joint)
+        found = PLAN[standing.kind].bevel_section(ctx, standing, copy, size, joint, part == "after")
         if found is None:
             return None
         sections.append((copy, found))
@@ -601,6 +610,9 @@ def _turned_bevel(ctx: Context, item: Item, part: str | None) -> Construction | 
             chain.note(Box(tuple(min(e[i] for e in ends) - far for i in range(3)),  # type: ignore[arg-type]
                            tuple(max(e[i] for e in ends) + far for i in range(3)), item.id, -1))  # type: ignore[arg-type]
         (chain.join if joint else chain.take)(chain.planning, tools, item=item.id)
+        if not joint and part == "before":
+            for copy, _ in sections:
+                chain.turned_rims[(standing.id, copy.index)] = size
 
     return Construction("turned", "5.9", write)
 

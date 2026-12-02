@@ -85,12 +85,12 @@ class PlanKind:
         """One copy's tool pieces, made ``how``."""
         raise PlanError(f"a {item.kind} isn't compiled", item=item.id)
 
-    def bevel_section(self, ctx: Context, item: Item, copy: Instance, size: float,
-                      joint: bool) -> list[list[tuple[float, float]]] | None:  # fmt: skip
+    def bevel_section(self, ctx: Context, item: Item, copy: Instance, size: float, joint: bool,
+                      hollowed: bool = False) -> list[list[tuple[float, float]]] | None:  # fmt: skip
         """A bevel of its rim round its axis (``joint``: of its joint with the flat face it stands on) as the sections
         the definitions give it, to be turned about the line along ``copy.normal`` through ``copy.origin`` (5.9): each
         an outline (distance from the axis, height along it) to join to the part (a joint) or take from it (a rim); None
-        where it isn't made so."""
+        where it isn't made so. ``hollowed``: made after its hollow (frame.md, "The order")."""
         return None
 
     def other_construction(

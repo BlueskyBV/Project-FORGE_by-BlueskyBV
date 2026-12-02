@@ -359,17 +359,24 @@ def _joint(chain: Chain, queries: Queries, target: Item, meets: Item, copies: Ma
         face = chain.names_of(copy.host[0], copy.host[1]).get(copy.host[2], ())
         box = _box(chain, key)
         host_face = faces.get((copy.host[0], copy.host[1]), {}).get(copy.host[2])
-        flush = _flush_sides(box, host_face)
+        found, at = queries, copy
+        if key in chain.motions and isinstance(host_face, FlatFace):
+            # On a flat face of what is moved (a pocket's floor on a ball's surface, a boss's end round a side at an
+            # angle): its joint found as it stands upright, then moved (V2-stage4b-0c.md 3.5, revision 28, step 4's
+            # fifty-fifth part: a fuzz's post's joint so, refused, its way out no frame axis).
+            lo, hi, motion = chain.motions[key]
+            box, at, found = Box(lo, hi, standing.id, copy.index), upright, _Moved(queries, motion, chain, key)  # type: ignore[arg-type]
+        flush = _flush_sides(box, host_face) if at is copy else set()
         sides = [refs for name, refs in names.items()
                  if name in ("side", "surface", *DIRECTIONS) and name not in _ends(upright) and name not in flush]  # fmt: skip
         earlier = [
             Ref(d.step, "bevel" if d.bevel else "round")
             for d in chain.rounded.get(key, [])
         ]
-        foot_lo, foot_hi = _flat_at(box, copy, host_face)
+        foot_lo, foot_hi = _flat_at(box, at, host_face)
         where = {"within": _within(foot_lo, foot_hi)}
         side_refs = tuple(r for refs in sides for r in refs) + tuple(earlier)
-        queries.add(
+        found.add(
             side_refs,
             face,
             where=where,
@@ -381,7 +388,7 @@ def _joint(chain: Chain, queries: Queries, target: Item, meets: Item, copies: Ma
         host_sides = tuple(r for name, refs in host_names.items() if name in DIRECTIONS
                            and name not in (copy.host[2], opposite(copy.host[2])) for r in refs)  # fmt: skip
         if base and host_sides:
-            queries.add(base, host_sides, where=where, count=(0, 8))
+            found.add(base, host_sides, where=where, count=(0, 8))
 
 
 def _flush_sides(box: Box, face: Face | None) -> set[str]:

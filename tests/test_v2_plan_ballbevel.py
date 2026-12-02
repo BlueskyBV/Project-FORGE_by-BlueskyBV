@@ -1,5 +1,5 @@
 """V2: a bevel of a ball's joint with the flat face it stands on, or of a dome's rim, made as its section turned round
-the ball's axis (V2-stage4.md, 5.9; V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-third part).
+the ball's axis (V2-stage4.md, 5.9; V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-third to fifty-fifth parts).
 
 A chamfer's legs lie ``size`` back from the edge measured along each face
 (chamfer.md): round a ball, by arc length, as the oracle has it. OpenCascade's
@@ -13,7 +13,9 @@ from it (carried out into the air); the ball, its joint
 bevelled, made with its poles out (the face's plane cutting it along its
 equator, not through its poles, where the ring joined there warned of the
 union). Where what is on the ball comes within the bevel's band, the ring would
-run into it: made as before.
+run into it: made as before. A sealed dome's rim, bevelled before its hollow,
+so too, its hollow keeping the wall's thickness inside the bevel (its corner
+taken where it comes within it).
 """
 
 from __future__ import annotations
@@ -78,6 +80,11 @@ CASES: dict[str, tuple[Any, str]] = {
     "hollowed open at its flat face, its rim's outside and inside": (lambda b: [*_alone(b), {
         "id": "s", "kind": "shell", "words": [0], "of": "d", "thickness": assumed("wall", 2.5),
         "open": {"faces": ["-end"], "from": SO}}], _ALONE),
+    # Revision 28, step 4's fifty-fifth part: hollowed sealed, its rim bevelled before the hollow, the hollow's corner
+    # within the wall of the bevel (a fuzz's: a dome 19.57 across, 0.8 thick, bevelled 0.9 mm).
+    "hollowed sealed, its rim bevelled before its hollow": (lambda b: [*_alone(b), {
+        "id": "s", "kind": "shell", "words": [0], "of": "d", "thickness": assumed("wall", 0.8),
+        "open": {"faces": [], "from": SO}}], _ALONE),
 }
 
 

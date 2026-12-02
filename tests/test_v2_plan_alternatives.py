@@ -9,6 +9,8 @@
   their axes (5.7; an eighth of a turn from a round side, a bore or a
   cone's side, where a quarter put generated part 0's hole's end circles'
   vertex on the line it touches its rod along).
+- **Every construction is written** where it applies: a turned post's
+  vertical edges are not offered rounded early (generated part 312).
 - **Roundings made otherwise** (5.5, 5.6): the same solid where nothing
   meets them; where roundings meet, judged (face accounting and every
   check) against the spec; a joint under an overhang, which OpenCascade's
@@ -184,6 +186,27 @@ class EveryAlternativeMakesTheSameSolid(unittest.TestCase):
             self.assertAlmostEqual(
                 volume(early), 40 * 10 * 8 - 4 * corner * 8, delta=1e-6
             )
+
+
+class EveryConstructionIsWritten(unittest.TestCase):
+    """Every construction offered for an item, where it applies, is written (V2-stage4b-0c.md 3.5, revision 28, step 4's
+    fifty-fifth part: generated part 312's post, turned 154.5 degrees in its face, its vertical edges rounded, was
+    offered them rounded early, which its turned tool refuses to write, and the build loop would have stopped there
+    had their rounding on the part been refused)."""
+
+    def test_generated_part_312(self) -> None:
+        from forge_eval.generator import generate
+        from forge_plan.planner import _plan
+        from forge_spec.placement import solve
+        from v2_detection import _spec
+
+        spec = _spec(generate(312).items)
+        found = _plan(spec, solve(spec), digest=None)
+        self.assertEqual([c.name for c in found.planned("round3").constructions], ["on_the_part", "regions"])
+        for planned in found.items:
+            for index in found.applying({}, planned.key):
+                with self.subTest(item=planned.key, construction=planned.constructions[index].name):
+                    found.document({planned.key: index})
 
 
 @needs_occ

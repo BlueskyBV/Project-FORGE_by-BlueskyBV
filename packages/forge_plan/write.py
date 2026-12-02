@@ -273,6 +273,9 @@ class Chain:
     early: dict[str, list[Early]] = field(default_factory=dict)
     #: Each rounding made early, on each copy (by its index).
     made_early: set[tuple[str, int]] = field(default_factory=set)
+    #: A dome's rim bevelled turned round its axis (5.9) before its hollow, by its copy: the bevel's size (its hollow
+    #: keeps the wall's thickness inside it: ``forge_plan.items.plan.sphere._offset_bevel``).
+    turned_rims: dict[tuple[str, int], float] = field(default_factory=dict)
     #: A copy made upright and unturned, then moved onto the part (a turned box; what is on a turned item's face): the
     #: box round it as it stands so (None for a cut), and the motion (a ``forge_spec.frames.Rigid``) that moves it.
     #: Its edges are found so, then moved (edges.md, "A turned item's edges").

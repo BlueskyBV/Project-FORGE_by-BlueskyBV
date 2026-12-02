@@ -29,6 +29,7 @@ from forge_plan.write import (
     add,
     axis_of,
     dot,
+    num,
     role_of,
     scale,
     unit,
@@ -215,6 +216,10 @@ def _sphere(chain: Chain, shell: Item, body: Item, copy: Instance) -> str:
         pair = frozenset({"-end", "surface"})
         if pair not in earlier.pairs or not _check_walls(shell, pair, walls):
             continue
+        offset = _offset_bevel(chain, shell, copy, tool, earlier.size, r, t, n) if earlier.bevel else None
+        if offset is not None:
+            tool = offset
+            continue
         size = _inner(earlier, t)
         if size <= 1e-9:
             continue
@@ -223,10 +228,48 @@ def _sphere(chain: Chain, shell: Item, body: Item, copy: Instance) -> str:
         queries.add((Ref(above, role_of(flat)),), (Ref(ball, "surface"),),
                     where=circle_where(add(o, u, floor), u, rim), count=(1, 1))  # fmt: skip
         tool = _round(chain, shell, copy, tool, earlier, size, queries, n)
+    bevelled = chain.turned_rims.get(key)
+    if bevelled is not None and floor == t:  # its rim bevelled turned before it (5.9)
+        tool = _offset_bevel(chain, shell, copy, tool, bevelled, r, t, len(chain.rounded.get(key, []))) or tool
     hlo, hhi = _span(o, u, floor, inner, {a: inner for a in "xyz" if a != up})
     chain.hollows[key] = Hollow(hlo, hhi, inner)
     chain.cut_box(Box(hlo, hhi, shell.id, copy.index))
     return tool
+
+
+def _offset_bevel(chain: Chain, shell: Item, copy: Instance, tool: str, size: float, r: float, t: float,
+                  n: int) -> str | None:  # fmt: skip
+    """A sealed dome's hollow under its rim bevelled before it (shell.md: the hollow is what the walls' distances
+    leave): the dome, bevelled, is convex, so its hollow is the inner ball above the floor where it is ``t`` inside the
+    bevel's cone too, the bevel's line (``size`` along the flat face and round the ball, by arc length: chamfer.md)
+    moved ``t`` in. Where the hollow's corner, under it, reaches past that, what is past it is taken from the hollow,
+    turned round the dome's axis (5.9): OpenCascade's chamfer of the hollow's corner, the walls' offsets at right angles
+    (``_inner``), lay off it where the corner isn't one (a fuzz's sealed dome 19.57 across, its rim bevelled 0.9 mm on
+    a 0.8 mm wall: V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-fifth part). None where what would be taken
+    reaches its axis (a bevel nearly as big as the dome): made as before."""
+    a, b = (r - size, 0.0), (r * fs.cos(size / r), r * fs.sin(size / r))
+    span = fs.hypot(b[0] - a[0], b[1] - a[1])
+    d = ((b[0] - a[0]) / span, (b[1] - a[1]) / span)
+    out = (d[1], -d[0])  # out of the dome, square to the bevel
+    inner = r - t
+    corner = (math.sqrt(max(inner * inner - t * t, 0.0)), t)
+    if out[0] * (corner[0] - a[0]) + out[1] * (corner[1] - a[1]) <= -t + 1e-9:
+        return tool  # the hollow's corner is clear of it
+    a2, b2 = (a[0] - t * out[0], a[1] - t * out[1]), (b[0] - t * out[0], b[1] - t * out[1])
+    far, wide = size + 2 * t, size + 2 * t
+    q1 = (a2[0] - far * d[0], a2[1] - far * d[1])
+    q2 = (b2[0] + far * d[0], b2[1] + far * d[1])
+    points = [q1, q2, (q2[0] + wide * out[0], q2[1] + wide * out[1]), (q1[0] + wide * out[0], q1[1] + wide * out[1])]
+    if min(x for x, _ in points) <= 1e-6:
+        return None
+    key = f"{shell.id}.{copy.index}.offset{n}"
+    plane = chain.datum(f"{key}.plane", "z", 0.0, item=shell.id)
+    outline = chain.profile(f"{key}.outline", "profile_outline", plane,
+                            {"points": {"points": [[num(x), num(y)] for x, y in (*points, points[0])], "unit": "mm"}},
+                            item=shell.id)  # fmt: skip
+    axis = chain.axis(f"{key}.axis", copy.origin, copy.normal, item=shell.id)
+    ring = chain.revolve(f"{key}.ring", outline, axis, item=shell.id)
+    return chain.boolean(key, "subtract", [tool, ring], item=shell.id)
 
 
 class Sphere(BodyPlan):
@@ -312,16 +355,18 @@ class Sphere(BodyPlan):
         chain.add_box(Box(copy.lo, copy.hi, item.id, k))
         return tool
 
-    def bevel_section(self, ctx: Context, item: Item, copy: Instance, size: float,
-                      joint: bool) -> list[list[tuple[float, float]]] | None:  # fmt: skip
+    def bevel_section(self, ctx: Context, item: Item, copy: Instance, size: float, joint: bool,
+                      hollowed: bool = False) -> list[list[tuple[float, float]]] | None:  # fmt: skip
         """A ball's joint with the flat face it stands on (its equator there: a whole one is centred on it), or a dome's
         rim, the face square to its axis through its centre: the bevel's legs ``size`` along the face and round the
         ball, by arc length (chamfer.md, "measured along each face"; forge_checks.rounds). A joint's triangle, its
         side from the corner to where it meets the ball a chord within the ball, to be joined; a rim's, carried out
         into the air beyond it, to be taken away, and, the dome hollowed open at its flat face (made after the hollow,
         round the rim's outside and inside edges alike: frame.md, "The order"), the inside edge's too, carried into the
-        hollow and under the face. Not where what is on the ball comes within its band round it, or, a rim, what is on
-        its flat face within its band there (:func:`_clear_of_band`), nor on one hollowed otherwise."""
+        hollow and under the face. Hollowed sealed, its rim is made before the hollow, as on one not hollowed (a fuzz's
+        sealed dome's rim bevelled by OpenCascade, its leg round the ball a chord: V2-stage4b-0c.md 3.5, revision 28,
+        step 4's fifty-fifth part). Not where what is on the ball comes within its band round it, or, a rim, what is on
+        its flat face within its band there (:func:`_clear_of_band`), nor after a hollow otherwise."""
         r = _mm(item, "diameter") / 2
         if not 0.0 < size < r * math.pi / 2 or not _clear_of_band(ctx, item, copy, r, size, joint):
             return None
@@ -334,7 +379,7 @@ class Sphere(BodyPlan):
         out = 1.0 + size / r
         rings = [[(r - size, 0.0), (r - size, -size), (r + size, -size), (r + size, t2[1] + size),
                   (t2[0] * out, t2[1] * out), t2]]  # fmt: skip
-        shell = ctx.layout.shells.get(item.id)
+        shell = ctx.layout.shells.get(item.id) if hollowed else None
         if shell is not None:
             opened = shell.get("open")
             inner = r - _mm(shell, "thickness")

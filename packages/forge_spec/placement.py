@@ -1345,9 +1345,11 @@ def _check_severs(item: Item, face: FlatFace, host: tuple[str, int, str], parts:
     measure). Asked about: a shorter body, or some of its end left?
     """
     owner = layout.items.get(host[0])
-    if face.shape != "rect" or owner is None or not SOLVE[owner.kind].body:
+    if face.shape != "rect" or owner is None:
         return
     if any(SOLVE[other.kind].hollows and other.get("of") == owner.id for other in layout.items.values()):
+        return
+    if _severs_standing(item, face, host, parts, positions, layout, at, first, resolved) or not SOLVE[owner.kind].body:
         return
     alone = owner.get("on") is None and not any(
         isinstance(on := other.get("on"), On) and on.item == owner.id and SOLVE[other.kind].solid
@@ -1392,6 +1394,78 @@ def _check_severs(item: Item, face: FlatFace, host: tuple[str, int, str], parts:
                                    f"only shorter. Should {owner.id} be shorter instead, or some of its end be left?",
                                    values)  # fmt: skip
                 return
+
+
+def _severs_standing(item: Item, face: FlatFace, host: tuple[str, int, str], parts: Sequence[Part],
+                     positions: Sequence[tuple[float, float]], layout: Layout, at: str, first: int,
+                     resolved: float | None) -> bool:  # fmt: skip
+    """A cut right across a side of what stands on a face (a post, a rib, a block on a block), square to the way it
+    stands, and through it: what is beyond the cut, out to its far end, is held by nothing, where nothing stands on it
+    (a fuzz's slot across a post's side and through it, built in two solids: V2-stage4b-0c.md 3.5, revision 28, step
+    4's fifty-fifth part). The part in two, CAN'T, at its foot too (cut off what it stands on); at its far end, that
+    end taken away, leaving it only shorter: asked about, as at a body's end (:func:`_check_severs`). Round the way it
+    stands (a slit up its height), each side still stands on its foot. True where it is said."""
+    owner = layout.items[host[0]]
+    stands = layout.instances.get(owner.id, [])
+    inst = stands[host[1]] if host[1] < len(stands) else None
+    if (not isinstance(owner.get("on"), On) or inst is None or inst.direction is not None or inst.local is not None
+            or face.local is not None):  # fmt: skip
+        return False
+    faces = layout.faces.get(host[:2], {})
+    for other in layout.items.values():
+        on = other.get("on")
+        if not (isinstance(on, On) and on.item == owner.id and SOLVE[other.kind].solid):
+            continue
+        # What stands on it may hold what is beyond the cut: a body, which may meet other things, or what stands on
+        # a side, across the cut. A standing feature on its far end is held by it alone.
+        there = faces.get(on.face)
+        if SOLVE[other.kind].body or not isinstance(there, FlatFace) or there.local is not None or abs(
+                sum(there.frame.n[i] * inst.normal[i] for i in range(3)) - 1.0) > EPS:  # fmt: skip
+            return False
+    # Along which of the face's axes it stands, and which way: its foot at that axis's low end, or its high.
+    ways = [sum(way[i] * inst.normal[i] for i in range(3)) for way in (face.frame.u, face.frame.v)]
+    j = next((m for m in (0, 1) if abs(abs(ways[m]) - 1.0) <= EPS), None)
+    if j is None:
+        return False
+    k = 1 - j
+    foot = -1.0 if ways[j] > 0.0 else 1.0
+    end = end_of(item)
+    far = reach(parts)
+    for n, (p1, p2) in enumerate(positions):
+        nearest = max(fs.hypot(p1, p2) - far, 0.0)
+        deep = mm(end.depth) if isinstance(end, Blind) else resolved
+        if not (isinstance(end, (ThroughAll, ThroughEverything))
+                or (deep is not None and deep >= face.material_under((disc(0.0),), (nearest, 0.0)) - EPS)):  # fmt: skip
+            continue
+        for part in parts:
+            if part.disc:
+                continue
+            centre = (part.centre[0] + p1, part.centre[1] + p2)
+            across = (centre[k] - part.half[k] <= -face.half[k] + EPS
+                      and centre[k] + part.half[k] >= face.half[k] - EPS)  # fmt: skip
+            low = centre[j] - part.half[j] <= -face.half[j] + EPS
+            high = centre[j] + part.half[j] >= face.half[j] - EPS
+            if not across or (low and high):
+                continue
+            at_foot, at_far = (low, high) if foot < 0 else (high, low)
+            place = _place_of(item)
+            where = place.axes.get(face.axes[j]) if place is not None else None
+            values = [where, *_item_values(item, *_outline_fields(item, face.axes, k)),
+                      *_place_values(item, face.axes[j]), *layout.values_of(face.axis_sources[k]),
+                      item.get("depth")]  # fmt: skip
+            if at_far:
+                layout.problem("question", at,
+                               f"{item.id} copy {first + n + 1} goes right across face {face.name} of {owner.id} at "
+                               f"its far end, and through it: it would take that end of {owner.id} away, leaving it "
+                               f"only shorter. Should {owner.id} be shorter instead, or some of its end be left?",
+                               values)  # fmt: skip
+            else:
+                layout.problem("cant", at,
+                               f"{item.id} copy {first + n + 1} goes right across face {face.name} of {owner.id}, "
+                               f"{'at its foot' if at_foot else 'square to the way it stands'}, and through it: it "
+                               "would cut the part in two", values)  # fmt: skip
+            return True
+    return False
 
 
 def _concentric_positions(item: Item, place: Place, face: FlatFace, host: tuple[str, int, str],
@@ -3486,6 +3560,7 @@ def solve(spec: PartSpec) -> Layout:
     # Once the bodies are placed: which of a hollowed body's edges border an
     # open face depends on the way it rises.
     layout.order = _make_order(spec, [layout.items[i.id] for i in sequence], layout)
+    _check_curved_mouths(spec, layout, position)
     _check_closed(spec, layout)
     _check_filled(spec, layout)
     _check_buried(spec, layout)
@@ -3628,6 +3703,77 @@ def _meet(a: tuple[Part, dict[str, float]], b: tuple[Part, dict[str, float]], b_
 
 #: How far past where a cut through the next face comes out a body made after it is in its way (mm).
 _CLOSED_PAST = 1.0
+
+
+def _reach_there(item: Item, inst: Instance, face: BallFace | ConeFace, layout: Layout) -> float:
+    """How far from its point what is on a ball's surface or a cone's side reaches about it: its outline's, or its
+    foot's, farthest (as it is placed there: _ball_instances, _cone_instances)."""
+    if isinstance(face, BallFace):
+        axis = face.up[1]
+        meridian, east = _REFERENCE[axis]
+        axes = inst.face_axes or (FACE_AXES[face.up] if SOLVE[item.kind].flat_outline else (east, meridian))
+    else:
+        axis = face.axis
+        axes = inst.face_axes or (face.reference[0], axis)
+    return reach(_standing_outline(curved_named(item, axes, axis), layout, axes))
+
+
+def _check_curved_mouths(spec: PartSpec, layout: Layout, position: Mapping[str, int]) -> None:
+    """A cut on a ball's surface or a cone's side is cut from the plane touching it at its point (place.md, "On a
+    ball's surface", "On a cone's side"), flush with it there only: round its mouth, between that plane and the
+    surface, it takes what stands there too. Its mouth running under what stands on that surface, made before it, it
+    would take a sliver off that one's foot, no thicker than the surface falls away under its mouth: a fuzz's five
+    holes round a ball, one under a boss's edge, OpenCascade's subtract warned, every way; on a cone's side, a hole up
+    its slope under a boss's foot was built with faces the judge doesn't have (V2-stage4b-0c.md 3.5, revision 28,
+    step 4's fifty-fifth part). Asked about, with the values that put them there: the cut made first (what stands
+    there standing over it, as on a flat face), or the two apart. Round a side the surface falls away across it only,
+    and the sliver is built and judged."""
+    made = {name: n for n, name in enumerate(layout.order)}
+    standing: dict[tuple[str, int, str], list[Instance]] = {}
+    for item in spec.items:
+        if SOLVE[item.kind].solid and item.id not in layout.unplaced:
+            for inst in layout.instances.get(item.id, []):
+                if inst.host is not None:
+                    standing.setdefault(inst.host, []).append(inst)
+    for item in spec.items:
+        if SOLVE[item.kind].cut and item.id not in layout.unplaced and item.id in made:
+            _mouth_under(item, standing, made, layout, position[item.id])
+
+
+def _mouth_under(item: Item, standing: Mapping[tuple[str, int, str], list[Instance]], made: Mapping[str, int],
+                 layout: Layout, position: int) -> None:  # fmt: skip
+    """The first copy of a cut on a ball's surface or a cone's side whose mouth runs under what stands there, made
+    before it, asked about (:func:`_check_curved_mouths`)."""
+    for cut in layout.instances.get(item.id, []):
+        if cut.host is None or cut.host not in standing:
+            continue
+        face = layout.faces.get(cut.host[:2], {}).get(cut.host[2])
+        if not isinstance(face, (BallFace, ConeFace)):
+            continue
+        mine = _reach_there(item, cut, face, layout)
+        for there in standing[cut.host]:
+            if made.get(there.item, len(made)) > made[item.id]:
+                continue  # made after it: standing over its mouth, as on a flat face (_check_mouth_covered)
+            stood = layout.items[there.item]
+            theirs = _reach_there(stood, there, face, layout)
+            if isinstance(face, BallFace):
+                # Round a ball, each covers the cap within its reach of its axis: they overlap where the angle
+                # between their axes, from its centre, is less than the two caps' together.
+                cos_apart = min(1.0, max(-1.0, sum(cut.normal[k] * there.normal[k] for k in range(3))))
+                caps = sum(fs.asin(min(r / face.radius, 1.0)) for r in (mine, theirs))
+                met = fs.acos(cos_apart) < caps - EPS / face.radius
+            else:
+                met = fs.hypot(*(cut.origin[k] - there.origin[k] for k in range(3))) < mine + theirs - EPS
+            if not met:
+                continue
+            values = [*_item_values(item, *_outline_fields(item)), *_place_values(item),
+                      *_item_values(stood, *_outline_fields(stood)), *_place_values(stood)]  # fmt: skip
+            layout.problem("question", pointer("items", position),
+                           f"{item.id} copy {cut.index + 1}'s mouth on {cut.host[0]}'s {cut.host[2]} runs under "
+                           f"{stood.id} copy {there.index + 1}, made before it, and would take a sliver off its "
+                           f"foot: should {item.id} be made first ({stood.id} standing over it), or clear of "
+                           "it?", values)  # fmt: skip
+            return
 
 
 def _check_closed(spec: PartSpec, layout: Layout) -> None:
@@ -4043,7 +4189,10 @@ def _check_dome_exit(item: Item, cut: Instance, ball: BallFace, standing: Mappin
     centre, its axis running through that centre at its latitude: as far round it as ``r / sin(latitude)`` (the
     ellipse it comes out in, its longer axis down the slope). Not under what stands on that face there: asked about,
     as on any face across (:func:`_check_exits`)."""
-    if cut.host is None or not (ball.dome or ball.seated) or ball.inner > 0.0:  # hollowed: into its hollow
+    if cut.host is None or ball.inner > 0.0:  # hollowed: into its hollow
+        return
+    if not (ball.dome or ball.seated):
+        _check_whole_ball_exit(item, cut, ball, standing.get(cut.host, []), layout, position)
         return
     if ball.standing:  # a dome or a ball standing on a face: out of what it stands on (revision 28, step 4)
         _check_standing_dome_exit(item, cut, standing, layout, position)
@@ -4072,6 +4221,29 @@ def _check_dome_exit(item: Item, cut: Instance, ball: BallFace, standing: Mappin
         return
 
 
+def _check_whole_ball_exit(item: Item, cut: Instance, ball: BallFace, stood: Sequence[Instance], layout: Layout,
+                           position: int) -> None:  # fmt: skip
+    """Right through a whole ball (revision 28, step 4), a hole comes out of its surface across from its point, along
+    its axis through its centre: over the cap its mouth's is, about the point across. Not under what stands on its
+    surface there: asked about, as on any face across (:func:`_check_exits`; V2-stage4b-0c.md 3.5, revision 28, step
+    4's fifty-fifth part: a hole right through a ball, a boss over where it comes out, was built ending in it)."""
+    mine = _reach_there(item, cut, ball, layout)
+    for there in stood:
+        owner = layout.items[there.item]
+        theirs = _reach_there(owner, there, ball, layout)
+        cos_apart = min(1.0, max(-1.0, -sum(cut.normal[k] * there.normal[k] for k in range(3))))
+        caps = sum(fs.asin(min(r / ball.radius, 1.0)) for r in (mine, theirs))
+        if fs.acos(cos_apart) >= caps - EPS / ball.radius:
+            continue
+        values = [*_item_values(item, *_outline_fields(item)), *_place_values(item),
+                  *_item_values(owner, *_outline_fields(owner)), *_place_values(owner)]  # fmt: skip
+        layout.problem("question", pointer("items", position),
+                       f"{item.id} copy {cut.index + 1} goes right through {cut.host[0] if cut.host else ''} and comes "
+                       f"out under {owner.id} copy {there.index + 1} on its surface: should it go on through "
+                       f"{owner.id}, or stop?", values)  # fmt: skip
+        return
+
+
 def _check_cone_exit(item: Item, cut: Instance, cone: ConeFace, standing: Mapping[tuple[str, int, str], list[Instance]],
                      layout: Layout, position: int) -> None:  # fmt: skip
     """Right through a cone's side (revision 28, step 4), a hole's tool reaching past a free end comes out of it there:
@@ -4081,6 +4253,8 @@ def _check_cone_exit(item: Item, cut: Instance, cone: ConeFace, standing: Mappin
     goes into its hollow, not out of an end (generated part 8375: a hole right through a sealed cone's side into its
     hollow, asked about as coming out of its base under a tab)."""
     if cut.host is None or cut.depth is None or cone.hollow is not None:
+        return
+    if _cone_far_exit(item, cut, cone, standing.get(cut.host, []), layout, position):
         return
     host, index, _ = cut.host
     radius = layout.diameters.get(item.id, 0.0) / 2
@@ -4115,6 +4289,48 @@ def _check_cone_exit(item: Item, cut: Instance, cone: ConeFace, standing: Mappin
     if (cone.joined == "start" and low < EPS) or (cone.joined == "end" and high > cone.length - EPS):
         # On through the end it stands on and what it stands on (revision 28, step 4): out of that's face across.
         _check_standing_dome_exit(item, cut, standing, layout, position)
+
+
+def _cone_far_exit(item: Item, cut: Instance, cone: ConeFace, stood: Sequence[Instance], layout: Layout,
+                   position: int) -> bool:  # fmt: skip
+    """Right through a cone's side (revision 28, step 4), a hole's axis comes out of its far side, in the plane through
+    its point and the cone's axis, ``2 rho q / (1 - k^2)`` in (:meth:`~forge_spec.geometry.ConeFace.through`), its
+    mouth there drawn out to ``r q^2 / (1 - k^2)`` by how slant the far side is to it. Not under what stands on the
+    side there: asked about, as on any face across (:func:`_check_exits`; V2-stage4b-0c.md 3.5, revision 28, step 4's
+    fifty-fifth part: a hole right through a cone, coming out under a boss on its far side, its depth's check
+    inconclusive). True where it is asked about."""
+    k = cone.slope
+    if cone.local is not None or cut.local is not None or k * k >= 1.0:
+        return False
+    frame = cone.frame
+    off = tuple(cut.origin[i] - frame.origin[i] for i in range(3))
+    z0 = sum(off[i] * frame.n[i] for i in range(3))
+    radial = tuple(off[i] - z0 * frame.n[i] for i in range(3))
+    rho = fs.hypot(*radial)
+    if rho <= EPS:
+        return False
+    out = tuple(radial[i] / rho for i in range(3))
+    q = math.sqrt(1.0 + k * k)
+    c, s = 1.0 / q, k / q  # the way in: -c out along the radius, s along the axis
+    t = 2.0 * rho * q / (1.0 - k * k)
+    x, z = rho - c * t, z0 + s * t
+    if not EPS < z < cone.length - EPS:
+        return False  # out of an end first (_check_cone_exit)
+    exit_at = tuple(frame.origin[i] + z * frame.n[i] + x * out[i] for i in range(3))
+    mine = _reach_there(item, cut, cone, layout) * q * q / (1.0 - k * k)
+    for there in stood:
+        owner = layout.items[there.item]
+        theirs = _reach_there(owner, there, cone, layout)
+        if fs.hypot(*(exit_at[i] - there.origin[i] for i in range(3))) >= mine + theirs - EPS:
+            continue
+        values = [*_item_values(item, *_outline_fields(item)), *_place_values(item),
+                  *_item_values(owner, *_outline_fields(owner)), *_place_values(owner)]  # fmt: skip
+        layout.problem("question", pointer("items", position),
+                       f"{item.id} copy {cut.index + 1} goes right through {cut.host[0] if cut.host else ''}'s side "
+                       f"and comes out across it under {owner.id} copy {there.index + 1}: should it go on through "
+                       f"{owner.id}, or stop?", values)  # fmt: skip
+        return True
+    return False
 
 
 def _check_standing_dome_exit(item: Item, cut: Instance, standing: Mapping[tuple[str, int, str], list[Instance]],
