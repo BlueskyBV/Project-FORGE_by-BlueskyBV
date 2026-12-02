@@ -14,7 +14,8 @@ Every point within `diameter`/2 of its axis, between its -end and its +end,
   runs from 0 to +`length` along that axis.
 - Standing on a face: its -end is centred where `place` puts it, and it runs
   out of the face along the face's outward direction. It may overhang the
-  face, but must meet it.
+  face, but must meet it (not a pocket's floor or a hollow's inside:
+  frame.md).
 - Round a round side, on a ball's or a dome's surface, or on a cone's
   side (V2-stage4b-0c.md 3.5, revision 28, step 4's thirtieth part): it
   stands as a boss there does ([place.md](place.md), "Round a side", "On a

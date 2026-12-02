@@ -85,9 +85,15 @@ into it fits in the least of that under its outline, and right through
 goes as far as the most, where all of it is over the bore or all past
 it; some of each, it would come out into the bore and go on through the
 wall at once, and right through waits (give it a depth, or go through
-the next face or through everything). Not yet: into a round-ended tab's
-end, or up to a face round the side of what stands on a turned or
-leaning item's face, its floor takes nothing.
+the next face or through everything). Up to a face round the side of
+what stands on a turned or leaning item's face, its floor takes things
+too, as deep as from where it is moved to (revision 28, step 4's
+forty-eighth part). What stands on it shares its names, as what stands
+on any face does: a body round, a cylinder, a boss or a cone, standing on
+the floor of one round a side along x (named round it first, where faces
+facing its way are named along x first) has its far face named as that
+floor is. Not yet: into a round-ended tab's end, its floor takes
+nothing.
 
 ## On a ball's surface
 

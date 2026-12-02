@@ -4993,6 +4993,58 @@ each designed when it is reached:
    cone's side in a bore takes nothing.
    `.github/test_seconds.txt`: the new file estimated.
 
+48. *A pocket's floor up to a face round a moved side takes things; what
+   stands on a floor round a side along x; what stands on a pocket's floor
+   or a hollow's inside within its walls (designed and built 1 December
+   2026).* A pocket cut up to a face round the side of what stands on a
+   turned or leaning item's face has its floor take things (pocket.md,
+   "Round a side"), where it took nothing: as deep as from where it is
+   moved to, which the solver found already (`_curved_up_to`, from the
+   point moved by the side's motion) and the judge now finds so too, its
+   floor made with it (`round_floored`), as a blind one's is. And a round
+   body, a boss, a cylinder or a cone, standing on the floor of a pocket
+   round a side along x, whose floor is named round the side first where
+   faces facing its way are named along x first, failed the solver's
+   assertion that what stands on a face shares its axes (an
+   AssertionError, not a problem: a boss on a pocket's floor round a boss
+   on a block's x side). Its far face is named as that floor is, in both
+   programs (the solver's `_standing`; the judge's `_named_as_host`, its
+   outline, its own material's centre and what it is over seen swapped,
+   its host's as the host has them).
+   A body standing on a pocket's floor or a hollow's inside, whose edges
+   are walls, lies wholly on it, its flat sides flush with a wall at most,
+   or is asked about (the solver's `_check_fits`; frame.md): it overhung
+   them as a body may overhang a face (a broad fuzz of the solver and the
+   judge, every kind on every face, found a block on a pocket's floor wider
+   than it filling the pocket, which the part then hadn't: its graded part
+   failed, three times in 400). And whether a body meets a face with
+   rounded corners (a round-ended tab's flat side) is read against the
+   face's outline as it is (`outline_meets_face`): the solver read a
+   rectangle there, which said a tube just past the end's rounding met it
+   where the judge said it didn't (a random spec of
+   `test_v2_checks_compiler.py`'s, drawn anew once the walls were asked
+   about).
+   Of seeds 0 to 499, none is solved or judged otherwise (the generator is
+   as it was).
+   A fuzz of this part (pockets round bosses and cylinders along x, y and
+   z on a block upright or turned, and round a leaning cylinder, round or
+   rectangular, blind or up to a face; on their floor a hole, a boss, a
+   cylinder, a cone or a post, now and then a hole into that one's far
+   face): 200 parts of 200 seeds drawn, every one solved where drawn,
+   judged, built and graded as its own shape.
+   The guide: GUIDE_VERSION 72.
+   Tests: `tests/test_v2_plan_roundfloorupto.py` (a hole and a boss on the
+   floor of a pocket up to the plate round a boss on a turned block, a hole
+   into one up to the plate's side round a leaning cylinder, as deep as
+   from where each is moved to; a boss, a cylinder and a cone on the floor
+   of one round a boss along x, at 0, 30 and 90 degrees, a hole into that
+   boss's far face off its middle: placed alike, the floor and what stands
+   on it named alike, built and judged, the second kernel agreeing; a hole
+   deeper than the floor said; a block on a pocket's floor and on a
+   hollow's inside, flush with their walls, placed and built, wider than
+   them, and a cylinder so, said).
+   `.github/test_seconds.txt`: the new file estimated.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

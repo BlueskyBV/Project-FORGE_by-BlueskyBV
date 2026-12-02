@@ -500,6 +500,10 @@ def _standing(item: Item, inst: Instance, up: str, layout: Layout, at: str, host
         # A hollowed body's far face has its wall alone; left open, its rim the wall all the way down, and the host.
         sources = top_face.depth_sources + host_depth
         if isinstance(host_face, FlatFace):
+            if host_face.part_axes == (top_face.axes[1], top_face.axes[0]) and host_face.turn == top_face.turn:
+                # A pocket's floor round a side along x is named round the side first (pocket.md, "Round a side"): a
+                # round item standing on it (its far face named as faces facing its way are) shares its names.
+                top_face = _seen_swapped(top_face)
             # Faces facing the same way share their axes (FACE_AXES), so a footprint on one is one on the other; on a
             # turned face, what stands on it is turned with it.
             assert (host_face.part_axes, host_face.turn) == (top_face.axes, top_face.turn), (host_face, top_face)
@@ -1174,7 +1178,8 @@ def _check_fits(item: Item, face: FlatFace, positions: Sequence[tuple[float, flo
     """Every copy lies on the face; a body at least meets it.
 
     A body may overhang the face it stands on (a bolt's head on its shank) but
-    must meet it. A cut that fits nowhere on its face, and goes through, cuts
+    must meet it; not a pocket's floor or a hollow's inside, whose edges are
+    walls. A cut that fits nowhere on its face, and goes through, cuts
     the part apart: CAN'T. Anything else that doesn't fit is a question.
     """
     parts = _covered(item, layout, face)
@@ -1193,11 +1198,20 @@ def _check_fits(item: Item, face: FlatFace, positions: Sequence[tuple[float, flo
         return values
 
     if entry.body:
+        # A pocket's floor, or a hollow's inside, has walls at its edges (revision 28, step 4's forty-eighth part): a
+        # body standing on it overhangs none of them, or it would run into them (a block on a pocket's floor wider than
+        # it filled the pocket, which the part then hadn't: a fuzz's).
+        walled = face.less is not None or face.name.startswith("inner ")
         for n, (p1, p2) in enumerate(positions):
             if not face.meets(footing if footing is not None else parts, (p1, p2)):
                 layout.problem("question", at,
                                f"{item.id} copy {first + n + 1} doesn't meet the {face.name} face it stands on"
                                + _measured_from(face), blamed([0, 1], placed=True))  # fmt: skip
+                return
+            if walled and not face.holds(footing if footing is not None else parts, (p1, p2)):
+                layout.problem("question", at,
+                               f"{item.id} copy {first + n + 1} runs past the edge of face {face.name}, into the wall "
+                               "round it" + _measured_from(face), blamed([0, 1], placed=True))  # fmt: skip
                 return
             if _against_a_wall(item, face, parts, (p1, p2), layout, at, first + n, blamed([0, 1], placed=True)):
                 return
@@ -5088,20 +5102,16 @@ def _side_numbered(item: Item, placed: Instance, face: Face, host: tuple[str, in
     axis by the rest, as a turned item's faces are moved. A hollowed body's side is bored only along its hollow (its
     inner side's stretch). Where its floor is some over a tube's bore and some past it (round the side or along it),
     it takes things, right through only where all of it is over the bore or all past it (revision 28, step 4's
-    twenty-eighth part: :func:`~forge_spec.geometry.across_astride`, said where the copies are found). Into a
-    round-ended tab's end it takes nothing, for now."""
+    twenty-eighth part: :func:`~forge_spec.geometry.across_astride`, said where the copies are found). Up to a face
+    round the side of what stands on a turned or leaning item's face, as deep as from where it is moved to (found so,
+    :func:`_curved_up_to`: its forty-eighth part). Into a round-ended tab's end it takes nothing, for now."""
     if not SOLVE[item.kind].cut or not KINDS[item.kind].faces:
         return  # what stands round a side has its faces (_round_footed); no other cut has any
     assert isinstance(face, SideFace)
     key = (item.id, placed.index)
-    moved = layout.faces.get((host[0], host[1]), {}).get(host[2])
     hollow = layout.faces.get((host[0], host[1]), {}).get("inner side") if host[0] in layout.shells else None
-    if face.half is not None or (host[0] in layout.shells and face.outward and not isinstance(hollow, SideFace)) or (
-            isinstance(end_of(item), UpToFace) and moved is not None and moved.local is not None):  # fmt: skip
-        # Up to a face round the side of what stands on a turned or leaning item's face, its depth is found where it
-        # is moved to, after this.
-        where = ("a round-ended tab's end" if face.half is not None else "a hollowed body's side"
-                 if host[0] in layout.shells else "a moved side, up to a face")  # fmt: skip
+    if face.half is not None or (host[0] in layout.shells and face.outward and not isinstance(hollow, SideFace)):
+        where = "a round-ended tab's end" if face.half is not None else "a hollowed body's side"
         for name in KINDS[item.kind].faces:
             layout.close(key, name, "unable", f"{item.id}'s {name}, cut into {where}, takes nothing, for now")
         return

@@ -1245,13 +1245,14 @@ def outline_meets_face(
 ) -> bool:
     """Whether an outline at (p1, p2) shares some area with the face (overhang allowed).
 
-    Exact for rectangular faces, discs and rings; a rectangle's rounded
-    corners are ignored, which can only say "meets" where it barely doesn't.
+    Exact for rectangular faces, discs and rings; a rectangle's rounded corners
+    read as the face's outline is (a round-ended tab's flat side: a tube on it
+    just past its round end met it here, not in the judge's).
     """
     for part in parts:
         c1, c2 = part.centre[0] + p1, part.centre[1] + p2
         h1, h2 = part.half
-        if face.shape == "profile":
+        if face.shape == "profile" or (face.shape == "rect" and any(face.corners)):
             piece = (
                 Shape.disc((c1, c2), h1)
                 if part.disc

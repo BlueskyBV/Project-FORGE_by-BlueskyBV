@@ -14,7 +14,8 @@ it along its up direction.
   bottom face is centred on the origin.
 - Standing on a face: its base is centred where `place` puts it on that
   face, its first and second axes are the face's, and up is the face's
-  outward direction. It may overhang the face, but must meet it.
+  outward direction. It may overhang the face, but must meet it (not a
+  pocket's floor or a hollow's inside: frame.md).
 - Round a round side, on a ball's or a dome's surface, or on a cone's
   side (V2-stage4b-0c.md 3.5, revision 28, step 4's thirtieth part): it
   stands as a post there does ([place.md](place.md), "Round a side", "On a

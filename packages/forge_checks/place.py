@@ -3012,15 +3012,13 @@ def round_floor(item: Item, side: RoundSide, host: tuple[str, int, str], copy: C
     a turn round), the material under that plane read across the side's section (:class:`Across`); then turned with
     the side about its axis to its own angle. Over a tube's bore and past it, round the side or along it, it takes
     things, right through where all of it is over the bore or all past it (revision 28, step 4's twenty-eighth part:
-    :func:`_over_bore_and_past`). Into a round-ended tab's end or a hollowed body's side, it has none it takes anything
-    on (not yet)."""
+    :func:`_over_bore_and_past`). Up to a face round the side of what stands on a turned or leaning item's face, as deep
+    as from where it is moved to (:func:`round_floored`: its forty-eighth part). Into a round-ended tab's end or a
+    hollowed body's side, it has none it takes anything on (not yet)."""
     key = (item.id, copy.index)
     hollow = layout.faces.get((host[0], host[1]), {}).get("inner side") if host[0] in layout.shells else None
-    if side.half is not None or (host[0] in layout.shells and side.outward and not isinstance(hollow, RoundSide)) \
-            or (layout.upright and isinstance(end_of(item), UpToFace)):  # fmt: skip
-        # Up to a face round the side of what stands on a turned or leaning item's face: as deep as found where it is
-        # moved to, after this.
-        layout.close(key, "bottom", "cut into a round-ended tab's end, or up to a face round a moved side: not yet")
+    if side.half is not None or (host[0] in layout.shells and side.outward and not isinstance(hollow, RoundSide)):
+        layout.close(key, "bottom", "cut into a round-ended tab's end: not yet")
         return
     assert copy.span is not None
     frame = side.frame
@@ -3706,7 +3704,11 @@ def round_floored(item: Item, side: RoundSide, host: tuple[str, int, str], index
     # Out of a bore (an inside keyway: revision 28, step 4), it is cut from the bore's axis, through its air, out past
     # where its outline leaves the bore's surface, as a hole from inside is.
     begins = 0.0 if side.outward else -side.radius
-    if isinstance(end, (ThroughNext, ThroughEverything, UpToFace)) and layout.upright:
+    if isinstance(end, UpToFace) and layout.upright and layout.motion is not None:
+        # Up to a face round the side of what stands on a turned or leaning item's face: as deep as from where it is
+        # moved to, its floor made with it (revision 28, step 4's forty-eighth part; :func:`_on_hosts` finds it again).
+        depth = _up_to_at(item, layout.motion.point(point), layout.motion.vector(direction), layout)
+    elif isinstance(end, (ThroughNext, ThroughEverything, UpToFace)) and layout.upright:
         depth = (end.reaches or 1.0) if isinstance(end, ThroughNext) else 1.0
     elif isinstance(end, UpToFace):
         depth = _up_to_at(item, point, direction, layout)
@@ -4064,6 +4066,25 @@ def _box_faces(lo: Vec, hi: Vec, across: Mapping[str, float]) -> dict[str, FlatF
     return faces
 
 
+def _named_as_host(top: FlatFace, host: FlatFace) -> FlatFace:
+    """The far face of a body standing on a face named the other way round from faces facing its way (a pocket's floor
+    round a side along x, named round it first: pocket.md, "Round a side") named as that face is, as what stands on a
+    face shares its axes: its outline, its own material's centre and the outlines it is over seen swapped; its host's
+    outline, and the material under it, as the host has them."""
+
+    def swap(p: Point) -> Point:
+        return (p[1], p[0])
+
+    material = top.material
+    if isinstance(material, Over):
+        own = material.own if isinstance(material.own, Solid) else replace(material.own, centre=swap(material.own.centre))
+        over = tuple(o if o is host.outline else _seen_swapped(o) for o in material.over)
+        material = replace(material, own=own, over=over)
+    elif isinstance(material, (Taper, Turned)):
+        material = replace(material, centre=swap(material.centre))
+    return replace(top, axes=host.axes, outline=_seen_swapped(top.outline), material=material)
+
+
 def _body(item: Item, layout: _Layout, index: int, host: tuple[str, int, str] | None, point: Vec,
           up: str, axes: tuple[str, str], face: Face | None) -> Copy:  # fmt: skip
     """A body or standing feature: its bounds, its faces and the material under them."""
@@ -4076,6 +4097,10 @@ def _body(item: Item, layout: _Layout, index: int, host: tuple[str, int, str] | 
     faces: dict[str, Face] = {}
     u = unit(up)
     lo, hi = entry.body(item, layout, key, host, point, up, axes, under, faces)
+    flat = FLAT_AXES[up[1]]
+    top = faces.get(entry.far(up))
+    if isinstance(face, FlatFace) and face.axes == (flat[1], flat[0]) and isinstance(top, FlatFace) and top.axes == flat:
+        faces[entry.far(up)] = _named_as_host(top, face)
     standing = lo, hi  # from its point out: what a shell hollows (its foot, carried below, is solid)
     foot = 0.0
     if on_side and isinstance(face, RoundSide) and face.outward:

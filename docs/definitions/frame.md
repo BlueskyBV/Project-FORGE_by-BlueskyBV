@@ -124,7 +124,10 @@ tab, a rib, a region):
   it is joined by can't be used.
 
 A body may overhang the face it stands on, as a bolt's head overhangs its
-shank, but it must meet the face. A standing feature must lie wholly on the
+shank, but it must meet the face; on a pocket's floor or a hollow's inside,
+whose edges are walls, it lies wholly on the face, its flat sides flush with
+a wall at most, or it would run into them (V2-stage4b-0c.md 3.5, revision
+28, step 4's forty-eighth part). A standing feature must lie wholly on the
 face. A whole ball standing on a face is centred on the point, half sunk into
 what it stands on.
 
