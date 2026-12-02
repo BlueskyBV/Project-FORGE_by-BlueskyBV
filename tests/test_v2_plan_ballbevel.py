@@ -8,12 +8,12 @@ chamfer of a dome's joint with a block's face set its leg round the ball some
 the joint over its poles) its edge on the face up to 0.04 mm in from where the
 spec has it: every such part failed. The bevel is made now as the section the
 definitions give, turned round the ball's axis: a joint's triangle joined to the
-part (carried in under the face's plane and into the ball, which are the part's
-already), a rim's taken from it (carried out into the air); the ball, its joint
+part (its side from the corner to the ball a chord within it), a rim's taken
+from it (carried out into the air); the ball, its joint
 bevelled, made with its poles out (the face's plane cutting it along its
 equator, not through its poles, where the ring joined there warned of the
-union). Where anything is on the ball, the ring would run into it: made as
-before.
+union). Where what is on the ball comes within the bevel's band, the ring would
+run into it: made as before.
 """
 
 from __future__ import annotations
@@ -59,6 +59,13 @@ def _alone(b: Any) -> list[dict[str, Any]]:
     return [dome, rim]
 
 
+def _top_hole() -> dict[str, Any]:
+    """A hole 0.71 across right through a dome from near its top (a fuzz's, its rim bevelled 0.4 mm)."""
+    return {"id": "h", "kind": "hole", "words": [0], "diameter": assumed("across", 0.71),
+            "depth": {"through": True, "from": SO}, "on": {"item": "d", "face": "surface"},
+            "place": {"latitude": assumed("lat", 84.8, "deg"), "angle": assumed("round", 215.9, "deg")}}  # fmt: skip
+
+
 #: Each part whose bevel is made turned, and its brief.
 CASES: dict[str, tuple[Any, str]] = {
     "a dome on a block's top, its joint bevelled": (lambda b: [_block(b), _ball(b, "+z"), _joint(b)], _TEXT),
@@ -67,6 +74,10 @@ CASES: dict[str, tuple[Any, str]] = {
     "on its other side": (lambda b: [_block(b), _ball(b, "+y"), _joint(b)], _TEXT),
     "a ball half sunk into its side": (lambda b: [_block(b), _ball(b, "+x", whole=True), _joint(b)], _TEXT),
     "a dome alone, its rim bevelled": (_alone, _ALONE),
+    "a hole right through it from near its top": (lambda b: [*_alone(b), _top_hole()], _ALONE),
+    "hollowed open at its flat face, its rim's outside and inside": (lambda b: [*_alone(b), {
+        "id": "s", "kind": "shell", "words": [0], "of": "d", "thickness": assumed("wall", 2.5),
+        "open": {"faces": ["-end"], "from": SO}}], _ALONE),
 }
 
 
@@ -82,19 +93,28 @@ def _planned(make: Any, text: str = _TEXT) -> tuple[Any, Any]:
     return spec, plan(spec)
 
 
+def _bevel(planned: Any) -> Any:
+    """The bevel's planned item (made after a hollow, ``c-after``)."""
+    return next(found for found in planned.items if found.item == "c")
+
+
 class Planned(unittest.TestCase):
     def test_the_bevel_is_made_turned_first(self) -> None:
         for name, (make, text) in CASES.items():
             with self.subTest(name):
                 _, planned = _planned(make, text)
-                self.assertEqual(planned.planned("c").constructions[0].name, "turned")
+                self.assertEqual(_bevel(planned).constructions[0].name, "turned")
 
-    def test_not_where_anything_is_on_the_ball(self) -> None:
-        hole = {"id": "h", "kind": "hole", "words": [0], "diameter": assumed("across", 1.0),
-                "depth": assumed("deep", 1.0), "on": {"item": "d", "face": "surface"},
-                "place": {"latitude": assumed("lat", 60.0, "deg"), "angle": assumed("round", 0.0, "deg")}}  # fmt: skip
-        _, planned = _planned(lambda b: [_block(b), _ball(b, "+z"), hole, _joint(b)])
-        self.assertNotIn("turned", [c.name for c in planned.planned("c").constructions])
+    def test_not_where_what_is_on_the_ball_comes_within_its_band(self) -> None:
+        def hole(latitude: float) -> dict[str, Any]:
+            return {"id": "h", "kind": "hole", "words": [0], "diameter": assumed("across", 1.0),
+                    "depth": assumed("deep", 1.0), "on": {"item": "d", "face": "surface"},
+                    "place": {"latitude": assumed("lat", latitude, "deg"), "angle": assumed("round", 0.0, "deg")}}  # fmt: skip
+
+        for latitude, turned in ((60.0, True), (18.0, False)):  # the band 13.3 degrees round, the hole 6.6 across it
+            with self.subTest(latitude):
+                _, planned = _planned(lambda b, at=latitude: [_block(b), _ball(b, "+z"), hole(at), _joint(b)])
+                self.assertEqual("turned" in [c.name for c in _bevel(planned).constructions], turned)
 
 
 @needs_occ
@@ -108,7 +128,7 @@ class BuiltAndJudged(unittest.TestCase):
                 spec, planned = _planned(make, text)
                 built, accounting, failed = judged_plan(spec.spec, planned)
                 self.assertIsNone(built.gap, built.refusals)
-                self.assertEqual(built.made_by["c"], "turned")
+                self.assertEqual(built.made_by[_bevel(planned).key], "turned")
                 self.assertIs(accounting.verdict, Verdict.PASS, accounting.misses[:3])
                 self.assertEqual(failed, [])
 

@@ -11,7 +11,7 @@ import math
 from typing import TYPE_CHECKING, Any
 
 from forge_numeric import scalar as fs
-from forge_spec.draft import Choice, Item
+from forge_spec.draft import Choice, Faces, Item
 from forge_spec.placement import Instance
 from forge_spec.values import Value
 
@@ -56,6 +56,36 @@ def _poles_out(centre: Vec, u: Vec) -> Any:
     seam = (h * (a[0] + b[0]), h * (a[1] + b[1]), h * (a[2] + b[2]))
     third = (u[1] * seam[2] - u[2] * seam[1], u[2] * seam[0] - u[0] * seam[2], u[0] * seam[1] - u[1] * seam[0])
     return Rigid.between(Frame(centre, (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)), Frame(centre, seam, third, u))
+
+
+def _clear_of_band(ctx: Context, item: Item, copy: Instance, r: float, size: float, joint: bool) -> bool:
+    """Whether everything on a copy of a ball keeps clear of a bevel's band round its joint or its rim (5.9): on its
+    surface, all of it further round from its equator than the bevel's leg round the ball (the circle round its outline
+    at its point, seen from the centre), or, a joint's, below the face it stands on; on a dome's flat face, all of it
+    further in than the bevel's leg along it."""
+    from forge_spec.items.solve import SOLVE
+
+    o, u = copy.origin, copy.normal
+    band = size / r
+    for found in ctx.layout.instances.values():
+        for inst in found:
+            if inst.host is None or inst.host[:2] != (item.id, copy.index):
+                continue
+            other = ctx.items.get(inst.item)
+            if other is None:
+                return False
+            parts = SOLVE[other.kind].outline(other, ctx.layout, inst.face_axes or ("x", "y"))
+            far = max((fs.hypot(*p.centre) + max(p.half) for p in parts), default=r)
+            d = (inst.origin[0] - o[0], inst.origin[1] - o[1], inst.origin[2] - o[2])
+            up = d[0] * u[0] + d[1] * u[1] + d[2] * u[2]
+            if inst.host[2] == "surface":
+                lat = fs.asin(max(-1.0, min(1.0, up / r)))
+                wide = fs.asin(min(1.0, far / r))
+                if lat - wide < band + 1e-6 and (not joint or lat + wide > -1e-6):
+                    return False
+            elif joint or fs.hypot(d[0] - up * u[0], d[1] - up * u[1], d[2] - up * u[2]) + far > r - size - 1e-6:
+                return False
+    return True
 
 
 def _bevelled(ctx: Context, item: Item) -> bool:
@@ -133,14 +163,11 @@ def _dome_edges(chain: Chain, queries: Queries, target: Item, copy: Instance, wh
             )
         where = circle_where(copy.origin, copy.normal, hollow.radius)
         queries.add(names["-end"], inner, where=where, count=_count(chain, where, key))
-    if part != "after":
-        where = circle_where(copy.origin, copy.normal, _mm(target, "diameter") / 2)
-        queries.add(
-            names["-end"],
-            names["surface"],
-            where=where,
-            count=_count(chain, where, key),
-        )
+    # Its rim round its outside too, before its hollow or, its flat face open, after it with its inside, the rim's
+    # outside and inside edges alike (frame.md, "The order": rounded inside only, a fuzz's dome hollowed open at its
+    # flat face, its rim rounded, failed: V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-fourth part).
+    where = circle_where(copy.origin, copy.normal, _mm(target, "diameter") / 2)
+    queries.add(names["-end"], names["surface"], where=where, count=_count(chain, where, key))
     return frozenset({frozenset({"-end", "surface"})})
 
 
@@ -285,24 +312,40 @@ class Sphere(BodyPlan):
         chain.add_box(Box(copy.lo, copy.hi, item.id, k))
         return tool
 
-    def bevel_section(self, item: Item, copy: Instance, size: float, joint: bool) -> list[tuple[float, float]] | None:
+    def bevel_section(self, ctx: Context, item: Item, copy: Instance, size: float,
+                      joint: bool) -> list[list[tuple[float, float]]] | None:  # fmt: skip
         """A ball's joint with the flat face it stands on (its equator there: a whole one is centred on it), or a dome's
         rim, the face square to its axis through its centre: the bevel's legs ``size`` along the face and round the
-        ball, by arc length (chamfer.md, "measured along each face"; forge_checks.rounds). A joint's triangle, carried
-        in under the face's plane and into the ball, all of which is the part's already, to be joined; a rim's, carried
-        out into the air beyond it, to be taken away."""
+        ball, by arc length (chamfer.md, "measured along each face"; forge_checks.rounds). A joint's triangle, its
+        side from the corner to where it meets the ball a chord within the ball, to be joined; a rim's, carried out
+        into the air beyond it, to be taken away, and, the dome hollowed open at its flat face (made after the hollow,
+        round the rim's outside and inside edges alike: frame.md, "The order"), the inside edge's too, carried into the
+        hollow and under the face. Not where what is on the ball comes within its band round it, or, a rim, what is on
+        its flat face within its band there (:func:`_clear_of_band`), nor on one hollowed otherwise."""
         r = _mm(item, "diameter") / 2
-        if not 0.0 < size < r * math.pi / 2:
+        if not 0.0 < size < r * math.pi / 2 or not _clear_of_band(ctx, item, copy, r, size, joint):
             return None
         a = size / r
         t2 = (r * fs.cos(a), r * fs.sin(a))
         if joint:
-            return [(r / 2, 0.0), (r + size, 0.0), t2, (t2[0] / 2, t2[1] / 2)]
+            return [[(r, 0.0), (r + size, 0.0), t2]]
         if _choice(item, "portion") != "upper_half":
             return None
         out = 1.0 + size / r
-        return [(r - size, 0.0), (r - size, -size), (r + size, -size), (r + size, t2[1] + size),
-                (t2[0] * out, t2[1] * out), t2]  # fmt: skip
+        rings = [[(r - size, 0.0), (r - size, -size), (r + size, -size), (r + size, t2[1] + size),
+                  (t2[0] * out, t2[1] * out), t2]]  # fmt: skip
+        shell = ctx.layout.shells.get(item.id)
+        if shell is not None:
+            opened = shell.get("open")
+            inner = r - _mm(shell, "thickness")
+            if not isinstance(opened, Faces) or "-end" not in opened.faces or not size < inner * math.pi / 2:
+                return None
+            b = size / inner
+            t3 = (inner * fs.cos(b), inner * fs.sin(b))
+            into = 1.0 - size / inner
+            rings.append([(inner + size, 0.0), t3, (t3[0] * into, t3[1] * into), (inner - size, -size),
+                          (inner + size, -size)])  # fmt: skip
+        return rings
 
     def clears(self, ctx: Context, item: Item) -> bool:
         """A ball standing on a face, or a dome, its way out not +z (OpenCascade makes a ball about z): made with its

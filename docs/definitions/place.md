@@ -352,6 +352,8 @@ an angle round it.
   carried in (revolution.md; its thirty-fifth part). A block, a cylinder
   or a cone there is hollowed as it stands on a flat face, its floor its
   wall above the plane touching the side (shell.md; its thirty-sixth
+  part; in a bore, whose wall rises from that plane, rising no further
+  than its floor under its hollow's edge, or Forge asks: its fifty-fourth
   part), its inside and an open end's rim taking things as there, placed
   on as it stands upright and moved with it, nothing right through its
   floor over its solid foot (its forty-sixth part); a ball or a dome hollowed, leaning, with a second direction or a
@@ -726,11 +728,14 @@ it:
   bore it comes out into the bore, which is open. Right through a standing
   item's far face, leaning or not, and on through what it stands on, it
   comes out of the face across from that one: what stands there over it
-  is asked about alike;
+  is asked about alike, and so right through a dome from its flat face,
+  coming out of its surface under what stands there (V2-stage4b-0c.md 3.5,
+  revision 28, step 4's fifty-fourth part);
 - a body that doesn't meet the face it stands on;
 - copies of a cut or a standing feature that overlap or land on each other
   (copies of a body may overlap: they join; holes round a side may meet at
-  its axis, as cross-drilled holes do);
+  its axis, as cross-drilled holes do, and holes on a ball's surface at its
+  centre, but not at their mouths);
 - a cut that runs off its face, or a blind one deeper than the material
   under it;
 - something standing wholly over a cut's mouth, or a cut that takes away all

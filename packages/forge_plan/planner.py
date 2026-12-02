@@ -382,7 +382,8 @@ def _rounding(ctx: Context, item: Item, part: str | None) -> Construction:
         if chain.head is None:
             raise PlanError("a rounding before any body", item=item.id)
         reference, named = edge_reference(chain, item, items=items, copies=ctx.layout.instances,
-                                          shells=ctx.layout.shells, part=part, faces=ctx.layout.faces)  # fmt: skip
+                                          shells=ctx.layout.shells, part=part, faces=ctx.layout.faces,
+                                          layout=ctx.layout)  # fmt: skip
         op, name = ("chamfer", "distance") if bevel else ("fillet", "radius")
         step = chain.step(f"{chain.planning}.{op}", op, {name: length(mm), "edges": reference},
                           item=item.id, inputs=(chain.head,))  # fmt: skip
@@ -547,10 +548,10 @@ def _regions(ctx: Context, item: Item, part: str | None) -> Construction | None:
 def _turned_bevel(ctx: Context, item: Item, part: str | None) -> Construction | None:
     """A bevel of a ball's joint with the flat face it stands on, or of a dome's rim, made as its section turned round
     the ball's axis, joined to the part or taken from it (5.9); None where not offered: a ball moved with what it
-    stands on, hollowed, or with anything on its surface (or, a rim, on its flat face), which the ring would run
-    into."""
+    stands on, or hollowed but a dome open at its flat face, its rim made after the hollow (``part``), or where what is
+    on it comes within the bevel's band (the kind's ``bevel_section``), which the ring would run into."""
     edges, value = item.get("edges"), item.get("size")
-    if not PLAN[item.kind].bevel or part is not None or not isinstance(edges, EdgeSet) or not isinstance(value, Value):
+    if not PLAN[item.kind].bevel or part == "before" or not isinstance(edges, EdgeSet) or not isinstance(value, Value):
         return None
     size = value.made_in("mm")
     instances = ctx.layout.instances
@@ -570,8 +571,7 @@ def _turned_bevel(ctx: Context, item: Item, part: str | None) -> Construction | 
         copies = [c for c in instances.get(standing.id, []) if c.host is not None and c.host[0] == host_id]
     else:
         standing, copies = target, [c for c in instances.get(target.id, []) if c.host is None]
-    if not copies or standing.id in ctx.layout.shells or any(
-            inst.host is not None and inst.host[0] == standing.id for found in instances.values() for inst in found):  # fmt: skip
+    if not copies or (standing.id in ctx.layout.shells) != (part == "after"):
         return None
     sections = []
     for copy in copies:
@@ -579,15 +579,15 @@ def _turned_bevel(ctx: Context, item: Item, part: str | None) -> Construction | 
             return None
         if joint and not isinstance(ctx.face(copy), FlatFace):
             return None
-        found = PLAN[standing.kind].bevel_section(standing, copy, size, joint)
+        found = PLAN[standing.kind].bevel_section(ctx, standing, copy, size, joint)
         if found is None:
             return None
         sections.append((copy, found))
 
     def write(chain: Chain) -> None:
         tools = []
-        for copy, points in sections:
-            key = f"{chain.planning}.{copy.index}"
+        for (copy, rings), points, ring in ((s, points, k) for s in sections for k, points in enumerate(s[1])):
+            key = f"{chain.planning}.{copy.index}" + (f".{ring}" if len(rings) > 1 else "")
             plane = chain.datum(f"{key}.plane", "z", 0.0, item=item.id)
             outline = chain.profile(f"{key}.outline", "profile_outline", plane,
                                     {"points": {"points": [[num(a), num(b)] for a, b in (*points, points[0])], "unit": "mm"}},

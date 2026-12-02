@@ -189,4 +189,6 @@ round: you are asked to stand them apart or leave the joint (V2-stage4b-0c.md
 3.5, revision 28, step 4's forty-ninth part); within the rounding's size
 of the foot, it would be run into: you are asked, further apart or a
 smaller rounding. So too a cut made into another face coming out on this
-one there (a hole right through: its fifty-third part).
+one there (a hole right through: its fifty-third part), and round a side,
+the side unrolled flat, as a cut's rim round it is (its fifty-fourth
+part).

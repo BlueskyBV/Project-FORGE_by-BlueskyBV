@@ -207,7 +207,29 @@ OVER_EDGES: dict[str, tuple[Any, str | None]] = {
                     "inner_diameter": assumed("across", 13.44), "length": assumed("long", 42.24)},
                    _round(b, "g", "t", 0.9, bevel=True), _round(b, "k", "t", 0.7, which="outer", bevel=True)],
         "k bevels t's edge between +end and side, which g has already"),
+    # A joint round a side bevelled, and a pocket round the side under its foot or near it (the side unrolled).
+    "a pocket round a tube's side under the foot of a tube there, its joint bevelled": (
+        lambda b: _joint_round_a_side(b, 2.7), "k copy 1 round t's side runs under the foot of q, whose joint g bevels"),
+    "near it": (lambda b: _joint_round_a_side(b, 6.0),
+                "k copy 1 round t's side is within 1 mm of the foot of q, whose joint g bevels"),
+    "clear of it": (lambda b: _joint_round_a_side(b, 20.0), None),
 }
+
+
+def _joint_round_a_side(b: Any, angle: float) -> list[dict[str, Any]]:
+    """A tube 38.61 across outside, on its side a pocket 6.86 round it and 3.43 along it at ``angle`` degrees round it,
+    and a tube 15.44 across at 329.7 degrees, its joint bevelled 1 mm (a fuzz's, at 2.7 degrees)."""
+    tube = {"id": "t", "kind": "tube", "words": cite(b, "tube"), "outer_diameter": assumed("across", 38.61),
+            "inner_diameter": assumed("across", 23.17), "length": assumed("long", 21.45)}  # fmt: skip
+    pocket = {"id": "k", "kind": "pocket", "words": cite(b, "pocket"), "shape": {"choose": "rectangle", "from": SO},
+              "length": assumed("long", 6.86), "width": assumed("wide", 3.43), "depth": assumed("deep", 5.15),
+              "on": {"item": "t", "face": "side"}, "place": {"angle": assumed("round", angle, "deg")}}  # fmt: skip
+    standing = {"id": "q", "kind": "tube", "words": cite(b, "tube"), "outer_diameter": assumed("across", 15.44),
+                "inner_diameter": assumed("across", 7.72), "length": assumed("long", 8.58),
+                "on": {"item": "t", "face": "side"}, "place": {"angle": assumed("round", 329.7, "deg")}}  # fmt: skip
+    joint = {"id": "g", "kind": "chamfer", "words": cite(b, "rounded"), "size": assumed("so", 1.0),
+             "edges": {"of": "q", "which": "joint", "where_meets": "t"}}  # fmt: skip
+    return [tube, pocket, standing, joint]
 
 def _report(make: Any) -> Any:
     from forge_spec.checks import check_draft
@@ -253,7 +275,7 @@ class BuiltAndJudged(unittest.TestCase):
         from forge_spec.words import number_words
         from test_v2_plan_build import judged_plan
 
-        for name, (make, said) in CASES.items():
+        for name, (make, said) in [*CASES.items(), ("a joint round a side clear of a pocket", OVER_EDGES["clear of it"])]:
             if said is not None:
                 continue
             with self.subTest(name):

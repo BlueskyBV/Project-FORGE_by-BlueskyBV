@@ -96,6 +96,19 @@ def _in_a_hollow(b: Any, top: float) -> list[dict[str, Any]]:
     return [_block(b), shell, cone]
 
 
+def _in_a_bore(b: Any, d: float) -> list[dict[str, Any]]:
+    """A tube 21.15 across outside and 14.8 inside, in its bore at 320.9 degrees round it a rod ``d`` across and 4.23
+    long, hollowed 0.6 (a fuzz's, 12.69 across: V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-fourth part)."""
+    tube = {"id": "t", "kind": "tube", "words": cite(b, "block"), "outer_diameter": assumed("across", 21.15),
+            "inner_diameter": assumed("across", 14.8), "length": assumed("long", 24.67)}  # fmt: skip
+    rod = {"id": "r", "kind": "cylinder", "words": cite(b, "rod"), "diameter": assumed("across", d),
+           "length": assumed("long", 4.23), "on": {"item": "t", "face": "bore"},
+           "place": {"angle": assumed("round", 320.9, "deg")}}  # fmt: skip
+    shell = {"id": "s", "kind": "shell", "words": cite(b, "hollowed"), "of": "r", "thickness": assumed("wall", 0.6),
+             "open": {"faces": [], "from": SO}}  # fmt: skip
+    return [tube, rod, shell]
+
+
 #: Each part, and what is asked about it (a piece of the question), or None where nothing is.
 CASES: dict[str, tuple[Any, str | None]] = {
     "a cone as wide as its pocket at its base, wider at its top": (
@@ -125,6 +138,9 @@ CASES: dict[str, tuple[Any, str | None]] = {
         lambda b: [_block(b), _rect(b, 8.0, 6.0, 3.0), _rod(b, 4.0, 5.0, 2.0)],
         "r copy 1 touches the wall at the edge of face bottom along a line, where the part would meet itself"),
     "a rod as wide as its round pocket": (lambda b: [_block(b), _round(b, 7.8, 5.85), _rod(b, 7.8, 7.8)], None),
+    "a rod in a tube's bore, hollowed, its hollow running into the bore's wall": (
+        lambda b: _in_a_bore(b, 12.69), "r stands in a bore, hollowed: the bore's wall rises 2.74 mm"),
+    "a narrower one": (lambda b: _in_a_bore(b, 4.0), None),
 }
 
 
@@ -172,7 +188,8 @@ class BuiltAndJudged(unittest.TestCase):
         from test_v2_plan_build import judged_plan
 
         for name in ("a cone within it there, wider above", "a cup flaring past the walls' top", "a cone within it",
-                     "a post leaning short of it", "a ball narrower", "a rod as wide as its round pocket"):  # fmt: skip
+                     "a post leaning short of it", "a ball narrower", "a rod as wide as its round pocket",
+                     "a narrower one"):  # fmt: skip
             with self.subTest(name):
                 spec = lock(_report(CASES[name][0]), number_words(_TEXT), by="draft", strict=False)
                 built, accounting, failed = judged_plan(spec.spec, plan(spec))

@@ -24,13 +24,15 @@ tangent closure the build makes adds nothing unnamed.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
+from forge_numeric import scalar as fs
 from forge_spec.draft import EdgeSet, Faces, Item
 from forge_spec.geometry import Face, FlatFace
-from forge_spec.placement import Instance
+from forge_spec.placement import Instance, Layout
 from forge_spec.schema import DIRECTIONS
 
 from .errors import PlanError
@@ -108,6 +110,7 @@ def edge_reference(chain: Chain, rounding: Item, *, items: Mapping[str, Item],
                    copies: Mapping[str, Sequence[Instance]], shells: Mapping[str, Item],
                    part: str | None,
                    faces: Mapping[tuple[str, int], Mapping[str, Face]] | None = None,
+                   layout: Layout | None = None,
                    ) -> tuple[dict[str, Any], dict[tuple[str, int], frozenset[frozenset[str]]]]:  # fmt: skip
     """The reference of a rounding's edges, and on each copy of the item it rounds, which edges (by their faces) it names.
 
@@ -131,7 +134,7 @@ def edge_reference(chain: Chain, rounding: Item, *, items: Mapping[str, Item],
             raise PlanError("a joint is where the item meets another", item=rounding.id)
         _joint(chain, queries, target, meets, copies, faces or {})
     elif PLAN[target.kind].rimmed_cut:
-        _cut_rims(chain, queries, target, edges.which, copies[target.id], faces or {})
+        _cut_rims(chain, queries, target, edges.which, copies[target.id], faces or {}, layout)
     else:
         for copy in copies[target.id]:
             named[(target.id, copy.index)] = _own(chain, queries, target, copy, edges.which,
@@ -257,7 +260,7 @@ def _inner_rims(chain: Chain, queries: Queries, target: Item, copy: Instance,
 # Cuts' rims and pockets' floors
 # ----------------------------------------------------------------------
 def _cut_rims(chain: Chain, queries: Queries, target: Item, which: str, copies: Iterable[Instance],
-              faces: Mapping[tuple[str, int], Mapping[str, Face]]) -> None:  # fmt: skip
+              faces: Mapping[tuple[str, int], Mapping[str, Face]], layout: Layout | None = None) -> None:  # fmt: skip
     for copy in copies:
         key = (target.id, copy.index)
         names = chain.names_of(target.id, copy.index)
@@ -280,7 +283,8 @@ def _cut_rims(chain: Chain, queries: Queries, target: Item, which: str, copies: 
                 or names.get("countersink")
                 or names["wall"]
             )
-            mouth_lo, mouth_hi = _flat_at(box, copy, faces.get((copy.host[0], copy.host[1]), {}).get(copy.host[2]))
+            mouth_lo, mouth_hi = _flat_at(box, copy, faces.get((copy.host[0], copy.host[1]), {}).get(copy.host[2]),
+                                          target, layout)  # fmt: skip
             where: dict[str, Any] = {"within": _within(mouth_lo, mouth_hi)}
             seen_lo, seen_hi = motion.box(mouth_lo, mouth_hi) if motion else (mouth_lo, mouth_hi)
             crossing = _crossing(chain, seen_lo, seen_hi, key)
@@ -302,11 +306,23 @@ def _pieces(cut: Item) -> int:
     return PLAN[cut.kind].pieces(cut)
 
 
-def _flat_at(box: Box, copy: Instance, face: Face | None) -> tuple[list[float], list[float]]:
+def _flat_at(box: Box, copy: Instance, face: Face | None, cut: Item | None = None,
+             layout: Layout | None = None) -> tuple[list[float], list[float]]:  # fmt: skip
     """The box flattened to the plane of the face the copy is on, through its point; round a side, on a ball's or a
-    cone's surface, or a round-ended tab's end, the whole box (the curve dips into it)."""
+    cone's surface, or a round-ended tab's end, the box near its point (the curve dips into it, its rim within twice
+    as far of its point as its outline reaches: ``cut``'s, where ``layout`` gives it): not where a cut right through comes out of
+    the same surface (a hole right through a ball, its rim bevelled, the bevel made round where it came out too: a
+    fuzz's, V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-fourth part)."""
     lo, hi = list(box.lo), list(box.hi)
     if copy.host is not None and (copy.host[2] in _ROUND or (face is not None and not isinstance(face, FlatFace))):
+        if cut is not None and layout is not None:
+            from forge_spec.items.solve import SOLVE
+
+            parts = SOLVE[cut.kind].outline(cut, layout, copy.face_axes or ("x", "y"))
+            reach = 2.0 * max((fs.hypot(*p.centre) + max(p.half) for p in parts), default=math.inf)
+            o = copy.origin
+            lo = [max(lo[k], o[k] - reach) for k in range(3)]
+            hi = [min(hi[k], o[k] + reach) for k in range(3)]
         return lo, hi
     k = "xyz".index(axis_of(copy.normal))
     lo[k] = hi[k] = copy.origin[k]

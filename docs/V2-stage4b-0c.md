@@ -5370,6 +5370,89 @@ each designed when it is reached:
    within the rim not).
    `.github/test_seconds.txt`: the new files estimated.
 
+54. *A joint round a side near what is cut there; holes through a ball
+   meeting at their mouths; a cut right through a dome or a rod coming out
+   under what stands there; a hole's rim on a ball found at its mouth; a
+   ball's bevel turned where what is on it keeps clear of its band; a
+   cut's edges on a moved face; copies joined, their far faces' edges
+   rounded; a body hollowed in a bore; a hollowed dome's rim rounded
+   round its outside (designed and built 2 December 2026).* The broad fuzz
+   again (seeds 1600 to 4199, built and graded: 2600 parts) found ten
+   parts accepted and not built as the spec has them. A tube standing round
+   a tube's side, its joint bevelled 1 mm, a pocket round the side running
+   under its foot, wasn't built (OpenCascade's solid invalid): what is cut
+   into a round side or stands on it, under the foot of what stands there
+   or within a rounding of its joint, is asked about as on a flat face, the
+   side unrolled flat (`_side_joint`, by `_unrolled` grown by the
+   rounding's size). Five holes right through a ball near its top, their
+   mouths overlapping, were refused (OpenCascade's subtract warned): holes
+   on a ball's surface that reach its centre meet there (a cross-drilled
+   ball), and their mouths were never asked about; they are now, as on a
+   cone's side (`_check_ball_overlaps`, `_check_cone_overlaps`). And a
+   dome's rim bevelled with a hole right through it from near its top
+   failed: the bevel was made as OpenCascade's (the fifty-third part made
+   it turned only where nothing is on the ball). It is made turned where
+   what is on the ball keeps clear of the bevel's band round it, and, a
+   rim, what is on its flat face clear of its band there
+   (`_clear_of_band`); a joint's ring is the bevel's triangle alone, its
+   side from the corner to the ball a chord within it. And a hole right
+   through a dome from its flat face, a dome standing near its top over
+   where it comes out, was built closed by it and failed: a cut right
+   through a dome from its flat face comes out of its surface where its
+   axis does, not under what stands there, or is asked about, as on any
+   face across (`_check_ball_exit`), and so a cut right through a rod from
+   its side, half a turn round and as far along it (`_check_side_exit`: a
+   post across a rod over where a hole came out, built closing it). And a
+   hole right through a ball, its rim bevelled, was built with the bevel
+   round where it came out too: the rim round a side, on a ball or on a
+   cone is found near the cut's point, within twice as far as its outline
+   reaches (`forge_plan.edges._flat_at`), not through all the cut's box.
+   And a pocket on the end of a boss standing round a rod's side at an
+   angle that isn't a frame axis's (placed as at the axis below it, then
+   turned with the side), its floor bevelled, was built, and the judge's
+   oracle couldn't make it, finding its edges nowhere on the part: a cut's
+   edges on a flat face of what is moved are found as it is cut upright,
+   then moved with it, as on a ball's or a cone's surface
+   (`flat_cut_chains`). And six blocks in a small circle, overlapping,
+   their top edges rounded, weren't built: as high, their far faces are
+   one, and each one's edges there run on into the other's where they
+   join; Forge doesn't round such edges yet (UNABLE, `copies_joined`;
+   V2-gaps.md, 5). And a rod standing in a tube's bore, hollowed, was
+   built with its hollow in the tube's wall: a body hollowed round a side
+   has its hollow's floor its wall above the plane touching what it stands
+   on (the thirty-sixth part), which round a rod is under that plane all
+   round, but a bore's wall rises from it, `R - sqrt(R^2 - x^2)` at `x`
+   across; where that is past the floor under the hollow's edge, the
+   hollow would run into the wall: asked about (`_hollow_into_bore`). And
+   a dome hollowed open at its flat face, its rim rounded, failed: made
+   after the hollow, the rim's inside edge was rounded and not its outside
+   (the planner named the outside only before the hollow, where a rim
+   bordering an open face never is); both are now, and bevelled, each
+   turned (5.9: the inside one's ring carried into the hollow).
+   Of seeds 0 to 499, none is asked anything otherwise (the generator is as
+   it was).
+   Tests: `tests/test_v2_spec_ballcopies.py` (five holes right through a
+   ball near its top, their mouths overlapping, said; three crossing at its
+   centre, and three further down, built; a hole right through a dome, a
+   dome on it over where it comes out, said, clear of it, built; a hole
+   right through a rod from its side, a post across it over where it comes
+   out, said, clear of it, built; a hole right through a ball, its rim
+   bevelled, built); `test_v2_plan_movedcuts.py` (a pocket's floor bevelled
+   on a boss at 30.6 degrees round a rod, three round it from 270.6 on a
+   hollowed rod, its rim rounded, a slot's rim bevelled there: built and
+   judged); `test_v2_plan_rimrounds.py` (blocks in a small circle, their
+   top edges rounded: UNABLE); `test_v2_spec_walls.py` (a rod in a tube's
+   bore, hollowed, its hollow running into the bore's wall, said; a
+   narrower one built); `test_v2_plan_rimrounds.py` (a dome hollowed open
+   at its flat face, its rim rounded, or bevelled: built and judged);
+   `test_v2_plan_ballbevel.py` (that bevel made turned); `test_v2_spec_rim_roundings.py`
+   (a pocket round a tube's side under the foot of a tube there, its joint
+   bevelled, and near it, said; clear of it, built);
+   `test_v2_plan_ballbevel.py` (a dome's rim bevelled, a hole right through
+   it from near its top, made turned and built; a hole within the band of a
+   dome's bevelled joint, not made turned).
+   `.github/test_seconds.txt`: the new file estimated.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

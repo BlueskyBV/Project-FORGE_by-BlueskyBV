@@ -58,7 +58,29 @@ CASES: dict[str, tuple[Any, str | None]] = {
         lambda b: [_block(b), _round(b, "vertical"), _round(b, "top", "g"), _shell(b, "+z")], None),
     "its bottom edges bevelled, open at a side": (lambda b: [_block(b), _round(b, "bottom", bevel=True), _shell(b)],
                                                   None),
+    # Revision 28, step 4's fifty-fourth part: a dome hollowed open at its flat face, its rim rounded or bevelled
+    # round its outside as well as its inside (only its inside was).
+    "a dome hollowed open at its flat face, its rim rounded": (lambda b: _dome_rim(b, False), None),
+    "bevelled": (lambda b: _dome_rim(b, True), None),
+    # And copies on one face overlapping, their far faces one.
+    "blocks in a small circle, their top edges rounded": (
+        lambda b: [{**_block(b), "id": "a"}, {
+            **_block(b), "length": assumed("long", 8.0), "width": assumed("wide", 6.0), "height": assumed("high", 3.0),
+            "on": {"item": "a", "face": "-y"}, "place": {"u": {"centred": {"assumed": "middle"}},
+                                                         "v": {"centred": {"assumed": "middle"}}, "pattern": {
+                "circle": {"count": {"count": 6, "from": {"assumed": "evenly"}},
+                           "diameter": assumed("across", 3.0)}}}}, _round(b, "top")],
+        "Forge doesn't yet round or bevel the edges round the far face of copies that overlap, as b's copies 1 and 2 "
+        "do"),
 }
+
+
+def _dome_rim(b: Any, bevel: bool) -> list[dict[str, Any]]:
+    """A dome 10 across, hollowed 1 mm open at its flat face, its rim (``bottom``) rounded or bevelled 0.3 mm."""
+    dome = {"id": "b", "kind": "sphere", "words": cite(b, "block"), "diameter": assumed("across", 10.0),
+            "portion": {"choose": "upper_half", "from": SO}}  # fmt: skip
+    shell = {**_shell(b, "-end"), "thickness": assumed("wall", 1.0)}
+    return [dome, _round(b, "bottom", bevel=bevel), shell]
 
 
 def _report(make: Any) -> Any:

@@ -695,6 +695,14 @@ def flat_cut_chains(
     assert copy.span is not None
     face = placed.face(copy.host) if copy.host is not None else None
     fill = which == "bottom"
+    if copy.frame is not None and copy.local is not None and not isinstance(face, (RoundSide, RoundBall, RoundCone)):
+        # On a flat face of what is moved (a pocket on the end of a boss standing round a side at an angle): found as
+        # it is cut upright and moved with it (V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-fourth part: a fuzz's
+        # pocket's floor bevelled so, its edges found nowhere on the part).
+        from forge_checks.moved import moved_chain
+
+        chains, filled, zones, made = flat_cut_chains(entry, item, copy.local, which, placed, size)
+        return [moved_chain(chain, copy.frame) for chain in chains], filled, zones, made
     n_f = np.asarray(copy.direction, dtype=float)
     axes = copy.axes or ("", "")
     if fill and isinstance(face, RoundSide) and copy.axes is None:

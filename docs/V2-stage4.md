@@ -830,13 +830,18 @@ fifty-third part). So the first construction of a bevel of a ball's joint
 with the flat face it stands on (a dome's, or a whole ball's half sunk into
 it), or of a dome's rim, is the section the definitions give turned round
 the ball's axis (`turned`, `PlanKind.bevel_section`): a joint's triangle
-joined to the part, carried in under the face's plane and into the ball,
-which are the part's already; a rim's taken from it, carried out into the
-air beyond. A ball whose joint is bevelled so is made with its poles along
+joined to the part; a rim's taken from it, carried out into the air
+beyond. A ball whose joint is bevelled so is made with its poles along
 its way out (5.8; the face's plane through its poles, the ring joined there
-warned of the union). Where anything is on the ball (or, a rim, on its flat
-face), or it is moved with what it stands on, or hollowed, the ring would
-run into it, and the bevel is made as before (4.7).
+warned of the union). Where what is on the ball comes within the bevel's
+band round it (or, a rim, what is on its flat face within its band there:
+`_clear_of_band`, held as the circle round each one's outline), or it is
+moved with what it stands on, or hollowed, the ring would run into it, and
+the bevel is made as before (4.7). A joint's ring is the bevel's triangle
+alone, its side from the corner to the ball a chord within it. A dome
+hollowed open at its flat face has its rim bevelled after the hollow, its
+outside and inside edges alike: a ring each, the inside one's carried into
+the hollow and under the face; hollowed otherwise, as before.
 
 ## 6. Extrusions and revolutions
 
