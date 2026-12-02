@@ -6,6 +6,8 @@ import math
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
+from forge_numeric import scalar as fs
+
 from forge_spec.draft import (
     Item,
 )
@@ -34,7 +36,7 @@ from forge_spec.schema import FACE_AXES
 if TYPE_CHECKING:
     from forge_spec.geometry import FlatFace, Part
     from forge_spec.items.solve._common import Hollowing
-    from forge_spec.placement import Layout
+    from forge_spec.placement import Instance, Layout
 
 
 class Sphere(SolveKind):
@@ -150,6 +152,25 @@ class Sphere(SolveKind):
         if which == "bottom":
             return [("-end", "surface")]
         return []
+
+
+    def sinks(self, item: Item) -> bool:
+        """A whole ball standing on a face is half sunk into it."""
+        return _choice_of(item, "portion") != "upper_half"
+
+    def holds_point(self, item: Item, copy: Instance, p: Vec, layout: Layout) -> bool:
+        """A whole ball's inside, about the middle of the box round it; a dome's, on its way up from its flat face."""
+        r = _size(item, "diameter") / 2
+        o, n = copy.origin, copy.normal
+        if self.sinks(item):
+            lo, hi = copy.lo, copy.hi
+            if lo is None or hi is None:
+                return False
+            o = ((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2)
+        d = (p[0] - o[0], p[1] - o[1], p[2] - o[2])
+        if not self.sinks(item) and d[0] * n[0] + d[1] * n[1] + d[2] * n[2] <= EPS:
+            return False
+        return fs.hypot(d[0], d[1], d[2]) < r - EPS
 
 
 ENTRY = Sphere()

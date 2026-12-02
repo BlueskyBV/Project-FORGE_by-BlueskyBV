@@ -10,7 +10,9 @@ A ball, or half of one (a dome) with its flat side down: a body.
   body it rests on the origin, its centre at (0, 0, `diameter`/2). Standing
   on a face, its centre is on the face, where `place` puts it: its lower half
   is joined with whatever it overlaps, and comes out of the far side of a
-  host thinner than its radius.
+  host thinner than its radius. Over a cut made in the face before it, it
+  fills the cut where its foot meets the cut's mouth: asked about
+  (frame.md, "Cutting into a face").
 - A dome: every point within `diameter`/2 of the centre of its flat face,
   on the side its flat face faces away from. As the first body its flat face
   is centred on the origin and it rises along +Z, as drafted; one the brief

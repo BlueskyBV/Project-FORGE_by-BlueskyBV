@@ -13,6 +13,8 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
+from forge_numeric import scalar as fs
+
 from forge_spec.draft import (
     Choice,
     Counterbore,
@@ -41,7 +43,7 @@ from forge_spec.values import Count, Value
 from forge_spec.values import Source as ValueSource
 
 if TYPE_CHECKING:
-    from forge_spec.placement import Layout
+    from forge_spec.placement import Instance, Layout
 
 _INDEX = {"x": 0, "y": 1, "z": 2}
 
@@ -62,6 +64,41 @@ def _add(a: Vec, b: Vec, scale: float = 1.0) -> Vec:
 
 def _opposite(direction: str) -> str:
     return ("-" if direction[0] == "+" else "+") + direction[1]
+
+
+def in_box(copy: Instance, p: Vec) -> bool:
+    """Whether a point lies strictly inside the box round a copy (a box's own, upright and unturned)."""
+    lo, hi = copy.lo, copy.hi
+    return lo is not None and hi is not None and all(lo[k] + EPS < p[k] < hi[k] - EPS for k in range(3))
+
+
+def in_rod(copy: Instance, p: Vec, length: float, outer: float, inner: float = 0.0, top: float | None = None) -> bool:
+    """Whether a point lies strictly inside a copy of a round body along its way up from its base's centre: ``outer``
+    its radius there, tapering to ``top`` at its far end (a cone's), as long as ``length``; a ring's wall outside
+    ``inner`` (a tube's)."""
+    o, n = copy.origin, copy.normal
+    d = (p[0] - o[0], p[1] - o[1], p[2] - o[2])
+    t = d[0] * n[0] + d[1] * n[1] + d[2] * n[2]
+    if not EPS < t < length - EPS:
+        return False
+    radial = fs.hypot(d[0] - t * n[0], d[1] - t * n[1], d[2] - t * n[2])
+    if top is not None:
+        outer += (top - outer) * t / length
+    return inner + EPS < radial < outer - EPS
+
+
+def box_edges(which: str, up: str, bottom: bool) -> list[tuple[str, str]]:
+    """A box's edges ``which`` (a block's, a post's, a rib's, a tab's), each as the two faces it lies between (edges.md):
+    its vertical edges between its sides, its top edges between the face it rises to and each side; ``bottom``, its
+    bottom edges too, and all twelve (a block's: what stands on a face has none there, but its joint)."""
+    down = _opposite(up)
+    sides = [d for d in DIRECTIONS if d[1] != up[1]]
+    vertical = [(a, b) for n, a in enumerate(sides) for b in sides[n + 1 :] if a[1] != b[1]]
+    sets = {"vertical": vertical, "top": [(up, s) for s in sides]}
+    if bottom:
+        sets["bottom"] = [(down, s) for s in sides]
+        sets["all"] = sets["vertical"] + sets["top"] + sets["bottom"]
+    return sets.get(which, [])
 
 
 def _direction_of(vector: Vec) -> str | None:

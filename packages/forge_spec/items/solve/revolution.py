@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from forge_numeric import scalar as fs
+
 from forge_spec.draft import (
     Item,
     On,
@@ -24,7 +26,7 @@ from forge_spec.schema import FACE_AXES
 
 if TYPE_CHECKING:
     from forge_spec.geometry import FlatFace, Part
-    from forge_spec.placement import Layout
+    from forge_spec.placement import Instance, Layout
 
 
 class Revolution(SolveKind):
@@ -162,6 +164,17 @@ class Revolution(SolveKind):
                 elif self.footing(item) is None:
                     layout.issue("fault", at + pointer("profile"), f"standing on a face, {item.id} must meet it: its "
                                  "outline runs straight across the axis at height 0")  # fmt: skip
+
+    def holds_point(self, item: Item, copy: Instance, p: Vec, layout: Layout) -> bool:
+        """Its distance from its axis and its height along it inside its half outline (revolution.md)."""
+        shape = _profile_shape(item)
+        if shape is None:
+            return False
+        o, n = copy.origin, copy.normal
+        d = (p[0] - o[0], p[1] - o[1], p[2] - o[2])
+        t = d[0] * n[0] + d[1] * n[1] + d[2] * n[2]
+        at = (fs.hypot(d[0] - t * n[0], d[1] - t * n[1], d[2] - t * n[2]), t)
+        return shape.inside(at) and shape.distance(at) > EPS
 
 
 ENTRY = Revolution()

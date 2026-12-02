@@ -173,6 +173,19 @@ Forge asks: cut it into the face of what covers it, or on out through it.
 What is made after a cut and covers its mouth is a lid, as drafted: the
 hollow sealed under it is made so.
 
+What sinks into the face it stands on (a whole ball, half sunk into it),
+over a cut made there before it where its foot meets the cut's mouth, fills
+the cut there (its widest section is at the face): not the cut drafted.
+Forge asks: make the cut after it (cutting it too), or stand them apart.
+
+A face may lie inside another body where it is (a copy of a block beside
+it in a row overlapping it, or a body standing elsewhere over it). What is
+cut there has its mouth closed by that body; what stands there all within
+it (its foot, and as far out as it reaches along its way) is lost in it.
+Forge asks: on the part's surface, or the body clear of it (V2-stage4b-0c.md
+3.5, revision 28, step 4's fiftieth part). What stands there and comes out
+of it is one solid with it, as anything that meets another body is.
+
 ## Out of its face
 
 A hole, a slot or a pocket cut square to a flat face may go on out of the

@@ -17,16 +17,19 @@ from forge_spec.items.solve._common import (
     _choice_of,
     _oriented,
     _size,
+    box_edges,
+    in_box,
 )
 from forge_spec.items.solve.protocol import SolveKind
 
 if TYPE_CHECKING:
     from forge_spec.geometry import Part
-    from forge_spec.placement import Layout
+    from forge_spec.placement import Instance, Layout
 
 
 class Rib(SolveKind):
     key = "rib"
+    prism = True
 
     @property
     def on_ball(self) -> bool:
@@ -70,6 +73,15 @@ class Rib(SolveKind):
         fields = {along: "length", other: "thickness", up[1]: "height"}
         layout.faces[key] = _box_faces(lo, hi, item.id, fields)
         return lo, hi, up, fields
+
+
+    def edges(self, which: str, up: str) -> list[tuple[str, str]]:
+        """A box's but its bottom: it stands on it (its joint is rounded there)."""
+        return box_edges(which, up, False)
+
+
+    def holds_point(self, item: Item, copy: Instance, p: Vec, layout: Layout) -> bool:
+        return in_box(copy, p)
 
 
 ENTRY = Rib()

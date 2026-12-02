@@ -23,6 +23,8 @@ from forge_spec.items.solve._common import (
     _opposite,
     _size,
     _with,
+    box_edges,
+    in_box,
     uneven_roundings,
 )
 from forge_spec.items.solve.protocol import SolveKind
@@ -33,11 +35,12 @@ from forge_spec.schema import DIRECTIONS, FACE_AXES
 if TYPE_CHECKING:
     from forge_spec.geometry import FlatFace, Part
     from forge_spec.items.solve._common import Hollowing
-    from forge_spec.placement import Layout
+    from forge_spec.placement import Instance, Layout
 
 
 class Block(SolveKind):
     key = "block"
+    prism = True
 
     @property
     def on_round_side(self) -> bool:
@@ -157,18 +160,11 @@ class Block(SolveKind):
         return
 
     def edges(self, which: str, up: str) -> list[tuple[str, str]]:
-        down = _opposite(up)
-        sides = [d for d in DIRECTIONS if d[1] != up[1]]
-        vertical = [
-            (a, b) for n, a in enumerate(sides) for b in sides[n + 1 :] if a[1] != b[1]
-        ]
-        sets = {
-            "vertical": vertical,
-            "top": [(up, s) for s in sides],
-            "bottom": [(down, s) for s in sides],
-        }
-        sets["all"] = sets["vertical"] + sets["top"] + sets["bottom"]
-        return sets.get(which, [])
+        return box_edges(which, up, True)
+
+
+    def holds_point(self, item: Item, copy: Instance, p: Vec, layout: Layout) -> bool:
+        return in_box(copy, p)
 
 
 ENTRY = Block()

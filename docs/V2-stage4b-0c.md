@@ -5098,6 +5098,92 @@ each designed when it is reached:
    joint is rounded said).
    `.github/test_seconds.txt`: the new file estimated.
 
+50. *What a rounding of a cut's rim runs into; what a rounding of a boss's,
+   a post's or a tube's edges runs into; what is lost in other material,
+   or fills a cut (designed and built 2 December 2026).* A cut's rim (its
+   `top` edge) is rounded or bevelled after what is cut into the face round
+   it or stands there (frame.md), its round
+   running out over the face by its size all round the mouth: another
+   copy's mouth within twice its size (each rounded), another cut's mouth
+   or what stands there within it (and further, by as much as a rounding of
+   that one's rim or of its joint runs out), the face's edge within it, or
+   where a rounding of the face's edges starts on it, is asked about now
+   (the solver's `rim_reached_into`; edges.md): further apart, or a smaller
+   rounding. A broad fuzz of the solver and the judge, every kind on every
+   face (its rounded cuts' rims now and then), found two holes 1.5 apart in
+   a pattern, their rims rounded 0.9 mm, and two 0.15 apart rounded 0.8 mm,
+   accepted and not built (OpenCascade couldn't make the rounding); where
+   it made one (a hole 0.5 from a boss, its rim rounded 1 mm), the part
+   wasn't what the definitions say. On a flat face what each covers is its
+   outline where it is (turned or leaning as it is, letters their ink's
+   box), and how far apart two are is found exactly, piece by piece
+   (`forge_spec.outline.apart`: two lines nearest at an end of one, an arc
+   and a line at the arc's point square to the line, two arcs on the line
+   through their centres); the face's edge a mouth lies along (a pocket
+   flush with it: a step) is no rim's, the round stopping there, and is
+   built. Round a side, so on the side unrolled flat, which keeps how far
+   apart things on it are (`_unrolled`: what is cut or stands square to
+   the side at its point, its outline `w` across from it there, meets the
+   side `R asin(w / R)` round it; a circle's ellipse as wide holds its
+   outline), its ends' edges too, and a round-ended tab's end's where its
+   half meets the tab's flat sides.
+   And a hole near a boss's, a post's, a rib's, a tab's or a tube's
+   rounded edges is asked about as near a block's or a cylinder's
+   (`reached_into`: only a block's, a cylinder's, a
+   cone's and a ball's edge sets were read, so
+   a hole 0.5 from a tube end's bore, its rim there rounded 1 mm, was
+   accepted and not built; one 0.5 from a boss's rounded rim was built
+   with its rounding running into it). A tube's end as a rounding of its
+   rims leaves it: its rim round its side further in, round its bore
+   further out (`_rounded_face`).
+   And what is lost in other material, or fills a cut, is asked about (the
+   same fuzz found each accepted and not what was drafted): what sinks into
+   the face it stands on (a whole ball, half sunk into it), over a cut made
+   there before it, where its foot meets the cut's mouth, fills the cut
+   (`_check_sunk_fills`; frame.md, sphere.md: a ball over a slot, its
+   walls filled where the judge measured its width); what is on a face
+   where the face lies inside another body (a copy of a block beside it in
+   a row overlapping it, or a body standing elsewhere over it), cut there,
+   has its mouth closed, and standing there all within it (its foot and as
+   far out as it reaches, along its way), is lost in it (`_check_buried`:
+   a ball on the face of a block's copy inside the copy beside it, nowhere
+   on the part); what stands there and comes out of it is one solid with
+   it, as anything meeting another body is. Whether a point is inside a
+   body is its kind's to say (`SolveKind.holds_point`: a box's, a rod's, a
+   tube's wall, a cone's, a ball's, a dome's, an extrusion's by its +end's
+   outline, a revolution's by its half outline), moved with what it stands
+   on where it is upright, a box turned within its turned outline straight
+   out to its height (`prism`), hollowed, not in the box round its hollow,
+   a round one leaning along its lean; a box leaning isn't said yet
+   (V2-gaps.md, 10). And a joint lying wholly inside
+   another body (a post's foot on a boss's end, both under a dome: the
+   fuzz's fillet of it, OpenCascade's queries finding no edge) has no edge
+   to round: asked about (`joint_buried`; edges.md), the corners of the box
+   round each part of the foot each inside the same body (convex, so all
+   the foot is); one only some of which is inside it is rounded where it
+   is. The boss's, the post's, the rib's, the tab's and the tube's edge sets
+   are their kinds' own now (`SolveKind.edges`: a box's but its bottom, a
+   rim, a tube's four), as a block's and a cylinder's were.
+   Of seeds 0 to 499, none is asked anything otherwise, nor placed or
+   judged otherwise (the generator is as it was).
+   Tests: `tests/test_v2_spec_rim_roundings.py` (two holes 1 apart, their
+   rims rounded 0.8 or bevelled 0.6 said, 0.4 built; a hole 0.5 from the
+   face's edge, its rim rounded 1, said, 1.5 from it built, and said where
+   the block's top edges are rounded 1 too; a boss and another hole 0.5
+   from it said; two holes 1.5 apart, each rim rounded 1, said, naming the
+   other's; a pocket near the face's edge said, one flush with it built;
+   round a rod's side, two holes 0.5 apart along it and one 0.5 from its
+   end said, one 2.5 from its end with the rod's rim rounded 1 too built,
+   1.5 from it said, six holes 4 across round it, their rims rounded 0.8,
+   built; a hole 0.5 from a boss's, a post's or a tube's rounded edge
+   said); `tests/test_v2_spec_buried.py` (a ball sunk over a slot or a
+   hole said, beside one or with the hole made after it built; a hole and a
+   ball on a block's face inside the block beside it in a row said, a post
+   there coming out of it built; a hole on a block's face inside a block
+   turned 30 degrees over it said, one on its face out of it built; a
+   post's joint with a boss, rounded, under a dome said).
+   `.github/test_seconds.txt`: the new files estimated.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

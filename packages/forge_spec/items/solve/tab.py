@@ -24,13 +24,15 @@ from forge_spec.items.solve._common import (
     _oriented,
     _size,
     _with,
+    box_edges,
+    in_box,
 )
 from forge_spec.items.solve.protocol import SolveKind
 from forge_spec.problems import pointer
 
 if TYPE_CHECKING:
     from forge_spec.geometry import FlatFace, Part
-    from forge_spec.placement import Layout
+    from forge_spec.placement import Instance, Layout
 
 
 def _tab(item: Item, base: Vec, up: str, axes: tuple[str, str], key: tuple[str, int],
@@ -87,6 +89,7 @@ def _tab(item: Item, base: Vec, up: str, axes: tuple[str, str], key: tuple[str, 
 
 class Tab(SolveKind):
     key = "tab"
+    prism = True
 
     @property
     def on_ball(self) -> bool:
@@ -135,6 +138,16 @@ class Tab(SolveKind):
               host: str | None, joined: str) -> tuple[Vec, Vec, str, dict[str, str]]:  # fmt: skip
         lo, hi = _tab(item, base, up, axes, key, layout)
         return lo, hi, up, {}
+
+
+    def edges(self, which: str, up: str) -> list[tuple[str, str]]:
+        """A box's but its bottom: it stands on it (its joint is rounded there)."""
+        return box_edges(which, up, False)
+
+
+    def holds_point(self, item: Item, copy: Instance, p: Vec, layout: Layout) -> bool:
+        """A square-ended one's box; a round-ended one's isn't known here."""
+        return _choice_of(item, "end") != "round" and in_box(copy, p)
 
 
 ENTRY = Tab()

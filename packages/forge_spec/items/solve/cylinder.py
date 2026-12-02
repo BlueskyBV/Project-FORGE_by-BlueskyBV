@@ -25,6 +25,7 @@ from forge_spec.items.solve._common import (
     _round_faces,
     _size,
     _with,
+    in_rod,
     uneven_roundings,
 )
 from forge_spec.items.solve.protocol import SolveKind
@@ -34,7 +35,7 @@ from forge_spec.schema import FACE_AXES
 if TYPE_CHECKING:
     from forge_spec.geometry import FlatFace, Part
     from forge_spec.items.solve._common import Hollowing
-    from forge_spec.placement import Layout
+    from forge_spec.placement import Instance, Layout
 
 
 class Cylinder(SolveKind):
@@ -180,6 +181,10 @@ class Cylinder(SolveKind):
         rims = {"top": [("+end", "side")], "bottom": [("-end", "side")]}
         rims["both"] = rims["top"] + rims["bottom"]
         return rims.get(which, [])
+
+
+    def holds_point(self, item: Item, copy: Instance, p: Vec, layout: Layout) -> bool:
+        return in_rod(copy, p, _size(item, "length"), _size(item, "diameter") / 2)
 
 
 ENTRY = Cylinder()

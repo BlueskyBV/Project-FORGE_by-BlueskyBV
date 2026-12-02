@@ -3406,6 +3406,7 @@ def solve(spec: PartSpec) -> Layout:
     layout.order = _make_order(spec, [layout.items[i.id] for i in sequence], layout)
     _check_closed(spec, layout)
     _check_filled(spec, layout)
+    _check_buried(spec, layout)
     return layout
 
 
@@ -3607,6 +3608,97 @@ def _check_closed(spec: PartSpec, layout: Layout) -> None:
                                    f"made after it, stands in its way: should {owner.id} be cut through too (made "
                                    f"first), or {item.id} stop short of it?", values)  # fmt: skip
                     break
+
+
+#: How far out of a face a point is taken to ask what is there (mm): a face lying inside another body there.
+_OUT = 1e-3
+
+
+def _inside_body(item: Item, copy: Instance, p: Vec, layout: Layout) -> bool:
+    """Whether a point lies strictly inside a copy of a body or of what stands, as its kind makes it
+    (``SolveKind.holds_point``): moved with what it stands on, where it is upright; a box turned in its face, within
+    its turned outline straight out of the face to its height (``prism``); hollowed, not in the box round its hollow;
+    leaning, a round one along its lean. False where that isn't known here (a box leaning), said nothing of then."""
+    if item.id in layout.shells:
+        cavity = layout.cavities.get((item.id, copy.index))
+        if cavity is None or all(cavity[0][k] - EPS <= p[k] <= cavity[1][k] + EPS for k in range(3)):
+            return False
+    if copy.frame is not None:
+        return copy.local is not None and _inside_body(item, copy.local, copy.frame.inverse().point(p), layout)
+    entry = SOLVE[item.kind]
+    if copy.direction is not None:  # leaning: a round one along its lean, in front of its face (a box's, not yet)
+        o, n = copy.origin, copy.normal
+        return (entry.round and sum((p[k] - o[k]) * n[k] for k in range(3)) > EPS
+                and entry.holds_point(item, replace(copy, normal=copy.direction), p, layout))  # fmt: skip
+    place = _place_of(item)
+    if place is None or place.turn is None or not entry.prism:  # a round one turned is the same; an extrusion its own
+        return entry.holds_point(item, copy, p, layout)
+    face = layout.faces.get((copy.host[0], copy.host[1]), {}).get(copy.host[2]) if copy.host is not None else None
+    height = height_of(item)
+    if not entry.prism or not isinstance(face, FlatFace) or height is None:
+        return False
+    face = _in_its_axes(item, face.upright())
+    outline = turned_outline(item, layout, face.axes)
+    if outline is None:
+        return False
+    n, o = copy.normal, copy.origin
+    t = sum((p[k] - o[k]) * n[k] for k in range(3))
+    (h1, h2), (q1, q2) = face.frame.on(o), face.frame.on(p)
+    at = (q1 - h1, q2 - h2)
+    return EPS < t < height[0] - EPS and outline.inside(at) and outline.distance(at) > EPS
+
+
+def _check_buried(spec: PartSpec, layout: Layout) -> None:
+    """What is on a face where the face lies inside another body (a copy of the same, or another, standing elsewhere):
+    standing there all within that body (its foot and as far out as it reaches, along its way), it would be lost in
+    it; cut there, its mouth closed by it (a fuzz's ball on the face of a block's copy inside the copy beside it, the
+    ball nowhere on the part). Asked about, with the values that
+    put them there. What stands on the same face over a cut made before it is a lid, as drafted (_check_mouth_covered);
+    a body at its own place, or going on behind its face, over a cut's mouth is asked about by _check_filled."""
+    position = {item.id: n for n, item in enumerate(spec.items)}
+    behind = {key[0] for key in layout.behind}
+    bodies = [owner for owner in spec.items if SOLVE[owner.kind].solid and owner.id not in layout.unplaced]
+    for item in spec.items:
+        if item.id in layout.unplaced:
+            continue
+        cut = SOLVE[item.kind].cut
+        for copy in layout.instances.get(item.id, []):
+            # A cut's face (a pocket's floor) has the cut's own room in front of it, inside the body it is cut into.
+            if copy.host is None or SOLVE[layout.items[copy.host[0]].kind].cut:
+                continue
+            n, o = copy.normal, copy.origin
+            points = [(o[0] + _OUT * n[0], o[1] + _OUT * n[1], o[2] + _OUT * n[2])]
+            if not cut:  # all of it: its foot and as far out along its way as it reaches
+                if copy.lo is None or copy.hi is None:
+                    continue
+                far = max(sum((c[k] - o[k]) * n[k] for k in range(3))
+                          for c in itertools.product(*zip(copy.lo, copy.hi, strict=True))) - _OUT  # fmt: skip
+                points.append((o[0] + far * n[0], o[1] + far * n[1], o[2] + far * n[2]))
+            found = None
+            for owner in bodies:
+                if owner.id == item.id or (cut and (isinstance(owner.get("at"), At) or owner.id in behind)):
+                    continue
+                for other in layout.instances.get(owner.id, []):
+                    if (owner.id, other.index) == copy.host[:2] or other.host == copy.host:
+                        continue
+                    if other.host is not None and other.host[0] == item.id:
+                        continue
+                    if all(_inside_body(owner, other, q, layout) for q in points):
+                        found = (owner, other)
+                        break
+                if found is not None:
+                    break
+            if found is None:
+                continue
+            owner, other = found
+            values = [*_item_values(item, *_outline_fields(item)), *_place_values(item),
+                      *_item_values(owner, *_outline_fields(owner)), *_place_values(owner)]  # fmt: skip
+            what = "its mouth would be closed by it" if cut else "it would be within it"
+            layout.problem("question", pointer("items", position[item.id]),
+                           f"{item.id} copy {copy.index + 1} is on {copy.host[0]} copy {copy.host[1] + 1}'s "
+                           f"{copy.host[2]} face where that face lies inside {owner.id} copy {other.index + 1}: {what}. "
+                           f"Should it be on the part's surface, or {owner.id} stand clear of it?", values)  # fmt: skip
+            break
 
 
 #: How far out of a cut's mouth, and past where a cut right through comes out, a body at its own place over it closes
@@ -4336,7 +4428,35 @@ def _check_over_openings(item: Item, copy: Instance, face: FlatFace, host: tuple
         break
     else:
         _check_mouth_covered(item, copy, here, found, cuts, layout, at)
+        if not cuts and SOLVE[item.kind].sinks(item):
+            _check_sunk_fills(item, copy, here, found, layout, at)
     found.add(here, cuts)
+
+
+def _print_shapes(p: _Print) -> list[Shape]:
+    """A print's outline where it is, as shapes: its turned outline, or each of its parts."""
+    if p.shape is not None:
+        return [p.shape.moved(*p.at)]
+    return [(Shape.disc((q.centre[0] + p.at[0], q.centre[1] + p.at[1]), q.half[0]) if q.disc else
+             Shape.rect((q.centre[0] + p.at[0], q.centre[1] + p.at[1]), q.half)) for q in p.parts]  # fmt: skip
+
+
+def _check_sunk_fills(item: Item, copy: Instance, here: _Print, found: _Footprints, layout: Layout, at: str) -> None:
+    """What sinks into the face it stands on (a whole ball, half sunk into it), over a cut made there before it: it
+    fills the cut where its foot is (its widest section is at the face, its foot), which isn't the cut drafted (a
+    fuzz's ball sunk over a slot, the slot's walls filled where the judge measured its width). Asked about, with the
+    values that put them there: the cut made after it (cutting it too), or the two apart."""
+    mine = _print_shapes(here)
+    for cut in found.cuts:
+        if not any(shapes_overlap(a, b) for a in mine for b in _print_shapes(cut)):
+            continue
+        other = layout.items[cut.item]
+        values = [*_item_values(item, *_outline_fields(item)), *_place_values(item),
+                  *_item_values(other, *_outline_fields(other)), *_place_values(other)]  # fmt: skip
+        layout.problem("question", at, f"{item.id} copy {here.index + 1}, sunk into the face it stands on, fills "
+                       f"some of {other.id} copy {cut.index + 1}, cut there before it: should {other.id} be made "
+                       f"after it (cutting it too), or {item.id} stand clear of it?", values)  # fmt: skip
+        return
 
 
 def _out_of_face(item: Item, made: list[Instance], layout: Layout, at: str) -> list[Instance]:

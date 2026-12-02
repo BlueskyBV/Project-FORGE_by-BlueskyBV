@@ -9,6 +9,7 @@ from forge_spec.draft import (
     Item,
 )
 from forge_spec.geometry import (
+    EPS,
     FlatFace,
     Vec,
 )
@@ -19,7 +20,7 @@ from forge_spec.schema import FACE_AXES
 
 if TYPE_CHECKING:
     from forge_spec.geometry import FlatFace
-    from forge_spec.placement import Layout
+    from forge_spec.placement import Instance, Layout
 
 
 class Extrusion(SolveKind):
@@ -88,6 +89,16 @@ class Extrusion(SolveKind):
 
     def turned_shape(self, item: Item, layout: Layout, axes: tuple[str, str]) -> Shape | None:
         return _profile_shape(item)
+
+    def holds_point(self, item: Item, copy: Instance, p: Vec, layout: Layout) -> bool:
+        """Between its ends, within its outline as its +end has it (turned with it too), seen along its axis."""
+        plus = layout.faces.get((item.id, copy.index), {}).get("+end")
+        if not isinstance(plus, FlatFace) or plus.profile is None:
+            return False
+        o, n = copy.origin, copy.normal
+        t = sum((p[k] - o[k]) * n[k] for k in range(3))
+        at = plus.frame.on(p)
+        return EPS < t < _size(item, "length") - EPS and plus.profile.inside(at) and plus.profile.distance(at) > EPS
 
 
 ENTRY = Extrusion()

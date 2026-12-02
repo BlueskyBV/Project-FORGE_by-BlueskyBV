@@ -69,7 +69,25 @@ position or by number.
   edge it rounds would be run into, and the round wouldn't be one (on a
   face square to a rounded edge, within the corner it rounds). You are
   asked: further from the edge, or a smaller rounding. (A block's faces; a
-  cylinder's and a cone's ends and sides.)
+  cylinder's and a cone's ends and sides; a boss's end and side, a post's,
+  a rib's and a tab's faces, a tube's ends, their rims round its side and
+  its bore: V2-stage4b-0c.md 3.5, revision 28, step 4's fiftieth part.)
+- A cut's rim (its `top` edge) is rounded (bevelled) after what is cut into
+  the face round it or stands there, its round running out over the face
+  by its size all round the mouth. Another copy's mouth within twice its
+  size (each rounded), another cut's mouth or what stands there within it
+  (and further, by as much as a rounding of that one's rim or of its joint
+  runs out), the face's edge within it, or where a rounding of the face's
+  edges starts on it: the round would run into it, or off the face. You are
+  asked: further apart, or a smaller rounding. Round a side, so on the side
+  unrolled flat (which keeps how far apart things on it are), its ends'
+  edges too, and a round-ended tab's end's where its half meets the tab's
+  flat sides. The face's edge a mouth lies along (a pocket flush with it: a
+  step) is no rim's: the round stops there.
+- A joint lying wholly inside another body (a post's foot on a boss's end,
+  both under a dome) has no edge there to round: you are asked to stand
+  the body clear of it, or leave the joint. One only some of which lies
+  inside it is rounded where it is.
 - An edge set that names no edges at all is never skipped: a whole ball has
   no rim to round (the writer is asked again); a body standing wholly on a
   face has no outside edges round its base, only its `joint` (you are

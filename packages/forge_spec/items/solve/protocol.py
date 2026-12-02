@@ -61,6 +61,9 @@ class SolveKind:
     round_foot = False
     #: A shell's inner faces of it are named by its own fields (a block's).
     shell_fields = False
+    #: Its material its outline on the face it stands on, straight out of it to its height, a box (a block's, a
+    #: post's, a rib's, a tab's): what is inside it turned in its face is found by that outline turned.
+    prism = False
 
     # ------------------------------------------------------------------
     # What it is to the part
@@ -122,6 +125,17 @@ class SolveKind:
         """Whether it goes on a cone's side: what goes on any curved surface, and a pocket, as on a ball (revision 28,
         step 4's twenty-fourth part)."""
         return self.on_ball
+
+    def sinks(self, item: Item) -> bool:
+        """Whether, standing on a flat face, some of it goes into the face (a whole ball, half sunk into it): what is
+        cut there before it, where its foot is, it fills."""
+        return False
+
+    def holds_point(self, item: Item, copy: Instance, p: Vec, layout: Layout) -> bool:
+        """Whether a point lies strictly inside a copy of it, upright (more than ``EPS`` in): its material as its kind
+        makes it, unturned (a box's) or as turned (an extrusion's, by its +end's outline); False for a kind that isn't
+        material."""
+        return False
 
     def bore_taper(self, item: Item) -> tuple[float, float, float] | None:
         """Where its foot follows its taper (:meth:`taper_foot`) and it has a ring's bore, the bore's, as its outer

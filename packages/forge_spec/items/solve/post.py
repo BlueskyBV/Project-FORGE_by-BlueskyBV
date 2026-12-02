@@ -11,16 +11,23 @@ from forge_spec.geometry import (
     Vec,
     rect,
 )
-from forge_spec.items.solve._common import _bounds_box, _box_faces, _size
+from forge_spec.items.solve._common import (
+    _bounds_box,
+    _box_faces,
+    _size,
+    box_edges,
+    in_box,
+)
 from forge_spec.items.solve.protocol import SolveKind
 
 if TYPE_CHECKING:
     from forge_spec.geometry import Part
-    from forge_spec.placement import Layout
+    from forge_spec.placement import Instance, Layout
 
 
 class Post(SolveKind):
     key = "post"
+    prism = True
     on_curved = True
 
     def outline_fields(
@@ -48,6 +55,15 @@ class Post(SolveKind):
         fields = {a1: "length", a2: "width", up[1]: "height"}
         layout.faces[key] = _box_faces(lo, hi, item.id, fields)
         return lo, hi, up, fields
+
+
+    def edges(self, which: str, up: str) -> list[tuple[str, str]]:
+        """A box's but its bottom: it stands on it (its joint is rounded there)."""
+        return box_edges(which, up, False)
+
+
+    def holds_point(self, item: Item, copy: Instance, p: Vec, layout: Layout) -> bool:
+        return in_box(copy, p)
 
 
 ENTRY = Post()

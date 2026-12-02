@@ -16,12 +16,13 @@ from forge_spec.items.solve._common import (
     _length_of,
     _round_faces,
     _size,
+    in_rod,
 )
 from forge_spec.items.solve.protocol import SolveKind
 
 if TYPE_CHECKING:
     from forge_spec.geometry import Part
-    from forge_spec.placement import Layout
+    from forge_spec.placement import Instance, Layout
 
 
 class Boss(SolveKind):
@@ -56,6 +57,14 @@ class Boss(SolveKind):
 
     def far_face(self, up: str) -> str:
         return "+end"
+
+    def edges(self, which: str, up: str) -> list[tuple[str, str]]:
+        """Its top rim, between its far end and its side."""
+        return [("+end", "side")] if which == "top" else []
+
+
+    def holds_point(self, item: Item, copy: Instance, p: Vec, layout: Layout) -> bool:
+        return in_rod(copy, p, _size(item, "height"), _size(item, "diameter") / 2)
 
 
 ENTRY = Boss()

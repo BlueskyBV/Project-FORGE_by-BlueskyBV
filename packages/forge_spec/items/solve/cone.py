@@ -30,6 +30,7 @@ from forge_spec.items.solve._common import (
     _round_faces,
     _size,
     _with,
+    in_rod,
 )
 from forge_spec.items.solve.protocol import SolveKind
 from forge_spec.problems import pointer
@@ -37,7 +38,7 @@ from forge_spec.problems import pointer
 if TYPE_CHECKING:
     from forge_spec.geometry import Part
     from forge_spec.items.solve._common import Hollowing
-    from forge_spec.placement import Layout
+    from forge_spec.placement import Instance, Layout
 
 
 def cone_hollow(base: float, top: float, length: float, t: float, low: float, high: float) -> tuple[float, float, float]:
@@ -211,6 +212,11 @@ class Cone(SolveKind):
         rims = {"top": [("+end", "side")], "bottom": [("-end", "side")]}
         rims["both"] = rims["top"] + rims["bottom"]
         return rims.get(which, [])
+
+
+    def holds_point(self, item: Item, copy: Instance, p: Vec, layout: Layout) -> bool:
+        return in_rod(copy, p, _size(item, "length"), _size(item, "base_diameter") / 2,
+                      top=_size(item, "top_diameter") / 2)
 
 
 ENTRY = Cone()

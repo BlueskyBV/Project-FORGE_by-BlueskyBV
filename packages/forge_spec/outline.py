@@ -56,9 +56,11 @@ __all__ = [
     "Line",
     "Piece",
     "Shape",
+    "apart",
     "boundary_within",
     "corners",
     "meet",
+    "pieces_apart",
     "runs_on",
     "sizes",
     "turned_depth",
@@ -527,6 +529,39 @@ def _arc_arc(p: Arc, q: Arc) -> list[Point]:
                                           (mx - h * (y1 - y0) / d, my + h * (x1 - x0) / d)]  # fmt: skip
     return [x for x in points if p.fraction(fs.atan2(x[1] - y0, x[0] - x0)) is not None
             and q.fraction(fs.atan2(x[1] - y1, x[0] - x1)) is not None]  # fmt: skip
+
+
+def apart(p: Piece, q: Piece) -> float:
+    """How far apart two pieces are at their nearest: 0 where they meet.
+
+    The nearest pair of points is at an end of one of them (its distance to
+    the other, exactly), or within both: two lines that don't cross are
+    nearest at an end; an arc and a line, at the arc's point square to the
+    line; two arcs, on the line through their centres.
+    """
+    if meet(p, q):
+        return 0.0
+    found = [r.distance(x) for r, s in ((p, q), (q, p)) for x in s.ends()]
+    for r, s in ((p, q), (q, p)):
+        if not isinstance(r, Arc):
+            continue
+        if isinstance(s, Line):
+            dx, dy = s.b[0] - s.a[0], s.b[1] - s.a[1]
+            ways = [fs.atan2(dx, -dy), fs.atan2(-dx, dy)]  # square to the line, either way
+        else:
+            assert isinstance(s, Arc)
+            to = fs.atan2(s.centre[1] - r.centre[1], s.centre[0] - r.centre[0])
+            ways = [to, to + math.pi]
+        for way in ways:
+            t = r.fraction(way)
+            if t is not None:
+                found.append(s.distance(r.at(t)))
+    return min(found)
+
+
+def pieces_apart(ps: Sequence[Piece], qs: Sequence[Piece]) -> float:
+    """How far apart two runs of pieces are at their nearest (two outlines' boundaries): 0 where they meet."""
+    return min((apart(p, q) for p in ps for q in qs), default=math.inf)
 
 
 def boundary_within(

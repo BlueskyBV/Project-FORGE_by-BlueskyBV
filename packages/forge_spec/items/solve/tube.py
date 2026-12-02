@@ -16,12 +16,13 @@ from forge_spec.items.solve._common import (
     _length_of,
     _round_faces,
     _size,
+    in_rod,
 )
 from forge_spec.items.solve.protocol import SolveKind
 
 if TYPE_CHECKING:
     from forge_spec.geometry import Part
-    from forge_spec.placement import Layout
+    from forge_spec.placement import Instance, Layout
 
 
 class Tube(SolveKind):
@@ -68,6 +69,20 @@ class Tube(SolveKind):
         layout.faces[key] = _round_faces(item, base, up, length, outer,
                                          None if top is None else top / 2, inner)  # fmt: skip
         return lo, hi, "+end", {}
+
+
+    def edges(self, which: str, up: str) -> list[tuple[str, str]]:
+        """Its ends' rims round its side and round its bore (tube.md): ``top`` both at its far end, ``bottom`` both at
+        its near one, ``both`` all four, ``outer`` round its side at either end, ``bore`` round its bore."""
+        rims = {"top": [("+end", "side"), ("+end", "bore")], "bottom": [("-end", "side"), ("-end", "bore")],
+                "outer": [("+end", "side"), ("-end", "side")], "bore": [("+end", "bore"), ("-end", "bore")]}
+        rims["both"] = rims["top"] + rims["bottom"]
+        return rims.get(which, [])
+
+
+    def holds_point(self, item: Item, copy: Instance, p: Vec, layout: Layout) -> bool:
+        return in_rod(copy, p, _size(item, "length"), _size(item, "outer_diameter") / 2,
+                      _size(item, "inner_diameter") / 2)
 
 
 ENTRY = Tube()
