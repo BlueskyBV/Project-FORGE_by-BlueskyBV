@@ -1112,13 +1112,26 @@ def rod_rounding_limit(target: Item, which: str) -> float | None:
 
 
 def cut_rounding_limit(target: Item, layout: Layout) -> float | None:
-    """A cut's rim (a hole's, a slot's, a pocket's): limited by the material it is cut into."""
+    """A cut's rim (a hole's, a slot's, a pocket's): limited by the material it is cut into. Into a rod's side from
+    outside, its depth from its point less how far the side falls away under its mouth's edges round it
+    (``R - sqrt(R^2 - w^2)``, ``w`` its half size round it): its wall is no higher there (a hole 18 across, 3 deep,
+    into a rod 30 across, its walls nothing where they face round it, its rim rounded 0.3 mm, wasn't built)."""
 
     def s(name: str) -> float | None:
         return size_of(target, name)
 
     material = material_of_cut(target, layout)
     depth = s("depth")
+    copies = layout.instances.get(target.id) or []
+    host = copies[0].host if copies else None
+    side = layout.faces.get((host[0], host[1]), {}).get(host[2]) if host is not None else None
+    if depth is not None and isinstance(side, SideFace) and side.outward and side.half is None:
+        from forge_spec.placement import _round_outline_axes
+
+        hole = layout.diameters.get(target.id)
+        w = hole / 2 if hole is not None else bbox(_outline(target, layout, _round_outline_axes(target, side)))[0]
+        if w < side.radius:
+            depth = max(depth - (side.radius - math.sqrt(side.radius * side.radius - w * w)), 0.0)
     deepest = (
         material
         if depth is None

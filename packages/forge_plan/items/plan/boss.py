@@ -30,6 +30,7 @@ Vec = tuple[float, float, float]
 class Boss(StandingPlan):
     key = "boss"
     round_section = True
+    seam_faces = ("side",)
 
     threadable = True
     rod_length = "height"

@@ -164,14 +164,16 @@ def ball_motion(ctx: Any, ball: str, index: int, centre: Vec, radius: float, up:
                          Frame(centre, seam, _cross(pole, seam), pole))  # fmt: skip
 
 
-def cone_motion(ctx: Any, cone: str, index: int, base: Vec, axis: Vec, radius: float) -> Rigid | None:
+def cone_motion(ctx: Any, cone: str, index: int, base: Vec, axis: Vec, radius: float,
+                faces: Sequence[str] = ("side",)) -> Rigid | None:  # fmt: skip
     """The turn about a cone's axis it is made with (see the module): None where what is on its side keeps
     :data:`CLEAR` of its seam as OpenCascade makes it, or nothing is on it. ``radius``: its side's least radius, which
-    an angle round it is measured on."""
+    an angle round it is measured on. A rod's, a boss's or a tube's (``faces``: its side, and a tube's bore) so too,
+    where it is made with its seam cleared (V2-stage4.md, 5.8)."""
     x = occ_first_axis(axis)
     y = _cross(axis, x)
     on = []
-    for p, wide, _ in _on(ctx, (cone, index, "side")):
+    for p, wide, _ in (found for face in faces for found in _on(ctx, (cone, index, face))):
         d = (p[0] - base[0], p[1] - base[1], p[2] - base[2])
         along = _dot(d, axis)
         r = (d[0] - along * axis[0], d[1] - along * axis[1], d[2] - along * axis[2])

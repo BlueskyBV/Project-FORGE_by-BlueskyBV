@@ -5184,6 +5184,46 @@ each designed when it is reached:
    post's joint with a boss, rounded, under a dome said).
    `.github/test_seconds.txt`: the new files estimated.
 
+51. *A rod, a boss or a tube made with its seam cleared, a ball or a dome
+   with its poles out; a rim's rounding no higher than its wall round a
+   side (designed and built 2 December 2026).* OpenCascade makes a rod's
+   side with its seam where its frame's first axis points, square to its
+   axis (round z, +x: where a hole at angle 0, the angle Forge takes where
+   a brief gives none, is), and a ball about z. A hole 8 across into a rod
+   20 across at angle 0, its rim rounded 0.5 mm, the seam through its
+   middle, was held 1.9e-4 mm loosely and refused (of 67 such rims, holes
+   10 to 60 percent of the rod across, rounded 0.3 to 1 mm, 8 were); and
+   three of 400 parts of the broad fuzz (a dome on a rib's side as wide as
+   the rib is long, a dome with a rod along its axis through it, balls half
+   sunk into both faces of a hollowed block's wall), a ball or a dome on a
+   face that isn't +z cut by the face's plane through its poles and along
+   its seam, warned of the union. Each is built now by a last construction
+   (V2-stage4.md, 5.8): a rod, a boss or a tube where something on its side
+   (or a tube's bore) comes near its seam, made turned about its axis so
+   that nothing does, as a cone always is (`forge_plan.seams.cone_motion`,
+   over its faces round its axis: `seam_faces`), what stands round its side
+   cut by its side turned alike; a ball standing on a face or a dome, its
+   way out not +z, made with its poles along it (`_poles_out`), the face's
+   plane cutting it along its own equator. Each is the same solid, tried
+   only where the constructions before it are refused; a rounding refused
+   after them, the search tries it among the earlier items its edges'
+   boxes meet. And a rounding of a cut's rim round a rod's side from outside
+   is no bigger than its wall where it is lowest, where it faces round the
+   rod: its depth less how far the side falls away under its mouth's edges
+   round it (`cut_rounding_limit`); 3 of the 67 rims, holes as shallow as
+   that, their walls nothing there, were refused, and 2 more, as big as
+   their walls there or bigger, were built with the round running down past
+   them; each is said now.
+   Of seeds 0 to 499, none is asked anything otherwise (the generator is
+   as it was).
+   Tests: `tests/test_v2_plan_seamcleared.py` (a hole 8 across into a rod
+   20 across at angle 0, its rim rounded 0.5, and one 4 across into a rod 10
+   across rounded 0.6; the fuzz's three parts: each item's last
+   construction clears it, and each built so and judged, the second kernel
+   agreeing on two; a hole 18 across and 3 deep into a rod 30 across, its
+   rim rounded 0.3, said).
+   `.github/test_seconds.txt`: the new file estimated.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

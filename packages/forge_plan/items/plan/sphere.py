@@ -41,6 +41,22 @@ if TYPE_CHECKING:
     from forge_plan.write import Chain
 
 
+def _poles_out(centre: Vec, u: Vec) -> Any:
+    """The turn about a ball's centre that puts its poles along ``u`` (OpenCascade makes it about z), its seam's
+    half-circle an eighth round from the first axis OpenCascade gives a frame about ``u`` (a rod's seam along it is
+    there: V2-stage4.md, 5.8). The plane through its centre square to ``u`` then cuts it along its own equator."""
+    from forge_spec.frames import Frame, Rigid
+
+    from forge_plan.seams import occ_first_axis
+
+    a = occ_first_axis(u)
+    b = (u[1] * a[2] - u[2] * a[1], u[2] * a[0] - u[0] * a[2], u[0] * a[1] - u[1] * a[0])
+    h = 0.7071067811865476
+    seam = (h * (a[0] + b[0]), h * (a[1] + b[1]), h * (a[2] + b[2]))
+    third = (u[1] * seam[2] - u[2] * seam[1], u[2] * seam[0] - u[0] * seam[2], u[0] * seam[1] - u[1] * seam[0])
+    return Rigid.between(Frame(centre, (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)), Frame(centre, seam, third, u))
+
+
 def _dome(
     chain: Chain, item: Item, k: int, o: Vec, u: Vec, r: float, *, cut: bool = False
 ) -> str:
@@ -234,12 +250,16 @@ class Sphere(BodyPlan):
         r = d / 2
         if _choice(item, "portion") == "upper_half":
             turn = ball_motion(ctx, item.id, k, o, r, u)
+            if turn is None and chain.clearing == item.id:
+                turn = _poles_out(o, u)
             if turn is not None:
                 chain.seams[(item.id, k)] = turn
             return _dome(chain, item, k, o, u, r, cut=dome_cut)
         assert copy.lo is not None and copy.hi is not None
         centre = scale(add(copy.lo, copy.hi), 0.5)
         turn = ball_motion(ctx, item.id, k, centre, r, u if copy.host is not None else None)
+        if turn is None and chain.clearing == item.id and copy.host is not None:
+            turn = _poles_out(centre, u)
         if turn is not None:
             chain.seams[(item.id, k)] = turn
         made = chain.sphere(_id(item.id, k, "ball"), centre, d, item=item.id)
@@ -247,6 +267,13 @@ class Sphere(BodyPlan):
         chain.name(item.id, k, "surface", Ref(made, "surface"))
         chain.add_box(Box(copy.lo, copy.hi, item.id, k))
         return tool
+
+    def clears(self, ctx: Context, item: Item) -> bool:
+        """A ball standing on a face, or a dome, its way out not +z (OpenCascade makes a ball about z): made with its
+        poles along it last (5.8)."""
+        dome = _choice(item, "portion") == "upper_half"
+        return any((dome or copy.host is not None) and copy.frame is None and copy.normal[2] < 1.0 - 1e-12
+                   for copy in ctx.layout.instances.get(item.id, []))  # fmt: skip
 
     def other_construction(
         self, ctx: Context, item: Item

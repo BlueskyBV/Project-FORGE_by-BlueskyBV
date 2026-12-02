@@ -66,6 +66,10 @@ class PlanKind:
     #: It is cut into a round side square to the plane touching it, its floor flat (a slot, a keyway, along its axis; a
     #: pocket: slot.md, pocket.md, "Round a side").
     flat_round = False
+    #: The faces of it round its axis that take things, OpenCascade's seam on each where its frame's first axis points (a
+    #: rod's and a boss's side; a tube's side and bore): its last construction makes it with that seam cleared of
+    #: what is on them (V2-stage4.md, 5.8).
+    seam_faces: tuple[str, ...] = ()
 
     @property
     def planned(self) -> bool:
@@ -167,6 +171,27 @@ class PlanKind:
 
         halves, _ = self.section(item, _axes(copy))
         return (rect(halves[face.axes[0]], halves[face.axes[1]]),), halves
+
+    def clears(self, ctx: Context, item: Item) -> bool:
+        """Whether its last construction makes it with its seam cleared (V2-stage4.md, 5.8): a copy's seam, where
+        OpenCascade puts it, comes near what is on it (:meth:`seam_turn`)."""
+        return any(self.seam_turn(ctx, item, copy) is not None for copy in ctx.layout.instances.get(item.id, []))
+
+    def seam_turn(self, ctx: Context, item: Item, copy: Instance) -> Any:
+        """The turn about its axis a copy of it is made with, its seam cleared of what is on its faces round it
+        (:attr:`seam_faces`; ``forge_plan.seams.cone_motion``), or None: where nothing there comes near it, for a
+        kind with none, or one moved with what it stands on, or leaning."""
+        if not self.seam_faces or copy.frame is not None or copy.direction is not None:
+            return None
+        from forge_plan.seams import cone_motion
+
+        return cone_motion(ctx, item.id, copy.index, copy.origin, copy.normal, self.seam_radius(item),
+                           self.seam_faces)  # fmt: skip
+
+    def seam_radius(self, item: Item) -> float:
+        """The least radius of its faces round its axis (:attr:`seam_faces`), which an angle round them is measured
+        on."""
+        return self.foot_radius(item)
 
     def foot_radius(self, item: Item, depth: float = 0.0) -> float:
         """A round section's (:attr:`round_section`) foot's radius: how far it reaches from its axis where it stands

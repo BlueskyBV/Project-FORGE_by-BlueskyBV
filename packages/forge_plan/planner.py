@@ -232,7 +232,13 @@ def _tools(
     def made(chain: Chain, copy: Instance) -> list[str]:
         if copy.frame is not None:
             return moved_tools(chain, ctx, item, copy, how)
-        return PLAN[item.kind].tool(chain, ctx, item, copy, how)
+        pieces = PLAN[item.kind].tool(chain, ctx, item, copy, how)
+        if chain.clearing == item.id:  # its seam cleared of what is on it (5.8): each piece turned about its axis
+            turn = PLAN[item.kind].seam_turn(ctx, item, copy)
+            if turn is not None:
+                chain.seams[(item.id, copy.index)] = turn
+                pieces = [chain.seamed(piece, (item.id, copy.index), item=item.id) for piece in pieces]
+        return pieces
 
     return made
 
@@ -310,6 +316,10 @@ def _item_constructions(ctx: Context, item: Item) -> tuple[Construction, ...]:
         # turned about their axes, last.
         definition = found[0] if found[0].name == "flush" else found[1]
         found.append(_turned(definition, PLAN[item.kind].turned_by(ctx, item)))
+    if PLAN[item.kind].clears(ctx, item):
+        # A rod, a boss or a tube with its seam cleared of what is on its side, a ball or a dome on a face with its
+        # poles along its way out (5.8): its definition's, last.
+        found.append(_cleared(item.id, found[0] if found[0].name == "flush" else found[1]))
     return tuple(found)
 
 
@@ -342,6 +352,20 @@ def _turned(made: Construction, turn: tuple[float, float]) -> Construction:
             chain.turning = None
 
     return Construction(f"{made.name} turned", f"{made.proof}, 5.7", write, made.applies)
+
+
+def _cleared(item: str, made: Construction) -> Construction:
+    """A construction with the item's round body made with its seam cleared of what is on it, a ball's or a dome's
+    poles along its way out (5.8): the same set of points, turned about its axis or its centre."""
+
+    def write(chain: Chain) -> None:
+        chain.clearing = item
+        try:
+            made.write(chain)
+        finally:
+            chain.clearing = None
+
+    return Construction(f"{made.name} cleared", f"{made.proof}, 5.8", write, made.applies)
 
 
 def _rounding(ctx: Context, item: Item, part: str | None) -> Construction:

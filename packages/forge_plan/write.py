@@ -287,6 +287,9 @@ class Chain:
     turning: tuple[float, float] | None = None
     #: Each round tool so turned, by its step: what takes it as an input takes the turned one (its names its own).
     turned: dict[str, str] = field(default_factory=dict)
+    #: While a construction that makes a rod, a boss or a tube with its seam cleared of what is on its side is written
+    #: (V2-stage4.md, 5.8), or a ball or a dome on a face with its poles along its way out: the item's id.
+    clearing: str | None = None
     #: Each copy standing round a side, on a ball or on a cone, its foot carried into what it stands on, following its
     #: curve (place.md): it has no base of its own there, nor edges round one (edges.md; V2-stage4b-0c.md 3.5,
     #: revision 28, step 4's thirty-third part).

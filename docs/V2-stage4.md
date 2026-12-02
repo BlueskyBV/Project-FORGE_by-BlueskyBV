@@ -777,6 +777,43 @@ of none turned an eighth, nor of any turned an eighth into a cone's side.
 2231's hole, from a post's far face, builds turned a quarter alone, and a
 quarter it stays from a flat face or a ball's surface.
 
+### 5.8 A round body with its seam cleared, a ball with its poles out
+
+A rod, a boss or a tube turned about its own axis is the same set of points
+(5.7), and a ball turned about its centre the same ball (forge_plan.seams).
+OpenCascade makes a rod's side with its seam where its frame's first axis
+points, square to its axis (`gp_Ax2`'s: round z, +x, where a hole at angle
+0 is, the angle Forge takes where a brief gives none), and a ball about z,
+its poles at its top and bottom, its seam the half-circle from pole to pole
+through +x. A hole 8 across into a rod 20 across at angle 0, its rim
+rounded 0.5 mm, the seam through its middle, was held 1.9e-4 mm loosely
+(with the seam 3 degrees off its middle, 1e-7 mm): of 67 such rims, holes
+10 to 60 percent of the rod across, rounded 0.3 to 1 mm, 8 were refused so
+(and 3 whose holes were as shallow as the rod falls away under their
+edges).
+And a ball on a face that isn't +z, or a dome there, is cut by the face's
+plane through its poles and along its seam: three of 400 parts of a broad
+fuzz (a dome on a rib's side as wide as the rib is long, a dome with a rod
+along its axis through it, balls half sunk into both faces of a hollowed
+block's wall) warned of the union ("unused edges").
+
+So the last construction of a rod, a boss or a tube where something on its
+side (or a tube's bore) comes within `CLEAR` of its seam is its
+definition's with it turned about its axis so that nothing does, as a cone
+always is (`cone_motion`); what stands round its side is cut by its side
+turned alike. And a ball standing on a face, or a dome, its way out not +z,
+has a last construction with its poles along its way out (the face's plane
+cutting it along its own equator), its seam an eighth round from a rod's
+there. Each is the same solid; it is tried only where the constructions
+before it are refused, and where a rounding is refused after them, the
+search tries it among the earlier items its edges' boxes meet (section 8).
+The fuzz's three build so, and the 8 rims; the 3 shallow holes' walls are
+nothing where they face round the rod, and a rounding of their rims is
+said now (`cut_rounding_limit`: no more than the hole's depth less how far
+the side falls away under its mouth's edges), as are 2 more rims rounded
+as much as their walls are high there or more, built with the round
+running down past them.
+
 ## 6. Extrusions and revolutions
 
 ### 6.1 The shapes

@@ -31,9 +31,13 @@ class Tube(BodyPlan):
 
     bored = True
     round_section = True
+    seam_faces = ("side", "bore")
 
     def foot_radius(self, item: Item, depth: float = 0.0) -> float:
         return _mm(item, "outer_diameter") / 2
+
+    def seam_radius(self, item: Item) -> float:
+        return _mm(item, "inner_diameter") / 2
 
     def round_side_prism(
         self, chain: Chain, item: Item, copy: Instance, reach: float

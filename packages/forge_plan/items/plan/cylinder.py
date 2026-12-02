@@ -93,6 +93,7 @@ class Cylinder(BodyPlan):
 
     threadable = True
     round_section = True
+    seam_faces = ("side",)
 
     def round_side_prism(
         self, chain: Chain, item: Item, copy: Instance, reach: float

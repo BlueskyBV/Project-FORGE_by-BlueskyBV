@@ -140,7 +140,11 @@ side at most `u` across its axis is past it `R − √((R − 4s)² − u²)` in
 from its mouth round a rod's side or on a ball, `4s` out of a bore); where
 less than half a millimetre of them lies past it, they aren't measured
 (said, never failed), until roundings there are made exactly. A pocket's
-`bottom` edge round a side is round its flat floor, as on a face.
+`bottom` edge round a side is round its flat floor, as on a face. A cut's
+rim round a rod's side from outside is rounded no more than its wall is
+high where it is lowest, where it faces round the rod: its depth less how
+far the side falls away under its mouth's edges (V2-stage4b-0c.md 3.5,
+revision 28, step 4's fifty-first part).
 
 What stands there has its foot carried into what it stands on, following
 its curve: it has no base, nor edges round one (V2-stage4b-0c.md 3.5,

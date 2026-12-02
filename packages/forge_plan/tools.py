@@ -755,6 +755,8 @@ def _round_side(chain: Chain, item: Item, copy: Instance, face: SideFace) -> str
     prism, lo, hi = PLAN[item.kind].side_prism(chain, item, copy, reach)
     side = chain.cylinder(_id(item.id, k, "side"), add(face.start, run, -_SIDE_PAST), run, 2 * radius,
                           face.length + 2 * _SIDE_PAST, item=item.id)  # fmt: skip
+    if copy.host is not None:  # turned as the rod (the tube) it is on is made (5.8): its foot on the same surface
+        side = chain.seamed(side, (copy.host[0], copy.host[1]), item=item.id)
     op = "subtract" if face.outward else "intersect"
     tool = chain.boolean(_id(item.id, k, "on_side"), op, [prism, side], item=item.id)
     chain.add_box(Box(lo, hi, item.id, k))
