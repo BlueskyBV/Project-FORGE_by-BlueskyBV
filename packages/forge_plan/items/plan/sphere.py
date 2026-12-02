@@ -314,6 +314,10 @@ class Sphere(BodyPlan):
                                  Frame(w, seam, (u[1] * seam[2] - u[2] * seam[1], u[2] * seam[0] - u[0] * seam[2],
                                                  u[0] * seam[1] - u[1] * seam[0]), u))  # fmt: skip
             ball = chain.step(f"{made}.up", "transform", transform_params(turn), item=item.id, inputs=(made,))
+            # What stands on it is cut by its ball turned alike, and its hollow's inner ball (forge_plan.seams): a
+            # fuzz's dome on a ball standing in a tube's bore, its foot cut by a ball made about z, its union with
+            # the part made no solid (V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-fifth part).
+            chain.seams[(item.id, k)] = turn
         if whole or _choice(item, "portion") != "upper_half":
             return ball, (w[0] - r, w[1] - r, w[2] - r), (w[0] + r, w[1] + r, w[2] + r)
         wide = {a: 2 * r for a in "xyz" if a != axis_of(u)}

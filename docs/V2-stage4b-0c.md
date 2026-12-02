@@ -5533,6 +5533,79 @@ each designed when it is reached:
    part 312's items written, its turned post's edges not offered rounded
    early).
    `.github/test_seconds.txt`: the new files estimated.
+56. *A tube's joint judged round its foot; what stands by a foot, a
+   foot's rim, a joint on a ball, a hole's rim on a ball, copies joined
+   side by side, and a tube over nothing, asked about or said; a dome on a
+   ball in a bore, a sealed hollow kept through a rounding, a ball's
+   standing feature sunk (designed and built 3 December 2026).* The broad
+   fuzz again (seeds 4800 to 5999, built and graded: 1200 parts) found
+   twelve parts accepted and not built as the spec has them, one of them
+   any tube on a face, its joint rounded. The judge's oracle rounded a
+   tube's joint round the box round its foot, its kind giving none of its
+   own: round its outside now, as a rod's
+   (`forge_checks.items.oracle.tube`; a tube 10.62 across on a block's
+   face, its joint rounded 0.4 mm, failed; on a block's top, the judge
+   stopped). A hole right through
+   a ball, a boss made after it beside its mouth, its rim bevelled last:
+   OpenCascade's bevel made an invalid solid; what is on a ball's surface
+   or a cone's side within a rounding (a bevel) of a cut's rim there is
+   asked about as on a flat face, each held as the cap within its reach of
+   its point (`_curved_rim`), and so within a rounding of a joint there,
+   or under its foot (`_curved_joint`: a slot under a boss's foot on a
+   ball, its joint rounded 0.4 mm, held 0.015 mm loosely). Two blocks 1.8
+   mm apart on a block's side, their joint bevelled: their sides on one
+   line ran on into each other as one edge; Forge doesn't round such a
+   joint yet (UNABLE, `joints_joined`), nor, beside the fifty-fourth
+   part's boxes, the far rims of rods overlapping so (four rods in a small
+   circle on a dome's flat face, bevelled: `copies_joined`, any body
+   now). A dome on a ball standing in a tube's bore made no solid with the
+   part: the ball is made with its poles along its way out, and what
+   stands on it is cut by its ball turned alike now (`chain.seams`, as its
+   hollow's inner ball is); and a dome there whose foot (following the
+   ball's curve back past its point) reached the bore's wall was refused
+   by the judge's placement alone: the solver counts that foot now
+   (`_foot_sag`). A hole in a tube's bore under a tab's foot, the bore's
+   rims bevelled: OpenCascade's chamfer rebuilt the solid from the shell
+   it rounded and left out the hollow the tab sealed; the hollows a
+   rounding loses are put back as they were
+   (`forge_occ.make._voids_kept`). A rod on a block's side as thick as the block is high,
+   the block on a rod's end: its side lay along that end's face, a line
+   on which the part meets itself: asked how far clear of it, as against
+   a hollow's wall (`_against_its_foot`). A tube on a cone's top, its bore
+   wider than the top, met it nowhere: asked, as a body that doesn't meet
+   its face (`SolveKind.bore_reach`). A tube on a post's side by its foot,
+   the post's joint bevelled: the bevel runs up the post's side into it:
+   asked, as what is by a foot on the face it stands on (`_joint_sides`).
+   A cone on a rib's end, overhanging it to one side, its rims rounded:
+   the rim round its foot runs off the end partway, an edge ending at the
+   end's edge; and past it all round, leaving its foot at a slant, the
+   round runs in over the foot further than its size: Forge doesn't round
+   either yet (UNABLE, `rim_runs_off`); a rod there, rising square, is
+   rounded where the round keeps clear of the rib's end, and asked about
+   where it doesn't. And a boss or a post on a whole ball nothing is cut
+   into has a second construction: its prism carried to the ball's centre
+   plane, joined without the ball's subtraction (5.3), the same solid.
+   One part is left as OpenCascade refuses it (UNABLE when run: seed 5965,
+   a post on a narrow cone's side 10 degrees off a frame axis, its union
+   warned; a post at 30 degrees, or a cone half again as wide, is built).
+   Of seeds 0 to 499, none is asked anything otherwise (the generator is as
+   it was).
+   Tests: `tests/test_v2_spec_footedges.py` (a rod along the end a block
+   stands on, said; a thinner one built; a tube over a cone's top, said; a
+   tube by a post's foot, its joint bevelled, said; the post taller,
+   built; a cone's foot's rim off a rib's end, partway and all round,
+   UNABLE; its top rim, built; a rod's, built, and rounded more than keeps
+   clear, said; a slot under a boss's foot on a ball, said; clear of it,
+   built); `test_v2_plan_ballinbore.py` (a dome on a ball in a tube's
+   bore, built and judged; its foot in the bore's wall, said by the solver
+   and the judge alike); `test_v2_plan_sealedvoid.py` (a hole sealed under
+   a tab in a tube's bore, the bore's rims bevelled: two shells, built and
+   judged); `test_v2_spec_curvedmouths.py` (a hole's rim bevelled on a
+   ball, a boss made after it within the bevel, said; clear of it, built);
+   `test_v2_plan_rimrounds.py` (two blocks side by side, their joint
+   bevelled, UNABLE; two rods so, rounded, built); `test_v2_plan_alternatives.py`
+   (a boss and a post on a ball, sunk: the same solid).
+   `.github/test_seconds.txt`: the new files estimated.
 
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),

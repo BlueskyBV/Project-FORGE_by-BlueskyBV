@@ -210,6 +210,11 @@ class SolveKind:
         """What of a profiled body meets the face it stands on."""
         return None
 
+    def bore_reach(self, item: Item) -> float:
+        """How far its bore reaches round its axis at its foot (a tube's: its inner radius), where nothing of it meets
+        the face it stands on; 0 for none."""
+        return 0.0
+
     def rises_square(self, item: Item) -> bool:
         """Whether its side rises square from its foot's rim (a rod's, a box's), lying along a wall it is as wide as;
         not a ball's or a cone's, leaving it there."""

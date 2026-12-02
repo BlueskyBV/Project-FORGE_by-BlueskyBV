@@ -370,9 +370,10 @@ an angle round it.
 - In a tube's bore (or a hollow's inside) the wall rises round what stands
   there from its point, where a rod's side falls away: what stands on it,
   or is cut into its ball's or cone's surface, keeps clear of that wall
-  (its box as it stands, a cut's mouth from where its farthest reach meets
-  the surface out to its point, all within the bore), or is asked about
-  (revision 28, step 4's forty-seventh part).
+  (its box as it stands, its foot following the ball's or the cone's curve
+  back past its point with it, a cut's mouth from where its farthest reach
+  meets the surface out to its point, all within the bore), or is asked
+  about (revision 28, step 4's forty-seventh and fifty-sixth parts).
 - What stands there has its foot carried into the rod: it has no base,
   nor edges round one. Its `bottom` edges are asked about (its joint is
   meant), or said where it has no joint to round (an extrusion's, a

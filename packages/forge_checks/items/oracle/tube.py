@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -9,7 +10,12 @@ from forge_spec.draft import Item
 
 from forge_checks import rounds
 from forge_checks.csg import Minus, Node
-from forge_checks.items.oracle._shapes import _mm, _rim_chains, rod_node
+from forge_checks.items.oracle._shapes import (
+    _mm,
+    _rim_chains,
+    rod_node,
+    round_footprint,
+)
 from forge_checks.items.oracle.protocol import OracleKind
 from forge_checks.place import (
     Copy,
@@ -58,6 +64,12 @@ class Tube(OracleKind):
             _mm(target.get("outer_diameter")) / 2,
             _mm(target.get("length")),
         ), []
+
+    def footprint_chain(self, item: Item, copy: Copy, corners: Mapping[frozenset[str], tuple[str, float]]) -> rounds.Chain:
+        """The corner round its foot (edges.md, "joint"): round its outside, as a rod's (its bore isn't a side). It was
+        a box's, round the box round it: a fuzz's tube on a block's face, its joint rounded 0.4 mm, was built with the
+        round the definitions give and failed (V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-sixth part)."""
+        return round_footprint(copy, _mm(item.get("outer_diameter")) / 2, rounds.Line2((-1.0, 0.0)))
 
 
 ENTRY = Tube()

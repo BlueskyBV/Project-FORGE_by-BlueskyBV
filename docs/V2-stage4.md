@@ -615,7 +615,15 @@ generated part 3's boss, so sunk, left the union an open shell), the
 least material under the footprint (`least_material_under`, the face's
 own depth model) more than `c`, and no cut's box meeting `E`. The feature's
 box, which later proofs read, is its own: the sunk part is within `P`
-already. Round a side, and a round-ended tab, not yet offered.
+already. Round a side, and a round-ended tab, not yet offered. On a
+whole ball's surface, its section carried to the plane through the ball's
+centre (its first construction's prism) joined without the ball's
+subtraction, where the ball is not hollowed and nothing has been cut into
+it so far: the ball is convex, so what of the prism is behind its surface
+is all ball (V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-sixth
+part: offered where the subtraction's coincident spherical faces might
+be refused). Not on a dome (the plane through its centre square to the
+item's axis runs out of its flat face), nor on a cone's side, yet.
 
 ### 5.4 A dome cut instead of kept
 
@@ -819,6 +827,13 @@ said now (`cut_rounding_limit`: no more than the hole's depth less how far
 the side falls away under its mouth's edges), as are 2 more rims rounded
 as much as their walls are high there or more, built with the round
 running down past them.
+A ball or a dome standing round a side, in a tube's bore or on a ball or a
+cone is made with its poles along its way out (its seam a half-circle
+from pole to pole, crossed once by what it stands on); what stands on its
+surface is cut by its ball turned alike (`chain.seams`), as its hollow's
+inner ball is: a dome on a ball standing in a tube's bore, off its pole,
+its foot cut by a ball made about z, made no solid with the part
+(V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-sixth part).
 
 ### 5.9 A ball's bevel turned round its axis
 

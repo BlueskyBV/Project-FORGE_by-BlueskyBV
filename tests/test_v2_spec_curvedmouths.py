@@ -1,7 +1,7 @@
 """V2: a cut's mouth on a ball's surface or a cone's side under what stands there, made before it, and a hole right
 through a whole ball or a cone's side coming out under what stands on it across (V2-stage4b-0c.md 3.5, revision 28,
 step 4's fifty-fifth part; placement._check_curved_mouths, _check_whole_ball_exit, _cone_far_exit;
-forge_plan.tools._eighth).
+forge_plan.tools._eighth; forge_spec.items.checks._common._curved_rim).
 
 A cut on a ball's surface or a cone's side is cut from the plane touching it at
 its point, flush with it there only: round its mouth it takes what stands
@@ -14,7 +14,9 @@ across it only, and the sliver is built and judged. A hole beside a boss on a
 cone's side crashed the planner, the boss's construction with its round tools
 turned writing two steps of one name. And a hole right through a whole ball or
 a cone's side, coming out under a boss across it, was built ending in it, or
-its depth unjudged: asked, as on any face across.
+its depth unjudged: asked, as on any face across. And a hole's rim on a ball,
+bevelled, a boss made after it within the bevel's band: OpenCascade's bevel
+made an invalid solid; asked, as on a flat face.
 """
 
 from __future__ import annotations
@@ -96,7 +98,23 @@ CASES: dict[str, tuple[Any, str | None]] = {
         "h copy 1 goes right through b's side and comes out across it under o copy 1"),
     "clear of it, lower": (
         lambda b: [_cone(b), _boss(b, "side", angle=0.0), _holes(b, "side", through=True, z=2.0, angle=180.0)], None),
+    "a hole's rim bevelled on a ball, a boss made after it within the bevel (a fuzz's)": (
+        lambda b: _bevelled_rim(b, 356.9), "o copy 1 on b's surface is within 0.7 mm of the rim of h copy 1, which c "
+                                           "bevels 0.7 mm: the bevel, made after it, would run into it"),
+    "the boss clear of it": (lambda b: _bevelled_rim(b, 330.0), None),
 }
+
+
+def _bevelled_rim(b: Any, boss_at: float) -> list[dict[str, Any]]:
+    """A ball 33.91 across, a hole 1.94 across right through it at latitude 42.4, 11.2 degrees round, its rim bevelled
+    0.7 mm, and a boss 7.75 across and 5.81 high at latitude 48.7, ``boss_at`` degrees round (a fuzz's: 356.9)."""
+    ball = {**_ball(b), "diameter": assumed("across", 33.91)}
+    hole = {**_holes(b, "surface", through=True, latitude=42.4, angle=11.2), "diameter": assumed("across", 1.94)}
+    bevel = {"id": "c", "kind": "chamfer", "words": cite(b, "holes"), "size": assumed("so", 0.7),
+             "edges": {"of": "h", "which": "top"}}  # fmt: skip
+    boss = {**_boss(b, "surface", latitude=48.7, angle=boss_at), "diameter": assumed("across", 7.75),
+            "height": assumed("high", 5.81)}  # fmt: skip
+    return [ball, hole, bevel, boss]
 
 
 def _report(make: Any) -> Any:

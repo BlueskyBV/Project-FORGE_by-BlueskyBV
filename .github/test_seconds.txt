@@ -1,4 +1,4 @@
-# Each test file's seconds on a runner (tests mode, run 46537993659, 1 Dec 2026; test_v2_eval_reference.py split since, its halves, test_v2_plan_curvedslot.py, test_v2_plan_curvedrib.py, test_v2_plan_curvedbody.py, test_v2_plan_curvedrounding.py, test_v2_plan_wholerounding.py, test_v2_plan_curvedtube.py, test_v2_plan_curvedball.py, test_v2_eval_pairfinds.py, test_v2_plan_curvedextrusion.py, test_v2_plan_curvedrevolution.py, test_v2_plan_curvedhollow.py, test_v2_plan_curvedcone.py, test_v2_plan_curveddome.py, test_v2_plan_curvedslope.py, test_v2_plan_curvedflare.py, test_v2_plan_curvedsurface.py, test_v2_plan_curvedsides.py, test_v2_plan_curvedinside.py, test_v2_plan_curvedbore.py, test_v2_plan_roundfloorupto.py, test_v2_plan_tabendfloor.py, test_v2_spec_rim_roundings.py, test_v2_spec_buried.py, test_v2_plan_seamcleared.py, test_v2_plan_overlapcuts.py, test_v2_spec_walls.py, test_v2_spec_comingout.py, test_v2_plan_rimrounds.py, test_v2_plan_ballbevel.py, test_v2_spec_ballcopies.py, test_v2_plan_movedcuts.py, test_v2_spec_curvedmouths.py and test_v2_spec_standingsevers.py as estimated): .github/test_shard.py splits by them.
+# Each test file's seconds on a runner (tests mode, run 46537993659, 1 Dec 2026; test_v2_eval_reference.py split since, its halves, test_v2_plan_curvedslot.py, test_v2_plan_curvedrib.py, test_v2_plan_curvedbody.py, test_v2_plan_curvedrounding.py, test_v2_plan_wholerounding.py, test_v2_plan_curvedtube.py, test_v2_plan_curvedball.py, test_v2_eval_pairfinds.py, test_v2_plan_curvedextrusion.py, test_v2_plan_curvedrevolution.py, test_v2_plan_curvedhollow.py, test_v2_plan_curvedcone.py, test_v2_plan_curveddome.py, test_v2_plan_curvedslope.py, test_v2_plan_curvedflare.py, test_v2_plan_curvedsurface.py, test_v2_plan_curvedsides.py, test_v2_plan_curvedinside.py, test_v2_plan_curvedbore.py, test_v2_plan_roundfloorupto.py, test_v2_plan_tabendfloor.py, test_v2_spec_rim_roundings.py, test_v2_spec_buried.py, test_v2_plan_seamcleared.py, test_v2_plan_overlapcuts.py, test_v2_spec_walls.py, test_v2_spec_comingout.py, test_v2_plan_rimrounds.py, test_v2_plan_ballbevel.py, test_v2_spec_ballcopies.py, test_v2_plan_movedcuts.py, test_v2_spec_curvedmouths.py, test_v2_spec_standingsevers.py, test_v2_spec_footedges.py, test_v2_plan_ballinbore.py and test_v2_plan_sealedvoid.py as estimated): .github/test_shard.py splits by them.
 0 tests/test_ci_shares.py
 10 tests/test_claude_runs.py
 53 tests/test_cli_design.py
@@ -93,6 +93,7 @@
 48 tests/test_v2_plan_at.py
 20 tests/test_v2_plan_ballbevel.py
 22 tests/test_v2_plan_ballfar.py
+20 tests/test_v2_plan_ballinbore.py
 172 tests/test_v2_plan_ballpocket.py
 193 tests/test_v2_plan_ballsurface.py
 49 tests/test_v2_plan_ballthrough.py
@@ -158,6 +159,7 @@
 20 tests/test_v2_plan_roundoutlined.py
 31 tests/test_v2_plan_roundpocket.py
 33 tests/test_v2_plan_roundsides.py
+15 tests/test_v2_plan_sealedvoid.py
 60 tests/test_v2_plan_seamcleared.py
 94 tests/test_v2_plan_second.py
 16 tests/test_v2_plan_side_rows.py
@@ -198,6 +200,7 @@
 0 tests/test_v2_spec_ends.py
 0 tests/test_v2_spec_faceaxes.py
 3 tests/test_v2_spec_fifth_run.py
+30 tests/test_v2_spec_footedges.py
 75 tests/test_v2_spec_fourth_run.py
 0 tests/test_v2_spec_frames.py
 5 tests/test_v2_spec_guide.py

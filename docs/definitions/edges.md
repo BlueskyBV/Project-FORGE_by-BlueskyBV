@@ -89,8 +89,11 @@ position or by number.
   asked: further apart, or a smaller rounding. Round a side, so on the side
   unrolled flat (which keeps how far apart things on it are), its ends'
   edges too, and a round-ended tab's end's where its half meets the tab's
-  flat sides. The face's edge a mouth lies along (a pocket flush with it: a
-  step) is no rim's: the round stops there.
+  flat sides. On a ball's surface or a cone's side, each held as the
+  circle within its reach of its point: on a ball, the arc between the two;
+  on a cone, the chord between their points less their reaches (V2-stage4b-0c.md
+  3.5, revision 28, step 4's fifty-sixth part). The face's edge a mouth lies
+  along (a pocket flush with it: a step) is no rim's: the round stops there.
 - A hollowed body's edges bordering a face its shell leaves open are
   rounded after the hollow, round the rim (frame.md, "The order"). Where
   one meets there an edge not bordering it, rounded before the hollow (a
@@ -191,4 +194,9 @@ of the foot, it would be run into: you are asked, further apart or a
 smaller rounding. So too a cut made into another face coming out on this
 one there (a hole right through: its fifty-third part), and round a side,
 the side unrolled flat, as a cut's rim round it is (its fifty-fourth
-part).
+part). Copies of a box (a block's, a post's) overlapping side by side on
+one face, a side of each on one line with the other's and running on into
+it out from under any other copy, have one edge there, past the stretch
+each copy's joint means: Forge doesn't round such a joint yet (UNABLE; its
+fifty-sixth part); copies whose sides only cross, or round feet, keep
+their own.

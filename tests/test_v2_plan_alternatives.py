@@ -160,6 +160,25 @@ class EveryAlternativeMakesTheSameSolid(unittest.TestCase):
                 self.assertEqual(found.applying({}, "h"), [0, 1, 2])
             self.assertGreaterEqual(self.check(name, found), 1)
 
+    def test_standing_on_a_ball_sunk(self) -> None:
+        """Sunk into a whole ball (5.3), not cut by it: a boss and a post on its surface, the same solid (V2-stage4b-0c.md
+        3.5, revision 28, step 4's fifty-sixth part)."""
+        ball = item("b", "sphere", diameter=a(20), portion={"choose": "whole", "from": SAY})
+        boss = item("o", "boss", diameter=a(4), height=a(3), on=on("b", "surface"),
+                    place={"latitude": a(40, "deg"), "angle": a(30, "deg")})  # fmt: skip
+        post = item("p", "post", length=a(3), width=a(2), height=a(3), on=on("b", "surface"),
+                    place={"latitude": a(-20, "deg"), "angle": a(200, "deg")})  # fmt: skip
+        from forge_spec.checks import check_draft
+        from forge_spec.lock import lock
+        from test_v2_plan import BRIEF
+        from v2_drafts import draft
+
+        found = plan(lock(check_draft(BRIEF, draft("part", [ball, boss, post]), strict=False), BRIEF, by="draft",
+                          strict=False))  # fmt: skip
+        for key in ("o", "p"):
+            self.assertEqual([c.name for c in found.planned(key).constructions], ["flush", "sunk"])
+        self.assertEqual(self.check("a boss and a post on a ball", found), 2)
+
     def test_vertical_edges_rounded_early(self) -> None:
         block = item("box", "block", length=a(40), width=a(10), height=a(8))
         for kind, size in (

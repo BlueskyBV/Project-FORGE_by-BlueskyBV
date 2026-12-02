@@ -573,7 +573,7 @@ def standing_tool(
     if isinstance(face, SideFace):
         return _round_side(chain, item, copy, face)
     if isinstance(face, BallFace):
-        return _on_ball(chain, ctx, item, copy, face)
+        return _on_ball(chain, ctx, item, copy, face, sink)
     if isinstance(face, ConeFace):
         return _on_cone(chain, ctx, item, copy, face)
     if copy.direction is not None:  # leaning on its face (1b's second move)
@@ -610,9 +610,11 @@ def sink_box(
     made so far has a box meeting ``E``. A foot round a side, or a
     round-ended tab, is not offered.
     """
+    face = ctx.face(copy)
+    if isinstance(face, (BallFace, ConeFace)):
+        return _curved_sink(chain, item, copy, face)
     if copy.frame is not None:  # on a turned item's face: built as its definition makes it, then moved (moved.py)
         return None
-    face = ctx.face(copy)
     if not isinstance(face, FlatFace) or copy.host is None or copy.direction is not None:
         return None
     if not PLAN[item.kind].sinkable(item):
@@ -645,7 +647,24 @@ def sink_box(
     return region
 
 
-def _on_ball(chain: Chain, ctx: Context, item: Item, copy: Instance, face: BallFace) -> str:
+def _curved_sink(chain: Chain, item: Item, copy: Instance, face: BallFace | ConeFace) -> tuple[Vec, Vec] | None:
+    """On a ball's surface (5.3; V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-sixth part): its section carried
+    to the plane through the ball's centre, not less the ball. A whole ball, not hollowed, that nothing has been cut
+    into, holds all of it behind the surface (convex: what of its section is in it is all ball), so the part with it
+    joined is the same, and its foot, made so, has no face along the ball's to meet the ball's as two (coincident
+    surfaces, which OpenCascade's union warned of on a cone's side). On a cone's side, not offered. The ball's box,
+    else None."""
+    if copy.host is None or not isinstance(face, BallFace) or face.dome or face.inner > 0.0:
+        return None
+    if not PLAN[item.kind].sinkable(item):
+        return None
+    host = next((b for b in chain.added if (b.item, b.copy) == (copy.host[0], copy.host[1])), None)
+    if host is None or any(host.meets(b) for b in chain.cut):
+        return None
+    return host.lo, host.hi
+
+
+def _on_ball(chain: Chain, ctx: Context, item: Item, copy: Instance, face: BallFace, sink: bool = False) -> str:
     """A boss or a post on a ball's or a dome's surface (item 3b's second step), as at its pole: its section from the
     plane through the ball's centre out to its height, less the ball (it is joined to it), its foot following its
     curve. The ball it is cut by is the one the part has, seen as from where the item is placed before it is moved
@@ -662,6 +681,11 @@ def _on_ball(chain: Chain, ctx: Context, item: Item, copy: Instance, face: BallF
         # A round section turned an eighth about its own axis: a rod along an axis has its seam where the ball's runs.
         turned = Rigid.turn_about(copy.origin, copy.normal, 0.7071067811865476, 0.7071067811865476)
         prism = chain.step(_eighth(chain, prism), "transform", transform_params(turned), item=item.id, inputs=(prism,))
+    if sink and _curved_sink(chain, item, ctx.placed(item, copy), face) is not None:
+        # Its section carried into the ball, all ball there (5.3): not less the ball.
+        chain.add_box(Box(lo, hi, item.id, k))
+        chain.carried.add((item.id, k))
+        return prism
     ball = chain.sphere(_id(item.id, k, "ball"), face.centre, 2 * face.radius, item=item.id)
     if copy.host is not None:  # turned as the ball it is on is made (forge_plan.seams): its foot on the same surface
         ball = chain.seamed(ball, (copy.host[0], copy.host[1]), item=item.id)

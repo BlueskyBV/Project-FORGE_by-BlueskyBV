@@ -10,7 +10,10 @@ now: round that edge too, or leave one of them. Where another rounding rounds
 it, the first made would round both: UNABLE, for now (V2-gaps.md, 4). A
 rounding of every edge, or of the top edges with the vertical ones, open at
 the top, runs on round the rim as it should, and is built; a bevel made before
-ends in a corner the round stops at.
+ends in a corner the round stops at. Copies of a box overlapping on one face,
+their far faces' edges rounded, or their joint where they stand side by side,
+a side of each on one line with the other's, run on into each other: UNABLE,
+for now (V2-gaps.md, 5); rods overlapping so keep each their own joint.
 """
 
 from __future__ import annotations
@@ -72,7 +75,27 @@ CASES: dict[str, tuple[Any, str | None]] = {
                            "diameter": assumed("across", 3.0)}}}}, _round(b, "top")],
         "Forge doesn't yet round or bevel the edges round the far face of copies that overlap, as b's copies 1 and 2 "
         "do"),
+    # Revision 28, step 4's fifty-fifth part: their joint, side by side, a side of each on one line (a fuzz's).
+    "two blocks 1.8 mm apart on its side, their joint bevelled": (
+        lambda b: _side_by_side(b, True),
+        "Forge doesn't yet round or bevel the joint of copies that overlap side by side, as c's copies 1 and 2 do"),
+    "two rods overlapping there, their joint rounded": (lambda b: _side_by_side(b, False), None),
 }
+
+
+def _side_by_side(b: Any, boxes: bool) -> list[dict[str, Any]]:
+    """Two blocks 8.05 by 9.83 (or rods 6 across) 1.8 mm (3 mm) apart on the block's +x side, their joint bevelled
+    0.4 mm (rounded 0.4 mm)."""
+    middle = {"centred": {"assumed": "middle"}}
+    row = {"row": {"count": {"count": 2, "from": SO}, "axis": {"choose": "u", "from": SO},
+                   "pitch": assumed("apart", 1.8 if boxes else 3.0)}}  # fmt: skip
+    sizes = ({"length": assumed("long", 8.05), "width": assumed("wide", 9.83), "height": assumed("high", 3.58)} if boxes
+             else {"diameter": assumed("across", 6.0), "length": assumed("long", 3.58)})  # fmt: skip
+    copies = {"id": "c", "kind": "block" if boxes else "cylinder", "words": cite(b, "block"), **sizes,
+              "on": {"item": "b", "face": "+x"}, "place": {"u": middle, "v": middle, "pattern": row}}  # fmt: skip
+    joint = {"id": "f", "kind": "chamfer" if boxes else "fillet", "words": cite(b, "bevelled" if boxes else "rounded"),
+             ("size" if boxes else "radius"): assumed("so", 0.4), "edges": {"of": "c", "which": "joint", "where_meets": "b"}}  # fmt: skip
+    return [_block(b), copies, joint]
 
 
 def _dome_rim(b: Any, bevel: bool) -> list[dict[str, Any]]:

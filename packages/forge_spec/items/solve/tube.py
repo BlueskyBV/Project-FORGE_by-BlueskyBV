@@ -57,6 +57,9 @@ class Tube(SolveKind):
     ) -> tuple[Part, ...]:
         return (disc(_size(item, "outer_diameter") / 2),)
 
+    def bore_reach(self, item: Item) -> float:
+        return _size(item, "inner_diameter") / 2
+
     def stand(self, item: Item, base: Vec, up: str, axes: tuple[str, str], key: tuple[str, int], layout: Layout,
               host: str | None, joined: str) -> tuple[Vec, Vec, str, dict[str, str]]:  # fmt: skip
         length = _length_of(item, "length") or _size(item, "height")

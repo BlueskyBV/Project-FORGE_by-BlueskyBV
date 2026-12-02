@@ -1238,8 +1238,11 @@ def _check_fits(item: Item, face: FlatFace, positions: Sequence[tuple[float, flo
         rise = _walls(face)
         foot = footing if footing is not None else parts
         within = (entry.widest(item, layout, face.axes, rise) if rise > 0.0 else None) or foot
+        bore = entry.bore_reach(item)
         for n, (p1, p2) in enumerate(positions):
-            if not face.meets(foot, (p1, p2)):
+            if not face.meets(foot, (p1, p2)) or (bore > 0.0 and _farthest_of(face, (p1, p2)) < bore - EPS):
+                # Its bore over all the face (a tube wider than a cone's top it stands on: a fuzz's, built apart
+                # from it: V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-sixth part) meets it nowhere either.
                 layout.problem("question", at,
                                f"{item.id} copy {first + n + 1} doesn't meet the {face.name} face it stands on"
                                + _measured_from(face), blamed([0, 1], placed=True))  # fmt: skip
@@ -1296,6 +1299,17 @@ def _check_fits(item: Item, face: FlatFace, positions: Sequence[tuple[float, flo
             return
 
 
+def _farthest_of(face: FlatFace, at_: tuple[float, float]) -> float:
+    """How far the face's farthest point is from ``at_`` (in its axes, about its centre)."""
+    if face.shape in ("disc", "annulus"):
+        return fs.hypot(*at_) + face.half[0]
+    if face.shape == "rect":
+        return max(fs.hypot(s1 * face.half[0] - at_[0], s2 * face.half[1] - at_[1]) for s1 in (-1, 1) for s2 in (-1, 1))
+    assert face.profile is not None
+    return max(fs.hypot(q.at(k / 16)[0] - at_[0], q.at(k / 16)[1] - at_[1]) for q in face.profile.pieces
+               for k in range(17))  # fmt: skip
+
+
 def _walls(face: FlatFace) -> float:
     """How high walls rise round a face's edges, which what stands on it lies within (frame.md): a pocket's floor's,
     its depth; a hollow's inside's, across the hollow (to its open side, if it has one); 0 for none."""
@@ -1325,6 +1339,49 @@ def _against_a_wall(item: Item, face: FlatFace, parts: Sequence[Part], at_: tupl
                    + ("should it be smaller, or the face wider?" if all_round else
                       "how far clear of the wall should it stand?"), values)  # fmt: skip
     return True
+
+
+def _against_its_foot(item: Item, face: FlatFace, host: tuple[str, int, str], positions: Sequence[tuple[float, float]],
+                      layout: Layout, at: str, first: int) -> None:  # fmt: skip
+    """Something round standing on a side of what stands on a face (a block on a rod's end), touching that side's edge
+    along its foot from within, where the face below runs on past the side: it would lie against that face along a
+    line, on which the part meets itself, as against a hollow's wall (:func:`_against_a_wall`; a fuzz's rod as thick
+    as the block whose side it stood on was high, its side along the rod's end the block stood on, built with that
+    end's face where the spec has none: V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-sixth part). Asked how far
+    clear of it. A flat side flush with it joins it."""
+    entry = SOLVE[item.kind]
+    stands = layout.instances.get(host[0], [])
+    owner = stands[host[1]] if host[1] < len(stands) else None
+    if not entry.solid or entry.cut or owner is None or owner.host is None or owner.local is not None \
+            or owner.direction is not None or face.local is not None:  # fmt: skip
+        return
+    below = layout.faces.get(owner.host[:2], {}).get(owner.host[2])
+    if not isinstance(below, FlatFace) or below.local is not None:
+        return
+    ways = [sum(w[k] * owner.normal[k] for k in range(3)) for w in (face.frame.u, face.frame.v)]
+    j = next((m for m in (0, 1) if abs(abs(ways[m]) - 1.0) <= EPS), None)
+    if j is None:
+        return
+    foot = -face.half[j] if ways[j] > 0.0 else face.half[j]  # its edge along the face below, along j
+    parts = [q for q in _covered(item, layout, face) if q.disc]
+    for n, (p1, p2) in enumerate(positions):
+        for part in parts:
+            centre = (part.centre[0] + p1, part.centre[1] + p2)
+            if abs(abs(centre[j] - foot) - part.half[0]) > EPS or (centre[j] - foot) * foot > 0.0:
+                continue  # not touching that edge from within
+            touch = [centre[0], centre[1]]
+            touch[j] = foot
+            probe = face.frame.at(touch[0], touch[1], 10 * EPS)  # just out from the side, on the face below
+            if not below.holds((disc(EPS),), below.frame.on(probe)):
+                continue  # the face below doesn't run on past the side there
+            values = [*_item_values(item, *_outline_fields(item, face.axes, j)), *_place_values(item, face.axes[j]),
+                      *layout.values_of(face.axis_sources[j])]  # fmt: skip
+            layout.problem("question", at,
+                           f"{item.id} copy {first + n + 1} touches the edge of face {face.name} of {host[0]} along its "
+                           f"foot, where {owner.host[0]}'s {owner.host[2]} face runs on past it: it would lie against "
+                           "that face along a line, where the part would meet itself. How far clear of it should it "
+                           "stand?", values)  # fmt: skip
+            return
 
 
 def _check_severs(item: Item, face: FlatFace, host: tuple[str, int, str], parts: Sequence[Part],
@@ -1561,6 +1618,7 @@ def _flat_instances(item: Item, face: FlatFace, host: tuple[str, int, str], host
         return []
     positions = found
     _check_fits(item, face, positions, layout, at, first)
+    _against_its_foot(item, face, host, positions, layout, at, first)
     parts = _covered(item, layout, face)
     entry = SOLVE[item.kind]
     if (
@@ -5953,12 +6011,43 @@ def _stands_into_bore_wall(item: Item, placed: Sequence[Instance], layout: Layou
         kept = inst.local if inst.local is not None and inst.frame is not None else inst
         if inst.host is None or kept.lo is None or kept.hi is None:
             continue
-        corners = [(c[0], c[1], c[2]) for c in itertools.product(*zip(kept.lo, kept.hi, strict=True))]
+        lo, hi = list(kept.lo), list(kept.hi)
+        up = _direction_of(kept.normal)
+        sag = _foot_sag(item, inst, layout)
+        if up is not None and sag > 0.0:  # its foot, following the curve back past its point (as the judge has it)
+            k = "xyz".index(up[1])
+            if up[0] == "+":
+                lo[k] -= sag
+            else:
+                hi[k] += sag
+        corners = [(c[0], c[1], c[2]) for c in itertools.product(*zip(lo, hi, strict=True))]
         if inst.frame is not None and inst.local is not None:
             corners = [inst.frame.point(c) for c in corners]
         if _into_bore_wall(item, inst.host, [(c, 0.0) for c in corners], layout, at, values):
             return True
     return False
+
+
+def _foot_sag(item: Item, inst: Instance, layout: Layout) -> float:
+    """How far the foot of what stands on a ball's surface or a cone's side follows the curve back past its point,
+    out of what it stands on: on a ball, to its curve under the foot's farthest reach; on a cone, twice as far as the
+    side falls away under it, at its narrowest under the foot (place.md; forge_checks.place._curve_sag). A dome on a
+    ball standing in a tube's bore, its foot's rim there in the bore's wall, was asked about by the judge alone
+    (V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-fifth part)."""
+    face = layout.faces.get(inst.host[:2], {}).get(inst.host[2]) if inst.host is not None else None
+    if not isinstance(face, (BallFace, ConeFace)):
+        return 0.0
+    across = _reach_there(item, inst, face, layout)
+    if isinstance(face, BallFace):
+        r = face.radius
+        return r - math.sqrt(max(r * r - across * across, 0.0))
+    axis = face.axis
+    axes = inst.face_axes or (face.reference[0], axis)
+    half = bbox(_standing_outline(curved_named(item, axes, axis), layout, axes))[1]
+    frame, lc = face.frame, face.lean[0]
+    along = sum((inst.origin[k] - frame.origin[k]) * frame.n[k] for k in range(3)) - face.length / 2
+    narrowest = min(face.radius_at(along - half * lc), face.radius_at(along + half * lc))
+    return 2 * cone_sag(face, narrowest, across)
 
 
 def _ball_under(item: Item, face: BallFace, layout: Layout) -> float:

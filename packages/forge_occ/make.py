@@ -26,7 +26,7 @@ from OCP.Message import Message_Gravity
 from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
 from OCP.TopAbs import TopAbs_FACE, TopAbs_IN, TopAbs_ON, TopAbs_OUT
 from OCP.TopExp import TopExp
-from OCP.TopoDS import TopoDS, TopoDS_Compound
+from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Solid
 
 from .errors import BooleanFlagError, OccError, OperationError
 from .geom import Vector, vec
@@ -38,6 +38,7 @@ from .occt import (
     is_valid,
     loosest_tolerance,
     shape_list,
+    shells,
     solids,
     tightened,
 )
@@ -342,8 +343,33 @@ def round_edges(
             if not bevel:
                 new.extend(maker.NewFaces(contour))
         return Rounded(
-            maker.Shape(), History(maker), tuple(rounded), tuple(new), tuple(each_size)
+            _voids_kept(shape, maker.Shape()), History(maker), tuple(rounded), tuple(new), tuple(each_size)
         )
+
+
+def _voids_kept(before: Any, after: Any) -> Any:
+    """``after``, a rounding of ``before``, with the hollows sealed in ``before`` (its inner shells) that it lost put
+    back as they were. OpenCascade's fillet and chamfer builders rebuild the solid from the shell they round, and at
+    times leave out the solid's other shells: a fuzz's hole in a tube's bore under a tab, sealed by its foot, was lost
+    when the bore's rims were bevelled (V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-sixth part). A rounding
+    rounds the outside (the edges it is asked for are on it, or within a cut open to it), so a sealed hollow is the
+    one it had."""
+    from OCP.BRepClass3d import BRepClass3d
+
+    old, new = solids(before), solids(after)
+    if len(old) != 1 or len(new) != 1:
+        return after
+    outer = BRepClass3d.OuterShell_s(TopoDS.Solid(old[0]))
+    kept = shells(new[0])
+    lost = [s for s in shells(old[0]) if not s.IsSame(outer) and not any(s.IsSame(k) for k in kept)]
+    if not lost or any(any(f.IsSame(g) for g in faces(after)) for s in lost for f in faces(s)):
+        return after  # none lost, or its faces kept in another shell: rounded with the rest
+    builder = BRep_Builder()
+    made = TopoDS_Solid()
+    builder.MakeSolid(made)
+    for shell in [*kept, *lost]:
+        builder.Add(made, shell)
+    return made
 
 
 @dataclass(frozen=True)
