@@ -331,9 +331,9 @@ an angle round it.
   that face's own axes, `u` and `v`, as on a turned item's faces. Copies
   round the side stand as at different frame axes, so a far face's own `u`
   is the part's y on one and its x on another: what runs along it there (a
-  slot's or a rib's `along`, a tab's `thickness_along`) is UNABLE for now
-  (V2-gaps.md); along `v`, the side's axis on every copy, it is built
-  (V2-stage4b-0c.md 3.5, revision 28, step 4's sixtieth part).
+  slot's or a rib's `along`, a tab's `thickness_along`) runs along each
+  copy's face's own `u` (V2-stage4b-0c.md 3.5, revision 28, step 4's
+  sixtieth and sixty-second parts).
 - Its far face and its flat sides take things (a lug's cross hole): its
   sides are its box's, from its point out (its height is measured from
   it), so they lie wholly clear of the side where its foot follows the

@@ -17,7 +17,14 @@ from forge_spec.placement import Instance
 from forge_spec.schema import DIRECTIONS
 
 from forge_plan.errors import GapError, PlanError
-from forge_plan.items.plan._edges import Queries, _choice, _count, _mm, circle_where
+from forge_plan.items.plan._edges import (
+    Queries,
+    _choice,
+    _count,
+    _mm,
+    _runs,
+    circle_where,
+)
 from forge_plan.items.plan._families import StandingPlan
 from forge_plan.items.plan._tools import (
     _SIDE_PAST,
@@ -67,7 +74,7 @@ def _round_tab(chain: Chain, item: Item, copy: Instance, halves: Mapping[str, fl
     axis), so no face of the box lies on or touches one of the stadium's.
     """
     k, w, u = copy.index, copy.origin, copy.normal
-    thin = _choice(item, "thickness_along")
+    thin = _runs(item, "thickness_along", _axes(copy))
     if thin is None:
         raise PlanError("a tab says which way its thickness runs", item=item.id)
     wide = next(a for a in halves if a != thin)
@@ -132,7 +139,7 @@ def _turned_round_tab(chain: Chain, item: Item, copy: Instance, axes: tuple[str,
     if chain.early.get(item.id):
         raise PlanError("a rounding of a turned item's edges is made early", item=item.id)
     k, w, u = copy.index, copy.origin, copy.normal
-    thin = _choice(item, "thickness_along")
+    thin = _runs(item, "thickness_along", axes)
     if thin is None:
         raise PlanError("a tab says which way its thickness runs", item=item.id)
     wide = next(a for a in halves if a != thin)
@@ -195,7 +202,7 @@ def _round_tab_edges(chain: Chain, queries: Queries, target: Item, copy: Instanc
                         "no construction rounds them and stops there", item=target.id)  # fmt: skip
     key = (target.id, copy.index)
     names = chain.names_of(target.id, copy.index)
-    thin = _choice(target, "thickness_along")
+    thin = _runs(target, "thickness_along", copy.face_axes)
     assert thin is not None
     width, thickness, long = (
         _mm(target, "width"),
@@ -225,7 +232,7 @@ class Tab(StandingPlan):
         self, item: Item, axes: tuple[str, str]
     ) -> tuple[dict[str, float], float]:
         a1, a2 = axes
-        thin = _choice(item, "thickness_along") or a2
+        thin = _runs(item, "thickness_along", axes) or a2
         wide = a1 if thin == a2 else a2
         return {thin: _mm(item, "thickness") / 2, wide: _mm(item, "width") / 2}, _mm(
             item, "length"

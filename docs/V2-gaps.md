@@ -116,7 +116,6 @@ Stages are as the plan names them: 4b.0c's and 4b.0d's items and 4b.1 to
 | Where | What Forge can't do yet | Closed in |
 |---|---|---|
 | `forge_spec/placement.py:_pattern_offsets` (2) | More than one copy at each position of a pattern; more copies of one item than a bound (section 9) | 4b.4 (patterns as items); the bound: section 9 |
-| `forge_spec/placement.py:_runs_alike` (1) | What runs along a face's own axis (a slot's or a rib's along, a tab's thickness along) on copies of a face facing different ways, where that axis is the part's y on one copy and its x on another (the ends of pegs round a rod's side or in a tube's bore, along their u): every program after the solver reads an item as placed on its first copy (a fuzz's tab there crashed the solver, and a slot along it was built across the copies past the first: V2-stage4b-0c.md 3.5, revision 28, step 4's sixtieth part); along an axis they share (their v, the side's axis) it is built | 4b.4 (patterns as items: each copy as placed on its own face) |
 
 ## 7. Building
 

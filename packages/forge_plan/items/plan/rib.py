@@ -11,8 +11,9 @@ from typing import TYPE_CHECKING
 
 from forge_spec.draft import Item
 
+from forge_plan.items.plan._edges import _runs
 from forge_plan.items.plan._families import StandingPlan
-from forge_plan.items.plan._tools import _choice, _mm
+from forge_plan.items.plan._tools import _mm
 
 if TYPE_CHECKING:
     pass
@@ -30,7 +31,7 @@ class Rib(StandingPlan):
         self, item: Item, axes: tuple[str, str]
     ) -> tuple[dict[str, float], float]:
         a1, a2 = axes
-        run = _choice(item, "along") or a1
+        run = _runs(item, "along", axes) or a1
         other = a2 if run == a1 else a1
         return {run: _mm(item, "length") / 2, other: _mm(item, "thickness") / 2}, _mm(
             item, "height"

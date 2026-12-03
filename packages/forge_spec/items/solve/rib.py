@@ -19,6 +19,7 @@ from forge_spec.items.solve._common import (
     _size,
     box_edges,
     in_box,
+    runs_along,
 )
 from forge_spec.items.solve.protocol import SolveKind
 
@@ -43,7 +44,7 @@ class Rib(SolveKind):
     ) -> tuple[str, ...]:
         if k is None or axes is None:
             return ("length", "thickness")
-        along = _choice_of(item, "along") == axes[k]
+        along = runs_along(item, "along", axes) == axes[k]
         return ("length",) if along else ("thickness",)
 
     def outline(
@@ -66,7 +67,7 @@ class Rib(SolveKind):
     def stand(self, item: Item, base: Vec, up: str, axes: tuple[str, str], key: tuple[str, int], layout: Layout,
               host: str | None, joined: str) -> tuple[Vec, Vec, str, dict[str, str]]:  # fmt: skip
         a1, a2 = axes
-        along = _choice_of(item, "along") or a1
+        along = runs_along(item, "along", axes) or a1
         other = a2 if along == a1 else a1
         sizes = {along: _size(item, "length"), other: _size(item, "thickness")}
         lo, hi = _bounds_box(base, up, sizes, _size(item, "height"))

@@ -9,7 +9,7 @@ from forge_numeric import scalar as fs
 
 from forge_spec.draft import Item, Place
 from forge_spec.geometry import EPS, FlatFace, Vec
-from forge_spec.items.solve._common import _turn, degrees
+from forge_spec.items.solve._common import _turn, degrees, runs_along
 from forge_spec.items.views._common import (
     _AXES,
     _choice,
@@ -36,7 +36,7 @@ class Tab(ViewKind):
 
     def box_fields(self, item: Item, a1: str, a2: str, up: int) -> dict[int, str]:
         i = "xyz".index
-        thin = _choice(item, "thickness_along") or a2
+        thin = runs_along(item, "thickness_along", (a1, a2)) or a2
         wide = a1 if thin == a2 else a2
         return {i(thin): "thickness", i(wide): "width", up: "length"}
 
@@ -107,7 +107,7 @@ def _turned_side(d: _Drawing, canvas: _Canvas, copy: Instance, up: int, r: float
     assert isinstance(place, Place) and place.turn is not None and isinstance(host, FlatFace)
     c, s = _turn(degrees(place.turn))
     a1, a2 = host.axes
-    thin = _choice(item, "thickness_along") or a2
+    thin = runs_along(item, "thickness_along", (a1, a2)) or a2
     t = _length(item, "thickness") / 2
     across = canvas.u if canvas.v == up else canvas.v  # the view's way in the face's plane
     # Its own thickness and width ways, turned, along the view's way across.

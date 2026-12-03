@@ -6,7 +6,8 @@ from typing import TYPE_CHECKING
 
 from forge_spec.draft import Item
 from forge_spec.geometry import Vec
-from forge_spec.items.views._common import _choice, box_anchor, box_body, box_inside
+from forge_spec.items.solve._common import runs_along
+from forge_spec.items.views._common import box_anchor, box_body, box_inside
 from forge_spec.items.views.protocol import ViewKind
 from forge_spec.placement import Instance, Layout
 
@@ -28,7 +29,7 @@ class Rib(ViewKind):
 
     def box_fields(self, item: Item, a1: str, a2: str, up: int) -> dict[int, str]:
         i = "xyz".index
-        along = _choice(item, "along") or a1
+        along = runs_along(item, "along", (a1, a2)) or a1
         other = a2 if along == a1 else a1
         return {i(along): "length", i(other): "thickness", up: "height"}
 

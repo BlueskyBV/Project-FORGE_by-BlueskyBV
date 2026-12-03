@@ -26,6 +26,7 @@ from forge_spec.items.solve._common import (
     _with,
     box_edges,
     in_box,
+    runs_along,
 )
 from forge_spec.items.solve.protocol import SolveKind
 from forge_spec.problems import pointer
@@ -39,7 +40,7 @@ def _tab(item: Item, base: Vec, up: str, axes: tuple[str, str], key: tuple[str, 
          layout: Layout) -> tuple[Vec, Vec]:  # fmt: skip
     """A tab's bounds and faces; a round end rounds two corners of its flat faces."""
     a1, a2 = axes
-    thin = _choice_of(item, "thickness_along") or a2
+    thin = runs_along(item, "thickness_along", axes) or a2
     wide = a1 if thin == a2 else a2
     thickness, width, length = (
         _size(item, "thickness"),
@@ -107,7 +108,7 @@ class Tab(SolveKind):
             return ("thickness", "width")
         return (
             ("thickness",)
-            if _choice_of(item, "thickness_along") == axes[k]
+            if runs_along(item, "thickness_along", axes) == axes[k]
             else ("width",)
         )
 

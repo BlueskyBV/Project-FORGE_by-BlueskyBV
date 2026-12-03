@@ -32,12 +32,13 @@ class Slot(CompileKind):
 
     def checks(self, c: CompileContext, item: Item) -> None:
         width, length = _mm(item.get("width")), _mm(item.get("length"))
-        along = c._choice_value(item, "along")
-        assert along is not None, "a slot runs along an axis"
+        assert c._choice_value(item, "along") is not None, "a slot runs along an axis"
         round_ends = c._choice_value(item, "ends") == "round"
         c.size(item, width / 2)
         for copy in c.copies(item):
             assert copy.span is not None
+            along = c._choice_for(item, "along", copy)  # on each copy's face (copies facing different ways)
+            assert along is not None
             if _runs_round(c, item, copy):  # round a side, running round it: as a rectangular pocket there is
                 from forge_checks.items.compile.pocket import _round_checks
 
@@ -107,7 +108,7 @@ class Slot(CompileKind):
 
             return _round_sides(c, item, copy, axis)
         if copy.span is not None and copy.axes is None:  # a keyway: its square ends along the side's axis
-            if axis != c._choice_value(item, "along") or c._choice_value(item, "ends") == "round":
+            if axis != c._choice_for(item, "along", copy) or c._choice_value(item, "ends") == "round":
                 return None
             a, across = _keyway_ways(c, item, copy)
             half, other = _mm(item.get("length")) / 2, _mm(item.get("width")) / 2
@@ -123,7 +124,7 @@ class Slot(CompileKind):
         across = _v(
             c.along(copy, (copy.axes[1] if axis == copy.axes[0] else copy.axes[0]))
         )
-        along = c._choice_value(item, "along")
+        along = c._choice_for(item, "along", copy)
         half = _mm(item.get("length" if axis == along else "width")) / 2
         other = _mm(item.get("width" if axis == along else "length")) / 2
         if axis != along and c._choice_value(item, "ends") == "round":
@@ -146,7 +147,7 @@ class Slot(CompileKind):
         n = _v(copy.direction)
         if c._choice_value(item, "ends") != "round":
             return None
-        along = c._choice_value(item, "along")
+        along = c._choice_for(item, "along", copy)
         width, length = _mm(item.get("width")), _mm(item.get("length"))
         if axis != along and length - width >= _STRAIGHT:
             return None
@@ -164,7 +165,7 @@ class Slot(CompileKind):
         if _runs_round(c, item, copy):  # running round a side: along its axis, between its walls facing along it
             walls = self.sides(c, item, copy, axis)
             return Middle(*walls) if walls is not None else None
-        if copy.axes is not None or axis != c._choice_value(item, "along"):
+        if copy.axes is not None or axis != c._choice_for(item, "along", copy):
             return super().centre_ref(c, item, copy, axis)
         ends = self.round_ends(c, item, copy, axis)
         if ends is not None:
@@ -176,7 +177,7 @@ class Slot(CompileKind):
         if _runs_round(c, item, copy):  # running round a side: along its axis, its wall facing that way
             walls = self.sides(c, item, copy, axis)
             return None if walls is None else walls[0] if sign > 0 else walls[1]
-        if copy.axes is not None or axis != c._choice_value(item, "along"):
+        if copy.axes is not None or axis != c._choice_for(item, "along", copy):
             return super().edge_ref(c, item, copy, axis, sign)
         ends = self.round_ends(c, item, copy, axis)
         if ends is not None:
@@ -226,7 +227,7 @@ def _runs_round(c: CompileContext, item: Item, copy: Copy) -> bool:
     if copy.axes is not None or copy.span is None or copy.host is None:
         return False
     side = c.placed.face(copy.host)
-    return isinstance(side, RoundSide) and c._choice_value(item, "along") != side.axis
+    return isinstance(side, RoundSide) and c._choice_for(item, "along", copy) != side.axis
 
 
 def _near_wall(c: CompileContext, copy: Copy, way: np.ndarray, at: float, across: np.ndarray, half: float,
@@ -261,7 +262,7 @@ def _keyway_wall(c: CompileContext, item: Item, copy: Copy) -> Plane | None:
 
 def _keyway_ways(c: CompileContext, item: Item, copy: Copy) -> tuple[np.ndarray, np.ndarray]:
     """A keyway's way along the side's axis, and its way across, round the side, square to that and its way out."""
-    a = _v(c.along(copy, str(c._choice_value(item, "along"))))
+    a = _v(c.along(copy, str(c._choice_for(item, "along", copy))))
     return a, np.cross(a, _v(copy.direction))
 
 

@@ -214,7 +214,7 @@
 0 tests/test_v2_spec_hollow_walls.py
 1 tests/test_v2_spec_lean.py
 17 tests/test_v2_spec_limits.py
-35 tests/test_v2_spec_lostcopies.py
+70 tests/test_v2_spec_lostcopies.py
 3 tests/test_v2_spec_outline.py
 0 tests/test_v2_spec_partspec.py
 13 tests/test_v2_spec_placement.py

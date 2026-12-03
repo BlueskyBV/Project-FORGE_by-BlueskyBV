@@ -5845,6 +5845,26 @@ each designed when it is reached:
    `docs/definitions/place.md` and `frame.md` say the sixtieth part's.
    Tests: `tests/test_v2_checks_sidedomes.py`, `test_v2_plan_ballpoled.py`,
    `test_v2_plan_borewidened.py` (new).
+62. *What runs along a face's own axis on copies of a face facing different
+   ways built (designed and built 3 December 2026).* The sixtieth part made
+   what runs along a face's own axis (a slot's or a rib's along, a tab's
+   thickness along) UNABLE on copies of a face facing different ways where
+   that axis is the part's y on one copy and its x on another (the ends of
+   pegs round a rod's side, or in a tube's bore, along their u), every
+   program after the solver reading an item as placed on its first copy.
+   Kept as the face's own now where the copies name it otherwise
+   (`placement._runs_kept`), it is read on each copy's face as that face's
+   first or second axis: by the solver as it stands each copy and holds
+   its outline (`runs_along`), the planner as it makes each copy's tool and
+   finds its edges (`_runs`), the views, and the judge's measures of a
+   slot (`CompileContext._choice_for`; its oracle read each copy's own
+   already). Slots, round-ended and square-ended tabs and ribs along u on
+   pegs round a rod and in a tube's bore, at frame angles and off them,
+   their rims and edges rounded, are built and pass. The register's row is
+   closed.
+   Of seeds 0 to 499, none is asked anything otherwise, and the solver
+   places them as before.
+   Tests: `tests/test_v2_spec_lostcopies.py` (built and judged).
 
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),

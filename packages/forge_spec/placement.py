@@ -3602,10 +3602,7 @@ def solve(spec: PartSpec) -> Layout:
         if entry.cut and item.get("start") is not None and not _cut_starts(item, layout, at):
             layout.unplaced.add(item.id)
             continue
-        placed = as_placed(item, _upright(hosts[0][1]), layout)
-        if not _runs_alike(item, placed, on, hosts, layout, at):
-            layout.unplaced.add(item.id)
-            continue
+        placed = _runs_kept(item, as_placed(item, _upright(hosts[0][1]), layout), hosts, layout)
         layout.items[item.id] = placed
         made = _place_on_hosts(item, placed, on, hosts, layout, at)
         if made and entry.cut and (item.get("second") is not None or item.get("start") is not None):
@@ -3743,29 +3740,21 @@ def as_placed(item: Item, face: Face, layout: Layout) -> Item:
     return replace(item, fields=fields)
 
 
-def _runs_alike(item: Item, placed: Item, on: On, hosts: list[tuple[int, Face]], layout: Layout, at: str) -> bool:
-    """What an item runs along, named by a face's own axis (a slot's or a rib's along, a tab's thickness along), is
-    the same axis of the part, as placed, on every copy of the face it is on: every program after the solver reads it
-    so (:func:`as_placed`, its first copy's). Copies of a face facing different ways (the ends of pegs round a rod's
-    side, or in a tube's bore) can have a face's own u the part's y on one and its x on another; a fuzz's tab there
-    crashed the solver, and a slot along it was built across the copies past the first (V2-stage4b-0c.md 3.5, revision
-    28, step 4's sixtieth part). UNABLE there, for now (V2-gaps.md); along an axis they share (their v, the side's
-    axis), as placed."""
+def _runs_kept(item: Item, placed: Item, hosts: list[tuple[int, Face]], layout: Layout) -> Item:
+    """The item as placed (:func:`as_placed`, on its face's first copy), what it runs along named by a face's own axis
+    (a slot's or a rib's along, a tab's thickness along) kept so where that is another axis of the part on another
+    copy of the face: copies of a face facing different ways (the ends of pegs round a rod's side, or in a tube's
+    bore) can have a face's own u the part's y on one and its x on another. Every program after the solver reads it
+    on each copy's face as that face's first or second axis (``runs_along``): a fuzz's tab there, its thickness along
+    u, crashed the solver, made with its thickness along the second rod's end's normal, and a slot along it was built
+    across the rods past the first (V2-stage4b-0c.md 3.5, revision 28, step 4's sixtieth and sixty-first parts)."""
+    kept = dict(placed.fields)
     for name in _RUNS:
         first = _choice_of(placed, name)
-        if first is None:
-            continue
-        for index, face in hosts[1:]:
-            other = _choice_of(as_placed(item, _upright(face), layout), name)
-            if other == first:
-                continue
-            layout.issue("unable", at + pointer(name),
-                         f"{item.id}'s {name}, {_choice_of(item, name)}, is the part's {first} on {on.item} copy "
-                         f"{hosts[0][0] + 1}'s {on.face} face and its {other} on copy {index + 1}'s, the copies facing "
-                         "different ways: Forge builds what runs along a face's own axis on such copies only along "
-                         "an axis of the part they share, for now")  # fmt: skip
-            return False
-    return True
+        if first is not None and any(_choice_of(as_placed(item, _upright(face), layout), name) != first
+                                     for _, face in hosts[1:]):  # fmt: skip
+            kept[name] = item.fields[name]
+    return placed if kept == placed.fields else replace(placed, fields=kept)
 
 
 def _turn_provenance(face: FlatFace, layout: Layout) -> Provenance:

@@ -130,6 +130,15 @@ def _choice(item: Item, name: str) -> str | None:
     return value.value if isinstance(value, Choice) else None
 
 
+def _runs(item: Item, name: str, axes: tuple[str, str] | None) -> str | None:
+    """What an item runs along on a face whose axes are ``axes`` (``forge_spec``'s ``runs_along``: a face's own ``u``
+    or ``v``, kept so where copies of its face name it otherwise each, is the face's first or second)."""
+    value = _choice(item, name)
+    if axes is None:
+        return value
+    return axes[0] if value == "u" else axes[1] if value == "v" else value
+
+
 def circle_where(centre: Vec, axis: Vec, radius: float) -> dict[str, Any]:
     spread = [radius * math.sqrt(max(1.0 - a * a, 0.0)) for a in axis]
     lo = [centre[i] - spread[i] for i in range(3)]

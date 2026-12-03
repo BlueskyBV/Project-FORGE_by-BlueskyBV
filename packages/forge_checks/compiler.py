@@ -2238,6 +2238,17 @@ class _Compiler:
         self._count_of(item, "count", count.n, copies, "count")
 
     # Choices and faces -------------------------------------------------
+    def _choice_for(self, item: Item, name: str, copy: Copy) -> str | None:
+        """A choice; an axis of a copy's face named by the face's own u or v, as the frame names it on that copy's face:
+        copies of a face facing different ways name it otherwise each (the ends of pegs round a rod's side, the part's
+        y on one and its x on another: V2-stage4b-0c.md 3.5, revision 28, step 4's sixty-first part)."""
+        value = item.get(name)
+        if not isinstance(value, Choice):
+            return None
+        if value.value in ("u", "v") and copy.axes is not None:
+            return in_axes(value.value, copy.axes)
+        return value.value
+
     def _choice_value(self, item: Item, name: str) -> str | None:
         """A choice; an axis of its face named by the face's own u or v, as the frame names it there."""
         value = item.get(name)

@@ -12,7 +12,13 @@ from forge_spec.geometry import (
     rect,
     slot_outline,
 )
-from forge_spec.items.solve._common import _choice_of, _item_values, _oriented, _size
+from forge_spec.items.solve._common import (
+    _choice_of,
+    _item_values,
+    _oriented,
+    _size,
+    runs_along,
+)
 from forge_spec.items.solve.protocol import SolveKind
 from forge_spec.problems import pointer
 
@@ -39,14 +45,14 @@ class Slot(SolveKind):
     ) -> tuple[str, ...]:
         if k is None or axes is None:
             return ("length", "width")
-        along = _choice_of(item, "along") == axes[k]
+        along = runs_along(item, "along", axes) == axes[k]
         return ("length",) if along else ("width",)
 
     def outline(
         self, item: Item, layout: Layout, axes: tuple[str, str]
     ) -> tuple[Part, ...]:
         length, width = _size(item, "length"), _size(item, "width")
-        along_first = _choice_of(item, "along") == axes[0]
+        along_first = runs_along(item, "along", axes) == axes[0]
         if _choice_of(item, "ends") != "round" or length < width:
             return (
                 rect(

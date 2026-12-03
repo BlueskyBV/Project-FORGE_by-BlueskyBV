@@ -156,6 +156,14 @@ def _choice_of(item: Item, name: str) -> str | None:
     return value.value if isinstance(value, Choice) else None
 
 
+def runs_along(item: Item, name: str, axes: tuple[str, str]) -> str | None:
+    """What an item runs along (a slot's or a rib's ``along``, a tab's ``thickness_along``) on a face whose axes are
+    ``axes``, by the part's names: a face's own ``u`` or ``v``, kept so where copies of the face it is on name it
+    otherwise each (the ends of pegs round a rod's side: placement._runs_kept), is the face's first or second."""
+    value = _choice_of(item, name)
+    return axes[0] if value == "u" else axes[1] if value == "v" else value
+
+
 def _count_of(item: Item) -> int | None:
     value = item.get("count")
     return value.n if isinstance(value, Count) else None
@@ -306,8 +314,9 @@ def _with(face: Face, **changes: object) -> Face:
 def _oriented(
     axes: tuple[str, str], along: str | None, long: float, short: float
 ) -> tuple[float, float]:
-    """A long and a short half size in a face's two axes: the long along ``along``."""
-    return (long, short) if along == axes[0] else (short, long)
+    """A long and a short half size in a face's two axes: the long along ``along`` (a face's own ``u``, its first:
+    :func:`runs_along`)."""
+    return (long, short) if along in (axes[0], "u") else (short, long)
 
 
 #: How a profiled body's flat ends are made: given its outline, a point at (u, v, height), the faces to fill, its

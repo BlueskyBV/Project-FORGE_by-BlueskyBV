@@ -28,7 +28,7 @@ from forge_spec.outline import Line, Shape
 from forge_spec.placement import Instance
 
 from forge_plan.errors import PlanError
-from forge_plan.items.plan._edges import _choice, _mm
+from forge_plan.items.plan._edges import _choice, _mm, _runs
 from forge_plan.items.plan._families import CutPlan
 from forge_plan.items.plan._tools import (
     _cut_depth,
@@ -69,7 +69,7 @@ def _slot(
 ) -> str:
     k, w = copy.index, copy.origin
     long, wide = _mm(item, "length"), _mm(item, "width")
-    first = _choice(item, "along") == face.axes[0]
+    first = _runs(item, "along", face.axes) == face.axes[0]
     round_ends = _choice(item, "ends") == "round"
     _, parts = ENTRY.outline_of(item, face)
     depth = _cut_depth(item, face, parts, copy)
@@ -262,7 +262,7 @@ class Slot(CutPlan):
         self, item: Item, face: FlatFace
     ) -> tuple[tuple[float, float], tuple[Part, ...]]:
         long, wide = _mm(item, "length"), _mm(item, "width")
-        first = _choice(item, "along") == face.axes[0]
+        first = _runs(item, "along", face.axes) == face.axes[0]
         if _choice(item, "ends") == "round":
             parts = slot_outline(long, wide, along_first=first)
         else:

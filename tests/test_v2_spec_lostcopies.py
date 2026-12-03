@@ -1,6 +1,6 @@
 """V2: a copy on another, what is all within one round body standing round it, and what runs along a face's own axis on
-copies of a face facing different ways (V2-stage4b-0c.md 3.5, revision 28, step 4's sixtieth part;
-placement._check_hidden, placement._runs_alike).
+copies of a face facing different ways (V2-stage4b-0c.md 3.5, revision 28, step 4's sixtieth and sixty-second parts;
+placement._check_hidden, placement._runs_kept).
 
 The fifty-eighth part asked about what stands on a face all within the
 others standing there, among three or more, named by all of them. The
@@ -19,7 +19,10 @@ round-ended tab on the ends of rods standing round a tube's bore, its
 thickness along the ends' own u: on one rod's end u is the part's y, on the
 next its x, and everything after the solver reads the tab as placed on the
 first. A slot along it so was built across the rods past the first. UNABLE
-there, for now (V2-gaps.md); along their v, the side's axis, as placed.
+there at first; kept u as placed now, each copy's face's first axis to every
+program after the solver, and the judge's measures of a slot so (the
+sixty-second part): built and judged. Along their v, the side's axis on
+each, it is named so.
 Holes off the middle of such ends, along their u and v, are placed so, and
 were measured along the first's u on the rest: held by where their faces
 are, as the oracle builds them, as a turned copy's place is.
@@ -125,19 +128,13 @@ def _holes_off(b: Any) -> dict[str, Any]:
             "place": {"u": {"offset": assumed("off", 2.0)}, "v": {"offset": assumed("off", -1.0)}}}  # fmt: skip
 
 
-def _unalike(name: str) -> str:
-    return (f"s's {name}, u, is the part's y on p copy 1's +end face and its x on copy 2's, the copies facing "
-            "different ways: Forge builds what runs along a face's own axis on such copies only along an axis of the "
-            "part they share, for now")  # fmt: skip
-
-
 #: Each part, and what is said of it, or None where it is built and judged.
 ALIKE: dict[str, tuple[Any, str | None]] = {
     "a round-ended tab on the ends of pegs in a tube's bore, its thickness along u (a fuzz's)": (
-        lambda b: [*_pegs(b, "tube", 30.0), _on_ends(b, "tab", "u")], _unalike("thickness_along")),
-    "a slot along u, pegs round a rod": (lambda b: [*_pegs(b, "rod", 30.0), _on_ends(b, "slot", "u")],
-                                         _unalike("along")),
-    "a rib along u, at frame angles": (lambda b: [*_pegs(b, "rod", 0.0), _on_ends(b, "rib", "u")], _unalike("along")),
+        lambda b: [*_pegs(b, "tube", 30.0), _on_ends(b, "tab", "u")], None),
+    "a slot along u, pegs round a rod": (lambda b: [*_pegs(b, "rod", 30.0), _on_ends(b, "slot", "u")], None),
+    "at frame angles": (lambda b: [*_pegs(b, "rod", 0.0), _on_ends(b, "slot", "u")], None),
+    "a rib along u, at frame angles": (lambda b: [*_pegs(b, "rod", 0.0), _on_ends(b, "rib", "u")], None),
     "the tab's thickness along v": (lambda b: [*_pegs(b, "tube", 30.0), _on_ends(b, "tab", "v")], None),
     "the slot along v": (lambda b: [*_pegs(b, "rod", 30.0), _on_ends(b, "slot", "v")], None),
     # Placed along each end's own u and v, and measured so (the judge measured the copies past the first along the
@@ -170,6 +167,17 @@ class Said(unittest.TestCase):
             with self.subTest(name):
                 found = [(p.kind, p.message) for p in _report(make).problems]
                 self.assertEqual(found, [] if said is None else [("unable", said)])
+
+    def test_kept_as_the_face_s_own(self) -> None:
+        """What runs along u on copies of a face naming it otherwise each is kept u as placed, each copy's face's first
+        axis to every program after the solver (placement._runs_kept); along v, the side's axis on each, named so."""
+        from forge_spec.placement import solve
+
+        for way, kept in (("u", "u"), ("v", "z")):
+            with self.subTest(way):
+                report = _report(lambda b, w=way: [*_pegs(b, "rod", 30.0), _on_ends(b, "slot", w)])
+                layout = solve(report.spec)
+                self.assertEqual(layout.items["s"].get("along").value, kept)
 
 
 @needs_occ
