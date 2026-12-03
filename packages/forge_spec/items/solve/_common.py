@@ -75,7 +75,8 @@ def in_box(copy: Instance, p: Vec) -> bool:
 def in_rod(copy: Instance, p: Vec, length: float, outer: float, inner: float = 0.0, top: float | None = None) -> bool:
     """Whether a point lies strictly inside a copy of a round body along its way up from its base's centre: ``outer``
     its radius there, tapering to ``top`` at its far end (a cone's), as long as ``length``; a ring's wall outside
-    ``inner`` (a tube's)."""
+    ``inner`` (a tube's); a solid one's along its axis too (V2-stage4b-0c.md 3.5, revision 28, step 4's
+    fifty-seventh part: a post on a dome's flat face within a rod standing round it, its middle on the rod's axis)."""
     o, n = copy.origin, copy.normal
     d = (p[0] - o[0], p[1] - o[1], p[2] - o[2])
     t = d[0] * n[0] + d[1] * n[1] + d[2] * n[2]
@@ -84,7 +85,7 @@ def in_rod(copy: Instance, p: Vec, length: float, outer: float, inner: float = 0
     radial = fs.hypot(d[0] - t * n[0], d[1] - t * n[1], d[2] - t * n[2])
     if top is not None:
         outer += (top - outer) * t / length
-    return inner + EPS < radial < outer - EPS
+    return (inner <= 0.0 or inner + EPS < radial) and radial < outer - EPS
 
 
 def box_edges(which: str, up: str, bottom: bool) -> list[tuple[str, str]]:

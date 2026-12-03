@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
+from typing import Any
 
 from forge_ir.v2 import DocumentV2
 from forge_spec.checks import SpecReport
@@ -400,6 +401,74 @@ def _rounding(ctx: Context, item: Item, part: str | None) -> Construction:
     return Construction("on_the_part", "4.7", write)
 
 
+def _in_two(ctx: Context, item: Item, part: str | None) -> Construction | None:
+    """A joint's rounding made in two (5.10): round the foot first, then under where it hangs over the edge of a round
+    face (a rod's end's rim, a tube's bore's), the corner below its underside; None where not offered. Where it
+    hangs over none, it doesn't apply."""
+    from forge_spec.placement import _covered
+
+    edges = item.get("edges")
+    if not isinstance(edges, EdgeSet) or edges.which != "joint" or part is not None:
+        return None
+    bevel = PLAN[item.kind].bevel
+    value = item.get("size" if bevel else "radius")
+    if not isinstance(value, Value):
+        return None
+    mm = value.made_in("mm")
+    items = {i.id: i for i in ctx.spec.items}
+
+    def over(standing: Item, host: str) -> bool:
+        for copy in ctx.layout.instances.get(standing.id, []):
+            face = ctx.face(copy) if copy.host is not None and copy.host[0] == host else None
+            if isinstance(face, FlatFace) and face.shape != "rect" and copy.local is None:
+                foot = _covered(standing, ctx.layout, face)
+                if foot and not face.holds(foot, face.frame.on(copy.origin)):
+                    return True
+        return False
+
+    target, meets = items.get(edges.of), items.get(edges.where_meets or "")
+    if target is None or meets is None or not (over(target, meets.id) or over(meets, target.id)):
+        return None  # it hangs over no round face's edge
+
+    def found(chain: Chain) -> tuple[dict[str, Any], dict[tuple[str, int], frozenset[frozenset[str]]],
+                                     list[dict[str, Any]]]:  # fmt: skip
+        under: list[dict[str, Any]] = []
+        reference, named = edge_reference(chain, item, items=items, copies=ctx.layout.instances,
+                                          shells=ctx.layout.shells, part=part, faces=ctx.layout.faces,
+                                          layout=ctx.layout, under=under)  # fmt: skip
+        return reference, named, under
+
+    def applies(chain: Chain) -> bool:
+        if chain.head is None:
+            return False
+        try:
+            return bool(found(chain)[2])
+        except PlanError:
+            return False
+
+    def write(chain: Chain) -> None:
+        if chain.head is None:
+            raise PlanError("a rounding before any body", item=item.id)
+        reference, named, under = found(chain)
+        if not under:
+            raise PlanError("it hangs over no round face's edge", item=item.id)
+        op, name = ("chamfer", "distance") if bevel else ("fillet", "radius")
+        steps = []
+        for suffix, queries in (("", reference["queries"]), (".under", under)):
+            step = chain.step(f"{chain.planning}.{op}{suffix}", op,
+                              {name: length(mm), "edges": {**reference, "queries": queries}},
+                              item=item.id, inputs=(chain.head,))  # fmt: skip
+            chain.head = step
+            steps.append(step)
+        for key, pairs in named.items():
+            chain.rounded.setdefault(key, []).append(Done(steps[0], bevel, mm, pairs, rounding=item.id))
+        for query in (*reference["queries"], *under):
+            lo, hi = query["where"]["within"]
+            chain.note(Box((lo[0], lo[1], lo[2]), (hi[0], hi[1], hi[2]), item.id, -1))
+
+    return Construction("in_two", "5.10", write, applies)
+
+
 def _early(ctx: Context, item: Item, part: str | None) -> Construction | None:
     """A rounding of a box-like item's vertical edges made early, on its own tool before it is joined (5.5); None where not offered."""
     edges = item.get("edges")
@@ -665,7 +734,7 @@ def _constructions(
         return _item_constructions(ctx, item)
     if entry.rounding:
         turned = _turned_bevel(ctx, item, part)
-        others = (_early(ctx, item, part), _regions(ctx, item, part))
+        others = (_early(ctx, item, part), _regions(ctx, item, part), _in_two(ctx, item, part))
         return (*([turned] if turned is not None else []), _rounding(ctx, item, part),
                 *(c for c in others if c is not None))  # fmt: skip
     if entry.hollows:

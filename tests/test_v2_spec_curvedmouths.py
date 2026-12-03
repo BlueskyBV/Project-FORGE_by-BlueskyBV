@@ -16,7 +16,10 @@ turned writing two steps of one name. And a hole right through a whole ball or
 a cone's side, coming out under a boss across it, was built ending in it, or
 its depth unjudged: asked, as on any face across. And a hole's rim on a ball,
 bevelled, a boss made after it within the bevel's band: OpenCascade's bevel
-made an invalid solid; asked, as on a flat face.
+made an invalid solid; asked, as on a flat face. So is a hole up through a dome
+from its flat face coming out by a hole's rim on its surface, rounded
+(OpenCascade's round made an invalid solid: the fifty-seventh part;
+placement.curved_exits).
 """
 
 from __future__ import annotations
@@ -102,7 +105,33 @@ CASES: dict[str, tuple[Any, str | None]] = {
         lambda b: _bevelled_rim(b, 356.9), "o copy 1 on b's surface is within 0.7 mm of the rim of h copy 1, which c "
                                            "bevels 0.7 mm: the bevel, made after it, would run into it"),
     "the boss clear of it": (lambda b: _bevelled_rim(b, 330.0), None),
+    "a hole up through a dome from its flat face, coming out by a hole's rim rounded (a fuzz's)": (
+        lambda b: _rounded_by_exit(b, 1.1), "g copy 1 coming out on b's surface is within 0.4 mm of the rim of h copy "
+                                            "1, which f rounds 0.4 mm: the rounding, made after it, would run into it"),
+    "coming out further from it": (lambda b: _rounded_by_exit(b, -1.1), None),
+    "right through a ball, coming out by a hole's rim rounded across it": (
+        lambda b: [_ball(b), _holes(b, "surface", latitude=-62.0, angle=336.8), _rounded(b, "h", 0.5),
+                   {**_holes(b, "surface", through=True, latitude=69.9, angle=156.8), "id": "g"}],
+        "g copy 1 coming out on b's surface is within 0.5 mm of the rim of h copy 1"),
 }
+
+
+def _rounded(b: Any, of: str, radius: float) -> dict[str, Any]:
+    return {"id": "f", "kind": "fillet", "words": cite(b, "holes"), "radius": assumed("so", radius),
+            "edges": {"of": of, "which": "top"}}  # fmt: skip
+
+
+def _rounded_by_exit(b: Any, v: float) -> list[dict[str, Any]]:
+    """A dome 13.02 across, a hole 2.6 across and 1.3 deep on its surface at latitude 59.7, 45.4 degrees round, its
+    rim rounded 0.4 mm, and a hole as wide through everything from its flat face ``v`` off its centre (a fuzz's:
+    1.1)."""
+    dome = {**_ball(b), "diameter": assumed("across", 13.02), "portion": {"choose": "upper_half", "from": SO}}
+    hole = {**_holes(b, "surface", latitude=59.7, angle=45.4), "diameter": assumed("across", 2.6),
+            "depth": assumed("deep", 1.3)}  # fmt: skip
+    up = {"id": "g", "kind": "hole", "words": cite(b, "holes"), "diameter": assumed("across", 2.6),
+          "depth": {"through_all": True, "from": SO}, "on": {"item": "b", "face": "-end"},
+          "place": {"u": {"centred": {"assumed": "middle"}}, "v": {"offset": assumed("so", v)}}}  # fmt: skip
+    return [dome, hole, _rounded(b, "h", 0.4), up]
 
 
 def _bevelled_rim(b: Any, boss_at: float) -> list[dict[str, Any]]:

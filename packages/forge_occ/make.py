@@ -10,6 +10,7 @@ validated by the caller's after-check.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -306,16 +307,26 @@ def round_edges(
     )
     if len(sizes) != len(chosen):
         raise OperationError("one size an edge", edges=len(chosen), sizes=len(sizes))
+    from . import bounded
     from .aftercheck import too_loose
 
     what = "a chamfer" if bevel else "a fillet"
     with boundary(what, size=max(sizes)):
+        start = time.monotonic()
         maker = _rounder(shape, chosen, sizes, bevel, None)
+        took = time.monotonic() - start
+        cut_off = False
         for params in _CLOSER:
             if maker.IsDone() and not too_loose(loosest_tolerance(maker.Shape())):
                 break
             # Made again with its surfaces and curves approximated closer, kept where that is done and holds the solid
-            # closer.
+            # closer: tried first where it can't hold the build up, and left out where it doesn't end in time, or
+            # wouldn't be kept (forge_occ.bounded).
+            trial = bounded.tried(shape, chosen, sizes, bevel, params, bounded.bound(took))
+            cut_off = cut_off or (trial is not None and not trial.finished)
+            if trial is not None and (not trial.finished or not trial.done or (
+                    maker.IsDone() and trial.tolerance >= loosest_tolerance(maker.Shape()))):  # fmt: skip
+                continue
             closer = _rounder(shape, chosen, sizes, bevel, params)
             if closer.IsDone() and (not maker.IsDone()
                                     or loosest_tolerance(closer.Shape()) < loosest_tolerance(maker.Shape())):  # fmt: skip
@@ -323,6 +334,7 @@ def round_edges(
         if not maker.IsDone():
             raise OperationError(
                 f"OpenCascade could not make {what} of {max(sizes):g} mm here"
+                + (f" (made closer, it ran past {bounded.bound(took):g} s)" if cut_off else "")
             )
         rounded: list[Any] = []
         each_size: list[float] = []

@@ -198,7 +198,11 @@ cut there has its mouth closed by that body; what stands there all within
 it (its foot, and as far out as it reaches along its way) is lost in it.
 Forge asks: on the part's surface, or the body clear of it (V2-stage4b-0c.md
 3.5, revision 28, step 4's fiftieth part). What stands there and comes out
-of it is one solid with it, as anything that meets another body is.
+of it is one solid with it, as anything that meets another body is. So too
+what stands on a face all within a body standing on the same face round it
+(a post inside a block standing there, or a rod): it is lost in it, and
+Forge asks (its fifty-seventh part). In a tube's bore, its middle is in the
+bore, and it isn't.
 
 ## Out of its face
 

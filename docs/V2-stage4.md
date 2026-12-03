@@ -461,7 +461,9 @@ seed 10,890 warned, and seed 10,517 left its hole's plug in place. So
 there the carried construction goes first where its proof holds, and the
 definition's goes after it. And a bevel of a ball's joint or rim, which
 OpenCascade's chamfer makes other than the definitions: there the bevel's
-section turned round the ball's axis goes first (5.9). Each alternative
+section turned round the ball's axis goes first (5.9). And a joint hanging
+over a round face's edge, rounded in two where at once is refused (5.10).
+Each alternative
 makes **the same set of points** as the first, outside the zones the
 definitions themselves leave bounded (a thread's run-out, where roundings
 meet: the oracle's zones), and within those zones' bounds. The proof is
@@ -869,6 +871,31 @@ that (`sphere._offset_bevel`; OpenCascade's own bevel of the hollow's
 corner, as at a right angle, lay off it: V2-stage4b-0c.md 3.5, revision 28,
 step 4's fifty-fifth part, a fuzz's dome 19.57 across, 0.8 thick, its rim
 bevelled 0.9 mm). Hollowed otherwise, as before.
+
+### 5.10 A joint rounded in two
+
+Where what stands on a flat face hangs over its edge, its joint runs on
+under the overhang, the corner below its underside round the face's side
+(edges.md, "joint"). Over a plate's edge that corner is straight, and the
+joint is rounded at once (4.7) or as its regions (5.6). Over the edge of a
+round face (a rod's end's rim, a tube's end's, its bore's) it is round the
+rod's side or the bore, and OpenCascade made no fillet of the joint's edges
+all at once there: a fuzz's block on a rod's end over its rim, its joint
+rounded 0.4 mm, was refused (an invalid solid); before, the corner under
+the overhang wasn't taken for the joint at all, and the part, built square
+there, was failed by the judge alone (V2-stage4b-0c.md 3.5, revision 28,
+step 4's fifty-seventh part). So where what stands hangs over a round
+face's edge, a joint's rounding has a second construction (`in_two`): the
+joint round the foot first, then the corner under the overhang, each one
+fillet (one bevel) of its size. The same edges are rounded, each by its
+size, the same set of points outside the zone where the two meet at the
+face's rim (where roundings meet: the oracle's zones); it is tried where
+the rounding at once is refused, and the judge holds what it makes to the
+definitions (`test_v2_plan_jointintwo.py`). What is round (a rod, a cone,
+a tube) hanging over a face's edge is rounded neither way by OpenCascade
+(its bevel at once never finished), and over a cone's end's rim the side
+below slants, where the judge holds the corner square: their specs are
+UNABLE (`joint_hangs_over`; V2-gaps.md).
 
 ## 6. Extrusions and revolutions
 

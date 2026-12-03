@@ -765,9 +765,12 @@ it:
   stands on its foot (its fifty-fifth part);
 - a body that doesn't meet the face it stands on;
 - copies of a cut or a standing feature that overlap or land on each other
-  (copies of a body may overlap: they join; holes round a side may meet at
-  its axis, as cross-drilled holes do, and holes on a ball's surface at its
-  centre, but not at their mouths);
+  (copies of a body may overlap: they join, but round ones just touching,
+  their outlines tangent, meet along a line where the part meets itself,
+  and are asked about: V2-stage4b-0c.md 3.5, revision 28, step 4's
+  fifty-seventh part; holes round a side may meet at its axis, as
+  cross-drilled holes do, and holes on a ball's surface at its centre, but
+  not at their mouths);
 - a cut that runs off its face, or a blind one deeper than the material
   under it;
 - something standing wholly over a cut's mouth, or a cut that takes away all

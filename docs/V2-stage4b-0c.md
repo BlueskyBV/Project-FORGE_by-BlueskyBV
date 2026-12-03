@@ -5606,6 +5606,81 @@ each designed when it is reached:
    bevelled, UNABLE; two rods so, rounded, built); `test_v2_plan_alternatives.py`
    (a boss and a post on a ball, sunk: the same solid).
    `.github/test_seconds.txt`: the new files estimated.
+57. *Copies of a body just touching, what stands all within a body
+   standing on the same face, a cut coming out by a rounded rim on a ball,
+   asked about; a turned round-ended tab's joint, and a joint over a round
+   face's edge, rounded; a rounding's closer retry bounded in time
+   (designed and built 3 December 2026).* The broad fuzz again (seeds 6000
+   to 9999, built and graded: 4000 parts) found six parts accepted and not
+   built as the spec has them, one of them OpenCascade's own. Six domes in
+   a circle on a rod's end, each just touching the next: copies of a body
+   may overlap (they join), but round ones whose outlines are tangent meet
+   along a line (round a dome's foot, at a point) where the part meets
+   itself, and were built with the face's own between them: asked, apart
+   or overlapping (`_check_touching_copies`). A post inside a block
+   standing round it on the same face, its top edges rounded, OpenCascade
+   found none: what stands on a face all within a body standing there too
+   is lost in it, asked as on a face inside another body (`_check_buried`,
+   which had left what stands on the same face to the lid's rule for cuts;
+   its box's corners, the middles of its edges and faces and its middle
+   each within the body, so that what stands in a tube's bore, wider than
+   it, isn't; and a solid round body holds its axis now, which
+   `_common.in_rod` had left out, a point on a rod's axis held outside it).
+   A hole up through a dome from its flat face, coming out 0.14 mm from the
+   rim of a hole on its surface, that rim rounded 0.4 mm: OpenCascade's
+   round made an invalid solid; what comes out on a ball's surface or a
+   cone's side (up through a dome from its flat face, right through a whole
+   ball or a cone's side) is held, within a rounding of a cut's rim or of a
+   joint there, as the circle its mouth comes out in, as a cut coming out
+   on a flat face is (`placement.curved_exits`). A round-ended tab turned
+   in a rod's end, its joint bevelled, crashed the planner: its faces were
+   named nothing; they are named as an unturned tab's now, turned with it
+   (a turn carries its faces' names), and its joint found as a turned box's
+   is (`tab._turned_round_tab`). And a block on a rod's end hanging over its
+   rim, its joint rounded 0.4 mm, was failed by the judge alone: the judge
+   rounds the joint on under the overhang, round the rod's side, as under
+   one over a plate's edge, which the planner took a plate's sides alone
+   for. Taken now (`edges._joint`), OpenCascade makes no rounding of all
+   the joint's edges at once there, and a second construction rounds it in
+   two (V2-stage4.md 5.10: the foot first, then under the overhang); what
+   is round (a rod, a cone, a tube) hanging over its face's edge OpenCascade
+   rounds neither way, and over a cone's end's rim the side below slants,
+   where the judge holds the corner square (a block there, rounded in two,
+   failed): UNABLE by its spec (`joint_hangs_over`; V2-gaps.md).
+   A rod's so, bevelled, never finished: OpenCascade's chamfer, made again
+   with its surfaces approximated closer where the first holds the solid
+   only loosely, ran on without end, and nothing could stop it. Such a
+   retry is tried first in a worker process now, given 100 times the first
+   rounding's time and a minute at least, and left out where it doesn't
+   end, the build going on (`forge_occ.bounded`; none of the fuzz's first
+   hundred parts here retried a rounding at all). One is OpenCascade's own,
+   UNABLE when run: a dome's grid on a rod's end round a round-ended tab,
+   held 0.01 mm loosely (seed 6859; the domes alone are built); so is the
+   fifty-sixth part's post on a narrow cone. Every other check of the fuzz
+   is as it was: its narrower fuzzes of turned, leaning and round-side
+   items (fuzz 21 and 24) and of items in a bore (fuzz 20) say and build
+   alike; of 1000 parts on balls and cones (fuzz 22), four more are asked
+   about what stands all within a body standing on the same face (each is),
+   and three the fifty-fifth part's question of a cut's mouth under what
+   stands there.
+   Of seeds 0 to 499, none is asked anything otherwise (the generator is as
+   it was).
+   Tests: `tests/test_v2_spec_footedges.py` (six domes just touching,
+   said; overlapping, built; a post within a block round it, said; the
+   block beside it, built; a post within a rod round it, said; in a tube's
+   bore wider than the bore, built); `test_v2_spec_curvedmouths.py` (a hole
+   up through a dome coming out by a hole's rim rounded, said; further from
+   it, built; right through a ball, coming out by a rounded rim across it,
+   said); `test_v2_plan_turn.py` (a turned round-ended tab's joint, rounded
+   and bevelled); `test_v2_plan_jointintwo.py` (new: a block over a rod's
+   end's rim, its joint rounded or bevelled, over it both sides, over a
+   tube's bore, made in two; within the end, or over a plate's edge, as
+   before; a rod or a cone over a rim, a plate's edge or a bore, and a
+   block over a cone's rim, UNABLE);
+   `test_v2_occ_bounded.py` (new: that bevel's closer retry cut off and
+   refused, saying so; a fillet's made as before; edges not on the shape
+   not tried).
+   `.github/test_seconds.txt`: the new files estimated.
 
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),

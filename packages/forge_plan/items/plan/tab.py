@@ -123,8 +123,12 @@ def _turned_round_tab(chain: Chain, item: Item, copy: Instance, axes: tuple[str,
     face's first axis towards its second (a ``transform``, ForgeIR v2's rigid motion); kept within its foot's box
     turned, from its foot's plane out past its end (each side of that box clear of the stadium's). The box is made
     in place, not moved: its foot's face is where it is built, and is lost on the part as an unturned tab's
-    keeping box's is. Its faces take nothing yet (a later move), so none is named; its box is the box round its
-    turned foot, its length out."""
+    keeping box's is. Its box is the box round its turned foot, its length out. Its faces are named as an unturned
+    tab's are (a turn carries its faces' names with them), with the box round it as it stands unturned and the turn
+    that moves it onto the part, what its edges are found on as a turned box's are (``_turned_sides``; a fuzz's joint
+    round one, bevelled, found nothing to name: V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-seventh part)."""
+    from forge_spec.frames import Rigid
+
     if chain.early.get(item.id):
         raise PlanError("a rounding of a turned item's edges is made early", item=item.id)
     k, w, u = copy.index, copy.origin, copy.normal
@@ -137,7 +141,7 @@ def _turned_round_tab(chain: Chain, item: Item, copy: Instance, axes: tuple[str,
     run = height + behind
     middle = add(w, u, (height - behind) / 2)
     plane = chain.datum(_id(item.id, k, "plane"), thin, along(w, thin), item=item.id)
-    base, _ = DATUMS[thin]
+    base, datum_sign = DATUMS[thin]
     first, second = PLANE_AXES[base]
     up = axis_of(u)
     outline = chain.profile(_id(item.id, k, "outline"), "profile_slot", plane, {
@@ -156,13 +160,26 @@ def _turned_round_tab(chain: Chain, item: Item, copy: Instance, axes: tuple[str,
     turn = turn_of(item)
     assert turn is not None
     roomy = Shape.rect((0.0, 0.0), (halves[axes[0]] + _SIDE_PAST, halves[axes[1]] + _SIDE_PAST)).turned(*turn)
-    keep_outline, axis, datum_sign = plane_outline(chain, item, k, axes, w, w, roomy, "keep_")
-    mode = "normal" if u["xyz".index(axis)] == datum_sign else "reverse"
+    keep_outline, axis, keep_sign = plane_outline(chain, item, k, axes, w, w, roomy, "keep_")
+    mode = "normal" if u["xyz".index(axis)] == keep_sign else "reverse"
     keep = chain.extrude(_id(item.id, k, "keep"), keep_outline, height + _SIDE_PAST, mode, item=item.id)
     tool = chain.boolean(_id(item.id, k, "tab"), "intersect", [turned, keep], item=item.id)
+    # Named as an unturned tab's (_round_tab): the stadium's faces, turned with it; its foot, the keeping box's.
+    low = ("-" if datum_sign > 0 else "+") + thin
+    rises = ("+" if dot(u, unit("+" + up)) > 0 else "-") + up
+    for d in DIRECTIONS:
+        if d[1] == thin:
+            chain.name(item.id, k, d, Ref(stadium, "start_face" if d == low else "end_face"))
+        elif d[1] == wide or d == rises:
+            chain.name(item.id, k, d, Ref(stadium, "side"))
+        else:
+            chain.name(item.id, k, d, Ref(keep, "start_face" if mode == "normal" else "end_face"))
+    chain.name(item.id, k, "end", Ref(stadium, "side"))
     foot = Shape.rect((0.0, 0.0), (halves[axes[0]], halves[axes[1]])).turned(*turn)
     h1, h2 = turned_halves(foot)
     chain.add_box(Box(*_span_box(w, u, 0.0, height, {axes[0]: h1, axes[1]: h2}), item.id, k))
+    c, s = turn
+    chain.motions[(item.id, k)] = (*_span_box(w, u, 0.0, height, halves), Rigid.turn_about(w, square, c, s))
     return tool
 
 

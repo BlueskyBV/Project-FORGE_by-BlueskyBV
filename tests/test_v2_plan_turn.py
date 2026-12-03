@@ -6,6 +6,8 @@
   it; built by the build loop, every face of it is accounted for both ways
   and every check its spec compiles to passes, on every face of a cube and
   for turns of either sign.
+- **Its edges are found.** A turned round-ended tab's faces are named as
+  an unturned one's, turned with it: its joint is rounded or bevelled.
 - **A wrong turn is caught.** The same plan with its outlines turned half a
   degree more, or moved 0.05 mm, fails the judge's face accounting.
 - **The second kernel agrees** with the exact part, point by point.
@@ -104,6 +106,7 @@ BLOCK = "A block 20 mm long, 10 mm wide and 5 mm tall stands on it, turned 30 de
 ROW = "Two slots 30 mm long and 6 mm wide, 40 mm apart, each goes through it, turned 30 degrees."
 POST = "A post 6 mm long, 4 mm wide and 12 mm tall stands on it, turned 30 degrees."
 TAB = "A tab {:g} mm long, 9 mm wide and 3 mm thick stands on it, turned {:g} degrees."
+JOINT = " Where it meets the plate it is {} 1 mm."
 LETTERS = 'The letters "Fjgy 42", 6 mm tall and 1 mm deep, are {}d on it, turned {:g} degrees.'
 
 
@@ -199,6 +202,17 @@ class TurnedItemsAreBuiltAsPlaced(unittest.TestCase):
             with self.subTest(end=end, turn=degrees, length=long, face=face):
                 self._passes(TAB.format(long, degrees), lambda b, e=end, d=degrees, n=long, f=face: [_tab(b, e, d, n, f)],
                              cube=face != "+z")  # fmt: skip
+
+    def test_a_round_tabs_joint(self) -> None:
+        # A turned round-ended tab's faces are named as an unturned one's, turned with it: its joint is found, rounded
+        # or bevelled (a fuzz's, bevelled, found nothing named: V2-stage4b-0c.md 3.5, revision 28, step 4's
+        # fifty-seventh part).
+        for kind, size, word in (("fillet", "radius", "rounded"), ("chamfer", "size", "bevelled")):
+            with self.subTest(kind):
+                self._passes(TAB.format(12, 30) + JOINT.format(word),
+                             lambda b, k=kind, s=size, w=word: [_tab(b, "round", 30, 12), {
+                                 "id": "joint", "kind": k, "words": cite(b, w), s: mm(b, 1, "1 mm"),
+                                 "edges": {"of": "tab", "which": "joint", "where_meets": "plate"}}])  # fmt: skip
 
     def test_letters(self) -> None:
         # Engraved and embossed, turned by a quarter's third and all but upside down; their ink (a j's tail, a y's)

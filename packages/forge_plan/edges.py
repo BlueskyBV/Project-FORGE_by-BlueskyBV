@@ -110,13 +110,15 @@ def edge_reference(chain: Chain, rounding: Item, *, items: Mapping[str, Item],
                    copies: Mapping[str, Sequence[Instance]], shells: Mapping[str, Item],
                    part: str | None,
                    faces: Mapping[tuple[str, int], Mapping[str, Face]] | None = None,
-                   layout: Layout | None = None,
+                   layout: Layout | None = None, under: list[dict[str, Any]] | None = None,
                    ) -> tuple[dict[str, Any], dict[tuple[str, int], frozenset[frozenset[str]]]]:  # fmt: skip
     """The reference of a rounding's edges, and on each copy of the item it rounds, which edges (by their faces) it names.
 
     ``part`` is ``"before"`` or ``"after"`` for a rounding of a hollowed
     body made in two places (frame.md): the edges bordering no open face,
-    or those bordering one; None for the rest.
+    or those bordering one; None for the rest. Given ``under``, a joint's
+    edges under where it hangs over a round face's edge go there, not into
+    the reference (a joint rounded in two, V2-stage4.md 5.10).
     """
     edges = rounding.get("edges")
     if not isinstance(edges, EdgeSet):
@@ -132,7 +134,8 @@ def edge_reference(chain: Chain, rounding: Item, *, items: Mapping[str, Item],
         meets = items.get(edges.where_meets or "")
         if meets is None:
             raise PlanError("a joint is where the item meets another", item=rounding.id)
-        _joint(chain, queries, target, meets, copies, faces or {})
+        below = None if under is None else Queries(under)
+        _joint(chain, queries, target, meets, copies, faces or {}, below)
     elif PLAN[target.kind].rimmed_cut:
         _cut_rims(chain, queries, target, edges.which, copies[target.id], faces or {}, layout)
     else:
@@ -333,12 +336,14 @@ def _flat_at(box: Box, copy: Instance, face: Face | None, cut: Item | None = Non
 # Joints
 # ----------------------------------------------------------------------
 def _joint(chain: Chain, queries: Queries, target: Item, meets: Item, copies: Mapping[str, Sequence[Instance]],
-           faces: Mapping[tuple[str, int], Mapping[str, Face]]) -> None:  # fmt: skip
+           faces: Mapping[tuple[str, int], Mapping[str, Face]], under: Queries | None = None) -> None:  # fmt: skip
     """The inside corner where one item stands on the other (edges.md, "joint").
 
     A side flush with an edge of the face has no corner along it (edges.md):
     it is left out, so the face's own edge on past it is never taken for
-    the joint.
+    the joint. Under where it hangs over the edge of a round face (a rod's
+    end, a tube's), the corner below its underside, round the host's side
+    or its bore, goes into ``under`` where it is given.
     """
     standing, host = None, None
     for s, h in ((target, meets), (meets, target)):
@@ -359,13 +364,14 @@ def _joint(chain: Chain, queries: Queries, target: Item, meets: Item, copies: Ma
         face = chain.names_of(copy.host[0], copy.host[1]).get(copy.host[2], ())
         box = _box(chain, key)
         host_face = faces.get((copy.host[0], copy.host[1]), {}).get(copy.host[2])
-        found, at = queries, copy
+        found, at, below = queries, copy, under or queries
         if key in chain.motions and isinstance(host_face, FlatFace):
             # On a flat face of what is moved (a pocket's floor on a ball's surface, a boss's end round a side at an
             # angle): its joint found as it stands upright, then moved (V2-stage4b-0c.md 3.5, revision 28, step 4's
             # fifty-fifth part: a fuzz's post's joint so, refused, its way out no frame axis).
             lo, hi, motion = chain.motions[key]
             box, at, found = Box(lo, hi, standing.id, copy.index), upright, _Moved(queries, motion, chain, key)  # type: ignore[arg-type]
+            below = _Moved(under or queries, motion, chain, key)
         flush = _flush_sides(box, host_face) if at is copy else set()
         sides = [refs for name, refs in names.items()
                  if name in ("side", "surface", *DIRECTIONS) and name not in _ends(upright) and name not in flush]  # fmt: skip
@@ -382,13 +388,26 @@ def _joint(chain: Chain, queries: Queries, target: Item, meets: Item, copies: Ma
             where=where,
             count=(0, 8 + 2 * _crossing(chain, foot_lo, foot_hi, key)),
         )
-        # Under where it hangs over the face's edge: between its underside and the host's sides.
-        base = names.get(_base(upright), ())
+        # Under where it hangs over the face's edge: between its underside and the host's sides (a rod's side round
+        # its end: a fuzz's block over a rod's end's rim, its joint rounded there by the judge alone:
+        # V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-seventh part).
+        base = names.get(_base(upright), ()) or names.get("-end", ())  # a box's underside; a round one's foot end
         host_names = chain.names_of(copy.host[0], copy.host[1])
-        host_sides = tuple(r for name, refs in host_names.items() if name in DIRECTIONS
-                           and name not in (copy.host[2], opposite(copy.host[2])) for r in refs)  # fmt: skip
+        across = {copy.host[2], "+end", "-end"} if copy.host[2] in ("+end", "-end") else {copy.host[2]}
+        if copy.host[2] in DIRECTIONS:
+            across.add(opposite(copy.host[2]))
+        host_sides = tuple(r for name, refs in host_names.items() if name in DIRECTIONS and name not in across
+                           for r in refs)  # fmt: skip
         if base and host_sides:
             found.add(base, host_sides, where=where, count=(0, 8))
+        round_sides = tuple(r for name, refs in host_names.items() if name in _AROUND and name not in across
+                            for r in refs) if isinstance(host_face, FlatFace) else ()  # fmt: skip
+        if base and round_sides:
+            below.add(base, round_sides, where=where, count=(0, 8))
+
+
+#: The faces round a round body's end that what stands on it may hang over (``_joint``).
+_AROUND = frozenset({"side", "bore"})
 
 
 def _flush_sides(box: Box, face: Face | None) -> set[str]:

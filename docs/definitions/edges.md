@@ -92,7 +92,10 @@ position or by number.
   flat sides. On a ball's surface or a cone's side, each held as the
   circle within its reach of its point: on a ball, the arc between the two;
   on a cone, the chord between their points less their reaches (V2-stage4b-0c.md
-  3.5, revision 28, step 4's fifty-sixth part). The face's edge a mouth lies
+  3.5, revision 28, step 4's fifty-sixth part); a cut coming out there (up
+  through a dome from its flat face, right through a whole ball or a cone's
+  side) held as the circle its mouth comes out in, round where its axis
+  does (the fifty-seventh part). The face's edge a mouth lies
   along (a pocket flush with it: a step) is no rim's: the round stops there.
 - A hollowed body's edges bordering a face its shell leaves open are
   rounded after the hollow, round the rim (frame.md, "The order"). Where
@@ -123,8 +126,9 @@ what is on a turned item's faces ("A turned item's faces"), are the edges
 they are with it upright and unturned, turned with it: a turned post's
 `vertical` edges are its four upright edges, each turned about the line
 through its point; a hole's `top` edge on a turned post's side is its rim
-there. Each is rounded or chamfered as it would be upright, every rule
-above holding as it does there.
+there; a turned round-ended tab's `joint` is round its foot turned (its
+fifty-seventh part). Each is rounded or chamfered as it would be upright,
+every rule above holding as it does there.
 
 ### A leaning item's edges
 
@@ -183,7 +187,12 @@ The inside corner where the item meets the item named in `where_meets`. One
 of the two must stand on the other. The joint runs all round the line where
 the standing item's sides meet the face it stands on. Where the standing
 item hangs over the face's edge, the corner is under the overhang, between
-the overhang's underside and the host's side. Where a side of the standing
+the overhang's underside and the host's side: a plate's, or round a round
+face's edge (a rod's end's rim, a tube's bore) the rod's side or the bore
+(a box hanging over a rod's end's rim: V2-stage4b-0c.md 3.5, revision 28,
+step 4's fifty-seventh part). What is round (a rod, a cone, a tube) hanging
+over its face's edge, or anything over a cone's end's rim (the side below
+slanting), has a joint Forge doesn't round yet (UNABLE). Where a side of the standing
 item is flush with an edge of the face, there is no corner along that side;
 flush on every side, there is no joint to round, and the rounding can't be
 made (a CAN'T). Where something cut into the face, or standing on it,
