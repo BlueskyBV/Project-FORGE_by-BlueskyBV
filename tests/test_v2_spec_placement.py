@@ -698,8 +698,12 @@ class Copies(unittest.TestCase):
             "circle": {"diameter": a(10), "count": n(8)}
         }  # a chord of 3.8 mm between 4 mm holes
         self.assertIn("overlap", problems_with(tight)[0][1])
+        # Just touching, the material between them nothing along a line: asked (V2-stage4b-0c.md 3.5, revision 28,
+        # step 4's sixty-fourth part: a fuzz's two such holes built with a wall between them the spec hasn't).
         touching = {"row": {"axis": pick("x"), "pitch": a(4), "count": n(3)}}
-        self.assertEqual(problems_with(touching), [])
+        self.assertIn("just touch", problems_with(touching)[0][1])
+        apart = {"row": {"axis": pick("x"), "pitch": a(4.1), "count": n(3)}}
+        self.assertEqual(problems_with(apart), [])
 
     def test_concentric_with_each_copy_of_its_host(self) -> None:
         bosses = item("b", "boss", on=on("plate", "+z"), diameter=a(10), height=a(5),

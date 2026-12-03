@@ -5912,7 +5912,9 @@ each designed when it is reached:
    (seeds 18400 to 25199: 6800 parts) found nothing more, nor did the
    forty-seventh part's fuzz (seeds 1200 to 1499) and the forty-fifth's (650
    to 849).
-   Tests: `tests/test_v2_spec_touchingcuts.py` (new).
+   Tests: `tests/test_v2_spec_touchingcuts.py` (new);
+   `test_v2_spec_placement.py` (three holes 4 across in a row 4 apart, just
+   touching, now asked about; 4.1 apart, asked nothing).
 65. *A round item turned in its face bounded by the judge as the solver does
    (designed and built 3 December 2026).* The broad fuzz of the solver and
    the judge, run on (its seeds 20000 to 199999), found one difference: a
