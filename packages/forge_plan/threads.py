@@ -16,6 +16,7 @@ from __future__ import annotations
 import math
 
 from forge_spec.draft import Choice, Item, Text
+from forge_spec.geometry import BallFace, ConeFace, SideFace
 from forge_spec.placement import Instance
 from forge_spec.tables import TAPPED, metric_size
 from forge_spec.values import Value
@@ -26,6 +27,9 @@ from .tools import Context
 from .write import Box, Chain, add, direction, length, point
 
 __all__ = ["thread_step"]
+
+#: How far short of its foot a thread all along a rod standing on a curved face stops (mm).
+_CLEAR_OF_FOOT = 0.02
 
 
 def thread_step(chain: Chain, ctx: Context, item: Item, copy: Instance) -> None:
@@ -52,6 +56,12 @@ def thread_step(chain: Chain, ctx: Context, item: Item, copy: Instance) -> None:
         )
     radius, rod = diameter.made_in("mm") / 2.0, whole.made_in("mm")
     long = threaded.made_in("mm") if isinstance(threaded, Value) else rod
+    if long > rod - _CLEAR_OF_FOOT and copy.host is not None and isinstance(ctx.face(copy), (SideFace, BallFace,
+                                                                                               ConeFace)):  # fmt: skip
+        # Standing round a side, on a ball or on a cone, its foot carried into it: threaded all along, its groove's
+        # end would lie on the plane touching that face at its point, along a line on it, which OpenCascade's cut left
+        # open (a fuzz's M4 boss round a rod's side). Its run-out is the build's (thread.md): a hair short of its foot.
+        long = rod - _CLEAR_OF_FOOT
     if chain.head is None:
         raise PlanError("a thread before any body", item=item.id)
     o, u = copy.origin, copy.direction or copy.normal  # a leaning rod along its lean (step 5.4)

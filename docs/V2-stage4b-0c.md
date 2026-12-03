@@ -5929,11 +5929,12 @@ each designed when it is reached:
    1499, bevels too).
    Tests: `tests/test_v2_checks_turnedflare.py` (new).
 66. *What is cut into a thread, what stands in its groove's way, a base open
-   over a cut, and a B-spline's box (designed and built 3 December 2026).*
-   A new fuzz of what the broad one leaves out (holes counterbored and
-   countersunk, letters engraved and embossed, threads on rods and bosses of
-   a metric size, starts off a face and second directions, among parts of
-   every kind; its seeds 0 to 399) found five things:
+   over a cut, a B-spline's box, a dome's pole on a hole's wall, a
+   countersink from inside, and letters a cut goes out through (designed and
+   built 3 December 2026).* A new fuzz of what the broad one leaves out
+   (holes counterbored and countersunk, letters engraved and embossed,
+   threads on rods and bosses of a metric size, starts off a face and second
+   directions, among parts of every kind; its seeds 0 to 3199) found:
    - an M5 rod a hole 0.97 mm across runs through, threaded all along,
      failed by the judge: the hole's wall stood among the flanks, 0.47 mm
      off the thread's profile. What is cut into the threaded stretch (a hole
@@ -5957,6 +5958,11 @@ each designed when it is reached:
      the rod where the groove is carried past it (the wall a peg's foot is
      carried into, a boss round the side), is asked about: the thread
      stopping short of it, or the two apart (`items.checks.thread`);
+   - an M4 boss round a rod's side, threaded all along: its groove's end lay
+     on the plane touching the rod at the boss's point, along a line on it,
+     and OpenCascade's cut left a shell open. Its run-out is the build's
+     (thread.md): on a rod standing round a side, on a ball or on a cone, a
+     hair (0.02 mm) short of its foot (`forge_plan.threads`);
    - a rod 12 mm across standing on a block's face, letters engraved under
      its foot, its ends bevelled (`both`): standing on the face its base has
      no outside edges, and `both` bevels the rest, but over the letters its
@@ -5971,12 +5977,41 @@ each designed when it is reached:
      3.6e-3 mm short of it at its seam, and the points of the spec's
      surface there were taken for far from all the part. A face whose
      surface or an edge of it has no closed form has its poles' box added
-     to its own (`forge_occ.view.BrepView._face_boxes`).
-   Each is built and passes, or is asked about. Of seeds 0 to 499, the
-   generator's parts are asked nothing more, and the solver places them as
-   before.
+     to its own (`forge_occ.view.BrepView._face_boxes`);
+   - a hole 2.08 mm across up through a dome 15.87 mm across from its flat
+     face, 1.04 mm off its middle, its wall through the dome's pole:
+     OpenCascade's cut warned every way. A ball or a dome a pole of which
+     lies on a round cut's wall is tried, where all else is refused, made
+     with its poles where the cut's axis meets it (5.8;
+     `Sphere._pole_on_a_wall`);
+   - a hole countersunk from inside a tube's bore: its countersink's
+     cylinder and cone meet in the plane touching the bore at its point,
+     along a circle the bore touches at either end of the line along it
+     there, and OpenCascade's cut warned or made an invalid solid at most
+     angles round the bore. UNABLE for now (`placement._side_instances`;
+     4b.2's hole wizard closes it): from outside, and counterbored from
+     inside, it is built;
+   - a hole out through everything in front of a face (its second
+     direction), letters 1.32 mm high embossed round its mouth: through
+     everything went 1 mm out, as past nothing, the letters having no box,
+     and left their tops over it. Letters embossed on a flat face reach as
+     high as they stand, in the solver's and the judge's alike
+     (`placement._placed_corners`, `forge_checks.place._placed_corners`);
+   - a rib round a tube's bore cut off by a hole through everything: a
+     CAN'T, as the pipeline finds it (`forge_occ.apart`), the fuzz's own
+     building aside.
+   Each is built and passes, or is asked about or said. Of seeds 0 to 499,
+   the generator's parts are asked nothing more, and the solver places them
+   as before. Found, for the next part: a counterbored hole on a ball and
+   another into its counterbore's edge, OpenCascade's cut leaving the ball's
+   surface over part of the second's mouth (the judge failed it); a tab
+   standing across a post's top edges, which a bevel of them runs into
+   (OpenCascade refused it; on a flat face too); a hole's rim rounded round
+   a rod's side, OpenCascade refusing it; a post on a ball with letters on
+   one side and a boss on another, failed by the judge.
    Tests: `tests/test_v2_checks_threadcut.py`,
-   `tests/test_v2_spec_baseovercut.py`, `tests/test_v2_occ_splinebox.py`
+   `tests/test_v2_spec_baseovercut.py`, `tests/test_v2_occ_splinebox.py`,
+   `tests/test_v2_plan_polecut.py`, `tests/test_v2_spec_insidesink.py`
    (new).
 
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random

@@ -18,7 +18,9 @@ thread (ISO 68-1, 60 degrees):
   (0.541 × pitch);
 - it winds right-handed or left-handed, as `hand` says;
 - it runs `length` from the free end (the +end of a rod or boss), or along
-  the whole length when no length is given;
+  the whole length when no length is given (on a rod standing round a side,
+  on a ball or on a cone, its foot carried into it, to a hair short of its
+  foot: where it ends is the build's);
 - an end it reaches that is chamfered or rounded is so before the thread is
   cut (the rounding listed before the thread: made in the spec's order,
   frame.md); listed after it, it would bevel the thread's own end, which

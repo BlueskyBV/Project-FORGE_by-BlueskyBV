@@ -850,7 +850,12 @@ along one of its own circles. A fuzz's hole right through a ball 3.7
 across in the bore of a tube standing round a rod's side, 22.5 degrees
 from the pole it is made with, met it along a curve OpenCascade held
 1.3e-4 mm loosely every way the hole was made; the search tries the ball
-so, and it builds (its sixty-first part).
+so, and it builds (its sixty-first part). So too where a pole it is made
+with lies on the wall of a round cut through it (from its surface or from
+another face): its poles where the cut's axis meets it, the pole cut away
+with it. A fuzz's hole 2.08 mm across up through a dome from its flat face,
+1.04 mm off its middle, its wall through the dome's pole: OpenCascade's cut
+warned every way, and the search tries the dome so (its sixty-sixth part).
 
 ### 5.9 A ball's bevel turned round its axis
 

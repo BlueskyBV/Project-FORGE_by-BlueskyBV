@@ -2425,17 +2425,16 @@ class _Compiler:
                 continue
             self.check(item, value_name, "rounding", size, tolerance, target, made)
             made += 1
-        if not made:
+        if not made and gone:
+            self.skip(item, value_name,
+                      "what is made after it takes all of it away, or leaves it where the part's surface isn't known "
+                      "exactly (a rod's end bevelled no more than its thread is deep): the checks of what is made "
+                      "there hold it", "face accounting")  # fmt: skip
+        elif not made:
             self.skip(
                 item,
                 value_name,
-                "what is made after it takes all of it away, or leaves it where the part's surface isn't known "
-                "exactly (a rod's end bevelled no more than its thread is deep): the checks of what is made there "
-                "hold it"
-                if gone
-                else "none of its stretches is along a straight edge between flat faces, or round a rim between a "
-                "flat face and a round one",
-                "face accounting" if gone else None,
+                "none of its stretches is along a straight edge between flat faces, or round a rim between a flat face and a round one",
             )
         if body is None:
             return

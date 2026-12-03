@@ -20,7 +20,11 @@ A fuzz of holes counterbored and countersunk, letters and threads found:
   the thread took more than a whole rod's groove). What else is where a
   thread's groove is cut (a boss standing round the side, the wall a peg's
   foot is carried into) is asked about: the thread stopping short of it, or
-  the two apart.
+  the two apart;
+- an M4 boss round a rod's side, threaded all along: its groove's end lay on
+  the plane touching the rod at the boss's point, along a line on it, and
+  OpenCascade's cut left a shell open. Its run-out is the build's
+  (thread.md): a hair short of its foot (``forge_plan.threads``).
 """
 
 from __future__ import annotations
@@ -36,6 +40,7 @@ from v2_drafts import assumed, cite, draft
 from v2_occ import needs_occ
 
 _ROD = "A block with a threaded rod on it, a hole across the rod or a boss on it."
+_SIDE = "A rod with a threaded boss round its side."
 _BEVELLED = "A threaded rod, its end bevelled."
 _PEG = "A tube with a threaded peg in its bore."
 SO = {"assumed": "so"}
@@ -99,6 +104,18 @@ def _bevelled(b: Any) -> list[dict[str, Any]]:
 
 _WAY = "is where t's groove is cut round r copy 1: the thread would cut into it too"
 
+def _side_boss(b: Any) -> list[dict[str, Any]]:
+    """The fuzz's: an M4 boss round a rod's side, threaded all along, its foot carried into the side."""
+    return [
+        {"id": "r", "kind": "cylinder", "words": cite(b, "rod"), "diameter": assumed("across", 25.08),
+         "length": assumed("long", 42.6)},
+        {"id": "b", "kind": "boss", "words": cite(b, "boss"), "diameter": assumed("across", 4.0),
+         "height": assumed("high", 5.14), "on": {"item": "r", "face": "side"},
+         "place": {"angle": assumed("round", 152.53, "deg")}},
+        _thread(b, "b", "M4"),
+    ]  # fmt: skip
+
+
 #: Each part's brief and items, and what is said of it, or None where it is built and judged.
 CASES: dict[str, tuple[str, Any, str | None]] = {
     "an M8 rod a hole runs across, threaded all along": (_ROD, lambda b: _rod(b, [_across(b)]), None),
@@ -109,6 +126,7 @@ CASES: dict[str, tuple[str, Any, str | None]] = {
     "a boss round the side, threaded clear of it": (_ROD, lambda b: _rod(b, [_boss(b)], length=5.0), None),
     "an M4 peg in a bore, threaded all along (a fuzz's)": (_PEG, lambda b: _peg(b, None), "k copy 1 " + _WAY),
     "threaded 8 mm of it, clear of the bore's wall": (_PEG, lambda b: _peg(b, 8.0), None),
+    "an M4 boss round a rod's side, threaded all along (a fuzz's)": (_SIDE, _side_boss, None),
 }  # fmt: skip
 
 

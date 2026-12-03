@@ -37,7 +37,7 @@ from __future__ import annotations
 import heapq
 import itertools
 import math
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 from forge_numeric import scalar as fs
@@ -2108,12 +2108,8 @@ def _end_depth(item: Item, face: FlatFace, layout: Layout, at: str) -> tuple[boo
     level = sum(centre[k] * n[k] for k in range(3))
     if isinstance(end, ThroughEverything):
         reach = 0.0
-        for copies in layout.instances.values():
-            for copy in copies:
-                if copy.lo is None or copy.hi is None:
-                    continue
-                for corner in itertools.product(*zip(copy.lo, copy.hi, strict=True)):
-                    reach = max(reach, level - sum(corner[k] * n[k] for k in range(3)))
+        for corner in _placed_corners(layout):
+            reach = max(reach, level - sum(corner[k] * n[k] for k in range(3)))
         return True, reach + THROUGH_PAST
     depth = _up_to_from(item, centre, n, layout, at, face.depth_sources)
     if depth is None:
@@ -2209,13 +2205,36 @@ def _everything_from(point: Vec, out: Vec, layout: Layout) -> float:
     turned or leaning item's face)."""
     level = sum(point[k] * out[k] for k in range(3))
     reach = 0.0
+    for corner in _placed_corners(layout):
+        reach = max(reach, level - sum(corner[k] * out[k] for k in range(3)))
+    return reach + THROUGH_PAST
+
+
+def _placed_corners(layout: Layout) -> Iterator[Vec]:
+    """The corners of the box round each copy placed so far that adds to the part, as far as a cut through everything
+    goes: a body's or what stands's; letters embossed on a flat face, as high as they stand over a square round their
+    ink's box (turned in the face as they may be). A fuzz's hole out through everything in front of a face, letters
+    1.32 mm high embossed round its mouth: it went on 1 mm out, as past nothing, and left their tops over it (V2-stage4b-
+    0c.md 3.5, revision 28, step 4's sixty-sixth part)."""
     for copies in layout.instances.values():
         for copy in copies:
-            if copy.lo is None or copy.hi is None:
+            if copy.lo is not None and copy.hi is not None:
+                yield from itertools.product(*zip(copy.lo, copy.hi, strict=True))
                 continue
-            for corner in itertools.product(*zip(copy.lo, copy.hi, strict=True)):
-                reach = max(reach, level - sum(corner[k] * out[k] for k in range(3)))
-    return reach + THROUGH_PAST
+            item = layout.items.get(copy.item)
+            if item is None or not SOLVE[item.kind].embossed(item) or copy.host is None:
+                continue
+            face = layout.faces.get(copy.host[:2], {}).get(copy.host[2])
+            high = item.get("depth")
+            if not isinstance(face, FlatFace) or not isinstance(high, Value):
+                continue
+            r = max((fs.hypot(abs(p.centre[0]) + p.half[0], abs(p.centre[1]) + p.half[1])
+                     for p in _covered(item, layout, face)), default=0.0)  # fmt: skip
+            frame, o = face.frame, copy.origin
+            for a, b, t in itertools.product((-r, r), (-r, r), (0.0, mm(high))):
+                yield (o[0] + a * frame.u[0] + b * frame.v[0] + t * copy.normal[0],
+                       o[1] + a * frame.u[1] + b * frame.v[1] + t * copy.normal[1],
+                       o[2] + a * frame.u[2] + b * frame.v[2] + t * copy.normal[2])
 
 
 def cut_depth(item: Item, copy: Instance, layout: Layout) -> float | None:
@@ -2428,6 +2447,17 @@ def _side_instances(item: Item, face: SideFace, host: tuple[str, int, str], layo
         return []
     if entry.rim_on_straight(item):
         layout.issue("unable", at + pointer("on"), _RIM_ON_STRAIGHT.format(item.id, "round a side, along its axis"))
+        return []
+    if not face.outward and isinstance(item.get("countersink"), Countersink):
+        # From inside, a countersink's cylinder in front of it and its cone meet in the plane touching the side at its
+        # point, a circle the side touches at either end of the line along it there: OpenCascade's cut of it warned or
+        # made an invalid solid, but at a few angles round the bore (a fuzz's, V2-stage4b-0c.md 3.5, revision 28,
+        # step 4's sixty-sixth part).
+        layout.issue("unable", at + pointer("countersink"),
+                     f"from inside a bore or a hollow, {item.id}'s countersink would meet the side's surface at a point "
+                     "either side of it, in the plane touching the side at its point, which isn't made yet: Forge "
+                     "countersinks a hole into a round side from outside it, and counterbores one from inside, for "
+                     "now")  # fmt: skip
         return []
     taper = entry.taper_foot(item)
     meets = taper_meets(*taper, face.radius) if taper is not None and face.outward else None

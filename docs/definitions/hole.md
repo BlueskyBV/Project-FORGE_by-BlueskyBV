@@ -46,7 +46,11 @@ part inside it. A blind hole has a flat bottom.
     side's axis too, as the hole does: a counterbore is its cylinder from
     there; a countersink is a cylinder of its diameter from there to the
     plane that touches the side at the hole's point, and its cone from that
-    plane in. So no lip of the wall is left in front of either.
+    plane in. So no lip of the wall is left in front of either. Not yet a
+    countersink: its cylinder and cone meet in that plane along a circle
+    the side touches at either end of the line along it there, which isn't
+    made (UNABLE for now: V2-stage4b-0c.md 3.5, revision 28, step 4's
+    sixty-sixth part).
 
 ## Fields
 

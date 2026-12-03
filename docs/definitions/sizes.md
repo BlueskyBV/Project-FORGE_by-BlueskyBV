@@ -74,8 +74,9 @@ flat face:
   it along its axis, cavities and all: a pin hole through a hollow
   housing's two walls, or through a plate and the block it stands on. It
   goes on until it has passed everything the part reaches behind its
-  mouth, so it comes out of the last of it, cutting through whatever was
-  made before it on the way. Where there is nothing but the material under
+  mouth (letters embossed on a face as high as they stand), so it comes out
+  of the last of it, cutting through whatever was made before it on the
+  way. Where there is nothing but the material under
   the face, it is the same cut as `through`. A body made after it in its
   way would close it, and Forge asks: should that body be cut through too
   (made first), or the cut stop short of it?

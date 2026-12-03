@@ -34,7 +34,7 @@ import functools
 import heapq
 import itertools
 import math
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -2772,11 +2772,8 @@ def _end_depth(item: Item, face: FlatFace, point: Vec, layout: _Layout) -> float
     level = sum(point[k] * n[k] for k in range(3))
     if isinstance(end, ThroughEverything):
         reach = 0.0
-        for copies in layout.copies.values():
-            for copy in copies:
-                if copy.lo is not None and copy.hi is not None:
-                    for corner in itertools.product(*zip(copy.lo, copy.hi, strict=True)):
-                        reach = max(reach, level - sum(corner[k] * n[k] for k in range(3)))
+        for corner in _placed_corners(layout):
+            reach = max(reach, level - sum(corner[k] * n[k] for k in range(3)))
         return reach + _THROUGH_PAST
     if not isinstance(end, UpToFace):
         return None
@@ -2814,12 +2811,35 @@ def _everything_at(point: Vec, direction: Vec, layout: _Layout) -> float:
     own point and way where they differ (round a side, on a ball or a cone, on a turned or leaning item's face)."""
     level = sum(point[k] * direction[k] for k in range(3))
     reach = 0.0
+    for corner in _placed_corners(layout):
+        reach = max(reach, level - sum(corner[k] * direction[k] for k in range(3)))
+    return reach + _THROUGH_PAST
+
+
+def _placed_corners(layout: _Layout) -> Iterator[Vec]:
+    """The corners of the box round each copy placed so far that adds to the part, as far as a cut through everything
+    goes, as the judge has them: a body's or what stands's; letters embossed on a flat face, as high as they stand
+    over a square round their ink's box (turned in the face as they may be: V2-stage4b-0c.md 3.5, revision 28, step
+    4's sixty-sixth part)."""
     for copies in layout.copies.values():
         for copy in copies:
             if copy.lo is not None and copy.hi is not None:
-                for corner in itertools.product(*zip(copy.lo, copy.hi, strict=True)):
-                    reach = max(reach, level - sum(corner[k] * direction[k] for k in range(3)))
-    return reach + _THROUGH_PAST
+                yield from itertools.product(*zip(copy.lo, copy.hi, strict=True))
+                continue
+            item = layout.items.get(copy.item)
+            if item is None or not _entry(item.kind).embossed(item) or copy.host is None:
+                continue
+            face = layout.faces.get(copy.host[:2], {}).get(copy.host[2])
+            if not isinstance(face, FlatFace):
+                continue
+            entry = _entry(item.kind)
+            covering = entry.covers(item, layout.diameters, face) or entry.footprint(item, layout.diameters, face.axes)
+            r = covering.farthest((0.0, 0.0))
+            frame, o, n = face.placed_frame, copy.point, copy.direction
+            for a, b, t in itertools.product((-r, r), (-r, r), (0.0, _mm(item, "depth"))):
+                yield (o[0] + a * frame.u[0] + b * frame.v[0] + t * n[0],
+                       o[1] + a * frame.u[1] + b * frame.v[1] + t * n[1],
+                       o[2] + a * frame.u[2] + b * frame.v[2] + t * n[2])
 
 
 #: How far apart the judge asks along a cut through the next face whether its mouth is out of the part all across

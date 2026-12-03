@@ -43,6 +43,68 @@ if TYPE_CHECKING:
     from forge_plan.write import Chain
 
 
+#: How near a round cut's wall a ball's pole lies for the ball to be made with its poles in the cut instead (mm).
+_ON_A_WALL = 0.01
+
+
+def _pole_on_a_wall(ctx: Context, item: Item, copy: Instance) -> Vec | None:
+    """Where a pole the ball (or the dome) is made with lies on the wall of a round cut through it (a hole, a round
+    pocket, from its own surface or from another face), the way to where the cut's axis meets the ball there: made
+    with its poles in the cut, the pole is cut away with it (5.8). A fuzz's hole 2.08 mm across up through a dome from
+    its flat face, 1.04 mm off its middle, its wall through the dome's pole: OpenCascade's cut warned, every way.
+    Upright copies only; None where no pole lies so."""
+    from forge_spec.items.solve import SOLVE
+
+    if copy.frame is not None:
+        return None
+    r = _mm(item, "diameter") / 2
+    o, u = copy.origin, copy.normal
+    if _choice(item, "portion") == "upper_half":
+        centre, poles = o, [add(o, u, r)]
+    elif copy.lo is not None and copy.hi is not None:
+        centre = scale(add(copy.lo, copy.hi), 0.5)
+        poles = [add(centre, u, r), add(centre, u, -r), add(centre, (0.0, 0.0, 1.0), r),
+                 add(centre, (0.0, 0.0, 1.0), -r)]
+    else:
+        return None
+    for other_id, others in ctx.layout.instances.items():
+        other = ctx.items.get(other_id)
+        if other is None or not SOLVE[other.kind].cut or SOLVE[other.kind].lettered:
+            continue
+        parts = SOLVE[other.kind].outline(other, ctx.layout, ("x", "y"))
+        if len(parts) != 1 or not parts[0].disc:
+            continue
+        rho = parts[0].half[0]
+        depth = other.get("depth")
+        deep = depth.made_in("mm") if isinstance(depth, Value) else None
+        for there in others:
+            if there.frame is not None:
+                continue
+            n = there.direction or there.normal
+            w = (-n[0], -n[1], -n[2])
+            reach = there.depth if there.depth is not None else deep if deep is not None else math.inf
+            for pole in poles:
+                gap = [pole[k] - there.origin[k] for k in range(3)]
+                t = sum(gap[k] * w[k] for k in range(3))
+                if not -_ON_A_WALL <= t <= reach + _ON_A_WALL:
+                    continue
+                off = fs.hypot(*(gap[k] - t * w[k] for k in range(3)))
+                if abs(off - rho) > _ON_A_WALL:
+                    continue
+                # Where the cut's axis meets the ball nearest the pole: |origin + s w - centre| = r.
+                a = [there.origin[k] - centre[k] for k in range(3)]
+                b = sum(a[k] * w[k] for k in range(3))
+                c = sum(a[k] * a[k] for k in range(3)) - r * r
+                if b * b - c <= 0.0:
+                    continue
+                root = math.sqrt(b * b - c)
+                s = min((-b - root, -b + root), key=lambda x: abs(x - t))
+                way = [a[k] + s * w[k] for k in range(3)]
+                size = fs.hypot(*way)
+                return (way[0] / size, way[1] / size, way[2] / size)
+    return None
+
+
 def _poles_out(centre: Vec, u: Vec) -> Any:
     """The turn about a ball's centre that puts its poles along ``u`` (OpenCascade makes it about z), its seam's
     half-circle an eighth round from the first axis OpenCascade gives a frame about ``u`` (a rod's seam along it is
@@ -422,6 +484,9 @@ class Sphere(BodyPlan):
         for copy in copies:
             here = on.get(copy.index, [])
             if len(here) != 1:
+                through = _pole_on_a_wall(ctx, item, copy)
+                if through is not None:
+                    found[(item.id, copy.index)] = through
                 continue
             other, there = here[0]
             parts = SOLVE[other.kind].outline(other, ctx.layout, ("x", "y"))
