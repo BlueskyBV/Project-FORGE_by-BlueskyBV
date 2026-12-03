@@ -2,7 +2,8 @@
 
 Where a thread's helix starts round its axis is the build's to say, not the
 spec's. So the built thread's points (every built point between the minor
-and major cylinders over the threaded length, short of its ends) are each
+and major cylinders over the threaded length, short of its ends, but those
+on what other items make there: a hole across the rod) are each
 put on the profile's own coordinate: ``u = (s - hand θ P / 2π - φ) mod P``,
 ``s`` along the axis and ``θ`` round it, and the turn ``φ`` that puts them
 nearest the basic profile ``r(u)`` (a crest flat an eighth of the pitch
@@ -19,7 +20,8 @@ turn, then narrowed down.
 - :class:`Hand`: the spec's hand must fit the profile, and better than the
   other hand.
 - :class:`Length`: from the free end to where lines cast down the rod,
-  half way into the thread's depth, last enter its material.
+  half way into the thread's depth, last enter its material (not on what
+  another item cuts away).
 
 **Uncertainty:** the view's deflection, square to a flank, is a little more
 along the radius (1/cos 30°); the pitch's, how far the best pitch can move
@@ -40,6 +42,7 @@ from forge_numeric import vector as fv
 from numpy.typing import NDArray
 
 from ..classes import Tolerance, Verdict, bracket_mutants
+from ..csg import bound
 from ..measure import FEWEST, Measurement, Probe, basis
 from ..view import Crossings
 
@@ -65,7 +68,12 @@ _FLANK = 1 / fs.cos(math.radians(30))
 
 @dataclass(frozen=True)
 class Helix:
-    """A thread on the rod whose axis runs through ``centre`` along ``axis`` (towards its free end): ``radius`` its major radius, ``pitch``, ``hand`` (1 right, -1 left), over ``ends`` along the axis."""
+    """A thread on the rod whose axis runs through ``centre`` along ``axis`` (towards its free end): ``radius`` its major radius, ``pitch``, ``hand`` (1 right, -1 left), over ``ends`` along the axis.
+
+    ``items``: the thread's own and its rod's; the built points on what any
+    other item's steps make (a hole across the rod, its wall among the
+    flanks) are not the thread's, and are left out (none, where it is empty).
+    """
 
     centre: Vec
     axis: Vec
@@ -73,6 +81,7 @@ class Helix:
     pitch: float
     hand: int
     ends: tuple[float, float]
+    items: tuple[str, ...] = ()
 
     @property
     def depth(self) -> float:
@@ -126,13 +135,38 @@ def _points(helix: Helix, probe: Probe, margin: float) -> _Points | None:
         (helix.radius - helix.depth - reach, helix.radius + reach),
         (helix.ends[0] + margin, helix.ends[1] - margin),
     )
-    if len(window) < FEWEST * 10:
+    points = window.points
+    if helix.items:
+        points = points[~_on_others(helix, probe, points, reach)]
+    if len(points) < FEWEST * 10:
         return None
-    d = window.points - np.asarray(helix.centre, dtype=np.float64)
+    d = points - np.asarray(helix.centre, dtype=np.float64)
     s = fv.matmul(d, w)
     theta = fv.arctan2(fv.matmul(d, e2), fv.matmul(d, e1))
     rho = np.sqrt(fv.sq(fv.matmul(d, e1)) + fv.sq(fv.matmul(d, e2)))
     return _Points(s, theta, rho, float(window.deflection.max(initial=0.0)))
+
+
+def _on_others(helix: Helix, probe: Probe, points: Array, reach: float, cuts: bool = False) -> NDArray[np.bool_]:
+    """Which points are within ``reach`` of the surface of what a step of an item other than the thread's own and its rod's makes (a rod standing in a pocket, all within what the pocket takes away, is not near it); ``cuts``: of what it cuts away alone, not a rounding.
+
+    What is cut into the threaded stretch (a hole across the rod, a flat, a
+    keyway) or stands there is cut into the thread too: its walls stand
+    among the flanks, built points on no thread's profile. They are its
+    own, not the thread's (a part fuzzed: an M5 rod a hole 0.97 mm across
+    runs through, the hole's wall 0.47 mm off the profile).
+    """
+    near = np.zeros(len(points), dtype=bool)
+    if not len(points):
+        return near
+    lo, hi = points.min(axis=0) - reach, points.max(axis=0) + reach
+    for step in probe.part.steps:
+        if step.item in helix.items or (cuts and (step.adds or step.finish)):
+            continue
+        if any(step.lo[i] > hi[i] or step.hi[i] < lo[i] for i in range(3)):
+            continue
+        near |= np.abs(bound(step.node, points, reach)) <= reach
+    return near
 
 
 def _misfit(
@@ -313,7 +347,7 @@ def _length(helix: Helix, nominal: float, probe: Probe) -> Measurement:
     # Turned by eighths of their spacing; where some line of every turn grazes an edge (a fine mesh of a long thread:
     # generated part 7920's truth, each line through some hundreds of its triangles), the turn with the fewest that
     # do, those left out, if three in four are clear: half the lines find where the thread starts.
-    fewest: tuple[int, Crossings] | None = None
+    fewest: tuple[int, Crossings, Array] | None = None
     for turn in range(8):
         angles = 2 * math.pi * (np.arange(_LINES) + turn / 8) / _LINES
         rings = middle * (fv.cos(angles)[:, None] * e1 + fv.sin(angles)[:, None] * e2)
@@ -323,19 +357,31 @@ def _length(helix: Helix, nominal: float, probe: Probe) -> Measurement:
         found = probe.view.crossings(origins, np.tile(-w, (_LINES, 1)))
         grazed = int(found.grazed.sum())
         if not grazed:
-            return _started(found, whole, above, lowest, u, np.ones(_LINES, dtype=bool))
+            return _started(found, whole, above, lowest, u, np.ones(_LINES, dtype=bool), _cut(helix, probe, found,
+                                                                                               origins, w, u))  # fmt: skip
         if fewest is None or grazed < fewest[0]:
-            fewest = (grazed, found)
+            fewest = (grazed, found, origins)
     if fewest is not None and fewest[0] <= _LINES // 4:
-        return _started(fewest[1], whole, above, lowest, u, ~fewest[1].grazed)
+        return _started(fewest[1], whole, above, lowest, u, ~fewest[1].grazed, _cut(helix, probe, fewest[1],
+                                                                                   fewest[2], w, u))  # fmt: skip
     return Measurement(None, 0, "every line down the rod grazed an edge", missing=False)
 
 
-def _started(found: Crossings, whole: float, above: float, lowest: float, u: float, clear: NDArray[np.bool_]
-             ) -> Measurement:  # fmt: skip
-    """Where the thread starts, as the lines that are ``clear`` find it: the last time any enters material, down the rod."""
+def _cut(helix: Helix, probe: Probe, found: Crossings, origins: Array, w: Array, u: float) -> NDArray[np.bool_]:
+    """Which crossings are on what another item cuts away (a hole across the rod short of where its thread starts,
+    which a line enters the rod again past: no thread starts there; a part fuzzed, an M8 rod threaded 8 mm of 20, a
+    hole 2 mm across it 10 mm up)."""
+    if not helix.items or not len(found.t):
+        return np.zeros(len(found.t), dtype=bool)
+    points = origins[found.ray] - found.t[:, None] * w
+    return _on_others(helix, probe, points, max(u, 2 * float(probe.deflection.max(initial=0.0))), cuts=True)
+
+
+def _started(found: Crossings, whole: float, above: float, lowest: float, u: float, clear: NDArray[np.bool_],
+             cut: NDArray[np.bool_]) -> Measurement:  # fmt: skip
+    """Where the thread starts, as the lines that are ``clear`` find it: the last time any enters material, down the rod, not on what another item cuts away (``cut``)."""
     s = whole + above - found.t
-    keep = found.entering & (s >= lowest) & clear[found.ray]
+    keep = found.entering & (s >= lowest) & clear[found.ray] & ~cut
     if not keep.any():
         return Measurement(None, 0, "no thread found down the rod")
     starts = np.full(_LINES, np.inf)

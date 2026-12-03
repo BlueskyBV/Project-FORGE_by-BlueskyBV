@@ -26,7 +26,15 @@ thread (ISO 68-1, 60 degrees):
 - on a rod leaning on its face (place.md, "Leaning on the face"), along its
   lean, and clear of its foot: where its side meets the face's plane, up to
   its radius times the tangent of its lean from its point, is no thread's;
-  a thread reaching there (all of it, where no length is given) is a CAN'T.
+  a thread reaching there (all of it, where no length is given) is a CAN'T;
+- what is cut into the rod over the threaded stretch (a hole across it, a
+  pocket in its side, letters in its end) is cut into the thread too: the
+  thread is held to its profile where nothing else is;
+- what else's material is where the groove is cut (a boss standing round
+  the rod's side, the wall of a bore a peg's foot is carried into) would be
+  cut into too: you are asked whether the thread stops short of it, or the
+  two stand apart (V2-stage4b-0c.md 3.5, revision 28, step 4's sixty-sixth
+  part).
 
 ## Fields
 
@@ -61,4 +69,7 @@ Bounded: the threaded surface lies between the minor and major cylinders
 over the threaded length (where the thread starts round the axis is left
 to the build). Then exact: the built thread is held to the basic profile,
 wound at its pitch and hand, at the turn it starts at; its pitch, hand,
-length and diameters are measured.
+length and diameters are measured. Its points on what other items make
+there (a hole's wall across it) are not the thread's, and are left out; a
+rounding or a bevel of its end all within the thread's zone (no bigger than
+the thread is deep) is held by face accounting, not measured.

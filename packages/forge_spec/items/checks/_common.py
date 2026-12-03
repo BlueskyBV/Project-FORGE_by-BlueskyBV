@@ -567,6 +567,7 @@ def check_rounding(
     if earlier_roundings(spec, item, target, edges, size, size_name, at, c):
         return
     reached_into(spec, item, target, edges, size, size_name == "size", layout, at, c)
+    base_over_cut(spec, item, target, edges, size_name == "size", layout, at, c)
     if edges.which == "top" and _cut(target):
         rim_reached_into(spec, item, target, size, size_name == "size", layout, at, c)
     after_thread(spec, item, target, edges, layout, at, c)
@@ -1637,6 +1638,57 @@ def _asked(item: Item, other: Item, index: int, target: Item, face: str, size: f
               f"or the {what} smaller?",
               item.get("size" if bevel else "radius"), *_item_values(other, *_outline_fields(other)),
               *(placed if placed is not None else _place_values(other)))  # fmt: skip
+
+
+def base_over_cut(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, bevel: bool, layout: Layout, at: str,
+                  c: Collect) -> None:  # fmt: skip
+    """What is cut into a face under the foot of a body standing there, its edge set holding its base's edges with
+    others (a cylinder's ``both``, a block's ``all``): asked about.
+
+    Standing on the face, its base has no outside edges where the face
+    holds it (edges.md), and the set rounds the rest; but over a pocket, a
+    hole or letters cut there, its base is open, with edges round it, which
+    the set rounds too (a fuzz's 12 mm rod on a block's face engraved under
+    its foot, its ends bevelled 0.62 mm: OpenCascade could make no bevel,
+    nor a rounding, over a pocket there; a pocket made after the rod is cut
+    into the face under it alone, and its bevel was made there, not as the
+    spec has it). Asked: stand apart, or leave its base out. Its base's
+    edges alone (``bottom``) are asked about as none
+    (:func:`base_edges_missing`).
+    """
+    from forge_spec.items.solve import SOLVE
+    from forge_spec.placement import _covered, _footing, _place_values
+
+    if edges.which in ("bottom", "joint") or _footing(target) is not None:
+        return
+    for copy in layout.instances.get(target.id) or []:
+        host = copy.host
+        face = layout.faces.get((host[0], host[1]), {}).get(host[2]) if host is not None else None
+        if host is None or not isinstance(face, FlatFace) or face.local is not None or face.turn != 0.0 or (
+                copy.local is not None):  # fmt: skip
+            continue
+        k = max(range(3), key=lambda i: abs(copy.normal[i]))
+        up = ("+" if copy.normal[k] > 0 else "-") + "xyz"[k]
+        base = "-end" if "-end" in KINDS[target.kind].faces else ("-" if up[0] == "+" else "+") + up[1]
+        if not any(base in pair for pair in edges_of(target.kind, edges.which, up)):
+            continue
+        here = face.frame.on(copy.origin)
+        feet = [(Shape.disc(p.centre, p.half[0]) if p.disc else Shape.rect(p.centre, p.half)).moved(*here)
+                for p in _covered(target, layout, face)]  # fmt: skip
+        cuts = [(other, inst, _print_shapes(other, inst, face, layout), "cut into")
+                for other in spec.items if _cut(other) and not SOLVE[other.kind].embossed(other)
+                for inst in layout.instances.get(other.id) or [] if inst.host == host]  # fmt: skip
+        out = [(other, inst, shapes, "coming out on") for other, inst, shapes in coming_out(spec, face, host, layout)]
+        for other, inst, shapes, where in [*cuts, *out]:
+            if any(shapes_overlap(f, q) for f in feet for q in shapes):
+                c.problem("question", at,
+                          f"{other.id} copy {inst.index + 1} {where} {host[0]}'s {host[2]} face runs under "
+                          f"the foot of {target.id}: {target.id}'s base is open over it, and "
+                          f"{item.id} would {'bevel' if bevel else 'round'} its edges there with the rest "
+                          f"({edges.which}), which can't be made. Should they stand apart, or {item.id} leave "
+                          f"{target.id}'s base out?",
+                          item.get("size" if bevel else "radius"), *_place_values(other), *_place_values(target))  # fmt: skip
+                return
 
 
 def base_edges_missing(

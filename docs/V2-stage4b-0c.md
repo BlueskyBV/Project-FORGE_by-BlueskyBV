@@ -5928,6 +5928,56 @@ each designed when it is reached:
    found nothing more, nor did the sixty-third part's fuzz (seeds 1300 to
    1499, bevels too).
    Tests: `tests/test_v2_checks_turnedflare.py` (new).
+66. *What is cut into a thread, what stands in its groove's way, a base open
+   over a cut, and a B-spline's box (designed and built 3 December 2026).*
+   A new fuzz of what the broad one leaves out (holes counterbored and
+   countersunk, letters engraved and embossed, threads on rods and bosses of
+   a metric size, starts off a face and second directions, among parts of
+   every kind; its seeds 0 to 399) found five things:
+   - an M5 rod a hole 0.97 mm across runs through, threaded all along,
+     failed by the judge: the hole's wall stood among the flanks, 0.47 mm
+     off the thread's profile. What is cut into the threaded stretch (a hole
+     across it, a pocket, a letter in its end) is cut into the thread too:
+     the judge leaves out of the thread's points those on what other items
+     make (`forge_checks.kinds.thread`, its helix naming the thread's and
+     its rod's own), and takes no line's entering what another item cuts
+     away for where the thread starts (an M8 rod threaded 8 mm of 20, a
+     hole across it just short of that: the thread was found to start at
+     the hole);
+   - an M20 rod's end bevelled 0.32 mm, then threaded: the bevel lies all
+     within the thread's zone, left only on its crests, and the judge
+     looked for its cone and found none. A rounding round a rim none of
+     whose section is on the part's surface where the oracle knows it, as
+     a straight one's already was, is not measured; face accounting holds it
+     (`forge_checks.compiler._rim_on`);
+   - an M4 peg in a tube's bore, threaded all along: the bore's wall rises
+     round its foot, and the groove would cut into it (OpenCascade refused:
+     the thread took more than a whole rod's groove). What else is where a
+     thread's groove is cut, in the middle of its depth and just outside
+     the rod where the groove is carried past it (the wall a peg's foot is
+     carried into, a boss round the side), is asked about: the thread
+     stopping short of it, or the two apart (`items.checks.thread`);
+   - a rod 12 mm across standing on a block's face, letters engraved under
+     its foot, its ends bevelled (`both`): standing on the face its base has
+     no outside edges, and `both` bevels the rest, but over the letters its
+     base is open, with edges round it, which OpenCascade could bevel no
+     more than over a pocket there, nor round (a pocket made after the rod
+     is cut into the face under it alone: built, its bevel not as the spec
+     has it). What is cut into the face under the foot of a body whose
+     edge set holds its base's edges with others is asked about: apart, or
+     the base left out (`_common.base_over_cut`);
+   - a dome 9.83 mm across, its rim rounded 0.99 mm, failed by the judge:
+     OpenCascade makes the rounding a B-spline, whose optimal box fell
+     3.6e-3 mm short of it at its seam, and the points of the spec's
+     surface there were taken for far from all the part. A face whose
+     surface or an edge of it has no closed form has its poles' box added
+     to its own (`forge_occ.view.BrepView._face_boxes`).
+   Each is built and passes, or is asked about. Of seeds 0 to 499, the
+   generator's parts are asked nothing more, and the solver places them as
+   before.
+   Tests: `tests/test_v2_checks_threadcut.py`,
+   `tests/test_v2_spec_baseovercut.py`, `tests/test_v2_occ_splinebox.py`
+   (new).
 
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),

@@ -2341,7 +2341,7 @@ class _Compiler:
         """
         edge = stretch.edge
         if not isinstance(edge, rounds.StraightEdge):
-            return stretch
+            return stretch if self._rim_on(stretch) else None
         t1, t2 = rounds.touches(edge, stretch.size, stretch.fillet)
         if stretch.fillet:
             sec = rounds.section(edge.corner(), edge.b1, edge.b2, stretch.size, True)
@@ -2375,6 +2375,35 @@ class _Compiler:
             stretch, a=stretch.a + best[0] * step, b=stretch.a + best[1] * step
         )
 
+    def _rim_on(self, stretch: Rounded) -> bool:
+        """Whether some of a rounding round a rim is on the part's surface where the oracle knows it.
+
+        Its section, across it from where it meets one face to the other, is
+        asked at :data:`_ALONG_STRETCH` places round it. A bevel of a rod's
+        end its thread is cut into after, no bigger than the thread is deep,
+        lies all within the thread's zone, which the oracle bounds without
+        knowing (an M20 rod's end bevelled 0.32 mm, then threaded: only on the
+        thread's crests is any of it left, and its cone was looked for and
+        not found); its surface there is the thread's checks' to hold.
+        """
+        edge = stretch.edge
+        assert isinstance(edge, rounds.RoundEdge)
+        t1, t2 = (_v(t) for t in rounds.touches(edge, stretch.size, stretch.fillet))
+        across = t1 + np.linspace(0.1, 0.9, 5)[:, None] * (t2 - t1)
+        if stretch.fillet:
+            sec = rounds.section(edge.corner(), edge.b1, edge.b2, stretch.size, True)
+            assert sec.circle is not None
+            c, radius = _v(sec.circle[0]), sec.circle[1]
+            gap = across - c
+            across = c + radius * gap / fv.norm(gap, axis=1)[:, None]
+        step = (stretch.b - stretch.a) / _ALONG_STRETCH
+        found = []
+        for s in stretch.a + step * (np.arange(_ALONG_STRETCH) + 0.5):
+            _, out, w = edge.at(float(s))
+            centre = np.asarray(edge.centre, dtype=np.float64)
+            found.append(centre + across[:, :1] * out + across[:, 1:] * w)
+        return bool((self.part.classify(np.concatenate(found)) == Side.ON).any())
+
     def _rounding(self, item: Item, value_name: str) -> None:
         """A fillet's radius or a chamfer's size, along every stretch of edge the oracle rounds exactly; its edges, told from the other edge sets."""
         edges = item.get("edges")
@@ -2383,12 +2412,13 @@ class _Compiler:
         size = _mm(item.get(value_name))
         self.size(item, size)
         tolerance = self.tol(item.get(value_name), RADIUS)
-        made = 0
+        made = gone = 0
         for found in self.part.rounded:
             if found.item != item.id:
                 continue
             stretch = self._still_on(found)
             if stretch is None:
+                gone += 1
                 continue
             target = _rounding_target(stretch)
             if target is None:
@@ -2399,7 +2429,13 @@ class _Compiler:
             self.skip(
                 item,
                 value_name,
-                "none of its stretches is along a straight edge between flat faces, or round a rim between a flat face and a round one",
+                "what is made after it takes all of it away, or leaves it where the part's surface isn't known "
+                "exactly (a rod's end bevelled no more than its thread is deep): the checks of what is made there "
+                "hold it"
+                if gone
+                else "none of its stretches is along a straight edge between flat faces, or round a rim between a "
+                "flat face and a round one",
+                "face accounting" if gone else None,
             )
         if body is None:
             return

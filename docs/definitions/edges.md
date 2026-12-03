@@ -118,6 +118,12 @@ position or by number.
   part); where a cut has taken an edge away, that is found when the part's
   shape is worked out from the spec, before anything is built, and you are
   asked.
+- Over what is cut into the face under its foot (a pocket, a hole, letters),
+  a body's base is open, with edges round it: an edge set holding its
+  base's edges with others (a cylinder's `both`, a block's `all`) would
+  round them too, which isn't made: you are asked to stand them apart, or
+  leave the base out (V2-stage4b-0c.md 3.5, revision 28, step 4's
+  sixty-sixth part).
 
 ### A turned item's edges
 

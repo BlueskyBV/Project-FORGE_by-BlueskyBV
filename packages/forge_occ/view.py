@@ -85,6 +85,7 @@ from OCP.GeomAbs import (
     GeomAbs_Circle,
     GeomAbs_Cone,
     GeomAbs_Cylinder,
+    GeomAbs_Ellipse,
     GeomAbs_Line,
     GeomAbs_Plane,
     GeomAbs_Sphere,
@@ -224,6 +225,19 @@ def _add_face(face: Any, box: Any, held: bool = True) -> None:
             u, v = ElSLib.Parameters_s(ball, point)
             if classifier.Perform(gp_Pnt2d(u, v)) != TopAbs_OUT:
                 box.Add(point)
+
+
+#: Surfaces and curves whose optimal box OpenCascade works out in closed form.
+_CLOSED_SURFACES = (GeomAbs_Plane, GeomAbs_Cylinder, GeomAbs_Cone, GeomAbs_Sphere, GeomAbs_Torus)
+_CLOSED_CURVES = (GeomAbs_Line, GeomAbs_Circle, GeomAbs_Ellipse)
+
+
+def _closed_form(face: Any) -> bool:
+    """Whether a face's surface and every edge of it are of a kind whose optimal box is worked out in closed form."""
+    if BRepAdaptor_Surface(face, True).GetType() not in _CLOSED_SURFACES:
+        return False
+    return all(BRep_Tool.Degenerated_s(edge) or BRepAdaptor_Curve(edge).GetType() in _CLOSED_CURVES
+               for edge in edges(face))  # fmt: skip
 
 
 def _distinct(shapes: Any) -> list[Any]:
@@ -620,10 +634,23 @@ class BrepView:
 
     @cached_property
     def _face_boxes(self) -> list[tuple[Array, Array]]:
+        """Each face's box, every point of the face in it (:meth:`near` takes a point in none for far, exactly).
+
+        OpenCascade's optimal box (:func:`_add_face`) is found by searching
+        the surface, and on a B-spline it can fall short: a dome 9.83 mm
+        across, its rim rounded 0.99 mm, the rounding's box 3.6e-3 mm short
+        of it at its seam, and the points of the spec's surface there were
+        taken for far from all the part (a part fuzzed failed). Where a face's
+        surface or an edge of it isn't a plane, a cylinder, a cone, a ball or
+        a torus, or a line or a conic, its poles' box (``BRepBndLib.Add``,
+        which holds a B-spline's or a Bézier's surely) is added too.
+        """
         found = []
         for face in self._faces:
             box = Bnd_Box()
             _add_face(face, box)
+            if not _closed_form(face):
+                BRepBndLib.Add_s(face, box, False)
             x0, y0, z0, x1, y1, z1 = box_limits(box)
             found.append((np.array([x0, y0, z0]), np.array([x1, y1, z1])))
         return found
