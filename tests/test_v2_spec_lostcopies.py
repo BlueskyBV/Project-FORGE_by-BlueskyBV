@@ -40,7 +40,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from v2_drafts import assumed, cite, draft
 from v2_occ import needs_occ
 
-_TEXT = "A plate, a rod or a tube with domes, a post or pegs on it, and slots, tabs or ribs on the pegs' ends."
+_TEXT = "A plate, a rod or a tube with domes, a post or pegs on it, and slots, tabs or ribs on the pegs' ends, rounded."
 SO = {"assumed": "so"}
 MIDDLE = {"centred": {"assumed": "middle"}}
 
@@ -91,8 +91,8 @@ LOST: dict[str, tuple[Any, str | None]] = {
 }
 
 
-def _pegs(b: Any, host: str, angle: float) -> list[dict[str, Any]]:
-    """A rod with four pegs round its side, or a tube with four in its bore, from ``angle``."""
+def _pegs(b: Any, host: str, angle: float, count: int = 4) -> list[dict[str, Any]]:
+    """A rod with ``count`` pegs round its side, or a tube with them in its bore, from ``angle``."""
     if host == "tube":
         body = {"id": "h", "kind": "tube", "words": cite(b, "tube"), "outer_diameter": assumed("across", 60.0),
                 "inner_diameter": assumed("bore", 44.0), "length": assumed("long", 30.0)}  # fmt: skip
@@ -102,7 +102,7 @@ def _pegs(b: Any, host: str, angle: float) -> list[dict[str, Any]]:
     pegs = {"id": "p", "kind": "cylinder", "words": cite(b, "pegs"), "diameter": assumed("across", 8.0),
             "length": assumed("long", 6.0), "on": {"item": "h", "face": "bore" if host == "tube" else "side"},
             "place": {"angle": assumed("so", angle, "deg"),
-                      "pattern": {"circle": {"count": {"count": 4, "from": {"assumed": "evenly"}}}}}}  # fmt: skip
+                      "pattern": {"circle": {"count": {"count": count, "from": {"assumed": "evenly"}}}}}}  # fmt: skip
     return [body, pegs]
 
 
@@ -119,6 +119,12 @@ def _on_ends(b: Any, kind: str, way: str) -> dict[str, Any]:
                 "thickness_along": {"choose": way, "from": SO}}  # fmt: skip
     return {**base, "kind": "rib", "length": assumed("long", 5.0), "height": assumed("high", 1.5),
             "thickness": assumed("thick", 1.0), "along": {"choose": way, "from": SO}}  # fmt: skip
+
+
+def _rim(b: Any) -> dict[str, Any]:
+    """The rim of what is cut into each peg's end rounded 0.1 mm."""
+    return {"id": "f", "kind": "fillet", "words": cite(b, "rounded"), "radius": assumed("so", 0.1),
+            "edges": {"of": "s", "which": "top"}}  # fmt: skip
 
 
 def _holes_off(b: Any) -> dict[str, Any]:
@@ -140,6 +146,11 @@ ALIKE: dict[str, tuple[Any, str | None]] = {
     # Placed along each end's own u and v, and measured so (the judge measured the copies past the first along the
     # first's: forge_checks.compiler.CompileContext._place).
     "holes off the middle of the ends, at frame angles": (lambda b: [*_pegs(b, "rod", 0.0), _holes_off(b)], None),
+    # Six round a rod, at frame angles and off them, a slot on each end, its rim rounded: the one at 180 degrees had
+    # its rim found where the one at 120 was moved to (forge_plan.edges._cut_rims; a fuzz's).
+    "six pegs, a slot along v on each end, its rim rounded (a fuzz's)": (
+        lambda b: [*_pegs(b, "rod", 0.0, 6), _on_ends(b, "slot", "v"), _rim(b)], None),
+    "along u": (lambda b: [*_pegs(b, "rod", 0.0, 6), _on_ends(b, "slot", "u"), _rim(b)], None),
 }
 
 

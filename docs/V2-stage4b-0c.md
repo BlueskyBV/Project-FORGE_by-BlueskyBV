@@ -5865,6 +5865,37 @@ each designed when it is reached:
    Of seeds 0 to 499, none is asked anything otherwise, and the solver
    places them as before.
    Tests: `tests/test_v2_spec_lostcopies.py` (built and judged).
+63. *A cut's rim on copies past a moved one found where each is; a rim's
+   rounding leaving a sliver of its face, and copies side by side, their
+   far edges rounded, said (designed and built 3 December 2026).* A fuzz of what is put on copies of a face
+   facing different ways (pegs round a rod's side or in a tube's bore, on
+   their ends a slot, a tab, a rib, a hole, a post or a pocket along their
+   u or v, turned or in a row now and then, its edges rounded now and then)
+   found six pegs round a rod from 0 degrees, a slot on each end, its rim
+   rounded: the judge failed the part, the slot's rim on the peg at 180
+   degrees left square. The pegs at 60, 120, 240 and 300 degrees are made
+   upright, as at the frame axis below them, and moved; those at 0 and 180
+   are not. The rim of a cut on a moved copy is found as it is cut upright,
+   then moved, and the planner's finder kept that copy's motion for the
+   copies after it: the rim at 180 degrees was looked for where the one at
+   120 was moved to, 30 degrees round, and the rounding found nothing there
+   (`forge_plan.edges._cut_rims`: each copy's own now). Holes, slots and
+   pockets so, their rims rounded, are built and pass.
+   The same fuzz found a rectangular pocket on each end, its corner 0.22
+   mm from the end's rim, its own rim rounded 0.19 mm: OpenCascade made an
+   invalid solid every way (0.15 mm built). A rounding of a cut's rim within
+   its size of the face's edge runs off it (asked);
+   within that and twice `SLIVER` more (0.1 mm) it leaves a sliver of the
+   face between them, as a rounding as big as fits leaves one beside its
+   edges: asked too (`rim_reached_into`). And two posts on each end in a row
+   as far apart as they are wide, their top edges rounded: OpenCascade's
+   edge ran on past one onto the other. Side by side, a side of each along
+   the other's, their far faces are one, as copies that overlap have: UNABLE,
+   as theirs is (`copies_joined`; V2-gaps.md, its row widened).
+   The fuzz (seeds 0 to 499) builds and passes otherwise.
+   Of seeds 0 to 499, none is asked anything otherwise.
+   Tests: `tests/test_v2_spec_lostcopies.py` (six pegs, a slot on each end,
+   its rim rounded); `test_v2_spec_rimsliver.py` (new).
 
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),

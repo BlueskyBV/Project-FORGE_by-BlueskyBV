@@ -190,9 +190,14 @@ def copies_joined(item: Item, target: Item, edges: EdgeSet, layout: Layout, at: 
             if not isinstance(face, FlatFace):
                 continue
             mine, theirs = _print_shapes(target, a, face, layout), _print_shapes(target, b, face, layout)
-            if any(shapes_overlap(p, q) for p in mine for q in theirs):
+            # Or side by side, a side of each along the other's for a stretch (two posts in a row as far apart as
+            # they are wide, their top edges rounded: OpenCascade's edge ran on onto the other: V2-stage4b-0c.md
+            # 3.5, revision 28, step 4's sixty-third part).
+            touching = any(_along(w, q) for p in mine for q_shape in theirs for w in p.pieces for q in q_shape.pieces)
+            if touching or any(shapes_overlap(p, q) for p in mine for q in theirs):
+                how = "stand side by side" if touching else "overlap"
                 c.add("unable", at + pointer("edges", "of"),
-                      f"Forge doesn't yet round or bevel the edges round the far face of copies that overlap, as "
+                      f"Forge doesn't yet round or bevel the edges round the far face of copies that {how}, as "
                       f"{target.id}'s copies {a.index + 1} and {b.index + 1} do: standing as high, their far faces "
                       "are one, each one's edges there running on into the other's")  # fmt: skip
                 return True
@@ -832,11 +837,21 @@ def rim_reached_into(spec: PartSpec, item: Item, target: Item, size: float, beve
         walls = [w for w in _walls(face) if not any(_along(w, q) for q in rim)]
         mine = [*_item_values(target, *_outline_fields(target)), *_place_values(target)]
         whose = f"the rim of {target.id} copy {copy.index + 1} on {copy.host[0]}'s {copy.host[2]} face, which {item.id} "
-        if pieces_apart(rim, walls) < reach - 1e-9:
+        apart = pieces_apart(rim, walls)
+        if apart < reach - 1e-9:
             c.problem("question", at,
                       whose + f"{verb} {size:g} mm, is within {size:g} mm of the face's edge: the {what} would run off "
                       f"it. Should it be further from the edge, or the {what} smaller?",
                       item.get("size" if bevel else "radius"), *mine)  # fmt: skip
+            return
+        if apart < reach + 2 * SLIVER - 1e-9:
+            # A sliver of the face left between the round and the face's edge (a fuzz's pocket's corner 0.22 mm from
+            # a peg's end's rim, its rim rounded 0.19 mm: OpenCascade made an invalid solid, every way; 0.15 mm built:
+            # V2-stage4b-0c.md 3.5, revision 28, step 4's sixty-third part), as one beside a rounding as big as fits.
+            c.problem("question", at,
+                      whose + f"{verb} {size:g} mm, is {apart:.3g} mm from the face's edge: the {what} would leave a "
+                      f"sliver of the face, less than {2 * SLIVER:g} mm across, between them. Should it be further "
+                      f"from the edge, or the {what} smaller?", item.get("size" if bevel else "radius"), *mine)  # fmt: skip
             return
         for rounding, edge, extra in _rounded_edges(spec, item, face, copy.host, layout):
             if pieces_apart(rim, [w for w in edge if not any(_along(w, q) for q in rim)]) < reach + extra - 1e-9:

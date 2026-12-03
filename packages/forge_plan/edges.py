@@ -273,10 +273,14 @@ def _cut_rims(chain: Chain, queries: Queries, target: Item, which: str, copies: 
                 f"{target.id}#{copy.index} has no box in the part", item=target.id
             )
         motion = None
+        found = queries
         if key in chain.motions:  # on a turned item's face: found as it is cut upright, then moved
             lo, hi, motion = chain.motions[key]
             box, copy = Box(lo, hi, target.id, copy.index), copy.local or copy  # type: ignore[arg-type]
-            queries = _Moved(queries, motion, chain, key)
+            # This copy's alone (the copies after it unmoved: six pegs round a rod, a slot on each end, its rim
+            # rounded, the one at 180 degrees found where the one at 120 was moved to, 30 degrees round: V2-stage4b-0c.md
+            # 3.5, revision 28, step 4's sixty-second part).
+            found = _Moved(queries, motion, chain, key)
         if copy.host is None:
             raise PlanError("a cut is on a face", item=target.id)
         host = chain.names_of(copy.host[0], copy.host[1]).get(copy.host[2], ())
@@ -291,7 +295,7 @@ def _cut_rims(chain: Chain, queries: Queries, target: Item, which: str, copies: 
             where: dict[str, Any] = {"within": _within(mouth_lo, mouth_hi)}
             seen_lo, seen_hi = motion.box(mouth_lo, mouth_hi) if motion else (mouth_lo, mouth_hi)
             crossing = _crossing(chain, seen_lo, seen_hi, key)
-            queries.add(walls, host, where=where, count=(0, 2 * _pieces(target) + 2 * crossing))
+            found.add(walls, host, where=where, count=(0, 2 * _pieces(target) + 2 * crossing))
         elif which == "bottom":
             if not PLAN[target.kind].floored:
                 raise PlanError(f"a {target.kind} has no bottom edges", item=target.id)
@@ -299,7 +303,7 @@ def _cut_rims(chain: Chain, queries: Queries, target: Item, which: str, copies: 
             where = {"within": _within(box.lo, box.hi)}
             seen_lo, seen_hi = motion.box(box.lo, box.hi) if motion else (box.lo, box.hi)
             crossing = _crossing(chain, seen_lo, seen_hi, key)
-            queries.add(names["wall"], floor, where=where, count=(0, 2 * _pieces(target) + 2 * crossing))
+            found.add(names["wall"], floor, where=where, count=(0, 2 * _pieces(target) + 2 * crossing))
         else:
             raise PlanError(f"a {target.kind} has no {which!r} edges", item=target.id)
 
