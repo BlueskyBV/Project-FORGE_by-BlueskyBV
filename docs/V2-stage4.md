@@ -835,7 +835,12 @@ from pole to pole, crossed once by what it stands on); what stands on its
 surface is cut by its ball turned alike (`chain.seams`), as its hollow's
 inner ball is: a dome on a ball standing in a tube's bore, off its pole,
 its foot cut by a ball made about z, made no solid with the part
-(V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-sixth part).
+(V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-sixth part). Where
+that is refused, what stands there has a last construction cut by the ball
+made about z as before (`unseamed`; the same ball): rods on balls standing
+round a tube's side, and small balls on such balls, cut by the ball turned
+alike, OpenCascade made two solids, or warned of the union, every way (two
+of the exit pairs' 10,000 generated parts: its fifty-eighth part).
 
 ### 5.9 A ball's bevel turned round its axis
 

@@ -208,4 +208,9 @@ one face, a side of each on one line with the other's and running on into
 it out from under any other copy, have one edge there, past the stretch
 each copy's joint means: Forge doesn't round such a joint yet (UNABLE; its
 fifty-sixth part); copies whose sides only cross, or round feet, keep
-their own.
+their own. Copies apart whose joint's roundings meet between them, each
+running out round its foot by its size (a bevel's mitred at a box's
+corners, out its size's diagonal there), run into each other, as a cut's
+copies' rims rounded within twice its size do: you are asked, further
+apart or a smaller rounding (its fifty-eighth part: four posts round a
+ball's pole, their corners 0.34 mm apart, bevelled 0.5 mm).

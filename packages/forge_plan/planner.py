@@ -322,7 +322,30 @@ def _item_constructions(ctx: Context, item: Item) -> tuple[Construction, ...]:
         # A rod, a boss or a tube with its seam cleared of what is on its side, a ball or a dome on a face with its
         # poles along its way out (5.8): its definition's, last.
         found.append(_cleared(item.id, found[0] if found[0].name == "flush" else found[1]))
+    hosts = {(c.host[0], c.host[1]) for c in ctx.layout.instances.get(item.id, [])
+             if c.host is not None and isinstance(ctx.face(c), BallFace)}  # fmt: skip
+    if hosts and not PLAN[item.kind].taken:  # what stands there (a cut's tools are its own)
+        # On a ball whose seam is turned (standing round a side, or on a ball or a cone: forge_plan.seams), its tools
+        # cut by that ball made as before (5.8): a generated part's rods on balls round a tube's side, the part made
+        # two solids by their union with the ball turned, every way.
+        definition = found[0] if found[0].name == "flush" else found[1]
+        found.append(_unseamed(item.id, definition, hosts))
     return tuple(found)
+
+
+def _unseamed(item: str, made: Construction, hosts: set[tuple[str, int]]) -> Construction:
+    """A construction with the item's tools cut by the ball they stand on made about its own axis, not turned as the
+    ball is made (5.8): the same ball, its seam elsewhere. It applies where a ball it stands on is turned."""
+
+    def write(chain: Chain) -> None:
+        chain.unseamed = item
+        try:
+            made.write(chain)
+        finally:
+            chain.unseamed = None
+
+    return Construction(f"{made.name} unseamed", f"{made.proof}, 5.8", write,
+                        lambda chain: made.applies(chain) and any(key in chain.seams for key in hosts))  # fmt: skip
 
 
 def _stands_round(ctx: Context, item: Item) -> bool:

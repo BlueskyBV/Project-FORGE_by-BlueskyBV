@@ -755,7 +755,8 @@ it:
 - a cut on a ball's surface or a cone's side whose mouth runs under what
   stands there, made before it: cut from the plane touching it at its
   point, it would take a sliver off that one's foot (its fifty-fifth
-  part);
+  part; each outline as it lies, seen along the cut's axis: its
+  fifty-eighth);
 - a cut right across a side of what stands on a face (a post, a rib, a
   block on a block), square to the way it stands, and through it: what is
   beyond it, out to its far end, is held by nothing where nothing stands
@@ -768,7 +769,9 @@ it:
   (copies of a body may overlap: they join, but round ones just touching,
   their outlines tangent, meet along a line where the part meets itself,
   and are asked about: V2-stage4b-0c.md 3.5, revision 28, step 4's
-  fifty-seventh part; holes round a side may meet at its axis, as
+  fifty-seventh part; one all within its others, none of which holds it
+  alone, is lost in them, and asked about: its fifty-eighth part; holes
+  round a side may meet at its axis, as
   cross-drilled holes do, and holes on a ball's surface at its centre, but
   not at their mouths);
 - a cut that runs off its face, or a blind one deeper than the material

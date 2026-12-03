@@ -177,6 +177,9 @@ def copies_joined(item: Item, target: Item, edges: EdgeSet, layout: Layout, at: 
         for a in copies[:j]:
             if a.host is None or a.host != b.host:
                 continue
+            if a.lo is not None and a.hi is not None and b.lo is not None and b.hi is not None and any(
+                    a.hi[k] < b.lo[k] - EPS or b.hi[k] < a.lo[k] - EPS for k in range(3)):  # fmt: skip
+                continue  # apart: their boxes alone say so (each pair's outlines, of thousands of copies, took minutes)
             n = (a.local or a).normal
             k = max(range(3), key=lambda i: abs(n[i]))
             up = ("+" if n[k] > 0 else "-") + "xyz"[k]
@@ -318,6 +321,8 @@ def joints_joined(item: Item, target: Item, layout: Layout, at: str, c: Collect)
     for copies in by_host.values():
         for j, (b, (blo, bhi), bs) in enumerate(copies):
             for a, (alo, ahi), shape in copies[:j]:
+                if any(ahi[k] < blo[k] - EPS or bhi[k] < alo[k] - EPS for k in (0, 1)):
+                    continue  # apart: their boxes alone say so (400 posts on a plate took a minute pair by pair)
                 if not shapes_overlap(shape, bs):
                     continue
                 for k in (0, 1):
@@ -804,6 +809,8 @@ def rim_reached_into(spec: PartSpec, item: Item, target: Item, size: float, beve
     what = "bevel" if bevel else "rounding"
     verb = "bevels" if bevel else "rounds"
     reach = size + (0.0 if bevel else 2 * EPS)  # a round's band, touched, is reached into
+    printed: dict[tuple[str, int, str], list[tuple[Item, Instance, list[Shape], str, _Span | None]]] = {}
+    spreads: dict[str, tuple[float, Item | None]] = {}
     for copy in layout.instances.get(target.id) or []:
         if copy.host is None:
             continue
@@ -842,19 +849,26 @@ def rim_reached_into(spec: PartSpec, item: Item, target: Item, size: float, beve
                           f"each other. Should it be further from the edge, or the {what} smaller?",
                           item.get("size" if bevel else "radius"), theirs_size, *mine)  # fmt: skip
                 return
-        others: list[tuple[Item, Instance, list[Shape], str]] = [
-            (other, inst, _print_shapes(other, inst, face, layout), "on") for other in spec.items
-            for inst in layout.instances.get(other.id) or []
-            if inst.host == copy.host and not (other.id == target.id and inst.index <= copy.index)]  # fmt: skip
-        others += [(other, inst, shapes, "coming out on") for other, inst, shapes in
-                   coming_out(spec, face, copy.host, layout) if other.id != target.id]  # fmt: skip
-        for other, inst, theirs, where in others:
+        if copy.host not in printed:  # what is on each face, read once (thousands of copies: V2-stage4b-0c.md 3.5)
+            on_face = [(other, inst, _print_shapes(other, inst, face, layout), "on") for other in spec.items
+                       for inst in layout.instances.get(other.id) or [] if inst.host == copy.host]  # fmt: skip
+            on_face += [(other, inst, shapes, "coming out on")
+                        for other, inst, shapes in coming_out(spec, face, copy.host, layout)]  # fmt: skip
+            printed[copy.host] = [(*entry, _span(entry[2]) if entry[2] else None) for entry in on_face]
+        here = _span(mouth)
+        for other, inst, theirs, where, there in printed[copy.host]:
+            if other.id == target.id and (where != "on" or inst.index <= copy.index):
+                continue
             both = other.id == target.id
-            spread, by = (size, None) if both else _spreads(spec, other)
+            if other.id not in spreads:
+                spreads[other.id] = _spreads(spec, other)
+            spread, by = (size, None) if both else spreads[other.id]
             if where != "on":
                 spread, by = 0.0, None  # its rim's rounding is where it goes in
             need = reach + spread
-            if not theirs or not _within(mouth, theirs, need, inside=where == "on"):
+            if not theirs or there is None or _far(here, there, need):
+                continue
+            if not _within(mouth, theirs, need, inside=where == "on"):
                 continue
             theirs_too = "" if by is None else (
                 f" (with {by.id}'s {spread:g} mm {by.kind} of its "
@@ -1194,6 +1208,8 @@ def _along(wall: Line | Arc, q: Line | Arc) -> bool:
 def _within(mine: Sequence[Shape], theirs: Sequence[Shape], gap: float, *, inside: bool = True) -> bool:
     """Whether two outlines (each as parts) share some area, or come within ``gap`` of each other; not ``inside``,
     theirs wholly within mine isn't (a cut coming out within a mouth comes out into it, not at its rim)."""
+    if mine and theirs and _far(_span(mine), _span(theirs), gap):
+        return False  # their boxes alone say so (400 holes' rims rounded on a plate took seconds pair by pair)
     for m in mine:
         for t in theirs:
             if pieces_apart(m.pieces, t.pieces) < gap - 1e-9:
@@ -1201,6 +1217,22 @@ def _within(mine: Sequence[Shape], theirs: Sequence[Shape], gap: float, *, insid
             if (inside and m.inside(t.pieces[0].at(0.0))) or t.inside(m.pieces[0].at(0.0)):
                 return True
     return False
+
+
+#: A box round outlines on a face: its least corner and its greatest.
+_Span = tuple[tuple[float, float], tuple[float, float]]
+
+
+def _span(shapes: Sequence[Shape]) -> _Span:
+    """The box round outlines: its least corner and its greatest."""
+    boxes = [s.box() for s in shapes]
+    return ((min(b[0][0] for b in boxes), min(b[0][1] for b in boxes)),
+            (max(b[1][0] for b in boxes), max(b[1][1] for b in boxes)))  # fmt: skip
+
+
+def _far(a: _Span, b: _Span, gap: float) -> bool:
+    """Whether two boxes (each its least corner and its greatest) are more than ``gap`` apart along an axis."""
+    return a[1][0] + gap < b[0][0] or b[1][0] + gap < a[0][0] or a[1][1] + gap < b[0][1] or b[1][1] + gap < a[0][1]
 
 
 def _spreads(spec: PartSpec, other: Item) -> tuple[float, Item | None]:
@@ -1354,6 +1386,11 @@ def joint_reached_into(spec: PartSpec, item: Item, target: Item, edges: EdgeSet,
                     on_it.append((other, inst, [(Shape.disc(p.centre, p.half[0]) if p.disc else
                                                  Shape.rect(p.centre, p.half)).moved(*there) for p in parts], "on"))  # fmt: skip
         out = [(other, inst, shapes, "coming out on") for other, inst, shapes in coming_out(spec, face, copy.host, layout)]
+        for inst in layout.instances.get(standing.id) or []:
+            if inst.host == copy.host and inst.index > copy.index and _bands_meet(standing, copy, inst, face, layout,
+                                                                                    size, bevel):  # fmt: skip
+                _copies_near(item, standing, host, copy, inst, size, bevel, at, c)
+                return
         for other, inst, shapes, where in [*on_it, *out]:
             feet = [Shape.disc(p.centre, p.half[0]) if p.disc else Shape.rect(p.centre, p.half) for p in foot]
             apart = not any(shapes_overlap(f.moved(*here), q) for f in feet for q in shapes)
@@ -1421,6 +1458,7 @@ def _curved_joint(spec: PartSpec, item: Item, standing: Item, host: Item, copy: 
     is (:func:`_curved_rim`; a fuzz's slot on a ball under the edge of a boss's foot, its joint rounded 0.4 mm:
     OpenCascade held the solid 0.015 mm loosely: V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-sixth part).
     Whether it asked."""
+    from forge_spec.items.solve import SOLVE
     from forge_spec.placement import _place_values, _reach_there
 
     verb = "bevels" if bevel else "rounds"
@@ -1429,6 +1467,12 @@ def _curved_joint(spec: PartSpec, item: Item, standing: Item, host: Item, copy: 
     for other, inst, gap, _, where in _curved_gaps(spec, copy, _reach_there(standing, copy, face, layout), face,
                                                     layout):  # fmt: skip
         if other.id == standing.id and where == "on":
+            # Another copy (overlapping ones are joined): their bands meeting, a bevel's reaching out from a box's
+            # corners its size's diagonal (held as the cap round each, whose corners may point at each other).
+            corners = math.sqrt(2.0) if bevel and not SOLVE[standing.kind].round else 1.0
+            if inst.index > copy.index and -EPS <= gap < 2 * reach * corners - 1e-9:
+                _copies_near(item, standing, host, copy, inst, size, bevel, at, c)
+                return True
             continue
         if gap < -EPS:
             c.problem("question", at,
@@ -1461,15 +1505,21 @@ def _side_joint(spec: PartSpec, item: Item, standing: Item, host: Item, copy: In
     angle, along, foot = found
     verb = "bevels" if bevel else "rounds"
     for other in spec.items:
-        if other.id == standing.id:
-            continue
         for inst in layout.instances.get(other.id) or []:
-            if inst.host != copy.host:
+            if inst.host != copy.host or (other.id == standing.id and inst.index == copy.index):
                 continue
             theirs = _unrolled(other, inst, face, layout)
             if theirs is None:
                 continue
             moved = theirs[2].moved(math.remainder(theirs[0] - angle, 2 * math.pi) * face.radius, theirs[1] - along)
+            if other.id == standing.id:  # another copy (overlapping ones are joined): their bands meeting
+                if inst.index > copy.index and not shapes_overlap(foot, moved):
+                    theirs_grown = _unrolled(other, inst, face, layout, size + (0.0 if bevel else 2 * EPS))
+                    if theirs_grown is not None and shapes_overlap(grown[2], theirs_grown[2].moved(
+                            math.remainder(theirs[0] - angle, 2 * math.pi) * face.radius, theirs[1] - along)):  # fmt: skip
+                        _copies_near(item, standing, host, copy, inst, size, bevel, at, c)
+                        return True
+                continue
             if shapes_overlap(foot, moved):
                 c.problem("question", at,
                           f"{other.id} copy {inst.index + 1} round {host.id}'s {copy.host[2]} runs under the foot of "
@@ -1496,6 +1546,66 @@ def _cone_band(cone: ConeFace, at_start: bool, size: float, bevel: bool) -> tupl
     t = k / (q + 1.0)  # the tangent of half the cone's half angle
     back = size if bevel else size * ((1.0 + t) / (1.0 - t) if here >= there else (1.0 - t) / (1.0 + t))
     return back, back / q  # along its slope, seen along its axis
+
+
+def _bands_meet(standing: Item, a: Instance, b: Instance, face: FlatFace, layout: Layout, size: float,
+                bevel: bool) -> bool:  # fmt: skip
+    """Whether the bands two copies' joint's rounding (bevel) runs out over a flat face round their feet meet, the
+    copies apart (overlapping ones are joined, their joint round both): each foot grown by its size, a bevel's band
+    mitred at a box's corners (its two faces meet out there), a round's round; a foot turned in the face, held by how
+    far apart the two are, a bevel's corners reaching out its size's diagonal (:func:`_copies_near`)."""
+    from forge_spec.placement import _in_its_axes, _print_of
+
+    reach = 2 * size * math.sqrt(2.0) + EPS  # what the two bands span between them at most
+    if a.lo is not None and a.hi is not None and b.lo is not None and b.hi is not None and any(
+            a.hi[k] + reach < b.lo[k] or b.hi[k] + reach < a.lo[k] for k in range(3)):  # fmt: skip
+        return False  # far apart: their boxes alone say so
+    on = _in_its_axes(standing, face)
+    feet: list[list[Shape]] = []
+    bands: list[list[Shape]] | None = []
+    for inst in (a, b):
+        p1, p2 = face.frame.on(inst.origin)
+        found = _print_of(standing, inst.index, on, (p1, p2), layout)
+        if found.shape is not None:
+            feet.append([found.shape.moved(p1, p2)])
+            bands = None
+            continue
+        parts = [q for q in found.parts if q.half[0] > EPS and q.half[1] > EPS]
+        feet.append([(Shape.disc(q.centre, q.half[0]) if q.disc else Shape.rect(q.centre, q.half)).moved(p1, p2)
+                     for q in parts])  # fmt: skip
+        if bands is not None:
+            bands.append([(Shape.disc(q.centre, q.half[0] + size) if q.disc else
+                           Shape.rect(q.centre, (q.half[0] + size, q.half[1] + size),
+                                      (0.0,) * 4 if bevel else (size,) * 4)).moved(p1, p2) for q in parts])  # fmt: skip
+    if not feet[0] or not feet[1] or any(shapes_overlap(f, g) for f in feet[0] for g in feet[1]):
+        return False
+    if bands is not None:
+        return any(shapes_overlap(f, g) for f in bands[0] for g in bands[1])
+    apart = min(pieces_apart(f.pieces, g.pieces) for f in feet[0] for g in feet[1])
+    return apart < 2 * size * (math.sqrt(2.0) if bevel else 1.0) - 1e-9
+
+
+def _copies_near(item: Item, standing: Item, host: Item, copy: Instance, other: Instance, size: float, bevel: bool,
+                 at: str, c: Collect) -> None:  # fmt: skip
+    """Two copies of what stands on a face, apart, whose joint's rounding (bevel) bands meet between them, each running
+    out by its size round its foot (a bevel's mitred at a box's corners, its two faces meeting out there): they run
+    into each other, as a cut's copies' rims rounded within twice its size do (a fuzz's four posts round a ball's
+    pole, their corners 0.34 mm apart, their joint bevelled 0.5 mm, OpenCascade refused, as down to 0.15 mm, and made
+    at 0.1 mm; two posts on a plate turned to point corner to corner 0.6 mm apart, bevelled 0.25 mm, were built
+    otherwise than the definitions say: V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-eighth part). Asked:
+    further apart, or a smaller rounding."""
+    from forge_spec.items.solve._common import _item_values
+    from forge_spec.placement import _outline_fields, _place_values
+
+    what = "bevel" if bevel else "rounding"
+    assert copy.host is not None
+    c.problem("question", at,
+              f"copies {copy.index + 1} and {other.index + 1} of {standing.id} on {host.id}'s {copy.host[2]} stand "
+              f"so near each other that the {what}s of their joint, {item.id}'s {size:g} mm, each running out "
+              f"round its foot, would run into each other. Should they stand further apart, or the {what} be "
+              "smaller?",
+              item.get("size" if bevel else "radius"), *_item_values(standing, *_outline_fields(standing)),
+              *_place_values(standing))  # fmt: skip
 
 
 def _asked(item: Item, other: Item, index: int, target: Item, face: str, size: float, bevel: bool, at: str,

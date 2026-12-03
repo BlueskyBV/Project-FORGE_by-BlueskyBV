@@ -5682,6 +5682,59 @@ each designed when it is reached:
    not tried).
    `.github/test_seconds.txt`: the new files estimated.
 
+58. *Copies whose joints' roundings meet, and a copy lost among its
+   others, asked about; a cut's mouth beside what stands on a cone held as
+   each lies; what stands on a turned ball cut by it unturned where that is
+   refused (designed and built 3 December 2026).* The exit pairs of the
+   fifty-sixth part's commit failed four of their 10,000 generated parts
+   (none of the fifty-fourth's): two asked the fifty-fifth part's question
+   of a cut's mouth under what stands on a cone (a hole 1 mm below a post's
+   foot, a slot beside a block), each held as the circle round its outline,
+   the post's reaching out past its corners; each outline is held now as it
+   lies, what stands there as it stands upright moved onto the surface, seen
+   along the cut's axis (`placement._apart_there`), and they are apart. And
+   two refused every way: rods on balls standing round a tube's side, and
+   small balls on such balls, cut by the ball they stand on turned as it is
+   made (the fifty-sixth part's seams), OpenCascade made two solids or
+   warned of the union; a last construction cuts them by the ball made as
+   before (V2-stage4.md 5.8, `unseamed`: the same ball), and both build and
+   pass. The broad fuzz again (seeds 10000 to 10399, built and graded: 400
+   parts) found two more. Four posts round a ball's pole, their corners
+   0.34 mm apart, their joint bevelled 0.5 mm: OpenCascade made no bevel,
+   nor at 0.15 mm, and made one at 0.1 mm; two posts on a plate side by
+   side 0.45 mm apart, bevelled 0.5 mm, refused, and turned to point corner
+   to corner 0.6 mm apart, bevelled 0.25 mm, built otherwise than the
+   definitions say. Each copy's joint rounding runs out round its foot by
+   its size, a bevel's mitred at a box's corners (its two faces meet out
+   there, its size's diagonal away); where two copies' bands meet they run
+   into each other, as a cut's copies' rims rounded within twice its size
+   do: asked, further apart or smaller (`_copies_near`; on a ball's surface
+   or a cone's side, each held as the cap round its foot). And a grid of
+   nine cones on a block's side, 1.6 and 2 mm apart: the middle one lay all
+   within the eight round it, none of which held it alone, its side nowhere
+   on the part and its size unmeasurable: what stands on a face all within
+   the others standing there is lost in them, asked (`_check_hidden`, held by
+   points within it each within one of the others).
+   And many copies: a plate with 400 posts, their joint rounded, took a
+   minute and a half to check, the fifty-sixth part's joints joined asked
+   of every pair of them; 1600 holes, their rims rounded, nearly a minute,
+   what is on the face read again for each. Pairs whose boxes are apart are
+   passed over, and what is on a face read once: 3000 posts, bosses or holes,
+   their joints or rims rounded, check in seconds.
+   Every other check of the fuzz is as it was: its narrower fuzzes say and
+   build alike (of 1000 parts on balls and cones, one the fifty-fifth part
+   asked about, a slot beside a block on a ball, is apart as it lies, and
+   built), and of seeds 0 to 499 none is asked anything otherwise.
+   Tests: `tests/test_v2_spec_copyjoints.py` (new: the posts round the
+   pole, bevelled 0.5 and 0.15 mm, said; 0.1 mm, and further from the pole,
+   built; two posts side by side 0.45 mm apart, said, 1.2 mm, built;
+   corner to corner 0.6 mm apart, said, 0.8 mm, built; the nine cones,
+   said; further apart, built; 1600 posts, their joint rounded, and 1600
+   holes, their rims rounded, checked in seconds); `test_v2_plan_exitfinds.py` (new: the
+   generated parts 4390 and 8495, not asked; 163 and 2266, built unseamed
+   and judged).
+   `.github/test_seconds.txt`: the new files estimated.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

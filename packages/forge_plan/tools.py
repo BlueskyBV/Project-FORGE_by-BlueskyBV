@@ -687,7 +687,9 @@ def _on_ball(chain: Chain, ctx: Context, item: Item, copy: Instance, face: BallF
         chain.carried.add((item.id, k))
         return prism
     ball = chain.sphere(_id(item.id, k, "ball"), face.centre, 2 * face.radius, item=item.id)
-    if copy.host is not None:  # turned as the ball it is on is made (forge_plan.seams): its foot on the same surface
+    if copy.host is not None and chain.unseamed != item.id:
+        # Turned as the ball it is on is made (forge_plan.seams): its foot on the same surface; or, made so, as before
+        # (5.8: the same ball, its seam elsewhere).
         ball = chain.seamed(ball, (copy.host[0], copy.host[1]), item=item.id)
     ball = _back(chain, ctx, item, copy, ball)
     tool = chain.boolean(_id(item.id, k, "on_ball"), "subtract", [prism, ball], item=item.id)

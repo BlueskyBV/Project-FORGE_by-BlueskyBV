@@ -127,7 +127,7 @@ from .items.solve._common import (
 )
 from .items.solve.pattern import PATTERN_SOLVE
 from .lean import MOST, Lean, along_in, ellipse, lean_of, leaning, through_in
-from .outline import Piece, Shape, boundary_within
+from .outline import Piece, Shape, boundary_within, pieces_apart
 from .problems import pointer
 from .schema import DIRECTIONS, FACE_AXES, FACE_OWN_AXES, KINDS
 from .values import Count, Provenance, Value
@@ -3645,6 +3645,7 @@ def solve(spec: PartSpec) -> Layout:
     _check_closed(spec, layout)
     _check_filled(spec, layout)
     _check_buried(spec, layout)
+    _check_hidden(spec, layout)
     return layout
 
 
@@ -3845,7 +3846,7 @@ def _mouth_under(item: Item, standing: Mapping[tuple[str, int, str], list[Instan
                 met = fs.acos(cos_apart) < caps - EPS / face.radius
             else:
                 met = fs.hypot(*(cut.origin[k] - there.origin[k] for k in range(3))) < mine + theirs - EPS
-            if not met:
+            if not met or _apart_there(item, cut, stood, there, layout):
                 continue
             values = [*_item_values(item, *_outline_fields(item)), *_place_values(item),
                       *_item_values(stood, *_outline_fields(stood)), *_place_values(stood)]  # fmt: skip
@@ -3855,6 +3856,55 @@ def _mouth_under(item: Item, standing: Mapping[tuple[str, int, str], list[Instan
                            f"foot: should {item.id} be made first ({stood.id} standing over it), or clear of "
                            "it?", values)  # fmt: skip
             return
+
+
+def _apart_there(item: Item, cut: Instance, stood: Item, there: Instance, layout: Layout) -> bool:
+    """Whether a cut's mouth on a ball's surface or a cone's side and the foot of what stands there, each held as the
+    circle within its reach (:func:`_mouth_under`), are apart as they are: each outline as it lies (as it stands
+    upright, moved onto the surface; a round hole's, the circle about its point), seen along the cut's axis (a
+    generated part's hole on a cone's side 1 mm below a post's foot, the circle round the post's corners reaching it:
+    V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-eighth part). False where either isn't held so."""
+    n = cut.normal
+    rough = (1.0, 0.0, 0.0) if abs(n[0]) < 0.9 else (0.0, 1.0, 0.0)
+    across = (rough[1] * n[2] - rough[2] * n[1], rough[2] * n[0] - rough[0] * n[2], rough[0] * n[1] - rough[1] * n[0])
+    size = fs.hypot(*across)
+    t1 = (across[0] / size, across[1] / size, across[2] / size)
+    t2 = (n[1] * t1[2] - n[2] * t1[1], n[2] * t1[0] - n[0] * t1[2], n[0] * t1[1] - n[1] * t1[0])
+
+    def seen(p: Vec) -> tuple[float, float]:
+        d = (p[0] - cut.origin[0], p[1] - cut.origin[1], p[2] - cut.origin[2])
+        return (d[0] * t1[0] + d[1] * t1[1] + d[2] * t1[2], d[0] * t2[0] + d[1] * t2[1] + d[2] * t2[2])
+
+    def outline(owner: Item, inst: Instance) -> list[Shape] | None:
+        local = inst.local
+        if inst.frame is None or local is None or local.face_axes is None:
+            parts = _outline(owner, layout, ("x", "y"))
+            if len(parts) == 1 and parts[0].disc and parts[0].centre == (0.0, 0.0) and inst.direction is None:
+                return [Shape.disc(seen(inst.origin), parts[0].half[0])]  # round: the same however it lies
+            return None
+        if inst.direction is not None:
+            return None
+        e1, e2 = _axis_vec(local.face_axes[0]), _axis_vec(local.face_axes[1])
+        c, frame = local.origin, inst.frame
+
+        def on(a: float, b: float) -> tuple[float, float]:
+            return seen(frame.point((c[0] + a * e1[0] + b * e2[0], c[1] + a * e1[1] + b * e2[1],
+                                     c[2] + a * e1[2] + b * e2[2])))  # fmt: skip
+
+        found = []
+        for part in _outline(owner, layout, local.face_axes):
+            (m1, m2), (h1, h2) = part.centre, part.half
+            if part.disc:
+                found.append(Shape.disc(on(m1, m2), h1))
+                continue
+            corners = [on(m1 + a * h1, m2 + b * h2) for a, b in ((1, 1), (-1, 1), (-1, -1), (1, -1))]
+            found.append(Shape.of(corners[0], [(q, None, False) for q in (*corners[1:], corners[0])]))
+        return found or None
+
+    mouth, feet = outline(item, cut), outline(stood, there)
+    if mouth is None or feet is None:
+        return False
+    return not any(shapes_overlap(m, f) or pieces_apart(m.pieces, f.pieces) < 1e-3 for m in mouth for f in feet)
 
 
 def _check_closed(spec: PartSpec, layout: Layout) -> None:
@@ -4084,6 +4134,56 @@ def _check_buried(spec: PartSpec, layout: Layout) -> None:
                            f"{copy.host[2]} face where that face lies inside {owner.id} copy {other.index + 1}: {what}. "
                            f"Should it be on the part's surface, or {owner.id} stand clear of it?", values)  # fmt: skip
             break
+
+
+def _check_hidden(spec: PartSpec, layout: Layout) -> None:
+    """What stands on a face all within the others standing there (a pattern's copy among its others, or with other
+    bodies), none of which holds it alone (:func:`_check_buried`): its own surface is nowhere on the part, lost in
+    them (a fuzz's grid of nine cones on a block's side, 1.6 and 2 mm apart: the middle one's side was nowhere, and
+    its size couldn't be measured: V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-eighth part). Held by points
+    within it, on a grid across the box round it, each within one of the others. Asked about, with the values that
+    put them there."""
+    position = {item.id: n for n, item in enumerate(spec.items)}
+    standing: dict[tuple[str, int, str], list[tuple[Item, Instance]]] = {}
+    for owner in spec.items:
+        if SOLVE[owner.kind].solid and owner.id not in layout.unplaced:
+            for inst in layout.instances.get(owner.id, []):
+                if inst.host is not None and inst.lo is not None and inst.hi is not None and inst.local is None:
+                    standing.setdefault(inst.host, []).append((owner, inst))
+    asked: set[str] = set()
+    for there in standing.values():
+        if len(there) < 3:
+            continue  # all within one other: _check_buried's
+        boxes = _Boxes(there)
+        for item, copy in there:
+            if item.id in asked:
+                continue
+            assert copy.lo is not None and copy.hi is not None
+
+            def held(q: Vec, item: Item = item, copy: Instance = copy, boxes: _Boxes = boxes) -> bool:
+                return any(_inside_body(o, c, q, layout) for o, c in boxes.near(q)
+                           if not (o.id == item.id and c.index == copy.index))  # fmt: skip
+
+            lo, hi = copy.lo, copy.hi
+            middle = ((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2)
+            if not held(middle):
+                continue  # its middle out of them all (copies apart): it shows
+            axes = [[lo[k] + (hi[k] - lo[k]) * (0.5 + (i - 3) / 7.0 * (1.0 - 1e-6)) for i in range(7)] for k in range(3)]
+            within = [(x, y, z) for x, y, z in itertools.product(*axes) if _inside_body(item, copy, (x, y, z), layout)]
+            if len(within) < 8 or not all(held(q) for q in within):
+                continue
+            others = [(o, c) for o, c in there if not (o.id == item.id and c.index == copy.index)]
+            names = sorted({o.id for o, c in others if o.id != item.id})
+            whom = " and ".join([*(["its other copies"] if any(o.id == item.id for o, _ in others) else []),
+                                 *names])  # fmt: skip
+            values = [*_item_values(item, *_outline_fields(item)), *_place_values(item)]
+            assert copy.host is not None
+            layout.problem("question", pointer("items", position[item.id]),
+                           f"{item.id} copy {copy.index + 1} stands on {copy.host[0]} copy {copy.host[1] + 1}'s "
+                           f"{copy.host[2]} face all within {whom}, standing there too: it would be lost in them, "
+                           "its own surface nowhere on the part. Should it stand clear of them, or be left out?",
+                           values)  # fmt: skip
+            asked.add(item.id)
 
 
 #: How far out of a cut's mouth, and past where a cut right through comes out, a body at its own place over it closes
