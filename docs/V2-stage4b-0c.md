@@ -5913,6 +5913,19 @@ each designed when it is reached:
    forty-seventh part's fuzz (seeds 1200 to 1499) and the forty-fifth's (650
    to 849).
    Tests: `tests/test_v2_spec_touchingcuts.py` (new).
+65. *A round item turned in its face bounded by the judge as the solver does
+   (designed and built 3 December 2026).* The broad fuzz of the solver and
+   the judge, run on (its seeds 20000 to 199999), found one difference: a
+   cone 0.7 across at its foot and 2.78 at its far end on the far face of a
+   post turned 22.9 degrees, bounded by the judge by a box as wide as its
+   foot, by the solver by one as wide as its far end. What is turned in its
+   face is bounded by its footprint turned; what is round is the same
+   turned about its axis, and its box is the one it had, as wide as its
+   widest (`forge_checks.place._turned_copy`). It is built and passes.
+   The broad fuzz of built and graded parts again (seeds 25200 to 26799)
+   found nothing more, nor did the sixty-third part's fuzz (seeds 1300 to
+   1499, bevels too).
+   Tests: `tests/test_v2_checks_turnedflare.py` (new).
 
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),

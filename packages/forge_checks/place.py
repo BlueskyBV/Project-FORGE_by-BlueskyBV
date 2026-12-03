@@ -2685,10 +2685,12 @@ def _turned_copy(item: Item, copy: Copy, face: FlatFace, at: Point, degrees: flo
                          "take anything, for now")  # fmt: skip
     if kept is not None:
         faces[kept.name] = kept
-    if copy.lo is None or copy.hi is None:
+    if copy.lo is None or copy.hi is None or round_:
+        # A round one turned about its axis is the box it was: as wide as its widest (a flared cone's far end, wider
+        # than its foot: a fuzz's on a turned post's far face, its box as narrow as its foot, the solver's as its far
+        # end: V2-stage4b-0c.md 3.5, revision 28, step 4's sixty-fifth part).
         return replace(copy, turn=by)
-    if not round_:
-        foot = _turned(item, foot, by)
+    foot = _turned(item, foot, by)
     lo, hi = list(copy.lo), list(copy.hi)
     middle = _in_plane(copy.point, face.axes)
     for k, axis in enumerate(face.axes):
