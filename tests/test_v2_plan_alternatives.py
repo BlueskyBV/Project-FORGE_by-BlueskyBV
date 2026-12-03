@@ -176,7 +176,8 @@ class EveryAlternativeMakesTheSameSolid(unittest.TestCase):
         found = plan(lock(check_draft(BRIEF, draft("part", [ball, boss, post]), strict=False), BRIEF, by="draft",
                           strict=False))  # fmt: skip
         for key in ("o", "p"):
-            self.assertEqual([c.name for c in found.planned(key).constructions], ["flush", "sunk"])
+            # and, cut by the ball made as before where turned is refused, unseamed (5.8; the fifty-eighth part)
+            self.assertEqual([c.name for c in found.planned(key).constructions], ["flush", "sunk", "flush unseamed"])
         self.assertEqual(self.check("a boss and a post on a ball", found), 2)
 
     def test_vertical_edges_rounded_early(self) -> None:

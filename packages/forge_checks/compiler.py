@@ -1633,6 +1633,16 @@ class _Compiler:
             return
         given = item.get("place")
         place = given if isinstance(given, Place) else Place({}, None, None, None, None)
+        hosts = {group[0].host for group in self._groups(item) if group[0].host is not None}
+        if isinstance(face, FlatFace) and len({getattr(self.placed.face(host), "axes", None) for host in hosts}) > 1:
+            # On copies of a face facing different ways, the face's own u the part's y on one and its x on another
+            # (the ends of pegs round a rod's side: V2-stage4b-0c.md 3.5, revision 28, step 4's sixtieth part): a place
+            # along its axes named by the first copy's would be measured along another axis on the rest.
+            for name in leaves(item):
+                if name.startswith("place."):
+                    self.skip(item, name, "its copies stand on copies of a face facing different ways: where each is is "
+                              "held by where its faces are, as the oracle builds them", "face accounting")  # fmt: skip
+            return
         if isinstance(face, FlatFace):
             place = self._in_face_axes(item, place, face)
         if place.concentric:

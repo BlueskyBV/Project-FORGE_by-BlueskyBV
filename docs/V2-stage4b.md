@@ -265,7 +265,7 @@ kind modules on the same foundation, never as a rebuild of it.
   past 75 degrees (its item 11) is a bound for the owner to confirm, or
   build. 3b's later steps (revision 28) one to four done: the far face
   and the sides of what stands on a ball or a cone, and of what stands
-  round a side; and more kinds there, in fifty-nine parts (right through
+  round a side; and more kinds there, in sixty parts (right through
   a ball, a dome, a cone and a tab's round end, on through what each
   stands on; a pocket, a slot round a side, a keyway or a pocket out of a
   bore, a hexagonal or outlined pocket round a side, a pocket's floor round
@@ -295,7 +295,8 @@ kind modules on the same foundation, never as a rebuild of it.
   rounded, a rounding's closer retry bounded in time; copies whose joints' roundings meet, and a copy lost among
   its others, asked about, a cut's mouth beside what stands on a cone held as each lies, what stands on a turned
   ball cut by it unturned where that is refused; a cut within another round a side asked about, a spec plane
-  all but all within the judge's zones not measured);
+  all but all within the judge's zones not measured; a copy on another and what is all within one round body asked
+  about, what runs along a face's own axis on copies of a face facing different ways UNABLE);
   its fifth (a torus) waits for 4b.0d1.
 - **4b.0d, the rest, in four parts, old against new after each:** d1 the
   oracle and the reader (items 4, 5, 9, 24, the continuity check kind, and

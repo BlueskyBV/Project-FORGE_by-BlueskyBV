@@ -5761,6 +5761,46 @@ each designed when it is reached:
    Tests: `tests/test_v2_spec_copyjoints.py` (a slot round a rod's side
    within another, said; deeper, and beside it half within, built; the
    bevelled slot on a pocket's floor, built and judged).
+60. *A copy on another, and what is all within one round body, asked
+   about; what runs along a face's own axis on copies of a face facing
+   different ways UNABLE (designed and built 3 December 2026).* The
+   fifty-eighth part's question of what stands on a face all within the
+   others standing there, among three or more, named them all: the random
+   specs the judge's tests draw found six domes in an arc 90 degrees apart
+   on a shelled block's inner face, the first on the fifth, asked about and
+   named by a tab standing beside them too. Named now by what holds it (its
+   other copies, or each other item one of its points is within); and two
+   copies at the same place (an arc of two 360 degrees apart), and what
+   stands all within one round body standing round it on the same face, its
+   box's corners out of it (a dome 8 across in a rod 10 across:
+   `_check_buried` holds those by its box's corners and middles), are asked
+   about too, said as one within one. Held by the points within it on a
+   grid across its box, and now by the points just within its surface
+   along the grid's lines too (each found between a point within it and the
+   next out of it, to a ten-thousandth of their distance): a dome 11 across
+   on a rod 10 across standing round it, its foot out of the rod between the
+   grid's points, was asked about, and isn't (`placement._surface_held`).
+   The fifty-eighth part's test of a boss and a post on a ball listed their
+   constructions without the last it added (`flush unseamed`): it lists it.
+   The broad fuzz again (seeds 11600 to 13199, built and graded: 1600
+   parts) crashed the solver once: a round-ended tab on the ends of five
+   rods standing round a tube's bore, its thickness along the ends' own u.
+   On one rod's end u is the part's y, on the next its x; everything after
+   the solver reads an item as placed on its first copy (`as_placed`), and
+   the tab on the second was made with its thickness along the end's own
+   normal. A slot or a rib along u there crashed the planner, or was built
+   across the rods past the first and failed. What runs along a face's own axis
+   (a slot's or a rib's along, a tab's thickness along) on copies of a face
+   facing different ways is UNABLE where that axis is a different axis of
+   the part on each, for now (`placement._runs_alike`; V2-gaps.md, closed
+   by 4b.4 with each copy as placed on its own face); along an axis they
+   share (their v, the side's axis) it is built. Holes off the middle of
+   such ends, along their u and v, are placed so, and the judge measured
+   the copies past the first along the first's u: their place is held by
+   where their faces are, as the oracle builds them, as a turned copy's is
+   (`forge_checks.compiler.CompileContext._place`).
+   Tests: `tests/test_v2_spec_lostcopies.py` (new);
+   `test_v2_plan_alternatives.py` (the ball's constructions).
 
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),

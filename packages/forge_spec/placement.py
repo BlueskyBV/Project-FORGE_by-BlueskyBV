@@ -3603,6 +3603,9 @@ def solve(spec: PartSpec) -> Layout:
             layout.unplaced.add(item.id)
             continue
         placed = as_placed(item, _upright(hosts[0][1]), layout)
+        if not _runs_alike(item, placed, on, hosts, layout, at):
+            layout.unplaced.add(item.id)
+            continue
         layout.items[item.id] = placed
         made = _place_on_hosts(item, placed, on, hosts, layout, at)
         if made and entry.cut and (item.get("second") is not None or item.get("start") is not None):
@@ -3645,8 +3648,7 @@ def solve(spec: PartSpec) -> Layout:
     _check_side_within(spec, layout, position)
     _check_closed(spec, layout)
     _check_filled(spec, layout)
-    _check_buried(spec, layout)
-    _check_hidden(spec, layout)
+    _check_hidden(spec, layout, _check_buried(spec, layout))
     return layout
 
 
@@ -3739,6 +3741,31 @@ def as_placed(item: Item, face: Face, layout: Layout) -> Item:
         fields["place"] = replace(place, axes={axis(a): replace(p, side=None if p.side is None else way(p.side))
                                                for a, p in place.axes.items()}, pattern=pattern, turn=turn)  # fmt: skip
     return replace(item, fields=fields)
+
+
+def _runs_alike(item: Item, placed: Item, on: On, hosts: list[tuple[int, Face]], layout: Layout, at: str) -> bool:
+    """What an item runs along, named by a face's own axis (a slot's or a rib's along, a tab's thickness along), is
+    the same axis of the part, as placed, on every copy of the face it is on: every program after the solver reads it
+    so (:func:`as_placed`, its first copy's). Copies of a face facing different ways (the ends of pegs round a rod's
+    side, or in a tube's bore) can have a face's own u the part's y on one and its x on another; a fuzz's tab there
+    crashed the solver, and a slot along it was built across the copies past the first (V2-stage4b-0c.md 3.5, revision
+    28, step 4's sixtieth part). UNABLE there, for now (V2-gaps.md); along an axis they share (their v, the side's
+    axis), as placed."""
+    for name in _RUNS:
+        first = _choice_of(placed, name)
+        if first is None:
+            continue
+        for index, face in hosts[1:]:
+            other = _choice_of(as_placed(item, _upright(face), layout), name)
+            if other == first:
+                continue
+            layout.issue("unable", at + pointer(name),
+                         f"{item.id}'s {name}, {_choice_of(item, name)}, is the part's {first} on {on.item} copy "
+                         f"{hosts[0][0] + 1}'s {on.face} face and its {other} on copy {index + 1}'s, the copies facing "
+                         "different ways: Forge builds what runs along a face's own axis on such copies only along "
+                         "an axis of the part they share, for now")  # fmt: skip
+            return False
+    return True
 
 
 def _turn_provenance(face: FlatFace, layout: Layout) -> Provenance:
@@ -4063,14 +4090,16 @@ class _Boxes:
         return found
 
 
-def _check_buried(spec: PartSpec, layout: Layout) -> None:
+def _check_buried(spec: PartSpec, layout: Layout) -> set[str]:
     """What is on a face where the face lies inside another body (a copy of the same, or another, standing elsewhere):
     standing there all within that body (its foot and as far out as it reaches, along its way), it would be lost in
     it; cut there, its mouth closed by it (a fuzz's ball on the face of a block's copy inside the copy beside it, the
     ball nowhere on the part). Asked about, with the values that
     put them there. What stands on the same face over a cut made before it is a lid, as drafted (_check_mouth_covered);
-    a body at its own place, or going on behind its face, over a cut's mouth is asked about by _check_filled."""
+    a body at its own place, or going on behind its face, over a cut's mouth is asked about by _check_filled. What
+    it asks about, by id."""
     position = {item.id: n for n, item in enumerate(spec.items)}
+    asked: set[str] = set()
     behind = {key[0] for key in layout.behind}
     bodies = [owner for owner in spec.items if SOLVE[owner.kind].solid and owner.id not in layout.unplaced]
     boxes = _Boxes([(owner, other) for owner in bodies for other in layout.instances.get(owner.id, [])])
@@ -4120,6 +4149,7 @@ def _check_buried(spec: PartSpec, layout: Layout) -> None:
             if found is None:
                 continue
             owner, other = found
+            asked.add(item.id)
             values = [*_item_values(item, *_outline_fields(item)), *_place_values(item),
                       *_item_values(owner, *_outline_fields(owner)), *_place_values(owner)]  # fmt: skip
             if other.host == copy.host:
@@ -4135,15 +4165,17 @@ def _check_buried(spec: PartSpec, layout: Layout) -> None:
                            f"{copy.host[2]} face where that face lies inside {owner.id} copy {other.index + 1}: {what}. "
                            f"Should it be on the part's surface, or {owner.id} stand clear of it?", values)  # fmt: skip
             break
+    return asked
 
 
-def _check_hidden(spec: PartSpec, layout: Layout) -> None:
+def _check_hidden(spec: PartSpec, layout: Layout, asked: set[str]) -> None:
     """What stands on a face all within the others standing there (a pattern's copy among its others, or with other
     bodies), none of which holds it alone (:func:`_check_buried`): its own surface is nowhere on the part, lost in
     them (a fuzz's grid of nine cones on a block's side, 1.6 and 2 mm apart: the middle one's side was nowhere, and
     its size couldn't be measured: V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-eighth part). Held by points
-    within it, on a grid across the box round it, each within one of the others. Asked about, with the values that
-    put them there."""
+    within it, on a grid across the box round it, each within one of the others: one copy on another, the two at the
+    same place, too, and what is all within one round body its box's corners stand out of. Asked about, with the
+    values that put them there, unless ``asked`` already (by :func:`_check_buried`)."""
     position = {item.id: n for n, item in enumerate(spec.items)}
     standing: dict[tuple[str, int, str], list[tuple[Item, Instance]]] = {}
     for owner in spec.items:
@@ -4151,40 +4183,97 @@ def _check_hidden(spec: PartSpec, layout: Layout) -> None:
             for inst in layout.instances.get(owner.id, []):
                 if inst.host is not None and inst.lo is not None and inst.hi is not None and inst.local is None:
                     standing.setdefault(inst.host, []).append((owner, inst))
-    asked: set[str] = set()
+    asked = set(asked)
     for there in standing.values():
-        if len(there) < 3:
-            continue  # all within one other: _check_buried's
+        if len(there) < 2:
+            continue
         boxes = _Boxes(there)
         for item, copy in there:
             if item.id in asked:
                 continue
             assert copy.lo is not None and copy.hi is not None
 
-            def held(q: Vec, item: Item = item, copy: Instance = copy, boxes: _Boxes = boxes) -> bool:
-                return any(_inside_body(o, c, q, layout) for o, c in boxes.near(q)
-                           if not (o.id == item.id and c.index == copy.index))  # fmt: skip
+            def holder(q: Vec, item: Item = item, copy: Instance = copy,
+                       boxes: _Boxes = boxes) -> tuple[Item, Instance] | None:  # fmt: skip
+                """What other standing there holds ``q``, if any."""
+                return next(((o, c) for o, c in boxes.near(q)
+                             if not (o.id == item.id and c.index == copy.index) and _inside_body(o, c, q, layout)),
+                            None)  # fmt: skip
 
             lo, hi = copy.lo, copy.hi
             middle = ((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2)
-            if not held(middle):
+            if holder(middle) is None:
                 continue  # its middle out of them all (copies apart): it shows
             axes = [[lo[k] + (hi[k] - lo[k]) * (0.5 + (i - 3) / 7.0 * (1.0 - 1e-6)) for i in range(7)] for k in range(3)]
             within = [(x, y, z) for x, y, z in itertools.product(*axes) if _inside_body(item, copy, (x, y, z), layout)]
-            if len(within) < 8 or not all(held(q) for q in within):
+            if len(within) < 8:
                 continue
-            others = [(o, c) for o, c in there if not (o.id == item.id and c.index == copy.index)]
-            names = sorted({o.id for o, c in others if o.id != item.id})
-            whom = " and ".join([*(["its other copies"] if any(o.id == item.id for o, _ in others) else []),
-                                 *names])  # fmt: skip
-            values = [*_item_values(item, *_outline_fields(item)), *_place_values(item)]
-            assert copy.host is not None
-            layout.problem("question", pointer("items", position[item.id]),
-                           f"{item.id} copy {copy.index + 1} stands on {copy.host[0]} copy {copy.host[1] + 1}'s "
-                           f"{copy.host[2]} face all within {whom}, standing there too: it would be lost in them, "
-                           "its own surface nowhere on the part. Should it stand clear of them, or be left out?",
-                           values)  # fmt: skip
-            asked.add(item.id)
+            held: set[tuple[str, int]] = set()
+            for q in within:
+                if (other := holder(q)) is None:
+                    break
+                held.add((other[0].id, other[1].index))
+            else:
+
+                def mine(q: Vec, item: Item = item, copy: Instance = copy) -> bool:
+                    return _inside_body(item, copy, q, layout)
+
+                def theirs(q: Vec, holder: Callable[[Vec], object] = holder) -> bool:
+                    return holder(q) is not None
+
+                if not _surface_held(mine, theirs, lo, hi, axes):
+                    continue  # a rim of it out of them, between the grid's points (a dome wider than a rod round it)
+                # Named by what holds it, not by all standing there (a dome's arc of six copies 90 degrees apart, its
+                # first on its fifth, a tab beside them); a copy on another copy (two, at the same place), too.
+                holders = {name for name, _ in held}
+                whom = " and ".join([*(["its other copies"] if item.id in holders else []),
+                                     *sorted(holders - {item.id})])  # fmt: skip
+                if len(held) == 1:  # one other: a round one its box's corners stand out of, or a copy on it
+                    (name, index), = held
+                    whom = f"{'its copy' if name == item.id else name + ' copy'} {index + 1}, which stands there too"
+                    lost = "it would be lost in it"
+                else:
+                    whom, lost = f"{whom}, standing there too", "it would be lost in them"
+                values = [*_item_values(item, *_outline_fields(item)), *_place_values(item)]
+                assert copy.host is not None
+                layout.problem("question", pointer("items", position[item.id]),
+                               f"{item.id} copy {copy.index + 1} stands on {copy.host[0]} copy {copy.host[1] + 1}'s "
+                               f"{copy.host[2]} face all within {whom}: {lost}, its own surface nowhere on the part. "
+                               "Should it stand clear, or be left out?", values)  # fmt: skip
+                asked.add(item.id)
+
+
+def _surface_held(inside: Callable[[Vec], bool], held: Callable[[Vec], bool], lo: Vec, hi: Vec,
+                  axes: Sequence[Sequence[float]]) -> bool:  # fmt: skip
+    """Whether each point just within the surface of what ``inside`` holds, along each line of the grid ``axes``
+    across the box from ``lo`` to ``hi``, is within what ``held`` holds: found between a point of the line within it
+    and the next out of it (or the box's side), to a ten-thousandth of their distance. What sticks out of the others
+    between the grid's points (a dome's foot wider than a rod standing round it) is found so."""
+    for k in range(3):
+        a, b = (j for j in range(3) if j != k)
+        for p in axes[a]:
+            for r in axes[b]:
+
+                def at(t: float, k: int = k, a: int = a, b: int = b, p: float = p, r: float = r) -> Vec:
+                    q = [0.0, 0.0, 0.0]
+                    q[k], q[a], q[b] = t, p, r
+                    return (q[0], q[1], q[2])
+
+                ts = [lo[k], *axes[k], hi[k]]
+                flags = [False, *(inside(at(t)) for t in axes[k]), False]
+                for i in range(len(ts) - 1):
+                    if flags[i] == flags[i + 1]:
+                        continue
+                    t_in, t_out = (ts[i], ts[i + 1]) if flags[i] else (ts[i + 1], ts[i])
+                    for _ in range(14):
+                        middle = (t_in + t_out) / 2
+                        if inside(at(middle)):
+                            t_in = middle
+                        else:
+                            t_out = middle
+                    if not held(at(t_in)):
+                        return False
+    return True
 
 
 #: How far out of a cut's mouth, and past where a cut right through comes out, a body at its own place over it closes
