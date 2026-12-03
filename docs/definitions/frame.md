@@ -202,7 +202,10 @@ Forge asks: on the part's surface, or the body clear of it (V2-stage4b-0c.md
 of it is one solid with it, as anything that meets another body is. So too
 what stands on a face all within a body standing on the same face round it
 (a post inside a block standing there, or a rod): it is lost in it, and
-Forge asks (its fifty-seventh part). In a tube's bore, its middle is in the
+Forge asks (its fifty-seventh part; a dome all within a rod standing round
+it, its box's corners out of the rod, too: its sixtieth part, as what is
+all within others standing there, its points and those just within its
+surface each within one of them). In a tube's bore, its middle is in the
 bore, and it isn't.
 
 ## Out of its face

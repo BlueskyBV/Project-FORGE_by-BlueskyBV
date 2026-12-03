@@ -1,4 +1,4 @@
-# Each test file's seconds on a runner (tests mode, run 46537993659, 1 Dec 2026; test_v2_eval_reference.py split since, its halves, test_v2_plan_curvedslot.py, test_v2_plan_curvedrib.py, test_v2_plan_curvedbody.py, test_v2_plan_curvedrounding.py, test_v2_plan_wholerounding.py, test_v2_plan_curvedtube.py, test_v2_plan_curvedball.py, test_v2_eval_pairfinds.py, test_v2_plan_curvedextrusion.py, test_v2_plan_curvedrevolution.py, test_v2_plan_curvedhollow.py, test_v2_plan_curvedcone.py, test_v2_plan_curveddome.py, test_v2_plan_curvedslope.py, test_v2_plan_curvedflare.py, test_v2_plan_curvedsurface.py, test_v2_plan_curvedsides.py, test_v2_plan_curvedinside.py, test_v2_plan_curvedbore.py, test_v2_plan_roundfloorupto.py, test_v2_plan_tabendfloor.py, test_v2_spec_rim_roundings.py, test_v2_spec_buried.py, test_v2_plan_seamcleared.py, test_v2_plan_overlapcuts.py, test_v2_spec_walls.py, test_v2_spec_comingout.py, test_v2_plan_rimrounds.py, test_v2_plan_ballbevel.py, test_v2_spec_ballcopies.py, test_v2_plan_movedcuts.py, test_v2_spec_curvedmouths.py, test_v2_spec_standingsevers.py, test_v2_spec_footedges.py, test_v2_plan_ballinbore.py, test_v2_plan_sealedvoid.py, test_v2_plan_jointintwo.py, test_v2_occ_bounded.py, test_v2_spec_copyjoints.py, test_v2_plan_exitfinds.py and test_v2_spec_lostcopies.py as estimated): .github/test_shard.py splits by them.
+# Each test file's seconds on a runner (tests mode, run 46537993659, 1 Dec 2026; test_v2_eval_reference.py split since, its halves, test_v2_plan_curvedslot.py, test_v2_plan_curvedrib.py, test_v2_plan_curvedbody.py, test_v2_plan_curvedrounding.py, test_v2_plan_wholerounding.py, test_v2_plan_curvedtube.py, test_v2_plan_curvedball.py, test_v2_eval_pairfinds.py, test_v2_plan_curvedextrusion.py, test_v2_plan_curvedrevolution.py, test_v2_plan_curvedhollow.py, test_v2_plan_curvedcone.py, test_v2_plan_curveddome.py, test_v2_plan_curvedslope.py, test_v2_plan_curvedflare.py, test_v2_plan_curvedsurface.py, test_v2_plan_curvedsides.py, test_v2_plan_curvedinside.py, test_v2_plan_curvedbore.py, test_v2_plan_roundfloorupto.py, test_v2_plan_tabendfloor.py, test_v2_spec_rim_roundings.py, test_v2_spec_buried.py, test_v2_plan_seamcleared.py, test_v2_plan_overlapcuts.py, test_v2_spec_walls.py, test_v2_spec_comingout.py, test_v2_plan_rimrounds.py, test_v2_plan_ballbevel.py, test_v2_spec_ballcopies.py, test_v2_plan_movedcuts.py, test_v2_spec_curvedmouths.py, test_v2_spec_standingsevers.py, test_v2_spec_footedges.py, test_v2_plan_ballinbore.py, test_v2_plan_sealedvoid.py, test_v2_plan_jointintwo.py, test_v2_occ_bounded.py, test_v2_spec_copyjoints.py, test_v2_plan_exitfinds.py, test_v2_spec_lostcopies.py, test_v2_checks_sidedomes.py, test_v2_plan_ballpoled.py and test_v2_plan_borewidened.py as estimated): .github/test_shard.py splits by them.
 0 tests/test_ci_shares.py
 10 tests/test_claude_runs.py
 53 tests/test_cli_design.py
@@ -46,6 +46,7 @@
 0 tests/test_v2_checks_readers.py
 4 tests/test_v2_checks_review.py
 40 tests/test_v2_checks_shapes.py
+15 tests/test_v2_checks_sidedomes.py
 2 tests/test_v2_checks_tree.py
 7 tests/test_v2_checks_view.py
 4 tests/test_v2_cli_doctor.py
@@ -96,10 +97,12 @@
 22 tests/test_v2_plan_ballfar.py
 20 tests/test_v2_plan_ballinbore.py
 172 tests/test_v2_plan_ballpocket.py
+20 tests/test_v2_plan_ballpoled.py
 193 tests/test_v2_plan_ballsurface.py
 49 tests/test_v2_plan_ballthrough.py
 121 tests/test_v2_plan_bore_ends.py
 36 tests/test_v2_plan_borekeyway.py
+15 tests/test_v2_plan_borewidened.py
 193 tests/test_v2_plan_build.py
 1570 tests/test_v2_plan_build_generated.py
 44 tests/test_v2_plan_conefar.py

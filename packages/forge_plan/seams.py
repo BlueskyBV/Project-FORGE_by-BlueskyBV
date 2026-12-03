@@ -143,8 +143,13 @@ def ball_motion(ctx: Any, ball: str, index: int, centre: Vec, radius: float, up:
     """The turn about a ball's centre it is made with (see the module): None where what is on its surface keeps
     :data:`CLEAR` of its seam and its poles as OpenCascade makes it, or nothing is on it. ``up``: the way it stands,
     where a plane through its centre square to it cuts it (a dome's flat face; the face it is seated in)."""
-    on = [(_unit((p[0] - centre[0], p[1] - centre[1], p[2] - centre[2])), fs.asin(min(1.0, (wide + CLEAR) / radius)))
-          for p, wide, _ in _on(ctx, (ball, index, "surface"))]  # fmt: skip
+    # What is on it, where it is on the part; a ball moved with what it stands on is made upright, ``centre`` its
+    # centre so, and what is on it is seen so too (a dome on the far face of a boss on a ball: V2-stage4b-0c.md 3.5,
+    # revision 28, step 4's sixty-first part).
+    mine = next((c for c in ctx.layout.instances.get(ball, []) if c.index == index), None)
+    back = mine.frame.inverse() if mine is not None and mine.frame is not None else None
+    on = [(_unit((q[0] - centre[0], q[1] - centre[1], q[2] - centre[2])), fs.asin(min(1.0, (wide + CLEAR) / radius)))
+          for q, wide in ((p if back is None else back.point(p), wide) for p, wide, _ in _on(ctx, (ball, index, "surface")))]  # fmt: skip
     if not on or _clearance(on, (0.0, 0.0, 1.0), (1.0, 0.0, 0.0)) >= 0.0:
         return None
     least = _clearance(on, (0.0, 0.0, 1.0), (1.0, 0.0, 0.0))

@@ -328,7 +328,12 @@ an angle round it.
   it. Its faces and its axes are named as at that frame axis (a rib's
   `along` and a tab's `thickness_along` name the axis it runs along there,
   or the side's axis), and what is put on its far face is placed along
-  that face's own axes, `u` and `v`, as on a turned item's faces.
+  that face's own axes, `u` and `v`, as on a turned item's faces. Copies
+  round the side stand as at different frame axes, so a far face's own `u`
+  is the part's y on one and its x on another: what runs along it there (a
+  slot's or a rib's `along`, a tab's `thickness_along`) is UNABLE for now
+  (V2-gaps.md); along `v`, the side's axis on every copy, it is built
+  (V2-stage4b-0c.md 3.5, revision 28, step 4's sixtieth part).
 - Its far face and its flat sides take things (a lug's cross hole): its
   sides are its box's, from its point out (its height is measured from
   it), so they lie wholly clear of the side where its foot follows the
@@ -770,7 +775,8 @@ it:
   their outlines tangent, meet along a line where the part meets itself,
   and are asked about: V2-stage4b-0c.md 3.5, revision 28, step 4's
   fifty-seventh part; one all within its others, none of which holds it
-  alone, is lost in them, and asked about: its fifty-eighth part; holes
+  alone, is lost in them, and asked about: its fifty-eighth part, and one
+  on another at the same place: its sixtieth; holes
   round a side may meet at its axis, as
   cross-drilled holes do, and holes on a ball's surface at its centre, but
   not at their mouths);

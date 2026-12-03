@@ -462,7 +462,8 @@ there the carried construction goes first where its proof holds, and the
 definition's goes after it. And a bevel of a ball's joint or rim, which
 OpenCascade's chamfer makes other than the definitions: there the bevel's
 section turned round the ball's axis goes first (5.9). And a joint hanging
-over a round face's edge, rounded in two where at once is refused (5.10).
+over a round face's edge, rounded in two where at once is refused (5.10);
+and what stands in a bore, cut by its side widened into its wall (5.11).
 Each alternative
 makes **the same set of points** as the first, outside the zones the
 definitions themselves leave bounded (a thread's run-out, where roundings
@@ -841,6 +842,15 @@ made about z as before (`unseamed`; the same ball): rods on balls standing
 round a tube's side, and small balls on such balls, cut by the ball turned
 alike, OpenCascade made two solids, or warned of the union, every way (two
 of the exit pairs' 10,000 generated parts: its fifty-eighth part).
+And a ball or a dome with one round thing alone on its surface (a hole, a
+boss, a round pocket: square to the surface, its axis through the centre),
+off its way out, has a construction before its poles out with its poles
+on that thing (`poled`; `Sphere.poles_on`): the thing's side meets it
+along one of its own circles. A fuzz's hole right through a ball 3.7
+across in the bore of a tube standing round a rod's side, 22.5 degrees
+from the pole it is made with, met it along a curve OpenCascade held
+1.3e-4 mm loosely every way the hole was made; the search tries the ball
+so, and it builds (its sixty-first part).
 
 ### 5.9 A ball's bevel turned round its axis
 
@@ -901,6 +911,22 @@ a tube) hanging over a face's edge is rounded neither way by OpenCascade
 (its bevel at once never finished), and over a cone's end's rim the side
 below slants, where the judge holds the corner square: their specs are
 UNABLE (`joint_hangs_over`; V2-gaps.md).
+
+### 5.11 What stands in a bore cut by its side widened
+
+What stands round a side is its section out to its height on the open
+side of the side's surface (4.5): in a bore, that section within the
+bore's own cylinder, so its side lies on the bore's, and the two are one
+surface to OpenCascade's union. A fuzz's ball 1.6 across in the bore of a
+tube standing round a rod's side at 225 degrees, half sunk into the wall,
+warned of the union every way it was made (OpenCascade failed to
+intersect the two cylinders, the same surface made twice, opposite ways:
+V2-stage4b-0c.md 3.5, revision 28, step 4's sixty-first part). So what
+stands in a bore has a last construction but its unseamed one (5.8) cut by
+the bore's side widened into its wall (`widened`: half the wall, a tenth
+of a millimetre at most). What is past the bore's side there, within the
+widening, is the wall's material: joined to the part, it is the same
+solid; its own side lies inside the wall, off the bore's.
 
 ## 6. Extrusions and revolutions
 

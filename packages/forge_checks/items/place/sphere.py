@@ -94,7 +94,11 @@ class Sphere(PlaceKind):
             raise PlaceError(
                 shell.id, "only a dome with its flat face closed has a floor"
             )
-        radius = (hi[0] - lo[0]) / 2
+        # Across it, square to its way up: a dome standing on a side (out of -x) is as high along x as its radius
+        # (a fuzz's, its walls 1.2 mm, its 3.3 mm radius read as half that: V2-stage4b-0c.md 3.5, revision 28, step
+        # 4's sixty-first part).
+        across = next(i for i in range(3) if i != _INDEX[up[1]])
+        radius = (hi[across] - lo[across]) / 2
         walls = (
             {}
             if not dome or "-end" in open_faces

@@ -45,7 +45,7 @@ from .tools import (
     Context,
     early_applies,
 )
-from .write import Box, Chain, Done, Early, direction, length, num, point, unit
+from .write import Box, Chain, Done, Early, Vec, direction, length, num, point, unit
 
 __all__ = [
     "Construction",
@@ -318,10 +318,23 @@ def _item_constructions(ctx: Context, item: Item) -> tuple[Construction, ...]:
         # turned about their axes, last.
         definition = found[0] if found[0].name == "flush" else found[1]
         found.append(_turned(definition, PLAN[item.kind].turned_by(ctx, item)))
+    poles = PLAN[item.kind].poles_on(ctx, item)
+    if poles:
+        # A ball or a dome with one round thing on its surface (a hole, a boss): made with its poles on it (5.8), the
+        # two meeting along its own circles, before its poles out (a fuzz's hole right through a ball in a moved tube's
+        # bore, OpenCascade holding the part 1.3e-4 mm loosely every way: V2-stage4b-0c.md 3.5, revision 28, step 4's
+        # sixty-first part).
+        found.append(_poled(item.id, poles, found[0] if found[0].name == "flush" else found[1]))
     if PLAN[item.kind].clears(ctx, item):
         # A rod, a boss or a tube with its seam cleared of what is on its side, a ball or a dome on a face with its
         # poles along its way out (5.8): its definition's, last.
         found.append(_cleared(item.id, found[0] if found[0].name == "flush" else found[1]))
+    if not PLAN[item.kind].taken and any(
+            c.host is not None and isinstance(face := ctx.face(c), SideFace) and not face.outward and face.wall > 0.0
+            for c in ctx.layout.instances.get(item.id, [])):  # fmt: skip
+        # What stands in a bore, cut by its side widened into its wall (5.11): its own side then lies off the bore's
+        # (a fuzz's ball in a moved tube's bore, OpenCascade failing to intersect the two, every way).
+        found.append(_widened(item.id, found[0] if found[0].name == "flush" else found[1]))
     hosts = {(c.host[0], c.host[1]) for c in ctx.layout.instances.get(item.id, [])
              if c.host is not None and isinstance(ctx.face(c), BallFace)}  # fmt: skip
     if hosts and not PLAN[item.kind].taken:  # what stands there (a cut's tools are its own)
@@ -377,6 +390,34 @@ def _turned(made: Construction, turn: tuple[float, float]) -> Construction:
             chain.turning = None
 
     return Construction(f"{made.name} turned", f"{made.proof}, 5.7", write, made.applies)
+
+
+def _poled(item: str, poles: dict[tuple[str, int], Vec], made: Construction) -> Construction:
+    """A construction with the item's ball (or dome) made with its poles on the one round thing on its surface (5.8):
+    the same ball, turned about its centre; ``poles``, the way to it by copy (:meth:`poles_on`)."""
+
+    def write(chain: Chain) -> None:
+        chain.poling = poles
+        try:
+            made.write(chain)
+        finally:
+            chain.poling = None
+
+    return Construction(f"{made.name} poled", f"{made.proof}, 5.8", write, made.applies)
+
+
+def _widened(item: str, made: Construction) -> Construction:
+    """A construction with what stands in a bore cut by the bore's side widened into its wall (5.11): the same part,
+    the wall's material past it."""
+
+    def write(chain: Chain) -> None:
+        chain.widening = item
+        try:
+            made.write(chain)
+        finally:
+            chain.widening = None
+
+    return Construction(f"{made.name} widened", f"{made.proof}, 5.11", write, made.applies)
 
 
 def _cleared(item: str, made: Construction) -> Construction:

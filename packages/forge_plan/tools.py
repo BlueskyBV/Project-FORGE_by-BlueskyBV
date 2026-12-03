@@ -773,6 +773,12 @@ def _on_cone(chain: Chain, ctx: Context, item: Item, copy: Instance, face: ConeF
     return tool
 
 
+def widened(face: SideFace) -> float:
+    """How far into a bore's wall its side is widened to cut what stands in it (5.11): half the wall, a tenth of a
+    millimetre at most."""
+    return min(face.wall / 2.0, 0.1)
+
+
 def _round_side(chain: Chain, item: Item, copy: Instance, face: SideFace) -> str:
     """A standing feature round a side: its section out to its height, on the open side of the side's surface (4.5)."""
     k = copy.index
@@ -786,6 +792,12 @@ def _round_side(chain: Chain, item: Item, copy: Instance, face: SideFace) -> str
     if taper is not None:  # its foot following its taper, just past where it meets the side (its 37th part)
         reach = taper
     prism, lo, hi = PLAN[item.kind].side_prism(chain, item, copy, reach)
+    if not face.outward and chain.widening == item.id:
+        # In a bore, cut by its side widened into its wall (5.11): what is past it there is the wall's material, so
+        # the part made is the same; its own side no longer lies on the bore's, which OpenCascade couldn't intersect
+        # (a fuzz's ball 1.6 across in a moved tube's bore: V2-stage4b-0c.md 3.5, revision 28, step 4's sixty-first
+        # part).
+        radius += widened(face)
     side = chain.cylinder(_id(item.id, k, "side"), add(face.start, run, -_SIDE_PAST), run, 2 * radius,
                           face.length + 2 * _SIDE_PAST, item=item.id)  # fmt: skip
     if copy.host is not None:  # turned as the rod (the tube) it is on is made (5.8): its foot on the same surface

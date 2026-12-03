@@ -5801,6 +5801,50 @@ each designed when it is reached:
    (`forge_checks.compiler.CompileContext._place`).
    Tests: `tests/test_v2_spec_lostcopies.py` (new);
    `test_v2_plan_alternatives.py` (the ball's constructions).
+61. *A hollowed dome on a block's side judged; a ball made with its poles on
+   the one round thing on it, and what stands in a bore cut by its side
+   widened (designed and built 3 December 2026).* The
+   broad fuzz of the solver and the judge, run on (seeds 1000 to 19999,
+   placed by both), found a dome 6.53 across on a block's -x face, hollowed
+   with 1.2 mm walls, its flat face closed: the solver placed it, the judge
+   refused it, its walls leaving no hollow inside. The judge read the
+   dome's radius off its box along x, which, standing out of -x, is its
+   height, half as much: read across it now, square to its way up
+   (`forge_checks.items.place.sphere.Sphere.hollow`); the hollow is the
+   solver's, and it is built and graded. And the fuzz of balls, domes,
+   cones and rods standing in a tube's bore (the forty-seventh part's), run
+   on (seeds 300 to 1199), found a ball 3.7 across in the bore of a tube
+   standing round a rod's side at 224.5 degrees, a hole 1.4 across right
+   through it 22.5 degrees from its pole: a ball standing round a side is
+   made with its poles along its way out, and the hole's side met it along
+   a curve OpenCascade held 1.3e-4 mm loosely, every way the hole was made.
+   A ball or a dome with one round thing alone on its surface (a hole, a
+   boss, a round pocket: its axis through the centre), off its way out, has
+   a construction before its poles out with its poles on that thing
+   (V2-stage4.md 5.8, `poled`; `Sphere.poles_on`), the thing's side meeting
+   it along one of its own circles: the search tries the ball so, and it
+   builds and passes (a round pocket 14 degrees from such a ball's pole,
+   held 4.7e-3 mm loosely, too). And a ball or a dome moved with what it
+   stands on (a dome on the far face of a boss on a ball) is made upright,
+   turned clear of what is on it about its centre so; what is on it was
+   seen where it is on the part, tens of millimetres off, and the turn
+   cleared nothing: seen upright too now (`forge_plan.seams.ball_motion`).
+   That fuzz found a ball 1.6 across in such a bore too, whose union with
+   the part warned every way: what stands in a bore is cut by the bore's
+   side, its own side on the bore's, and OpenCascade failed to intersect
+   the two. It has a construction cut by the side widened into the wall
+   (V2-stage4.md 5.11, `widened`: half the wall, a tenth of a millimetre at
+   most), the same part, and it builds and passes.
+   The broad fuzz of built and graded parts again (seeds 13200 to 17999:
+   4800 parts) found nothing more; nor did the narrower fuzzes run on (the
+   forty-ninth part's round-ended tabs, seeds 200 to 399; the forty-eighth
+   part's pockets round a side, 200 to 399; the forty-fourth part's things
+   on a ball's or a dome's surface standing round a side, on a ball or a
+   cone, 600 to 799). Over their first seeds, the narrower fuzzes of the
+   forty-seventh to the forty-ninth parts build as before.
+   `docs/definitions/place.md` and `frame.md` say the sixtieth part's.
+   Tests: `tests/test_v2_checks_sidedomes.py`, `test_v2_plan_ballpoled.py`,
+   `test_v2_plan_borewidened.py` (new).
 
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),

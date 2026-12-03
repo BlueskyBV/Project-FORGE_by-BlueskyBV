@@ -308,11 +308,14 @@ class Sphere(BodyPlan):
         # across that once, square to it (made about z, the seam can run along that cut, tangent to it: four balls
         # round a rod, the one at 90 degrees held 1.3e-3 mm loosely; see forge_plan.seams).
         ball = made
-        if u[2] < 1.0 - 1e-12:  # placed upright (on a ball, on a cone) it is made so already
-            seam = occ_first_axis(u)
+        # Its poles on the one round thing on it, where a construction makes it so (5.8: :meth:`poles_on`).
+        pole = (chain.poling or {}).get((item.id, k), u)
+        if pole[2] < 1.0 - 1e-12:  # placed upright (on a ball, on a cone) it is made so already
+            seam = occ_first_axis(pole)
             turn = Rigid.between(Frame(w, (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
-                                 Frame(w, seam, (u[1] * seam[2] - u[2] * seam[1], u[2] * seam[0] - u[0] * seam[2],
-                                                 u[0] * seam[1] - u[1] * seam[0]), u))  # fmt: skip
+                                 Frame(w, seam, (pole[1] * seam[2] - pole[2] * seam[1],
+                                                 pole[2] * seam[0] - pole[0] * seam[2],
+                                                 pole[0] * seam[1] - pole[1] * seam[0]), pole))  # fmt: skip
             ball = chain.step(f"{made}.up", "transform", transform_params(turn), item=item.id, inputs=(made,))
             # What stands on it is cut by its ball turned alike, and its hollow's inner ball (forge_plan.seams): a
             # fuzz's dome on a ball standing in a tube's bore, its foot cut by a ball made about z, its union with
@@ -338,8 +341,9 @@ class Sphere(BodyPlan):
         k, o, u = copy.index, copy.origin, copy.normal
         d = _mm(item, "diameter")
         r = d / 2
+        pole = (chain.poling or {}).get((item.id, k))  # its poles on the one round thing on it (5.8)
         if _choice(item, "portion") == "upper_half":
-            turn = ball_motion(ctx, item.id, k, o, r, u)
+            turn = ball_motion(ctx, item.id, k, o, r, u) if pole is None else _poles_out(o, pole)
             if turn is None and (chain.clearing == item.id or (u[2] < 1.0 - 1e-12 and _bevelled(ctx, item))):
                 turn = _poles_out(o, u)
             if turn is not None:
@@ -347,7 +351,8 @@ class Sphere(BodyPlan):
             return _dome(chain, item, k, o, u, r, cut=dome_cut)
         assert copy.lo is not None and copy.hi is not None
         centre = scale(add(copy.lo, copy.hi), 0.5)
-        turn = ball_motion(ctx, item.id, k, centre, r, u if copy.host is not None else None)
+        turn = (ball_motion(ctx, item.id, k, centre, r, u if copy.host is not None else None) if pole is None
+                else _poles_out(centre, pole))  # fmt: skip
         if turn is None and copy.host is not None and (chain.clearing == item.id
                                                        or (u[2] < 1.0 - 1e-12 and _bevelled(ctx, item))):  # fmt: skip
             turn = _poles_out(centre, u)
@@ -395,6 +400,42 @@ class Sphere(BodyPlan):
             rings.append([(inner + size, 0.0), t3, (t3[0] * into, t3[1] * into), (inner - size, -size),
                           (inner + size, -size)])  # fmt: skip
         return rings
+
+    def poles_on(self, ctx: Context, item: Item) -> dict[tuple[str, int], Vec]:
+        """Each copy with one round thing alone on its surface (a hole, a boss, a round pocket: square to it there, so
+        its axis through its centre), not on its way out: made with its poles on it (5.8), the thing's side meeting it
+        along its own circles. A fuzz's hole right through a ball 3.7 across in a moved tube's bore, 22.5 degrees from
+        the pole it is made with, its side meeting the ball along a curve OpenCascade held 1.3e-4 mm loosely every way
+        (V2-stage4b-0c.md 3.5, revision 28, step 4's sixty-first part). The way is as the copy's tool is made: upright,
+        where it is moved."""
+        from forge_spec.items.solve import SOLVE
+
+        found: dict[tuple[str, int], Vec] = {}
+        copies = ctx.layout.instances.get(item.id, [])
+        on: dict[int, list[tuple[Item, Instance]]] = {}
+        for other_id, others in ctx.layout.instances.items():
+            other = ctx.items.get(other_id)
+            for there in others:
+                if other is not None and there.host is not None and there.host[0] == item.id \
+                        and there.host[2] == "surface":  # fmt: skip
+                    on.setdefault(there.host[1], []).append((other, there))
+        for copy in copies:
+            here = on.get(copy.index, [])
+            if len(here) != 1:
+                continue
+            other, there = here[0]
+            parts = SOLVE[other.kind].outline(other, ctx.layout, ("x", "y"))
+            if there.direction is not None or len(parts) != 1 or not parts[0].disc:
+                continue
+            way, up = there.normal, copy.normal
+            if copy.frame is not None:  # made upright, then moved
+                way = copy.frame.inverse().vector(way)
+                up = copy.local.normal if copy.local is not None else up
+            way = (float(way[0]), float(way[1]), float(way[2]))
+            if abs(way[0] * up[0] + way[1] * up[1] + way[2] * up[2]) > 1.0 - 1e-9:
+                continue  # on its way out: made so already
+            found[(item.id, copy.index)] = way
+        return found
 
     def clears(self, ctx: Context, item: Item) -> bool:
         """A ball standing on a face, or a dome, its way out not +z (OpenCascade makes a ball about z): made with its

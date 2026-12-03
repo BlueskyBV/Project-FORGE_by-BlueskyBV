@@ -185,6 +185,12 @@ class PlanKind:
         OpenCascade puts it, comes near what is on it (:meth:`seam_turn`)."""
         return any(self.seam_turn(ctx, item, copy) is not None for copy in ctx.layout.instances.get(item.id, []))
 
+    def poles_on(self, ctx: Context, item: Item) -> dict[tuple[str, int], Vec]:
+        """Where its last construction makes a copy of it, a ball or a dome, with its poles on the one round thing on its
+        surface (V2-stage4.md, 5.8): the way from its centre to it, as the copy's tool is made, by the copy; none for
+        another kind."""
+        return {}
+
     def seam_turn(self, ctx: Context, item: Item, copy: Instance) -> Any:
         """The turn about its axis a copy of it is made with, its seam cleared of what is on its faces round it
         (:attr:`seam_faces`; ``forge_plan.seams.cone_motion``), or None: where nothing there comes near it, for a

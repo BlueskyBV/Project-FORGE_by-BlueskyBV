@@ -295,6 +295,13 @@ class Chain:
     clearing: str | None = None
     #: The item whose tools are cut by the ball they stand on made as before its seam was turned (5.8), or None.
     unseamed: str | None = None
+    #: While a construction that makes a ball or a dome with its poles on the one round thing on its surface is written
+    #: (5.8): the way from its centre to that thing, as its copy's tool is made (upright, where it is moved), by its
+    #: copy; None otherwise.
+    poling: dict[tuple[str, int], Vec] | None = None
+    #: While a construction that cuts what stands in a bore by the bore's side widened into its wall is written (5.11):
+    #: the item's id.
+    widening: str | None = None
     #: Each copy standing round a side, on a ball or on a cone, its foot carried into what it stands on, following its
     #: curve (place.md): it has no base of its own there, nor edges round one (edges.md; V2-stage4b-0c.md 3.5,
     #: revision 28, step 4's thirty-third part).
