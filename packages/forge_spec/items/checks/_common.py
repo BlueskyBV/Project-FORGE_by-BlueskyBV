@@ -568,6 +568,7 @@ def check_rounding(
         return
     reached_into(spec, item, target, edges, size, size_name == "size", layout, at, c)
     base_over_cut(spec, item, target, edges, size_name == "size", layout, at, c)
+    stood_across(spec, item, target, edges, size_name == "size", layout, at, c)
     if edges.which == "top" and _cut(target):
         rim_reached_into(spec, item, target, size, size_name == "size", layout, at, c)
     after_thread(spec, item, target, edges, layout, at, c)
@@ -1689,6 +1690,112 @@ def base_over_cut(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, beve
                           f"{target.id}'s base out?",
                           item.get("size" if bevel else "radius"), *_place_values(other), *_place_values(target))  # fmt: skip
                 return
+
+
+#: Points along each straight edge, and round each rim, what stands across it is looked for at.
+_ACROSS_ALONG = 24
+
+
+def stood_across(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, bevel: bool, layout: Layout, at: str,
+                 c: Collect) -> None:  # fmt: skip
+    """What stands across edges a rounding (a bevel) rounds, its material over them: asked about.
+
+    Another body or what stands, beside the one rounded on the face they
+    stand on (or anywhere), whose material lies over an edge the rounding
+    runs along with the edge going on past it either side: the rounding
+    would run into it and on again, which OpenCascade can't make (a fuzz's
+    rod across a post's top edges on a ball, the post's top bevelled 0.56
+    mm: refused every way; a round-ended tab across a post's top edges on a
+    plate, so too). An edge all within it, or running into it at an end, is
+    made (a block beside a post, over the whole of one of its top edges and
+    the ends of two more: built). What stands on the rounded body is
+    :func:`reached_into`'s; what it stands on, and its joint, are others'.
+    Asked: stand apart, or the rounding left off them.
+    """
+    from forge_spec.items.solve import SOLVE
+    from forge_spec.placement import _inside_body, _place_values
+
+    if edges.which == "joint":
+        return
+    for copy in layout.instances.get(target.id) or []:
+        normal = (copy.local or copy).normal
+        k = max(range(3), key=lambda i: abs(normal[i]))
+        faces = layout.faces.get((target.id, copy.index), {})
+        lines = [found for a, b in edges_of(target.kind, edges.which, ("+" if normal[k] > 0 else "-") + "xyz"[k])
+                 if (found := _edge_points(faces.get(a), faces.get(b)))[0]]  # fmt: skip
+        points = [p for line, _ in lines for p in line]
+        if not points:
+            continue
+        lo = [min(p[i] for p in points) - EPS for i in range(3)]
+        hi = [max(p[i] for p in points) + EPS for i in range(3)]
+        for other in spec.items:
+            if other.id == target.id or SOLVE[other.kind].cut:
+                continue
+            for inst in layout.instances.get(other.id) or []:
+                if inst.host is not None and inst.host[:2] == (target.id, copy.index):
+                    continue  # on the body rounded: reached_into's
+                if copy.host is not None and (other.id, inst.index) == copy.host[:2]:
+                    continue  # what it stands on
+                if inst.lo is not None and inst.hi is not None and any(
+                        inst.lo[i] > hi[i] or inst.hi[i] < lo[i] for i in range(3)):  # fmt: skip
+                    continue
+                if any(_runs_on_past([_inside_body(other, inst, p, layout) for p in line], rim) for line, rim in lines):
+                    c.problem("question", at,
+                              f"{other.id} copy {inst.index + 1} stands across {target.id}'s {edges.which} edges, "
+                              f"which {item.id} {'bevels' if bevel else 'rounds'}: the "
+                              f"{'bevel' if bevel else 'rounding'} would run into it. Should they stand apart, or "
+                              f"{item.id} be left off them?",
+                              item.get("size" if bevel else "radius"), *_place_values(other),
+                              *_place_values(target))  # fmt: skip
+                    return
+
+
+def _runs_on_past(within: list[bool], rim: bool) -> bool:
+    """Whether an edge, some of the points along it ``within`` another body, runs into it and on past it again: within
+    it between points that aren't, either side (round a ``rim``, any stretch of it so)."""
+    if not any(within) or all(within):
+        return False
+    if rim:
+        return True
+    first = within.index(True)
+    last = len(within) - 1 - within[::-1].index(True)
+    return first > 0 and last < len(within) - 1
+
+
+def _edge_points(a: object, b: object) -> tuple[list[tuple[float, float, float]], bool]:
+    """Points along the edge where two faces of a body meet, in turn, and whether it is a rim (closing on itself): two
+    flat faces' (a box's), or a flat end's rim round a round side; none where the edge isn't one of those."""
+    if isinstance(b, FlatFace) and not isinstance(a, FlatFace):
+        a, b = b, a
+    if not isinstance(a, FlatFace):
+        return [], False
+    f = a.frame
+    o = a.centre
+    found: list[tuple[float, float, float]] = []
+    if isinstance(b, FlatFace):
+        n = b.frame.n
+        du = sum(n[i] * f.u[i] for i in range(3))
+        dv = sum(n[i] * f.v[i] for i in range(3))
+        if abs(abs(du) - 1.0) <= 1e-9:
+            edge, way, half, along = f.u, du, a.half[0], (f.v, a.half[1])
+        elif abs(abs(dv) - 1.0) <= 1e-9:
+            edge, way, half, along = f.v, dv, a.half[1], (f.u, a.half[0])
+        else:
+            return [], False
+        sign = 1.0 if way > 0 else -1.0
+        for j in range(_ACROSS_ALONG + 1):
+            t = along[1] * (2.0 * j / _ACROSS_ALONG - 1.0)
+            x, y, z = (o[i] + sign * half * edge[i] + t * along[0][i] for i in range(3))
+            found.append((x, y, z))
+        return found, False
+    if isinstance(b, SideFace) and a.shape == "disc":
+        r = a.half[0]
+        for j in range(_ACROSS_ALONG):
+            sin, cos = fs.sincos(2 * math.pi * j / _ACROSS_ALONG)
+            x, y, z = (o[i] + r * (cos * f.u[i] + sin * f.v[i]) for i in range(3))
+            found.append((x, y, z))
+        return found, True
+    return found, False
 
 
 def base_edges_missing(

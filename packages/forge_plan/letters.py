@@ -58,6 +58,12 @@ def letters_step(chain: Chain, ctx: Context, item: Item, copy: Instance) -> None
     if turned is not None:  # turned in the face's plane, from its first axis towards its second (1b's first move)
         c, s = turned
         up = add(scale(unit(face.axes[0]), -s), up, c)
+    if copy.frame is not None:
+        # On a face of what is moved (standing on a ball, on a cone or round a side; turned or leaning): its face's axes
+        # are as it stands upright, its letters' up moved with it. A fuzz's letters on a post's side, the post on a
+        # dome 50 degrees from its top, read up the part's z, and the judge failed them (V2-stage4b-0c.md 3.5,
+        # revision 28, step 4's sixty-seventh part).
+        up = copy.frame.vector(up)
     right = _cross(up, out)
     h, d = mm(height), mm(depth)
     step = f"{item.id}.{copy.index}.letters"

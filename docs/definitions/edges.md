@@ -118,6 +118,13 @@ position or by number.
   part); where a cut has taken an edge away, that is found when the part's
   shape is worked out from the spec, before anything is built, and you are
   asked.
+- What stands across an edge a rounding or a bevel rounds (beside the
+  body, its material over it, the edge going on past it either side: a tab
+  across a post's top edge), the rounding would run into and on again: you
+  are asked to stand them apart, or leave the rounding off them
+  (V2-stage4b-0c.md 3.5, revision 28, step 4's sixty-seventh part). An edge
+  all within what stands there, or running into it at an end, is rounded
+  where it is.
 - Over what is cut into the face under its foot (a pocket, a hole, letters),
   a body's base is open, with edges round it: an edge set holding its
   base's edges with others (a cylinder's `both`, a block's `all`) would

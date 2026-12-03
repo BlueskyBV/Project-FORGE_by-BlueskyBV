@@ -6008,11 +6008,45 @@ each designed when it is reached:
    standing across a post's top edges, which a bevel of them runs into
    (OpenCascade refused it; on a flat face too); a hole's rim rounded round
    a rod's side, OpenCascade refusing it; a post on a ball with letters on
-   one side and a boss on another, failed by the judge.
+   one side and a boss on another, failed by the judge (the sixty-seventh
+   part closes the tab's and the letters').
    Tests: `tests/test_v2_checks_threadcut.py`,
    `tests/test_v2_spec_baseovercut.py`, `tests/test_v2_occ_splinebox.py`,
    `tests/test_v2_plan_polecut.py`, `tests/test_v2_spec_insidesink.py`
    (new).
+
+67. *Letters on a face of what is moved read up its own way, and what stands
+   across edges a rounding rounds asked about (designed and built 3 December
+   2026).* The sixty-sixth part's fuzz, run on (its seeds 3200 to 3599), and
+   what it had found for this part:
+   - the word "hi" engraved on the side of a post standing on a dome 51
+     degrees from its top, failed by the judge: the planner read the
+     letters' up as the face's second axis named as it stands upright, the
+     part's z, not moved with the post. On a face of what is moved, its
+     letters' up is moved with it, as the oracle makes them, upright then
+     moved (`forge_plan.letters.letters_step`; text.md). Letters on a
+     pocket's floor on a ball, a countersunk hole there too, built in two
+     solids so, are built;
+   - a round-ended tab on a ball beside a post, standing across one of its
+     top edges, those bevelled 0.56 mm, and a round-ended tab across a
+     post's top edge on a plate: OpenCascade refused the bevel every way.
+     What stands across edges a rounding (a bevel) rounds, its material
+     over them, the edge going on past it either side, is asked about
+     (`_common.stood_across`; edges.md); an edge all within it, or running
+     into it at an end, is built (a block beside a post over one of its top
+     edges and the ends of two more; a rod on the ball over the ends of
+     two). A round-ended tab holds its material up to its round end and
+     within the half-circle there (`Tab.holds_point`).
+   Of seeds 0 to 499, the generator's parts are asked nothing more, and the
+   solver places them as before; the solver and the judge agree on seeds 0
+   to 999 of the broad fuzz as before. Found, for the next part: a post
+   round the side of a tube itself round a rod's side, its vertical edges
+   rounded (OpenCascade's rounding invalid every way; round a tube alone, it
+   builds); a counterbored hole on a ball and another into its
+   counterbore's edge (the sixty-sixth part's); a hole's rim rounded round a
+   rod's side, OpenCascade refusing it.
+   Tests: `tests/test_v2_plan_movedletters.py`,
+   `tests/test_v2_spec_stoodacross.py` (new).
 
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),

@@ -25,7 +25,9 @@ outlines in the face's plane.
   the face. Up is the face's second axis (for a `+z` or `-z` face, +y; for a
   side face, +z), and they run from left to right along the direction
   "up × outward" (on a `+z` face, +x; on a `-z` face, -x; on a `-y` face,
-  +x).
+  +x). On a face of what is moved (standing on a ball, on a cone or round a
+  side; turned or leaning: place.md), up is that face's second axis as it
+  stands upright, moved with it.
 - **Where:** the line's box is centred where `place` puts it. The box runs
   along the line from where the first letter starts to where the last
   letter's advance ends (spaces count), and across it from the baseline to

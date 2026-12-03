@@ -147,8 +147,27 @@ class Tab(SolveKind):
 
 
     def holds_point(self, item: Item, copy: Instance, p: Vec, layout: Layout) -> bool:
-        """A square-ended one's box; a round-ended one's isn't known here."""
-        return _choice_of(item, "end") != "round" and in_box(copy, p)
+        """A square-ended one's box; a round-ended one's up to where its round end starts, and past it within the
+        half-circle there, its width across (V2-stage4b-0c.md 3.5, revision 28, step 4's sixty-seventh part: a round-
+        ended tab across a post's top edges, which a bevel of them ran into)."""
+        if not in_box(copy, p):
+            return False
+        if _choice_of(item, "end") != "round":
+            return True
+        axes = copy.face_axes
+        if axes is None:
+            return False
+        thin = runs_along(item, "thickness_along", axes) or axes[1]
+        wide = axes[0] if thin == axes[1] else axes[1]
+        if wide not in "xyz":
+            return False
+        radius = _size(item, "width") / 2
+        o, n = copy.origin, copy.normal
+        up = sum((p[k] - o[k]) * n[k] for k in range(3)) - (_size(item, "length") - radius)
+        if up <= 0.0:
+            return True
+        across = p["xyz".index(wide)] - o["xyz".index(wide)]
+        return across * across + up * up < (radius - EPS) * (radius - EPS)
 
 
 ENTRY = Tab()
