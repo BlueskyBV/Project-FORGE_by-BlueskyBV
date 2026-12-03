@@ -1167,6 +1167,7 @@ def _check_overlaps(item: Item, parts: Sequence[Part], positions: Sequence[tuple
     """No two copies of an item overlap or land on each other, unless the brief says so."""
     pair = copies_overlap(parts, positions)
     if pair is None:
+        _check_touching_apart(item, parts, positions, layout, at, first, values)
         return
     i, j = pair
     (u1, u2), (w1, w2) = positions[i], positions[j]
@@ -1198,6 +1199,37 @@ def _check_touching_copies(item: Item, parts: Sequence[Part], positions: Sequenc
                                    f"copies {first + i + 1} and {first + j + 1} of {item.id} just touch, along a line "
                                    "where the part would meet itself: should they stand apart, or overlap?", values)  # fmt: skip
                     return
+
+
+def _check_touching_apart(item: Item, parts: Sequence[Part], positions: Sequence[tuple[float, float]], layout: Layout,
+                          at: str, first: int, values: Sequence[object]) -> None:  # fmt: skip
+    """Copies of a cut or of what stands (a boss) that may not overlap, two round ones just touching, their outlines
+    tangent: the material between them, or their sides, meet along a line where the part meets itself (a fuzz's two
+    holes 2.5 across in a row 2.5 apart on each of five pegs' ends, built with a wall between them where the spec has
+    none: V2-stage4b-0c.md 3.5, revision 28, step 4's sixty-fourth part), as copies of a body just touching do
+    (:func:`_check_touching_copies`). Asked: apart. Each disc held near the others by a grid as wide as two of the
+    widest, so thousands of copies take no longer than their overlaps' check."""
+    discs = [p for p in parts if p.disc]
+    if not discs or len(positions) < 2:
+        return
+    widest = max(p.half[0] for p in discs)
+    cell = 2 * widest + 1e-3
+    grid: dict[tuple[int, int], list[tuple[int, Part, float, float]]] = {}
+    for n, (p1, p2) in enumerate(positions):
+        for a in discs:
+            x, y = a.centre[0] + p1, a.centre[1] + p2
+            gx, gy = math.floor(x / cell), math.floor(y / cell)
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    for m, b, bx, by in grid.get((gx + dx, gy + dy), ()):
+                        d = fs.hypot(x - bx, y - by)
+                        if d <= EPS or min(abs(d - a.half[0] - b.half[0]), abs(d - abs(a.half[0] - b.half[0]))) > 1e-6:
+                            continue
+                        layout.problem("question", at,
+                                       f"copies {first + m + 1} and {first + n + 1} of {item.id} just touch, along a "
+                                       "line where the part would meet itself: should they stand apart?", values)  # fmt: skip
+                        return
+            grid.setdefault((gx, gy), []).append((n, a, x, y))
 
 
 def _failing_axes(

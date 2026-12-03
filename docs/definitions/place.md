@@ -770,7 +770,9 @@ it:
   asked about, as at a body's end. Up its height, a slit, each side still
   stands on its foot (its fifty-fifth part);
 - a body that doesn't meet the face it stands on;
-- copies of a cut or a standing feature that overlap or land on each other
+- copies of a cut or a standing feature that overlap or land on each other,
+  or, round, just touch (the material between them nothing along a line:
+  V2-stage4b-0c.md 3.5, revision 28, step 4's sixty-fourth part)
   (copies of a body may overlap: they join, but round ones just touching,
   their outlines tangent, meet along a line where the part meets itself,
   and are asked about: V2-stage4b-0c.md 3.5, revision 28, step 4's

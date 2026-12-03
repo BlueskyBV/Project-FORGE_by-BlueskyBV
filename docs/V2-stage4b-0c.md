@@ -5896,6 +5896,23 @@ each designed when it is reached:
    Of seeds 0 to 499, none is asked anything otherwise.
    Tests: `tests/test_v2_spec_lostcopies.py` (six pegs, a slot on each end,
    its rim rounded); `test_v2_spec_rimsliver.py` (new).
+64. *Copies of a cut, or of what stands, just touching asked about (designed
+   and built 3 December 2026).* The sixty-third part's fuzz, run on (its
+   seeds 600 to 1299, bevels too from 1100), found two holes 2.5 across in a
+   row 2.5 apart on each end of five pegs in a tube's bore: just touching,
+   the material between them is nothing along a line, and the part was
+   built with a wall there where the spec has none (the judge failed it).
+   Copies of a cut, or of what stands and may not overlap (a boss), just
+   touching, their round outlines tangent, are asked about, as copies of a
+   body just touching are (the fifty-seventh part): apart
+   (`placement._check_touching_apart`; each disc held near the others by a
+   grid as wide as two of the widest, so 1600 copies check at once).
+   Of seeds 0 to 499, none is asked anything otherwise, and the solver
+   places them as before; the broad fuzz of built and graded parts again
+   (seeds 18400 to 25199: 6800 parts) found nothing more, nor did the
+   forty-seventh part's fuzz (seeds 1200 to 1499) and the forty-fifth's (650
+   to 849).
+   Tests: `tests/test_v2_spec_touchingcuts.py` (new).
 
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
