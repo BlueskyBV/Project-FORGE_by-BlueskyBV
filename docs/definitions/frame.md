@@ -185,7 +185,8 @@ one's wall lies in the other's mouth, as deep or deeper, that wall isn't
 made (a slot's side in a round pocket as deep, a keyway's end in another
 in a bore). A cut wholly within another's mouth on the same face, no
 deeper, is nowhere on the part: Forge asks (V2-stage4b-0c.md 3.5, revision
-28, step 4's fifty-second part).
+28, step 4's fifty-second part); round a side alike, each cut as it is,
+square to the side at its point (its fifty-ninth part).
 
 What sinks into the face it stands on (a whole ball, half sunk into it),
 over a cut made there before it where its foot meets the cut's mouth, fills

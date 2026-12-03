@@ -16,7 +16,14 @@ mm apart, bevelled 0.5 mm, refused.
 And a grid of nine cones on a block's side, 1.6 and 2 mm apart: the middle
 one lay all within the eight round it, its side nowhere on the part, its
 size unmeasurable: what stands on a face all within the others standing
-there is lost in them: asked.
+there is lost in them: asked. And a round-ended slot round a rod's side
+within a square-ended one 4.5 degrees round from it, as wide and twice as
+deep: OpenCascade's cut removed nothing; asked, as on a flat face
+(placement._check_side_within). And a slot 1.13 wide, its rim bevelled
+0.6 mm: its end walls lay all but all within the zones the judge bounds
+round the bevel's corners, and were found nowhere; a plane of the spec too
+little of which is on its surface, the rest within such zones, isn't
+measured (forge_checks.compiler.CompileContext.seen).
 """
 
 from __future__ import annotations
@@ -31,7 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from v2_drafts import assumed, cite, draft
 from v2_occ import needs_occ
 
-_TEXT = "A ball or a plate with posts or cones on it, their joint rounded or bevelled."
+_TEXT = "A ball, a plate or a rod with posts or cones on it or slots in it, their joint rounded or bevelled."
 SO = {"assumed": "so"}
 MIDDLE = {"centred": {"assumed": "middle"}}
 
@@ -102,7 +109,44 @@ CASES: dict[str, tuple[Any, str | None]] = {
     "nine cones in a grid, the middle one all within the others (a fuzz's)": (
         lambda b: _cones(b, 1.6, 2.0), "c copy 5 stands on h copy 1's -y face all within its other copies"),
     "further apart": (lambda b: _cones(b, 4.0, 4.0), None),
+    "a slot round a rod's side within another (a fuzz's)": (
+        lambda b: _slots(b, 1.51), "i2 copy 1 lies wholly within i1 copy 1, round the same side and no deeper"),
+    "deeper than it": (lambda b: _slots(b, 4.0), None),
+    "beside it, half within": (lambda b: _slots(b, 1.51, 236.0), None),
+    "a slot 1.13 wide on a pocket's floor, its rim bevelled 0.6 mm (a fuzz's)": (lambda b: _bevelled_slot(b), None),
 }
+
+
+def _bevelled_slot(b: Any) -> list[dict[str, Any]]:
+    """A block, a pocket 6.8 square and 4.54 deep in its -z face, on its floor a square-ended slot 2.27 long, 1.13
+    wide and deep, its rim bevelled 0.6 mm: its end walls all but all within the judge's zones round their corners."""
+    block = {"id": "h", "kind": "block", "words": cite(b, "plate"), "length": assumed("long", 56.7),
+             "width": assumed("wide", 28.35), "height": assumed("high", 17.01)}  # fmt: skip
+    pocket = {"id": "k", "kind": "pocket", "words": cite(b, "slots"), "shape": {"choose": "rectangle", "from": SO},
+              "length": assumed("long", 6.8), "width": assumed("wide", 6.8), "depth": assumed("deep", 4.54),
+              "on": {"item": "h", "face": "-z"}, "place": {"u": MIDDLE, "v": MIDDLE}}  # fmt: skip
+    slot = {"id": "s", "kind": "slot", "words": cite(b, "slots"), "width": assumed("wide", 1.13),
+            "length": assumed("long", 2.27), "depth": assumed("deep", 1.13), "ends": {"choose": "square", "from": SO},
+            "on": {"item": "k", "face": "bottom"}, "place": {"u": MIDDLE, "v": MIDDLE},
+            "along": {"choose": "u", "from": SO}}  # fmt: skip
+    bevel = {"id": "e", "kind": "chamfer", "words": cite(b, "bevelled"), "size": assumed("so", 0.6),
+             "edges": {"of": "s", "which": "top"}}  # fmt: skip
+    return [block, pocket, slot, bevel]
+
+
+def _slots(b: Any, deep: float, angle: float = 230.9) -> list[dict[str, Any]]:
+    """A rod 18.9 across, a square-ended slot 6.05 long, 1.51 wide and 3.02 deep round its side at 226.4 degrees,
+    and a round-ended one 3.02 long, as wide and ``deep`` at ``angle`` (a fuzz's: 1.51, 230.9)."""
+    rod = {"id": "h", "kind": "cylinder", "words": cite(b, "rod"), "diameter": assumed("across", 18.9),
+           "length": assumed("long", 11.34)}  # fmt: skip
+
+    def slot(ident: str, long: float, depth: float, ends: str, at: float) -> dict[str, Any]:
+        return {"id": ident, "kind": "slot", "words": cite(b, "slots"), "width": assumed("wide", 1.51),
+                "length": assumed("long", long), "depth": assumed("deep", depth), "ends": {"choose": ends, "from": SO},
+                "on": {"item": "h", "face": "side"}, "place": {"angle": assumed("so", at, "deg")},
+                "along": {"choose": "x", "from": SO}}  # fmt: skip
+
+    return [rod, slot("i1", 6.05, 3.02, "square", 226.4), slot("i2", 3.02, deep, "round", angle)]
 
 
 def _report(make: Any) -> Any:

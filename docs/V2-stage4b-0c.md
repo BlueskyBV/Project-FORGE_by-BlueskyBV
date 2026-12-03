@@ -5735,6 +5735,33 @@ each designed when it is reached:
    and judged).
    `.github/test_seconds.txt`: the new files estimated.
 
+59. *A cut within another round a side asked about; a spec plane all but
+   all within the judge's zones not measured (designed and built 3
+   December 2026).* The broad fuzz again (seeds 10400 to 11599, built and
+   graded: 1200 parts) found two parts accepted and not built as the spec
+   has them. A round-ended slot round a rod's side within a square-ended
+   one 4.5 degrees round from it, as wide and twice as deep: OpenCascade's
+   cut removed nothing. On a flat face a cut wholly within another's mouth,
+   no deeper, is asked about (the fifty-second part); round a side alike
+   now, each cut as it is, square to the side at its point from the plane
+   touching it there: the points of the one within the rod, every one
+   within the other (`placement._check_side_within`; at each point of its
+   outline, where its line into the side meets it and at its depth, each
+   bound on the other being straight along that line). And a slot 1.13 wide
+   on a pocket's floor, its rim bevelled 0.6 mm: its length and its place
+   were failed, its end walls found nowhere. The judge bounds the part by a
+   zone round each corner where the bevel's faces meet, saying nothing of
+   it there, and those zones took all but a sliver of each end wall: a
+   plane of the spec too little of which is on its surface (less than three
+   half-millimetre squares), the rest within such zones, isn't measured
+   (`forge_checks.compiler.CompileContext.seen`), as a cut's sides within its
+   rim's rounding's zone round a side aren't (said, never failed; face
+   accounting holds the walls).
+   Every other check of the fuzz is as it was.
+   Tests: `tests/test_v2_spec_copyjoints.py` (a slot round a rod's side
+   within another, said; deeper, and beside it half within, built; the
+   bevelled slot on a pocket's floor, built and judged).
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

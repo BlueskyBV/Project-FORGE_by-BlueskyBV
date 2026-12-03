@@ -3642,6 +3642,7 @@ def solve(spec: PartSpec) -> Layout:
     # open face depends on the way it rises.
     layout.order = _make_order(spec, [layout.items[i.id] for i in sequence], layout)
     _check_curved_mouths(spec, layout, position)
+    _check_side_within(spec, layout, position)
     _check_closed(spec, layout)
     _check_filled(spec, layout)
     _check_buried(spec, layout)
@@ -5176,6 +5177,102 @@ def _check_cut_within(item: Item, copy: Instance, here: _Print, found: _Footprin
                        f"{outer[1].index + 1}, on the same face and no deeper: it is nowhere on the part, all of it "
                        f"{outer[0].id}'s. Should it go deeper, or lie elsewhere?", values)  # fmt: skip
         return
+
+
+def _check_side_within(spec: PartSpec, layout: Layout, position: Mapping[str, int]) -> None:
+    """Round a side, as on a flat face (:func:`_check_cut_within`): a cut all within another's there, the other as
+    deep or deeper, is nowhere on the part, all of it the other's (a fuzz's round-ended slot round a rod's side within
+    a square-ended one 4.5 degrees round from it, as wide and twice as deep: OpenCascade's cut removed nothing:
+    V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-eighth part). Each held as it is cut, square to the side at its
+    point from the plane touching it there: points of the one within the side, every one within the other. Asked
+    about, with the values that put them there."""
+    cuts: dict[tuple[str, int, str], list[tuple[Item, Instance]]] = {}
+    for item in spec.items:
+        if not SOLVE[item.kind].cut or SOLVE[item.kind].lettered or item.id in layout.unplaced:
+            continue
+        for inst in layout.instances.get(item.id, []):
+            face = layout.faces.get(inst.host[:2], {}).get(inst.host[2]) if inst.host is not None else None
+            if (isinstance(face, SideFace) and face.outward and face.local is None and face.half is None
+                    and inst.local is None and inst.direction is None and inst.frame is None):  # fmt: skip
+                cuts.setdefault(inst.host, []).append((item, inst))  # type: ignore[arg-type]
+    for host, there in cuts.items():
+        face = layout.faces[host[:2]][host[2]]
+        assert isinstance(face, SideFace)
+        for i, (a_item, a) in enumerate(there):
+            for b_item, b in there[i + 1:]:
+                if a_item.id == b_item.id:
+                    continue  # copies of one item: held apart (_check_overlaps)
+                for inner, outer in (((a_item, a), (b_item, b)), ((b_item, b), (a_item, a))):
+                    if not _side_cut_within(inner, outer, face, layout):
+                        continue
+                    values = [*_item_values(inner[0], *_outline_fields(inner[0])), *_place_values(inner[0]),
+                              inner[0].get("depth"), *_item_values(outer[0], *_outline_fields(outer[0])),
+                              *_place_values(outer[0]), outer[0].get("depth")]  # fmt: skip
+                    layout.problem("question", pointer("items", position[inner[0].id]),
+                                   f"{inner[0].id} copy {inner[1].index + 1} lies wholly within {outer[0].id} copy "
+                                   f"{outer[1].index + 1}, round the same side and no deeper: it is nowhere on the "
+                                   f"part, all of it {outer[0].id}'s. Should it go deeper, or lie elsewhere?",
+                                   values)  # fmt: skip
+                    return
+
+
+def _side_cut_within(inner: tuple[Item, Instance], outer: tuple[Item, Instance], face: SideFace,
+                     layout: Layout) -> bool:  # fmt: skip
+    """Whether all of a cut round a side within it lies within another cut there (:func:`_check_side_within`)."""
+    axis = _axis_vec(face.axis)
+
+    def frame(inst: Instance) -> tuple[Vec, Vec, Vec]:
+        n = inst.normal
+        t = (axis[1] * n[2] - axis[2] * n[1], axis[2] * n[0] - axis[0] * n[2], axis[0] * n[1] - axis[1] * n[0])
+        size = fs.hypot(*t)
+        return n, (t[0] / size, t[1] / size, t[2] / size), axis
+
+    def reach(item: Item, inst: Instance) -> float | None:
+        found = _cut_reach(item, inst, layout)
+        return None if found is None else min(found, face.wall)
+
+    deep_in, deep_out = reach(*inner), reach(*outer)
+    if deep_in is None or deep_out is None:
+        return False
+    axes = _round_outline_axes(inner[0], face)
+    mine, theirs = _outline(inner[0], layout, axes), _outline(outer[0], layout, _round_outline_axes(outer[0], face))
+    if not mine or not theirs:
+        return False
+    (n1, t1, a1), (n2, t2, a2) = frame(inner[1]), frame(outer[1])
+    o1, o2 = inner[1].origin, outer[1].origin
+    steps = [k / 4 for k in range(5)]
+    kept = 0
+    for part in mine:
+        (c0, c1), (h0, h1) = part.centre, part.half
+        for f0 in steps:
+            for f1 in steps:
+                u, v = c0 + (2 * f0 - 1) * h0 * (1 - 1e-6), c1 + (2 * f1 - 1) * h1 * (1 - 1e-6)
+                if part.disc and fs.hypot(u - c0, v - c1) > h0 * (1 - 1e-6):
+                    continue
+                # Its line square to the side there runs within the rod from where it meets the side to its
+                # depth: within the other there both ends are (each bound on the other is straight along it).
+                if abs(u) >= face.radius:
+                    continue
+                enter = face.radius - math.sqrt(face.radius * face.radius - u * u) + 1e-6
+                if enter >= deep_in:
+                    continue
+                for depth in (enter, deep_in):
+                    p = tuple(o1[k] + u * t1[k] + v * a1[k] - depth * n1[k] for k in range(3))
+                    off = tuple(p[k] - face.start[k] for k in range(3))
+                    along = sum(off[k] * axis[k] for k in range(3))
+                    if not EPS < along < face.length - EPS:
+                        continue
+                    kept += 1
+                    d = tuple(p[k] - o2[k] for k in range(3))
+                    s2 = -sum(d[k] * n2[k] for k in range(3))
+                    u2, v2 = sum(d[k] * t2[k] for k in range(3)), sum(d[k] * a2[k] for k in range(3))
+                    if not -EPS <= s2 <= deep_out + EPS:
+                        return False
+                    if not any(fs.hypot(u2 - q.centre[0], v2 - q.centre[1]) <= q.half[0] + EPS if q.disc else
+                               abs(u2 - q.centre[0]) <= q.half[0] + EPS and abs(v2 - q.centre[1]) <= q.half[1] + EPS
+                               for q in theirs):  # fmt: skip
+                        return False
+    return kept >= 8
 
 
 def _print_shapes(p: _Print) -> list[Shape]:

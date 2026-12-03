@@ -148,6 +148,9 @@ Array = NDArray[np.float64]
 #: How far off a plane the part is asked which side it is, to tell a face of the part from one pressed against
 #: another (mm): well past the oracle's band for on, well short of any feature.
 _PARTING = 1e-3
+#: How much of a spec's plane on the part's surface (mm^2) is enough to measure it, wherever the oracle bounds the rest
+#: of it by a zone: the coarsest probe's few points (:data:`~forge_checks.measure.FEWEST`, half a millimetre apart).
+_ENOUGH_SEEN = 3 * 0.5 * 0.5
 _WALL_SPOTS = 9
 #: How many of a plane's points :meth:`_Compiler.seen` asks about at once, spread over it, stopping at one on the part's surface.
 _LOOKED_AT = 256
@@ -346,6 +349,7 @@ class _Compiler:
             r = plane.reach if math.isfinite(plane.reach) else 1.0
             half = (r, r)
         counts = [int(min(200, max(25, math.ceil(2 * h / 0.25) + 1))) for h in half]
+        cell = (2 * half[0] / (counts[0] - 1)) * (2 * half[1] / (counts[1] - 1))  # each point's share of the plane
         a, b = np.meshgrid(
             np.linspace(-half[0], half[0], counts[0]),
             np.linspace(-half[1], half[1], counts[1]),
@@ -356,16 +360,23 @@ class _Compiler:
         # A batch at a time, in an order spread over the plane (a fixed one): the answer is
         # whether any point is on the part's surface, found as soon as one is.
         spread = points[fv.Draws(len(points)).permutation(len(points))]
+        good = unknown = 0
         for start in range(0, len(spread), _LOOKED_AT):
             batch = spread[start : start + _LOOKED_AT]
-            on = batch[self.part.classify(batch) == Side.ON]
+            sides = self.part.classify(batch)
+            unknown += int(np.count_nonzero(sides == Side.UNKNOWN))
+            on = batch[sides == Side.ON]
             if not len(on):
                 continue
             ahead = self.part.classify(on + _PARTING * n) == Side.OUT
             behind = self.part.classify(on - _PARTING * n) == Side.IN
-            if np.any(ahead & behind):
+            good += int(np.count_nonzero(ahead & behind))
+            if good * cell >= _ENOUGH_SEEN:
                 return True
-        return False
+        # A little of it on the surface, the rest where the oracle bounds the part by a zone (where roundings meet), is
+        # too little of it to measure: a slot 1.13 wide, its rim bevelled 0.6 mm, its end walls all but all within the
+        # zones round their corners, found nowhere (V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-eighth part).
+        return good > 0 and unknown == 0
 
     def _on_surface(self, surface: Plane | Round | Ball | Cone) -> bool:
         """Whether any of a face of the spec is on the part's surface (:meth:`seen`, :meth:`seen_round`,
