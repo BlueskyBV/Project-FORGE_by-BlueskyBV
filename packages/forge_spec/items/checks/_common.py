@@ -21,7 +21,9 @@ from forge_spec.geometry import (
     ConeFace,
     FlatFace,
     Footprint,
+    Part,
     SideFace,
+    _on_face,
     bbox,
     disc,
     shapes_overlap,
@@ -211,11 +213,14 @@ def rim_runs_off(item: Item, target: Item, edges: EdgeSet, layout: Layout, at: s
     side, its rims rounded: OpenCascade could make no fillet: V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-sixth
     part): Forge doesn't round such a rim yet (UNABLE). Past the face all round, the rounding runs in over its foot
     towards the face: rising square from it (a rod's), by its size, and within that of the face it would run into it
-    (asked: smaller); leaving it at a slant (a cone's), further, which Forge doesn't work out yet (UNABLE). Whether it
-    said so."""
+    (asked: smaller); leaving it at a slant (a cone's), further, which Forge doesn't work out yet (UNABLE). A box's foot
+    (a block's, a post's) hanging off the face at a corner rounds there where the face's edge keeps clear of all the
+    corner's rounding, within its size of both edges (asked otherwise: a fuzz's block on a dome's flat end, its
+    corners just off it, rounded all over: OpenCascade made no fillet; V2-stage4b-0c.md 3.5, revision 28, step 4's
+    seventieth part). Whether it said so."""
     from forge_spec.items.solve import SOLVE
     from forge_spec.items.solve._common import _direction_of, _opposite
-    from forge_spec.placement import _covered, _farthest_of
+    from forge_spec.placement import _covered, _farthest_of, _place_values
 
     entry = SOLVE[target.kind]
     size_value = item.get("size") or item.get("radius")
@@ -232,9 +237,20 @@ def rim_runs_off(item: Item, target: Item, edges: EdgeSet, layout: Layout, at: s
             return False
         at_ = face.frame.on(copy.origin)
         where = f"{target.id} copy {copy.index + 1}"
-        for part in _covered(target, layout, face):
+        parts = _covered(target, layout, face)
+        for part in parts:
             centre = (part.centre[0] + at_[0], part.centre[1] + at_[1])
-            if not part.disc or not face.meets((part,), at_) or face.holds((part,), at_):
+            if not face.meets((part,), at_) or face.holds((part,), at_):
+                continue
+            if not part.disc:
+                if copy.frame is None and _corner_by_edge(face, part, parts, at_, size):
+                    what = "bevel" if item.get("size") is not None else "rounding"
+                    c.problem("question", at + pointer("size" if item.get("size") is not None else "radius"),
+                              f"a corner of {where}'s foot hangs off {copy.host[0]}'s {copy.host[2]} face, the face's "
+                              f"edge within {size:g} mm of it: the {what} round its foot, running in over it by its "
+                              f"size, would run into that edge there. Should {target.id} stand further onto the face or "
+                              f"off it, or the {what} be smaller?", size_value, *_place_values(target))  # fmt: skip
+                    return True
                 continue
             gap = part.half[0] - _farthest_of(face, centre)
             if gap <= EPS:
@@ -256,6 +272,44 @@ def rim_runs_off(item: Item, target: Item, edges: EdgeSet, layout: Layout, at: s
                 return True
     return False
 
+
+
+#: How many points along each side of a corner's rounding are tried for the face's material.
+_CORNER_STEPS = 6
+#: How far along a foot's edge from its corner it is tried for running off the face there (mm).
+_CORNER_ALONG = 0.01
+
+
+def _corner_by_edge(face: FlatFace, part: Part, parts: Sequence[Part], at_: tuple[float, float], size: float) -> bool:
+    """Whether a corner of a box's foot ``part`` (a rectangle, in the face's axes about ``at_``) lies off the face with
+    some of its rounding, within ``size`` of both its edges, on it: the face's edge there runs through the corner's
+    rounding (``rim_runs_off``). A corner within another piece of the foot is none."""
+    c1, c2 = part.centre[0] + at_[0], part.centre[1] + at_[1]
+    h1, h2 = part.half
+    for s1, s2 in ((1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)):
+        p = (c1 + s1 * h1, c2 + s2 * h2)
+        # Off the face, or on its edge with an edge of the foot running off it from there (a box's corner just on a
+        # tube's bore's rim, its side over the bore).
+        near = (p, (p[0] - s1 * min(_CORNER_ALONG, 2 * h1), p[1]), (p[0], p[1] - s2 * min(_CORNER_ALONG, 2 * h2)))
+        if all(_on_face(face, q) for q in near) or any(other is not part and _in_piece(other, p, at_) for other in parts):
+            continue
+        a_reach, b_reach = min(size, 2 * h1), min(size, 2 * h2)
+        tried = [(c1 + s1 * (h1 - a_reach * i / _CORNER_STEPS), c2 + s2 * (h2 - b_reach * j / _CORNER_STEPS))
+                 for i in range(_CORNER_STEPS + 1) for j in range(_CORNER_STEPS + 1)]  # fmt: skip
+        lo1, hi1 = sorted((p[0], p[0] - s1 * a_reach))
+        lo2, hi2 = sorted((p[1], p[1] - s2 * b_reach))
+        tried.append((min(max(0.0, lo1), hi1), min(max(0.0, lo2), hi2)))  # nearest the face's centre
+        if any(_on_face(face, q) for q in tried):
+            return True
+    return False
+
+
+def _in_piece(piece: Part, p: tuple[float, float], at_: tuple[float, float]) -> bool:
+    """Whether a point lies within a piece of a foot (a rectangle or a disc, about ``at_``), its edge included."""
+    d1, d2 = p[0] - piece.centre[0] - at_[0], p[1] - piece.centre[1] - at_[1]
+    if piece.disc:
+        return fs.hypot(d1, d2) <= piece.half[0] + EPS
+    return abs(d1) <= piece.half[0] + EPS and abs(d2) <= piece.half[1] + EPS
 
 def joint_hangs_over(spec: PartSpec, target: Item, meets: str | None, layout: Layout, at: str, c: Collect) -> bool:
     """A rounding (a bevel) of the joint of something standing on a flat face where it hangs over the face's edge, the
@@ -357,7 +411,6 @@ def joint_buried(spec: PartSpec, item: Item, target: Item, meets: str | None, la
     corners of the box round each part of the standing item's foot, each strictly inside the same body (a box, a
     rod, a tube, a cone, a ball or a dome: convex, so all its foot is): a foot only some of which is inside one is
     left, its edge rounded where it is."""
-    from forge_spec.geometry import Part
     from forge_spec.items.solve._common import _item_values
     from forge_spec.placement import (
         _covered,
@@ -497,6 +550,8 @@ def check_rounding(
     size_value = item.get(size_name)
     joint: tuple[float, list[object]] | None = None
     if edges.which == "joint":
+        if earlier_joint(spec, item, target, edges, at, c):
+            return
         if joints_joined(item, target, layout, at, c) or joint_hangs_over(spec, target, edges.where_meets, layout,
                                                                              at, c):  # fmt: skip
             return
@@ -1269,6 +1324,22 @@ def _spreads(spec: PartSpec, other: Item) -> tuple[float, Item | None]:
 
 #: The edge sets one names, by name (edges.md): "all" a box's every edge, "both" a rod's two rims.
 _SETS = {"all": frozenset({"vertical", "top", "bottom"}), "both": frozenset({"top", "bottom"})}
+
+
+def earlier_joint(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, at: str, c: Collect) -> bool:
+    """A rounding (a bevel) of a joint another before it in the spec rounds already, named from either side: the
+    writer's to fix, as for a body's own edges (:func:`earlier_roundings`; a fuzz's post's joint with a block bevelled
+    0.21 mm, then 0.94 mm: the second found no edge, and the part was built with the first alone: V2-stage4b-0c.md
+    3.5, revision 28, step 4's sixty-ninth part). Whether it said so."""
+    mine = {target.id, edges.where_meets}
+    for other in spec.items[: spec.items.index(item)]:
+        theirs = other.get("edges")
+        if isinstance(theirs, EdgeSet) and theirs.which == "joint" and {theirs.of, theirs.where_meets} == mine:
+            c.fault(at + pointer("edges", "which"),
+                    f"{item.id} {'bevels' if item.get('size') is not None else 'rounds'} the joint where {target.id} "
+                    f"meets {edges.where_meets}, which {other.id} has already: an edge is rounded or bevelled once")  # fmt: skip
+            return True
+    return False
 
 
 def earlier_roundings(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, size: float, size_name: str, at: str,

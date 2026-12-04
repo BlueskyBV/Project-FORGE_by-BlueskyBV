@@ -40,7 +40,8 @@ position or by number.
   beside it: it is less than `s (1 + 1/√2)`, about 1.7 times the bevel, so
   that some of the corner's bevel is left to run along. An edge already
   rounded or bevelled isn't rounded again, whatever set names it (a
-  tube's `top` and its `outer` both hold its far end's rim round its side).
+  tube's `top` and its `outer` both hold its far end's rim round its side;
+  a joint named from either side of it).
 - On a body a shell opens, an edge that borders an open face is the rim's:
   rounding it rounds the outside edge and the inside edge of the walls' ends
   alike, so each rounding is at most half the wall's thickness. At exactly
@@ -129,6 +130,15 @@ position or by number.
   rim (its `bottom` edges), which fills the corner round the floor after
   it: you are asked to put it further in, or make the rounding smaller
   (V2-stage4b-0c.md 3.5, revision 28, step 4's sixty-eighth part).
+- A box (a block, a post) hanging off the face it stands on has its foot's
+  rim as an edge there, a rounding of it (its `bottom` edges, or an edge
+  set that holds them) running in over the foot by its size. At a corner
+  of its foot off the face, the roundings of its two edges meet: where the
+  face's edge runs within the rounding's size of both of them there, you
+  are asked to stand it further onto the face or off it, or make the
+  rounding smaller (V2-stage4b-0c.md 3.5, revision 28, step 4's seventieth
+  part). An edge of the foot running off the face partway, the face's edge
+  crossing it away from its corners, is rounded where it is.
 - Over what is cut into the face under its foot (a pocket, a hole, letters),
   a body's base is open, with edges round it: an edge set holding its
   base's edges with others (a cylinder's `both`, a block's `all`) would

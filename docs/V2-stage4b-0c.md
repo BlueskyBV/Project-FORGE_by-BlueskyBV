@@ -6082,6 +6082,36 @@ each designed when it is reached:
    `tests/test_v2_spec_insidesink.py` (its counterbores on a ball, the
    bevelled countersink, the counterbore in a tube's side).
 
+69. *A joint rounded or bevelled twice said (designed and built 4 December
+   2026).* The sixty-sixth part's fuzz, run on (its seeds 5200 to 5999),
+   found a post's joint with the block it stands on bevelled 0.21 mm, then
+   0.94 mm: the second found no edge, and the part was built with the first
+   alone, which the judge failed. An edge is rounded or bevelled once
+   (edges.md): a joint another rounding has already, named from either side,
+   is the writer's to fix, as a body's own edges are
+   (`_common.earlier_joint`).
+   Tests: `tests/test_v2_spec_jointtwice.py` (new).
+
+70. *A box's foot hanging off its face at a corner, rounded by the face's
+   edge, asked about (designed and built 4 December 2026).* The fuzz run on
+   (its seeds 6000 to 6399) found a block 9.89 by 8.47 mm on a dome's flat
+   end 11.09 mm across, its corners just off it, its edges all rounded
+   0.64 mm: OpenCascade made no fillet. Past the face a foot's rim is an
+   edge, its rounding running in over the foot by its size; at a corner off
+   the face the roundings of its two edges meet, and where the face's edge
+   runs through that, OpenCascade makes none, every way: so a block on a
+   rod's end, its corners just off it; one hanging 0.5 mm off a plate's
+   edge, rounded 0.6 mm (0.7 mm off, built); and one whose corner lies just
+   on a tube's bore's rim, its side over the bore. An edge running off the
+   face partway, the face's edge crossing it away from its corners, at a
+   slant or square, is rounded (built and judged, as is a rounding of
+   0.2 mm at those corners). A corner of a box's foot off the face, or on
+   its edge with an edge of the foot running off it there, the face's edge
+   within the rounding's size of both its edges, is asked about: further
+   onto the face or off it, or a smaller rounding (`_common.rim_runs_off`;
+   edges.md).
+   Tests: `tests/test_v2_spec_footcorner.py` (new).
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on
