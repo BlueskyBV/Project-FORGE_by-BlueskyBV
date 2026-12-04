@@ -1,0 +1,138 @@
+"""Boxes round a face or a shape: OpenCascade's optimal one, and one that surely holds it.
+
+The judge's view measures a point by the faces whose boxes hold it
+(:meth:`~forge_occ.view.BrepView.distance`), and a step's after-check holds
+what a cut keeps to the box round the body it cut
+(:func:`~forge_occ.aftercheck.check_within`): both need boxes that hold
+their faces surely. OpenCascade's optimal box can fall short of a face (a
+B-spline's, found by searching the surface; a face bounded by a parabola,
+whose arc's box missed its vertex), and its box from a face's parameters'
+rectangle can lie far past it (a ball's face). Here a face's box
+(:func:`add_face`) is OpenCascade's optimal box, or a ball's face's from its
+boundary and those of the ball's six extremes that lie on it; and the box
+that surely holds it (:func:`sure_face_box`) adds, where its surface or an
+edge of it isn't of a kind worked out in closed form, its poles' box and
+its parabolic and hyperbolic edges' own (:func:`add_open_conics`).
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from OCP.Bnd import Bnd_Box
+from OCP.BRep import BRep_Tool
+from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
+from OCP.BRepBndLib import BRepBndLib
+from OCP.ElSLib import ElSLib
+from OCP.Geom import Geom_Hyperbola, Geom_Parabola, Geom_TrimmedCurve
+from OCP.GeomAbs import (
+    GeomAbs_Circle,
+    GeomAbs_Cone,
+    GeomAbs_Cylinder,
+    GeomAbs_Ellipse,
+    GeomAbs_Hyperbola,
+    GeomAbs_Line,
+    GeomAbs_Parabola,
+    GeomAbs_Plane,
+    GeomAbs_Sphere,
+    GeomAbs_Torus,
+)
+from OCP.GeomConvert import GeomConvert
+from OCP.gp import gp_Pnt, gp_Pnt2d
+from OCP.IntTools import IntTools_FClass2d
+from OCP.TopAbs import TopAbs_OUT
+from OCP.TopoDS import TopoDS
+
+from .occt import edges, faces, vertices
+from .uvclass import ON as ON_FACE
+
+__all__ = ["add_face", "add_open_conics", "closed_form", "sure_box", "sure_face_box"]
+
+#: Surfaces and curves whose optimal box OpenCascade works out in closed form.
+CLOSED_SURFACES = (GeomAbs_Plane, GeomAbs_Cylinder, GeomAbs_Cone, GeomAbs_Sphere, GeomAbs_Torus)
+CLOSED_CURVES = (GeomAbs_Line, GeomAbs_Circle, GeomAbs_Ellipse)
+
+
+def add_face(face: Any, box: Any, held: bool = True) -> None:
+    """A face's box, added: OpenCascade's optimal box; a ball's face's from its boundary and those of the ball's six
+    extremes that lie on it. OpenCascade takes a ball's face's box from the whole of its parameters' rectangle, far
+    past the face where its boundary isn't one of the ball's own circles (a ball made turned about its centre, then
+    cut by a plane through it: forge_plan.seams; 20 mm across, 4.85 mm past the plane). ``held``: a ball's face's
+    corners grown by the tolerance they are held to; else the points alone."""
+    surface = BRepAdaptor_Surface(face, True)
+    if surface.GetType() != GeomAbs_Sphere:
+        BRepBndLib.AddOptimal_s(face, box, False, False)
+        return
+    ball = surface.Sphere()
+    centre, radius = ball.Location(), ball.Radius()
+    for edge in edges(face):
+        BRepBndLib.AddOptimal_s(edge, box, False, False)
+    for vertex in vertices(face):
+        if held:
+            BRepBndLib.Add_s(vertex, box)
+        else:
+            box.Add(BRep_Tool.Pnt_s(TopoDS.Vertex(vertex)))
+    classifier = IntTools_FClass2d(face, ON_FACE)
+    for k in range(3):
+        for sign in (-1.0, 1.0):
+            at = [centre.X(), centre.Y(), centre.Z()]
+            at[k] += sign * radius
+            point = gp_Pnt(at[0], at[1], at[2])
+            u, v = ElSLib.Parameters_s(ball, point)
+            if classifier.Perform(gp_Pnt2d(u, v)) != TopAbs_OUT:
+                box.Add(point)
+
+
+def closed_form(face: Any) -> bool:
+    """Whether a face's surface and every edge of it are of a kind whose optimal box is worked out in closed form."""
+    if BRepAdaptor_Surface(face, True).GetType() not in CLOSED_SURFACES:
+        return False
+    return all(BRep_Tool.Degenerated_s(edge) or BRepAdaptor_Curve(edge).GetType() in CLOSED_CURVES
+               for edge in edges(face))  # fmt: skip
+
+
+def add_open_conics(shape: Any, box: Any) -> None:
+    """A shape's parabolic and hyperbolic edges' boxes, added: each arc's B-spline's poles', which hold it surely.
+    OpenCascade's box of such an arc, or of a face it bounds, can fall short of it: a fuzz's slot running round a cone
+    of 45 degrees, its walls' top edges parabolas, their faces' boxes 0.01 mm short of their vertices, and the spec's
+    points there taken for far from the part, the part failed (V2-stage4b-0c.md 3.5, revision 28, step 4's
+    seventy-second part)."""
+    for edge in edges(shape):
+        if BRep_Tool.Degenerated_s(edge):
+            continue
+        curve = BRepAdaptor_Curve(edge)
+        kind = curve.GetType()
+        if kind == GeomAbs_Parabola:
+            conic: Any = Geom_Parabola(curve.Parabola())
+        elif kind == GeomAbs_Hyperbola:
+            conic = Geom_Hyperbola(curve.Hyperbola())
+        else:
+            continue
+        arc = Geom_TrimmedCurve(conic, curve.FirstParameter(), curve.LastParameter())
+        spline = GeomConvert.CurveToBSplineCurve_s(arc)
+        for k in range(1, spline.NbPoles() + 1):
+            box.Add(spline.Pole(k))
+
+
+def sure_face_box(face: Any) -> Any:
+    """A box that surely holds the face: its own (:func:`add_face`), and, where its surface or an edge of it isn't of a
+    kind worked out in closed form, its poles' box (``BRepBndLib.Add``, which holds a B-spline's or a Bézier's surely)
+    and its parabolic and hyperbolic edges' (:func:`add_open_conics`). A dome 9.83 mm across, its rim rounded
+    0.99 mm: the rounding's optimal box was 3.6e-3 mm short of it at its seam."""
+    box = Bnd_Box()
+    add_face(face, box)
+    if not closed_form(face):
+        BRepBndLib.Add_s(face, box, False)
+        add_open_conics(face, box)
+    return box
+
+
+def sure_box(shape: Any) -> Any:
+    """A box that surely holds the shape: its faces' (:func:`sure_face_box`); OpenCascade's own where it has none."""
+    box = Bnd_Box()
+    found = faces(shape)
+    if not found:
+        BRepBndLib.Add_s(shape, box, False)
+    for face in found:
+        box.Add(sure_face_box(face))
+    return box

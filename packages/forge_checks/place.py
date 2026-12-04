@@ -4456,6 +4456,8 @@ def _walls(
 def _order(sequence: Sequence[Item], layout: _Layout) -> tuple[Step, ...]:
     """Each item in the order made: a hollowed body whole (itself, its own edges' roundings,
     its hollow, its rim's roundings), then every other rounding, chamfer and thread."""
+    from .moved import upright  # moved reads this module
+
     steps: list[Step] = []
     rounds = [i for i in layout.spec.items if _entry(i.kind).rounds_edges]
     for item in sequence:
@@ -4478,7 +4480,10 @@ def _order(sequence: Sequence[Item], layout: _Layout) -> tuple[Step, ...]:
             own: dict[int, tuple[tuple[str, str], ...]] = {}
             rim: dict[int, tuple[tuple[str, str], ...]] = {}
             for copy in layout.copies[item.id]:
-                up = direction_of(copy.direction)
+                # Its edges named as it stands upright and unturned, then moved (edges.md, "A turned item's edges"):
+                # on a ball or a cone, round a side or on what is moved (a fuzz's hollowed block on a ball near its
+                # pole, its vertical edges rounded: V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-second part).
+                up = direction_of(upright(copy)[0].direction)
                 assert up is not None
                 named = body_edges(item.kind, edges.which, up)
                 if not named:

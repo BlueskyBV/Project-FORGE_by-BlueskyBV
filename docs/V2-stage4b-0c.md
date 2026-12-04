@@ -6137,6 +6137,37 @@ each designed when it is reached:
    0.63 mm).
    Tests: `tests/test_v2_spec_ballrims.py` (new).
 
+72. *A hollowed box on what is moved ordered as it stands upright, a
+   parabolic edge held by its face's box, and a cut that keeps something
+   outside the body refused (designed and built 4 December 2026).* The broad
+   fuzz run on (its seeds 27350 to 29399) and the sixty-sixth part's (7600
+   to 8799) found three more. A block hollowed on a ball near its pole, its
+   vertical edges rounded: the judge, putting the roundings of a hollowed
+   body's own edges before its hollow (`forge_checks.place._order`), named
+   them by the way the block stands, on a ball not a frame axis, and
+   stopped on an assertion; round a rod's side and on a cone's alike. A
+   moved copy's edges are named as it stands upright and unturned, then
+   moved, as the oracle names them (edges.md). A slot running round the
+   underside of a cone of 45 degrees, 177.3 degrees round it: each wall,
+   square to the cone's slope, meets the cone in a parabola, and
+   OpenCascade's boxes of each wall fell 0.01 mm short of the parabola's
+   vertex; the judge, measuring a spec point by the faces whose boxes hold
+   it, took OpenCascade's own distance there (0.0034 mm, to the edge) and
+   failed the part. A parabolic or hyperbolic edge's box is its B-spline's
+   poles', which hold it surely (`forge_occ.boxes`, the judge's view's and
+   the after-checks' boxes in one place). And a hole right through a dome
+   0.23 degrees off its pole: OpenCascade's cut kept its tool's end as a
+   skin 0.06 mm under the dome's flat face, the part valid and its volume
+   all but unchanged, and only the judge found it. What a cut keeps, or an
+   intersection, lies in what it was made from: a vertex of the result, or
+   a point along an edge, past the box surely holding it refuses the
+   construction (V2-stage3.md 8.2; `forge_occ.aftercheck.check_within`), and
+   the next is made (built and judged). Two more, a hole cutting a piece of
+   a tab or of letters off a dome, come apart as the spec says: a CAN'T
+   when run (`forge_occ.apart`).
+   Tests: `tests/test_v2_checks_movedhollow.py`,
+   `tests/test_v2_occ_conicbox.py`, `tests/test_v2_occ_skinkept.py` (new).
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

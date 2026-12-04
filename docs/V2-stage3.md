@@ -529,8 +529,8 @@ V below is volume, to the interval of section 11.
 | `revolve` | V = section area × the centroid's radius × angle (Pappus) |
 | `coil` | V = π ρ² × the helix's length (Pappus) |
 | `union` | max(V_i) ≤ V ≤ ΣV_i |
-| `subtract`, `hole` | V_base − ΣV_tool ≤ V ≤ V_base; the volume removed recorded ("removed nothing" noted) |
-| `intersect` | V ≤ min(V_i) |
+| `subtract`, `hole` | V_base − ΣV_tool ≤ V ≤ V_base; the volume removed recorded ("removed nothing" noted); every vertex of the result, and points along every edge, within the box surely holding the base, widened by twice the loosest tolerance (a tool's end kept as a skin past the base, the volume all but unchanged: V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-second part) |
+| `intersect` | V ≤ min(V_i); the result's points so within each operand's box |
 | Blends, `fillet`, `chamfer` | A face named for the blend made; the volume moved the right way and no further: V_in − R ≤ V ≤ V_in + A, R the most the ridges' blends can remove and A the most the creases' can add. An edge moves at most its section, r²(cot(α/2) − (π − α)/2) for a fillet and c² sin(α)/2 for a chamfer at the least angle α its faces meet at along it, times its length on the far side of a curve (×(1 + κ·reach), reach how far from the edge the blend's faces start); each corner where blends meet or end adds the cube four reaches wide round it. Ridge or crease is probed along the edge (a point outside one face's plane and inside the other's is air at a ridge, material in a crease); an edge that is both, or nearly flat, counts both ways. The relaxed face count: OpenCascade splits and merges blend faces at corners, so one face per edge isn't held; the edges added along tangents are listed in the trace |
 | `shell` | A new void inward, or a part larger outward; and the wall measured: points spread over the new faces are at the thickness from the old surface, to 1e-4 mm |
 | `offset` | Points on the new surface at the distance from the old, to 1e-4 mm |

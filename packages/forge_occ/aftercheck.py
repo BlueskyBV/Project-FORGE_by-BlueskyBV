@@ -8,7 +8,9 @@ vertex whose tolerance OpenCascade widened over a gap of centimetres).
 
 **What each operation must do**: each builder states what it expects (a
 volume interval, a wall at a distance, a face per edge rounded) and the
-checks here hold it to that. A failure says the operation did not do what it
+checks here hold it to that; and a cut's or an intersection's every vertex,
+and points along every edge, lie within the box surely holding what it was
+made from (:func:`check_within`). A failure says the operation did not do what it
 should, and what was expected and found; not whose fault it is.
 """
 
@@ -22,7 +24,7 @@ import numpy as np
 from forge_numeric import scalar as fs
 from forge_numeric import vector as fv
 from OCP.BRep import BRep_Tool
-from OCP.BRepAdaptor import BRepAdaptor_Surface
+from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
 from OCP.BRepClass import BRepClass_FaceClassifier
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
@@ -39,9 +41,20 @@ from OCP.TopoDS import TopoDS
 
 from .errors import AfterCheckError, InvalidResultError
 from .make import compound
-from .occt import boundary, faces, is_valid, loosest_tolerance, solids, volume
+from .occt import (
+    boundary,
+    box_limits,
+    edges,
+    faces,
+    is_valid,
+    loosest_tolerance,
+    solids,
+    vertices,
+    volume,
+)
 
 __all__ = [
+    "PAST",
     "TOLERANCE",
     "VOLUME",
     "blend_bounds",
@@ -49,6 +62,7 @@ __all__ = [
     "check_blend",
     "check_distance",
     "check_volume",
+    "check_within",
     "points_on",
     "too_loose",
     "validate",
@@ -329,6 +343,39 @@ def _volumes(inputs: Sequence[Any]) -> list[float]:
     return [volume(p.shape) for p in inputs if getattr(p, "kind", "") == "solid"]
 
 
+#: How far past what holds it a point of a step's result may lie (mm): twice the loosest tolerance a solid may carry.
+PAST = 2 * TOLERANCE
+
+
+def check_within(shape: Any, outer: Any, why: str) -> None:
+    """Every vertex of the shape, and points along each edge, within the box surely holding ``outer``
+    (:func:`~forge_occ.boxes.sure_box`), widened by :data:`PAST`. What a cut keeps, or an intersection, lies in
+    what it was made from, so a point of it past that is a part OpenCascade made wrong without a word: a fuzz's hole
+    right through a dome 0.23 degrees off its pole, its tool's end kept as a skin under the dome's flat face, and the
+    judge alone found it (V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-second part)."""
+    from .boxes import sure_box  # boxes reads the faces' classifier, as the view does
+
+    box = sure_box(outer)
+    if box.IsVoid():
+        return
+    lo, hi = np.array(box_limits(box)[:3]) - PAST, np.array(box_limits(box)[3:]) + PAST
+    points = [BRep_Tool.Pnt_s(v) for v in vertices(shape)]
+    for edge in edges(shape):
+        if BRep_Tool.Degenerated_s(edge):
+            continue
+        curve = BRepAdaptor_Curve(edge)
+        t0, t1 = curve.FirstParameter(), curve.LastParameter()
+        points += [curve.Value(t0 + (t1 - t0) * k / 4) for k in (1, 2, 3)]
+    for q in points:
+        at = np.array([q.X(), q.Y(), q.Z()])
+        if np.any(at < lo) or np.any(at > hi):
+            raise AfterCheckError(
+                f"the operation did not do what it should: {why}",
+                point=[round(float(x), 6) for x in at],
+                box=[round(float(x), 6) for x in (*lo, *hi)],
+            )
+
+
 def check_step(op: str, params: Any, inputs: Sequence[Any], product: Any) -> None:
     """Hold the step's result to what its operation must do (section 8.2)."""
     shape = product.shape
@@ -382,12 +429,15 @@ def check_step(op: str, params: Any, inputs: Sequence[Any], product: Any) -> Non
     elif op == "subtract" and not _blended(p):
         check_volume(shape, (v_in[0] - sum(v_in[1:]), v_in[0]),
                      "a cut keeps no more than the body, and loses no more than its tools")  # fmt: skip
+        check_within(shape, inputs[0].shape, "a cut keeps nothing outside the body")
     elif op == "intersect" and not _blended(p):
         check_volume(
             shape,
             (0.0, min(v_in)),
             "an intersection is no larger than its smallest operand",
         )
+        for operand in inputs:
+            check_within(shape, operand.shape, "an intersection keeps nothing outside each operand")
     elif op == "transform":
         check_volume(shape, (v_in[0], v_in[0]), "a move keeps the volume")
         if len(faces(shape)) != len(faces(inputs[0].shape)):

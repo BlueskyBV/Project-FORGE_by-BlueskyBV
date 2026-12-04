@@ -78,21 +78,19 @@ from OCP.collections import (
     IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher as TopTools_IndexedMapOfShape,
 )
 from OCP.collections import List_TopoDS_Shape as TopTools_ListOfShape
-from OCP.ElSLib import ElSLib
 from OCP.GCPnts import GCPnts_AbscissaPoint, GCPnts_UniformAbscissa
 from OCP.GeomAbs import (
     GeomAbs_BezierCurve,
     GeomAbs_Circle,
     GeomAbs_Cone,
     GeomAbs_Cylinder,
-    GeomAbs_Ellipse,
     GeomAbs_Line,
     GeomAbs_Plane,
     GeomAbs_Sphere,
     GeomAbs_SurfaceOfExtrusion,
     GeomAbs_Torus,
 )
-from OCP.gp import gp_Dir, gp_Lin, gp_Pnt, gp_Pnt2d, gp_Vec
+from OCP.gp import gp_Dir, gp_Lin, gp_Pnt, gp_Vec
 from OCP.GProp import GProp_GProps
 from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
 from OCP.IntCurveSurface import IntCurveSurface_In, IntCurveSurface_Out
@@ -112,6 +110,7 @@ from OCP.TopExp import TopExp, TopExp_Explorer
 from OCP.TopoDS import TopoDS
 
 from .aftercheck import open_edges
+from .boxes import add_face, sure_face_box
 from .make import compound
 from .measure import VOLUME_RELATIVE, volume_interval
 from .occt import (
@@ -183,7 +182,7 @@ def _xyz(p: Any) -> Array:
 
 
 def _box_of(shape: Any, held: bool = True) -> Box:
-    """The box round a shape, face by face (:func:`_add_face`), or OpenCascade's optimal one where it has no face.
+    """The box round a shape, face by face (:func:`~forge_occ.boxes.add_face`), or OpenCascade's optimal one where it has no face.
 
     ``held``: grown round a ball's face's corners by the tolerance they are held to; else round the points alone (a
     part read back from STEP is held more loosely: measure.properties).
@@ -193,51 +192,9 @@ def _box_of(shape: Any, held: bool = True) -> Box:
     if not found:
         BRepBndLib.AddOptimal_s(shape, box, False, False)
     for face in found:
-        _add_face(face, box, held)
+        add_face(face, box, held)
     x0, y0, z0, x1, y1, z1 = box_limits(box)
     return Box((x0, y0, z0), (x1, y1, z1))
-
-
-def _add_face(face: Any, box: Any, held: bool = True) -> None:
-    """A face's box, added: OpenCascade's optimal box; a ball's face's from its boundary and those of the ball's six
-    extremes that lie on it. OpenCascade takes a ball's face's box from the whole of its parameters' rectangle, far
-    past the face where its boundary isn't one of the ball's own circles (a ball made turned about its centre, then
-    cut by a plane through it: forge_plan.seams; 20 mm across, 4.85 mm past the plane)."""
-    surface = BRepAdaptor_Surface(face, True)
-    if surface.GetType() != GeomAbs_Sphere:
-        BRepBndLib.AddOptimal_s(face, box, False, False)
-        return
-    ball = surface.Sphere()
-    centre, radius = ball.Location(), ball.Radius()
-    for edge in edges(face):
-        BRepBndLib.AddOptimal_s(edge, box, False, False)
-    for vertex in vertices(face):
-        if held:
-            BRepBndLib.Add_s(vertex, box)
-        else:
-            box.Add(BRep_Tool.Pnt_s(TopoDS.Vertex(vertex)))
-    classifier = IntTools_FClass2d(face, ON_FACE)
-    for k in range(3):
-        for sign in (-1.0, 1.0):
-            at = [centre.X(), centre.Y(), centre.Z()]
-            at[k] += sign * radius
-            point = gp_Pnt(at[0], at[1], at[2])
-            u, v = ElSLib.Parameters_s(ball, point)
-            if classifier.Perform(gp_Pnt2d(u, v)) != TopAbs_OUT:
-                box.Add(point)
-
-
-#: Surfaces and curves whose optimal box OpenCascade works out in closed form.
-_CLOSED_SURFACES = (GeomAbs_Plane, GeomAbs_Cylinder, GeomAbs_Cone, GeomAbs_Sphere, GeomAbs_Torus)
-_CLOSED_CURVES = (GeomAbs_Line, GeomAbs_Circle, GeomAbs_Ellipse)
-
-
-def _closed_form(face: Any) -> bool:
-    """Whether a face's surface and every edge of it are of a kind whose optimal box is worked out in closed form."""
-    if BRepAdaptor_Surface(face, True).GetType() not in _CLOSED_SURFACES:
-        return False
-    return all(BRep_Tool.Degenerated_s(edge) or BRepAdaptor_Curve(edge).GetType() in _CLOSED_CURVES
-               for edge in edges(face))  # fmt: skip
 
 
 def _distinct(shapes: Any) -> list[Any]:
@@ -636,22 +593,20 @@ class BrepView:
     def _face_boxes(self) -> list[tuple[Array, Array]]:
         """Each face's box, every point of the face in it (:meth:`near` takes a point in none for far, exactly).
 
-        OpenCascade's optimal box (:func:`_add_face`) is found by searching
+        OpenCascade's optimal box (:func:`~forge_occ.boxes.add_face`) is found by searching
         the surface, and on a B-spline it can fall short: a dome 9.83 mm
         across, its rim rounded 0.99 mm, the rounding's box 3.6e-3 mm short
         of it at its seam, and the points of the spec's surface there were
         taken for far from all the part (a part fuzzed failed). Where a face's
         surface or an edge of it isn't a plane, a cylinder, a cone, a ball or
         a torus, or a line or a conic, its poles' box (``BRepBndLib.Add``,
-        which holds a B-spline's or a Bézier's surely) is added too.
+        which holds a B-spline's or a Bézier's surely) is added too; and a
+        parabolic or hyperbolic edge's own poles' box
+        (:func:`~forge_occ.boxes.sure_face_box`).
         """
         found = []
         for face in self._faces:
-            box = Bnd_Box()
-            _add_face(face, box)
-            if not _closed_form(face):
-                BRepBndLib.Add_s(face, box, False)
-            x0, y0, z0, x1, y1, z1 = box_limits(box)
+            x0, y0, z0, x1, y1, z1 = box_limits(sure_face_box(face))
             found.append((np.array([x0, y0, z0]), np.array([x1, y1, z1])))
         return found
 
