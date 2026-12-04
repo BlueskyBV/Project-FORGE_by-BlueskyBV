@@ -3705,6 +3705,8 @@ def solve(spec: PartSpec) -> Layout:
     layout.order = _make_order(spec, [layout.items[i.id] for i in sequence], layout)
     _check_curved_mouths(spec, layout, position)
     _check_side_within(spec, layout, position)
+    _check_swallowed(spec, layout, position)
+    _check_wall_touching(spec, layout, position)
     _check_closed(spec, layout)
     _check_filled(spec, layout)
     _check_hidden(spec, layout, _check_buried(spec, layout))
@@ -5328,6 +5330,130 @@ def _check_cut_within(item: Item, copy: Instance, here: _Print, found: _Footprin
                        f"{outer[1].index + 1}, on the same face and no deeper: it is nowhere on the part, all of it "
                        f"{outer[0].id}'s. Should it go deeper, or lie elsewhere?", values)  # fmt: skip
         return
+
+
+#: Points round a round cut's tool and along it, tried for lying within another's (:func:`_check_swallowed`).
+_SWALLOWED_ROUND, _SWALLOWED_ALONG = 12, 5
+
+
+def _check_swallowed(spec: PartSpec, layout: Layout, position: Mapping[str, int]) -> None:
+    """A round cut whose whole tool lies within another round cut's, wherever each is on the part, is nowhere on the
+    part, all of it the other's, as one within another's mouth on the same face is (:func:`_check_cut_within`): a
+    fuzz's hole 1.04 mm across on a round pocket's floor, where a hole 4.16 mm across through everything comes out of
+    the rod across the pocket (OpenCascade's cut removed nothing: V2-stage4b-0c.md 3.5, revision 28, step 4's
+    seventy-fifth part). Each held along its axis from its point as deep as it goes (right through, as the solver
+    found it), and as wide as its bore: the outer one's counterbore or countersink left out (it holds no less), an
+    inner one with one not asked about. Asked about, with the values that put them there."""
+    rounds: list[tuple[Item, Instance, float, float]] = []
+    for item in spec.items:
+        across = layout.diameters.get(item.id)
+        if not SOLVE[item.kind].cut or across is None or item.id in layout.unplaced:
+            continue
+        for inst in layout.instances.get(item.id, []):
+            if inst.direction is not None or inst.out:
+                continue
+            depth = inst.depth if inst.depth is not None else _cut_reach(item, inst, layout)
+            if depth is not None and math.isfinite(depth) and depth > EPS:
+                rounds.append((item, inst, across / 2, depth))
+    for item, inst, radius, depth in rounds:
+        if item.get("counterbore") is not None or item.get("countersink") is not None:
+            continue
+        points = _bore_points(inst, radius, depth)
+        for other, there, wide, deep in rounds:
+            if other.id == item.id or not all(_in_bore(there, wide, deep, p) for p in points):
+                continue
+            values = [*_item_values(item, *_outline_fields(item)), *_place_values(item), item.get("depth"),
+                      *_item_values(other, *_outline_fields(other)), *_place_values(other), other.get("depth")]  # fmt: skip
+            layout.problem("question", pointer("items", position[item.id]),
+                           f"{item.id} copy {inst.index + 1} lies wholly within {other.id} copy {there.index + 1}, "
+                           f"all of its cut {other.id}'s: it is nowhere on the part. Should it lie elsewhere?",
+                           values)  # fmt: skip
+            break
+
+
+def _check_wall_touching(spec: PartSpec, layout: Layout, position: Mapping[str, int]) -> None:
+    """A round cut along a frame axis whose wall just touches a side of a box it goes into or through, along that
+    side (a block's, a post's, a rib's, a square-ended tab's, upright and unturned): the part meets itself along a line
+    there (a fuzz's hole 2.2 mm across through everything, its wall touching the underside of a post 1.48 mm thick it
+    went through, its edge's end held by neither the build nor the judge: V2-stage4b-0c.md 3.5, revision 28, step 4's
+    seventy-fifth part), as copies just touching do (:func:`_check_touching_apart`). Asked how far clear of it, or
+    into it."""
+    boxes: list[tuple[Item, Instance]] = []
+    for other in spec.items:
+        entry = SOLVE[other.kind]
+        if not entry.prism or entry.cut or other.id in layout.unplaced or _choice_of(other, "end") == "round":
+            continue
+        place = _place_of(other)
+        if (place is not None and place.turn is not None) or other.id in layout.shells:
+            continue
+        for there in layout.instances.get(other.id, []):
+            if there.lo is not None and there.hi is not None and there.frame is None and there.direction is None:
+                boxes.append((other, there))
+    for item in spec.items:
+        across = layout.diameters.get(item.id)
+        if not SOLVE[item.kind].cut or across is None or item.id in layout.unplaced:
+            continue
+        for inst in layout.instances.get(item.id, []):
+            up = _direction_of(inst.normal)
+            depth = inst.depth if inst.depth is not None else _cut_reach(item, inst, layout)
+            if up is None or inst.direction is not None or inst.out or depth is None:
+                continue
+            k = "xyz".index(up[1])
+            way = -1.0 if up[0] == "+" else 1.0  # into the part, along k
+            ends = sorted((inst.origin[k], inst.origin[k] + way * min(depth, 1e6)))
+            for other, there in boxes:
+                if inst.host is not None and inst.host[:2] == (other.id, there.index):
+                    continue  # its own face's sides bound its mouth: touching one is touching the face's edge, asked
+                lo, hi = there.lo, there.hi
+                assert lo is not None and hi is not None
+                if ends[1] <= lo[k] + EPS or ends[0] >= hi[k] - EPS:
+                    continue  # it doesn't reach along the box
+                for j in (n for n in range(3) if n != k):
+                    m = 3 - k - j
+                    for plane, side in ((lo[j], "-"), (hi[j], "+")):
+                        if abs(abs(inst.origin[j] - plane) - across / 2) > EPS:
+                            continue
+                        if not lo[m] + EPS < inst.origin[m] < hi[m] - EPS:
+                            continue  # the line it touches along is off that side
+                        values = [*_item_values(item, *_outline_fields(item)), *_place_values(item),
+                                  *_item_values(other, *_outline_fields(other)), *_place_values(other)]  # fmt: skip
+                        layout.problem("question", pointer("items", position[item.id]),
+                                       f"{item.id} copy {inst.index + 1}'s wall just touches the {side}{'xyz'[j]} side "
+                                       f"of {other.id} copy {there.index + 1} along a line, where the part would meet "
+                                       "itself: should it stand clear of it, or cut into it?", values)  # fmt: skip
+                        return
+
+
+def _bore_points(inst: Instance, radius: float, depth: float) -> list[Vec]:
+    """Points of a round cut's tool, from its point along its way in as deep as ``depth``: on its axis and round it
+    just within its wall, at its mouth's end, its far end's and between, each just within them."""
+    way = (-inst.normal[0], -inst.normal[1], -inst.normal[2])
+    k = min(range(3), key=lambda i: abs(way[i]))
+    e1 = [(1.0 if i == k else 0.0) - way[k] * way[i] for i in range(3)]
+    size = fs.hypot(*e1)
+    e1 = [x / size for x in e1]
+    e2 = [way[(i + 1) % 3] * e1[(i + 2) % 3] - way[(i + 2) % 3] * e1[(i + 1) % 3] for i in range(3)]
+    found: list[Vec] = []
+    near = min(10 * EPS, depth / 4)
+    for b in range(_SWALLOWED_ALONG):
+        t = near + (depth - 2 * near) * b / (_SWALLOWED_ALONG - 1)
+        for rho, count in ((0.0, 1), (max(radius - 10 * EPS, 0.0), _SWALLOWED_ROUND)):
+            for a in range(count):
+                sin, cos = fs.sincos(2 * math.pi * a / count)
+                found.append((inst.origin[0] + t * way[0] + rho * (cos * e1[0] + sin * e2[0]),
+                              inst.origin[1] + t * way[1] + rho * (cos * e1[1] + sin * e2[1]),
+                              inst.origin[2] + t * way[2] + rho * (cos * e1[2] + sin * e2[2])))  # fmt: skip
+    return found
+
+
+def _in_bore(inst: Instance, radius: float, depth: float, p: Vec) -> bool:
+    """Whether a point lies strictly within a round cut's tool, from its point along its way in as deep as ``depth``."""
+    d = (p[0] - inst.origin[0], p[1] - inst.origin[1], p[2] - inst.origin[2])
+    t = -(d[0] * inst.normal[0] + d[1] * inst.normal[1] + d[2] * inst.normal[2])
+    if not EPS < t < depth - EPS:
+        return False
+    w = (d[0] + t * inst.normal[0], d[1] + t * inst.normal[1], d[2] + t * inst.normal[2])
+    return fs.hypot(*w) < radius - EPS
 
 
 def _check_side_within(spec: PartSpec, layout: Layout, position: Mapping[str, int]) -> None:

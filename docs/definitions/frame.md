@@ -186,7 +186,12 @@ made (a slot's side in a round pocket as deep, a keyway's end in another
 in a bore). A cut wholly within another's mouth on the same face, no
 deeper, is nowhere on the part: Forge asks (V2-stage4b-0c.md 3.5, revision
 28, step 4's fifty-second part); round a side alike, each cut as it is,
-square to the side at its point (its fifty-ninth part).
+square to the side at its point (its fifty-ninth part). So too a round cut
+whose whole tool lies within another round cut's, wherever each is (a hole
+on a pocket's floor where a hole through everything comes out across the
+pocket); and a round cut whose wall just touches a side of a box it goes
+into or through, along it, meets the part along a line there: Forge asks
+(its seventy-fifth part).
 
 What sinks into the face it stands on (a whole ball, half sunk into it),
 over a cut made there before it where its foot meets the cut's mouth, fills

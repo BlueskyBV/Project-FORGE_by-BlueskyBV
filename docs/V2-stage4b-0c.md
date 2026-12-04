@@ -6223,6 +6223,28 @@ each designed when it is reached:
    Tests: `tests/test_v2_plan_ballunturned.py`,
    `tests/test_v2_occ_threadfeet.py` (new).
 
+75. *A round cut all within another's, and one whose wall just touches a
+   box's side, asked about (designed and built 4 December 2026).* The two
+   the seventy-fourth part's fuzz runs found, closed. A hole 1.04 mm across
+   on a round pocket's floor in a rod's side, where a hole 4.16 mm across
+   through everything comes out of the rod across the pocket: it lies all
+   within the other, removes nothing, and OpenCascade's cut was refused. A
+   round cut whose whole tool lies within another round cut's, wherever
+   each is (each along its axis as deep as it goes; the outer one's
+   counterbore or countersink left out, an inner one with one not asked
+   about), is nowhere on the part, as one within another's mouth on the
+   same face is (`placement._check_swallowed`; frame.md). A hole 2.2 mm
+   across through everything, its wall just touching the underside of a
+   post 1.48 mm thick it goes through: the part meets itself along a line
+   there, and the judge couldn't hold its end. A round cut along a frame
+   axis whose wall just touches a side of a box it goes into or through
+   (a block's, a post's, a rib's, a square-ended tab's, upright and
+   unturned) is asked about, as copies just touching are
+   (`_check_wall_touching`); 0.2 mm on, cutting into it, built and judged.
+   Of seeds 0 to 499, the generator's parts are asked nothing more, and the
+   solver places them as before.
+   Tests: `tests/test_v2_spec_swallowedcuts.py` (new).
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on
