@@ -24,7 +24,11 @@ A fuzz of holes counterbored and countersunk, letters and threads found:
 - an M4 boss round a rod's side, threaded all along: its groove's end lay on
   the plane touching the rod at the boss's point, along a line on it, and
   OpenCascade's cut left a shell open. Its run-out is the build's
-  (thread.md): a hair short of its foot (``forge_plan.threads``).
+  (thread.md): a hair short of its foot (``forge_plan.threads``);
+- a rib 0.43 mm thick on an M16 rod's side, threaded all along: it stood
+  between the groove's points, ten degrees apart round the rod, and the
+  thread cut into it (OpenCascade refused). What stands near the groove is
+  looked for as finely as the box round it needs (its seventy-sixth part).
 """
 
 from __future__ import annotations
@@ -116,6 +120,22 @@ def _side_boss(b: Any) -> list[dict[str, Any]]:
     ]  # fmt: skip
 
 
+_RIB = "A threaded rod with a rib on its side."
+
+
+def _rib(b: Any, thick: float) -> list[dict[str, Any]]:
+    """The fuzz's: an M16 rod 20.87 mm long, threaded all along, a rib ``thick`` standing on its side, between the
+    groove's points ten degrees apart (V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-sixth part)."""
+    return [
+        {"id": "r", "kind": "cylinder", "words": cite(b, "rod"), "diameter": assumed("across", 16.0),
+         "length": assumed("long", 20.87)},
+        {"id": "i", "kind": "rib", "words": cite(b, "rib"), "length": assumed("long", 5.86),
+         "thickness": assumed("thick", thick), "height": assumed("high", 1.82), "on": {"item": "r", "face": "side"},
+         "place": {"angle": assumed("round", 346.83, "deg")}, "along": {"choose": "x", "from": SO}},
+        _thread(b, "r", "M16"),
+    ]  # fmt: skip
+
+
 #: Each part's brief and items, and what is said of it, or None where it is built and judged.
 CASES: dict[str, tuple[str, Any, str | None]] = {
     "an M8 rod a hole runs across, threaded all along": (_ROD, lambda b: _rod(b, [_across(b)]), None),
@@ -127,6 +147,8 @@ CASES: dict[str, tuple[str, Any, str | None]] = {
     "an M4 peg in a bore, threaded all along (a fuzz's)": (_PEG, lambda b: _peg(b, None), "k copy 1 " + _WAY),
     "threaded 8 mm of it, clear of the bore's wall": (_PEG, lambda b: _peg(b, 8.0), None),
     "an M4 boss round a rod's side, threaded all along (a fuzz's)": (_SIDE, _side_boss, None),
+    "a rib 0.43 mm thick on an M16 rod's side, threaded all along (a fuzz's)": (_RIB, lambda b: _rib(b, 0.43),
+                                                                                "i copy 1 " + _WAY),
 }  # fmt: skip
 
 

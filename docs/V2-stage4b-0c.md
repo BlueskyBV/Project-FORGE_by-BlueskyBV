@@ -6245,6 +6245,18 @@ each designed when it is reached:
    solver places them as before.
    Tests: `tests/test_v2_spec_swallowedcuts.py` (new).
 
+76. *What stands near a thread's groove looked for as finely as it needs
+   (designed and built 4 December 2026).* The sixty-sixth part's fuzz run
+   on (its seeds 12000 to 12799; the broad one 33000 to 34199) found a rib
+   0.43 mm thick on an M16 rod's side, threaded all along: the thread's
+   groove would cut into it (OpenCascade refused the thread), but the rib
+   stood between the points the spec checks tried, ten degrees apart round
+   the rod, and nothing was asked. What stands near the groove is tried
+   too at points round the rod and along it within the box round each copy
+   of it, 24 steps each way (`checks.thread._near_it`), and asked about as
+   before (the thread stopping short of it, or the two apart).
+   Tests: `tests/test_v2_checks_threadcut.py` (its rib).
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

@@ -10,7 +10,7 @@ from forge_spec.draft import Item, PartSpec, Text
 from forge_spec.geometry import EPS
 from forge_spec.items.checks._common import Collect
 from forge_spec.items.checks.protocol import SpecCheckKind
-from forge_spec.placement import Layout, mm
+from forge_spec.placement import Instance, Layout, mm
 from forge_spec.problems import pointer
 from forge_spec.tables import TAPPED, metric_size
 from forge_spec.values import Value
@@ -124,7 +124,8 @@ def _in_its_way(spec: PartSpec, item: Item, target: Item, radius: float, pitch: 
                     inst.lo[i] > box_hi[i] + EPS or inst.hi[i] < box_lo[i] - EPS for i in range(3)
                 ):
                     continue
-                if any(_inside_body(other, inst, p, layout) for p in points):
+                near = _near_it(copy.origin, w, e1, e2, inst, radius, pitch, lo, hi)
+                if any(_inside_body(other, inst, p, layout) for p in (*points, *near)):
                     c.problem("question", at + pointer("of"),
                               f"{other.id} copy {inst.index + 1} is where {item.id}'s groove is cut round "
                               f"{target.id} copy {copy.index + 1}: the thread would cut into it too. Should the thread "
@@ -132,6 +133,44 @@ def _in_its_way(spec: PartSpec, item: Item, target: Item, radius: float, pitch: 
                               item.get("length"), target.get("length") or target.get("height"),
                               *_place_values(target), *_place_values(other))  # fmt: skip
                     return
+
+
+def _near_it(origin: tuple[float, float, float], w: tuple[float, float, float], e1: list[float], e2: list[float],
+             inst: Instance, radius: float, pitch: float, lo: float, hi: float) -> list[tuple[float, float, float]]:
+    """Points of the groove's depth and just outside the rod as finely as what is there needs: round the rod and along
+    it within the box round a copy of it (a fuzz's rib 0.43 mm thick standing on an M16 rod's side, between the groove's
+    points ten degrees apart, cut into by the thread, which OpenCascade refused: V2-stage4b-0c.md 3.5, revision 28,
+    step 4's seventy-sixth part). None where it has no box, or reaches more than half round the rod."""
+    box_lo, box_hi = inst.lo, inst.hi
+    if box_lo is None or box_hi is None:
+        return []
+    angles, along = [], []
+    for corner in ((x, y, z) for x in (box_lo[0], box_hi[0]) for y in (box_lo[1], box_hi[1])
+                   for z in (box_lo[2], box_hi[2])):  # fmt: skip
+        d = [corner[i] - origin[i] for i in range(3)]
+        along.append(sum(d[i] * w[i] for i in range(3)))
+        angles.append(fs.atan2(sum(d[i] * e2[i] for i in range(3)), sum(d[i] * e1[i] for i in range(3))))
+    middle = angles[0]
+    spread = [math.remainder(a - middle, 2 * math.pi) for a in angles]
+    if max(spread) - min(spread) > math.pi:
+        return []
+    first, last = middle + min(spread), middle + max(spread)
+    start, stop = max(lo, min(along)), min(hi, max(along))
+    if stop < start:
+        return []
+    found: list[tuple[float, float, float]] = []
+    for rho in (radius - 0.3 * pitch, radius + pitch / 40):
+        for a in range(_FINE + 1):
+            sin, cos = fs.sincos(first + (last - first) * a / _FINE)
+            for b in range(_FINE + 1):
+                s = start + (stop - start) * b / _FINE
+                x, y, z = (origin[i] + s * w[i] + rho * (cos * e1[i] + sin * e2[i]) for i in range(3))
+                found.append((x, y, z))
+    return found
+
+
+#: How many steps round and along the box round what is near a thread's groove it is tried in.
+_FINE = 24
 
 
 ENTRY = Thread()
