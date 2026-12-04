@@ -152,7 +152,12 @@ None: nothing stands on or is cut into a hole.
 ## Edges
 
 - `top`: the rim of its mouth, where it meets the face; with a counterbore or
-  a countersink, the rim of that, at the face.
+  a countersink, the rim of that, at the face. Rounded or bevelled no more
+  than its wall is high: a counterbored hole's, no more than its counterbore
+  is deep; a countersunk one's, a bevel no wider than the countersink's cone's
+  slant from its mouth to the bore, and a rounding set back no further along
+  it, `r tan(b / 2)` for a cone `b` off the face (V2-stage4b-0c.md 3.5,
+  revision 28, step 4's seventy-third part).
 
 ## Checked as
 

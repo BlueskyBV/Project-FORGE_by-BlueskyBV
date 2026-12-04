@@ -6168,6 +6168,26 @@ each designed when it is reached:
    Tests: `tests/test_v2_checks_movedhollow.py`,
    `tests/test_v2_occ_conicbox.py`, `tests/test_v2_occ_skinkept.py` (new).
 
+73. *A counterbored or countersunk hole's rim rounded no more than its
+   recess holds (designed and built 4 December 2026).* The sixty-sixth
+   part's fuzz run on (its seeds 8800 to 10399) found a hole counterbored
+   2.19 mm across and 0.67 mm deep in a rod's end, its rim rounded 0.73 mm:
+   its rim's wall is the counterbore's, 0.67 mm high, and OpenCascade made
+   no fillet (0.62 mm, built). A counterbored hole's rim is rounded or
+   bevelled no more than its counterbore is deep (`Hole.rounding_limit`;
+   round a side, less how far the side falls away under the counterbore).
+   A countersunk one's rim is the edge round the countersink's cone: a
+   bevel of 1.3 mm of a slant of 1.21 mm, OpenCascade made none (1.1 mm,
+   built); a bevel is no wider than the slant, and a rounding's round set
+   back no further along it, `r tan(b / 2)` for a cone `b` off the face
+   (3 mm round a countersink at 120 degrees, built: `Hole.bevel_limit`, a
+   kind's limit where a rounding's and a bevel's differ; hole.md). The
+   broad fuzz run on (its seeds 29400 to 31199) and the targeted fuzzes of
+   parts 47 to 49 and 60 to 62 run on found nothing more (a hole through
+   all through a sealed hollow, cutting a piece of its wall off, comes
+   apart: a CAN'T).
+   Tests: `tests/test_v2_spec_recessrims.py` (new).
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

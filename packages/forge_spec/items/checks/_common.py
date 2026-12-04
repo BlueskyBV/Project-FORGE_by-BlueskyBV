@@ -14,7 +14,7 @@ from typing import Protocol
 
 from forge_numeric import scalar as fs
 
-from forge_spec.draft import EdgeSet, Faces, Item, On, PartSpec, Place
+from forge_spec.draft import Counterbore, EdgeSet, Faces, Item, On, PartSpec, Place
 from forge_spec.geometry import (
     EPS,
     BallFace,
@@ -599,6 +599,9 @@ def check_rounding(
     if limit is not None and size_name == "radius" and edges.which == "top" and _cut(target):
         rounded = ball_rim_rounding(target, layout)
         limit = limit if rounded is None else min(limit, rounded)
+    if limit is not None:
+        bevelled = SPEC_CHECKS[target.kind].bevel_limit(target, edges.which, size_name == "size", layout)
+        limit = limit if bevelled is None else min(limit, bevelled)
     names = ("length", "width", "height", "diameter", "outer_diameter", "inner_diameter",
              "base_diameter", "top_diameter", "thickness", "depth", "corner_radius")  # fmt: skip
     dims = [v for v in (target.get(n) for n in names) if isinstance(v, Value)]
@@ -2027,8 +2030,9 @@ def ball_rim_rounding(target: Item, layout: Layout) -> float | None:
         return None
     return max((big * big - w * w - floor * floor) / (2 * (big + w)), 0.0)
 
-def cut_rounding_limit(target: Item, layout: Layout) -> float | None:
-    """A cut's rim (a hole's, a slot's, a pocket's): limited by the material it is cut into. Into a rod's side from
+def cut_rounding_limit(target: Item, layout: Layout, *, rim: bool = False) -> float | None:
+    """A cut's rim (a hole's, a slot's, a pocket's): limited by the material it is cut into; a counterbored hole's rim
+    (``rim``), by its counterbore's depth, its wall's height. Into a rod's side from
     outside, its depth from its point less how far the side falls away under its mouth's edges round it
     (``R - sqrt(R^2 - w^2)``, ``w`` its half size round it): its wall is no higher there (a hole 18 across, 3 deep,
     into a rod 30 across, its walls nothing where they face round it, its rim rounded 0.3 mm, wasn't built). On a
@@ -2043,13 +2047,16 @@ def cut_rounding_limit(target: Item, layout: Layout) -> float | None:
 
     material = material_of_cut(target, layout)
     depth = s("depth")
+    bored = target.get("counterbore")
+    if rim and isinstance(bored, Counterbore):
+        depth = mm(bored.depth)
     copies = layout.instances.get(target.id) or []
     host = copies[0].host if copies else None
     side = layout.faces.get((host[0], host[1]), {}).get(host[2]) if host is not None else None
     if depth is not None and isinstance(side, SideFace) and side.outward and side.half is None:
         from forge_spec.placement import _round_outline_axes
 
-        hole = layout.diameters.get(target.id)
+        hole = mm(bored.diameter) if rim and isinstance(bored, Counterbore) else layout.diameters.get(target.id)
         w = hole / 2 if hole is not None else bbox(_outline(target, layout, _round_outline_axes(target, side)))[0]
         if w < side.radius:
             depth = max(depth - (side.radius - math.sqrt(side.radius * side.radius - w * w)), 0.0)

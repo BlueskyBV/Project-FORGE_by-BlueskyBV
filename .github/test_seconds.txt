@@ -1,4 +1,4 @@
-# Each test file's seconds on a runner (tests mode, run 46537993659, 1 Dec 2026; test_v2_eval_reference.py split since, its halves, test_v2_plan_curvedslot.py, test_v2_plan_curvedrib.py, test_v2_plan_curvedbody.py, test_v2_plan_curvedrounding.py, test_v2_plan_wholerounding.py, test_v2_plan_curvedtube.py, test_v2_plan_curvedball.py, test_v2_eval_pairfinds.py, test_v2_plan_curvedextrusion.py, test_v2_plan_curvedrevolution.py, test_v2_plan_curvedhollow.py, test_v2_plan_curvedcone.py, test_v2_plan_curveddome.py, test_v2_plan_curvedslope.py, test_v2_plan_curvedflare.py, test_v2_plan_curvedsurface.py, test_v2_plan_curvedsides.py, test_v2_plan_curvedinside.py, test_v2_plan_curvedbore.py, test_v2_plan_roundfloorupto.py, test_v2_plan_tabendfloor.py, test_v2_spec_rim_roundings.py, test_v2_spec_buried.py, test_v2_plan_seamcleared.py, test_v2_plan_overlapcuts.py, test_v2_spec_walls.py, test_v2_spec_comingout.py, test_v2_plan_rimrounds.py, test_v2_plan_ballbevel.py, test_v2_spec_ballcopies.py, test_v2_plan_movedcuts.py, test_v2_spec_curvedmouths.py, test_v2_spec_standingsevers.py, test_v2_spec_footedges.py, test_v2_plan_ballinbore.py, test_v2_plan_sealedvoid.py, test_v2_plan_jointintwo.py, test_v2_occ_bounded.py, test_v2_spec_copyjoints.py, test_v2_plan_exitfinds.py, test_v2_spec_lostcopies.py, test_v2_checks_sidedomes.py, test_v2_plan_ballpoled.py, test_v2_plan_borewidened.py, test_v2_spec_rimsliver.py, test_v2_spec_touchingcuts.py, test_v2_checks_turnedflare.py, test_v2_checks_threadcut.py, test_v2_spec_baseovercut.py, test_v2_occ_splinebox.py, test_v2_plan_polecut.py, test_v2_spec_insidesink.py, test_v2_plan_movedletters.py, test_v2_spec_stoodacross.py, test_v2_spec_floorrim.py, test_v2_spec_jointtwice.py, test_v2_spec_footcorner.py, test_v2_spec_ballrims.py, test_v2_checks_movedhollow.py, test_v2_occ_conicbox.py and test_v2_occ_skinkept.py as estimated): .github/test_shard.py splits by them.
+# Each test file's seconds on a runner (tests mode, run 46537993659, 1 Dec 2026; test_v2_eval_reference.py split since, its halves, test_v2_plan_curvedslot.py, test_v2_plan_curvedrib.py, test_v2_plan_curvedbody.py, test_v2_plan_curvedrounding.py, test_v2_plan_wholerounding.py, test_v2_plan_curvedtube.py, test_v2_plan_curvedball.py, test_v2_eval_pairfinds.py, test_v2_plan_curvedextrusion.py, test_v2_plan_curvedrevolution.py, test_v2_plan_curvedhollow.py, test_v2_plan_curvedcone.py, test_v2_plan_curveddome.py, test_v2_plan_curvedslope.py, test_v2_plan_curvedflare.py, test_v2_plan_curvedsurface.py, test_v2_plan_curvedsides.py, test_v2_plan_curvedinside.py, test_v2_plan_curvedbore.py, test_v2_plan_roundfloorupto.py, test_v2_plan_tabendfloor.py, test_v2_spec_rim_roundings.py, test_v2_spec_buried.py, test_v2_plan_seamcleared.py, test_v2_plan_overlapcuts.py, test_v2_spec_walls.py, test_v2_spec_comingout.py, test_v2_plan_rimrounds.py, test_v2_plan_ballbevel.py, test_v2_spec_ballcopies.py, test_v2_plan_movedcuts.py, test_v2_spec_curvedmouths.py, test_v2_spec_standingsevers.py, test_v2_spec_footedges.py, test_v2_plan_ballinbore.py, test_v2_plan_sealedvoid.py, test_v2_plan_jointintwo.py, test_v2_occ_bounded.py, test_v2_spec_copyjoints.py, test_v2_plan_exitfinds.py, test_v2_spec_lostcopies.py, test_v2_checks_sidedomes.py, test_v2_plan_ballpoled.py, test_v2_plan_borewidened.py, test_v2_spec_rimsliver.py, test_v2_spec_touchingcuts.py, test_v2_checks_turnedflare.py, test_v2_checks_threadcut.py, test_v2_spec_baseovercut.py, test_v2_occ_splinebox.py, test_v2_plan_polecut.py, test_v2_spec_insidesink.py, test_v2_plan_movedletters.py, test_v2_spec_stoodacross.py, test_v2_spec_floorrim.py, test_v2_spec_jointtwice.py, test_v2_spec_footcorner.py, test_v2_spec_ballrims.py, test_v2_checks_movedhollow.py, test_v2_occ_conicbox.py and test_v2_occ_skinkept.py as measured since; test_v2_spec_recessrims.py as estimated): .github/test_shard.py splits by them.
 0 tests/test_ci_shares.py
 10 tests/test_claude_runs.py
 53 tests/test_cli_design.py
@@ -38,7 +38,7 @@
 24 tests/test_v2_checks_kinds_rounds.py
 55 tests/test_v2_checks_kinds_thread.py
 30 tests/test_v2_checks_mesh.py
-45 tests/test_v2_checks_movedhollow.py
+190 tests/test_v2_checks_movedhollow.py
 806 tests/test_v2_checks_oracle.py
 15 tests/test_v2_checks_outlines.py
 20 tests/test_v2_checks_place.py
@@ -85,13 +85,13 @@
 3 tests/test_v2_occ_assembly.py
 8 tests/test_v2_occ_bounded.py
 6 tests/test_v2_occ_cache.py
-40 tests/test_v2_occ_conicbox.py
+15 tests/test_v2_occ_conicbox.py
 1667 tests/test_v2_occ_exit.py
 1270 tests/test_v2_occ_exit_rest.py
 186 tests/test_v2_occ_export.py
 93 tests/test_v2_occ_ops.py
 110 tests/test_v2_occ_properties.py
-10 tests/test_v2_occ_skinkept.py
+5 tests/test_v2_occ_skinkept.py
 15 tests/test_v2_occ_splinebox.py
 12 tests/test_v2_occ_uvclass.py
 334 tests/test_v2_occ_view.py
@@ -233,6 +233,7 @@
 0 tests/test_v2_spec_partspec.py
 13 tests/test_v2_spec_placement.py
 0 tests/test_v2_spec_questions.py
+10 tests/test_v2_spec_recessrims.py
 0 tests/test_v2_spec_requirements.py
 1 tests/test_v2_spec_review2.py
 2 tests/test_v2_spec_review3.py

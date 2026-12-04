@@ -53,6 +53,12 @@ class SpecCheckKind:
         """The largest rounding that could fit on its edges ``which``, or None if it isn't settled here."""
         return None
 
+    def bevel_limit(self, target: Item, which: str, bevel: bool, layout: Layout) -> float | None:
+        """The largest rounding (``bevel``: bevel) that could fit on its edges ``which`` where a rounding's and a
+        bevel's differ, within :meth:`rounding_limit` (a countersink's rim: a bevel no wider than its cone's slant, a
+        rounding's round set back as far along it); None where they don't."""
+        return None
+
     def rounds_whole(self, target: Item, which: str, bevel: bool, layout: Layout) -> bool:
         """Whether a rounding (``bevel``: a bevel) of its edges ``which`` as big as fits there (:meth:`rounding_limit`),
         taking all of a face beside them, is made: none is, but where its kind says so (edges.md)."""

@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import math
+
+from forge_numeric import scalar as fs
+
 from forge_spec.draft import Counterbore, Countersink, Item, PartSpec
 from forge_spec.items.checks._common import Collect, cut_rounding_limit
 from forge_spec.items.checks.protocol import SpecCheckKind
@@ -28,7 +32,23 @@ class Hole(SpecCheckKind):
                           recess.diameter, item.get("diameter"))  # fmt: skip
 
     def rounding_limit(self, target: Item, which: str, layout: Layout) -> float | None:
-        return cut_rounding_limit(target, layout)
+        """Its depth, as a cut's (:func:`cut_rounding_limit`); its rim's (its ``top`` edges) with a counterbore, the
+        counterbore's: its wall is no higher (a fuzz's hole counterbored 0.67 mm deep in a rod's end, its rim rounded
+        0.73 mm: OpenCascade made no fillet; V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-third part)."""
+        return cut_rounding_limit(target, layout, rim=which == "top")
+
+    def bevel_limit(self, target: Item, which: str, bevel: bool, layout: Layout) -> float | None:
+        """Its rim with a countersink: a bevel no wider than the countersink's cone's slant, from its mouth to the
+        hole's bore, and a rounding whose round is set back no further along it, ``r tan(b / 2)`` for a cone ``b`` off
+        the face (a bevel of 1.3 mm of a slant of 1.21: OpenCascade made none)."""
+        sink = target.get("countersink")
+        d = layout.diameters.get(target.id)
+        if which != "top" or not isinstance(sink, Countersink) or d is None:
+            return None
+        wide, angle = mm(sink.diameter), sink.angle.made_in("deg")
+        off = math.radians(90.0 - angle / 2)  # the cone's side off the face
+        slant = (wide - d) / 2 / fs.cos(off)
+        return slant if bevel else slant / fs.tan(off / 2)
 
 
 ENTRY = Hole()
