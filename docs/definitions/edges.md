@@ -194,7 +194,15 @@ less than half a millimetre of them lies past it, they aren't measured
 rim round a rod's side from outside is rounded no more than its wall is
 high where it is lowest, where it faces round the rod: its depth less how
 far the side falls away under its mouth's edges (V2-stage4b-0c.md 3.5,
-revision 28, step 4's fifty-first part).
+revision 28, step 4's fifty-first part). On a ball's surface so too, every
+way round: bevelled no more than its depth less how far the ball falls
+away under its outline's farthest reach `w` from its point. A rounding
+there touches the wall further down than its radius `r`, its own ball
+touching the ball's surface as it falls away: it is at most
+`(R² − w² − (R − d)²) / (2 (R + w))`, its own ball above the floor `d`
+deep (its seventy-first part). On a cone's side, bevelled or rounded no
+more than its depth less how far the side falls away round it, under its
+reach round it, where the cone is narrowest under it.
 
 What stands there has its foot carried into what it stands on, following
 its curve: it has no base, nor edges round one (V2-stage4b-0c.md 3.5,

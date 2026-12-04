@@ -6112,6 +6112,31 @@ each designed when it is reached:
    edges.md).
    Tests: `tests/test_v2_spec_footcorner.py` (new).
 
+71. *A cut's rim on a ball or a cone rounded or bevelled no more than its
+   wall is high (designed and built 4 December 2026).* The fuzz run on (its seeds
+   6400 to 7599) found a pocket 3.72 by 3.63 mm and 1.11 mm deep on a ball
+   21.17 mm across, its rim bevelled 0.82 mm: OpenCascade made an invalid
+   solid. A cut on a ball is cut from the plane touching it at its point
+   (place.md), and the ball falls away under its outline: its walls are 0.79 mm
+   high at its corners, and the bevel took them whole there. As round a
+   rod's side (the fifty-first part), a bevel of a cut's rim on a ball is
+   at most its depth less how far the ball falls away under its outline's
+   farthest reach (`_common.cut_rounding_limit`). A rounding's own ball,
+   touching the ball's surface as it falls away, touches the wall further
+   down than its radius (a hole 8 mm across and 2 deep, its rim rounded
+   0.8 mm, its walls 1.2 mm high: OpenCascade made no fillet): it is at
+   most `(R² − w² − (R − d)²) / (2 (R + w))`, its own ball above the floor
+   (`_common.ball_rim_rounding`; edges.md), which the thresholds OpenCascade
+   builds to agree with (0.6 mm on a hole 4 mm across and 1 deep built,
+   0.65 mm not; at most 0.642 mm). On a cone's side so too, round it alone
+   (the side doesn't fall away along its slope), at its narrowest under the
+   cut (`placement._curve_fall`, what `_foot_sag` reads too): a hole 6 mm
+   across and 1 deep halfway along a cone 18 mm across there, its rim
+   bevelled 0.6 mm, OpenCascade made none (0.5 mm built; at most 0.45 mm);
+   a square pocket 5 mm across there, 0.5 mm, built (0.7 mm not; at most
+   0.63 mm).
+   Tests: `tests/test_v2_spec_ballrims.py` (new).
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

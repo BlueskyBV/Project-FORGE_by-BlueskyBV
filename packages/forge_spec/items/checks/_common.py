@@ -596,6 +596,9 @@ def check_rounding(
         if edges.which == "joint"
         else SPEC_CHECKS[target.kind].rounding_limit(target, edges.which, layout)
     )
+    if limit is not None and size_name == "radius" and edges.which == "top" and _cut(target):
+        rounded = ball_rim_rounding(target, layout)
+        limit = limit if rounded is None else min(limit, rounded)
     names = ("length", "width", "height", "diameter", "outer_diameter", "inner_diameter",
              "base_diameter", "top_diameter", "thickness", "depth", "corner_radius")  # fmt: skip
     dims = [v for v in (target.get(n) for n in names) if isinstance(v, Value)]
@@ -2002,11 +2005,38 @@ def rod_rounding_limit(target: Item, which: str) -> float | None:
             "both": min(diameter / 2, length / 2)}.get(which)  # fmt: skip
 
 
+def ball_rim_rounding(target: Item, layout: Layout) -> float | None:
+    """The largest rounding of a blind cut's rim on a ball's surface (its bevel's is :func:`cut_rounding_limit`'s): the
+    ball falling away under its mouth, the round's own ball, ``R - r`` from the ball's centre and ``w + r`` off the
+    cut's axis (``w`` its outline's farthest reach from its point), touches its wall further down than ``r``, and stays
+    above its floor, ``R - depth`` along its axis from the centre: ``r <= (R^2 - w^2 - (R - depth)^2) / (2 (R + w))``
+    (a hole 8 mm across and 2 deep on a ball 21.17 across, its rim rounded 0.8 mm, its walls 1.2 mm high: OpenCascade
+    made no fillet; 0.64 mm on one 4 across and 1 deep, at most, built: V2-stage4b-0c.md 3.5, revision 28, step 4's
+    seventy-first part). None where it isn't on a ball."""
+    from forge_spec.placement import _reach_there
+
+    depth = size_of(target, "depth")
+    copies = layout.instances.get(target.id) or []
+    host = copies[0].host if copies else None
+    face = layout.faces.get((host[0], host[1]), {}).get(host[2]) if host is not None else None
+    if depth is None or not isinstance(face, BallFace):
+        return None
+    w = _reach_there(target, copies[0], face, layout)
+    big, floor = face.radius, face.radius - depth
+    if w >= big or floor <= 0.0:
+        return None
+    return max((big * big - w * w - floor * floor) / (2 * (big + w)), 0.0)
+
 def cut_rounding_limit(target: Item, layout: Layout) -> float | None:
     """A cut's rim (a hole's, a slot's, a pocket's): limited by the material it is cut into. Into a rod's side from
     outside, its depth from its point less how far the side falls away under its mouth's edges round it
     (``R - sqrt(R^2 - w^2)``, ``w`` its half size round it): its wall is no higher there (a hole 18 across, 3 deep,
-    into a rod 30 across, its walls nothing where they face round it, its rim rounded 0.3 mm, wasn't built)."""
+    into a rod 30 across, its walls nothing where they face round it, its rim rounded 0.3 mm, wasn't built). On a
+    ball's surface, so too under its outline's farthest reach from its point, every way round (a fuzz's pocket 3.72 by
+    3.63 mm and 1.11 deep on a ball 21.17 across, its walls 0.79 mm high at its corners, its rim bevelled 0.82 mm:
+    OpenCascade made an invalid solid; V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-first part); on a cone's
+    side, round it, at its narrowest under the outline (a hole 6 across and 1 deep on a cone 18 across there, its rim
+    bevelled 0.6 mm: OpenCascade made none)."""
 
     def s(name: str) -> float | None:
         return size_of(target, name)
@@ -2023,6 +2053,11 @@ def cut_rounding_limit(target: Item, layout: Layout) -> float | None:
         w = hole / 2 if hole is not None else bbox(_outline(target, layout, _round_outline_axes(target, side)))[0]
         if w < side.radius:
             depth = max(depth - (side.radius - math.sqrt(side.radius * side.radius - w * w)), 0.0)
+    elif depth is not None and host is not None and isinstance(side, (BallFace, ConeFace)) \
+            and not host[2].startswith("inner "):  # fmt: skip
+        from forge_spec.placement import _curve_fall
+
+        depth = max(depth - _curve_fall(target, copies[0], layout, round_it=True), 0.0)
     deepest = (
         material
         if depth is None

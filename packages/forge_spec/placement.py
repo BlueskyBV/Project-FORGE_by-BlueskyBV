@@ -6479,6 +6479,17 @@ def _foot_sag(item: Item, inst: Instance, layout: Layout) -> float:
     ball standing in a tube's bore, its foot's rim there in the bore's wall, was asked about by the judge alone
     (V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-fifth part)."""
     face = layout.faces.get(inst.host[:2], {}).get(inst.host[2]) if inst.host is not None else None
+    fall = _curve_fall(item, inst, layout)
+    return 2 * fall if isinstance(face, ConeFace) else fall
+
+
+def _curve_fall(item: Item, inst: Instance, layout: Layout, *, round_it: bool = False) -> float:
+    """How far a ball's surface or a cone's side falls away from the plane touching it at an item's point under its
+    outline's farthest reach: on a ball, to its curve there; on a cone, round it, at its narrowest under the outline
+    (:func:`~forge_spec.geometry.cone_sag`), under its reach round it alone with ``round_it`` (the side doesn't fall
+    away along its slope); 0 on any other face. What stands there follows the curve back past its point
+    (:func:`_foot_sag`); a cut's wall there is its depth less this high, where it is lowest."""
+    face = layout.faces.get(inst.host[:2], {}).get(inst.host[2]) if inst.host is not None else None
     if not isinstance(face, (BallFace, ConeFace)):
         return 0.0
     across = _reach_there(item, inst, face, layout)
@@ -6487,11 +6498,12 @@ def _foot_sag(item: Item, inst: Instance, layout: Layout) -> float:
         return r - math.sqrt(max(r * r - across * across, 0.0))
     axis = face.axis
     axes = inst.face_axes or (face.reference[0], axis)
-    half = bbox(_standing_outline(curved_named(item, axes, axis), layout, axes))[1]
+    round_half, half = bbox(_standing_outline(curved_named(item, axes, axis), layout, axes))
+    across = round_half if round_it else across
     frame, lc = face.frame, face.lean[0]
     along = sum((inst.origin[k] - frame.origin[k]) * frame.n[k] for k in range(3)) - face.length / 2
     narrowest = min(face.radius_at(along - half * lc), face.radius_at(along + half * lc))
-    return 2 * cone_sag(face, narrowest, across)
+    return cone_sag(face, narrowest, across)
 
 
 def _ball_under(item: Item, face: BallFace, layout: Layout) -> float:
