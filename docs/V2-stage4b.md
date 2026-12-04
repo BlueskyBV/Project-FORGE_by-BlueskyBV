@@ -305,7 +305,7 @@ kind modules on the same foundation, never as a rebuild of it.
   a base open over a cut asked about, a B-spline face's box holding it, a dome's pole on a hole's wall made in the
   hole, a countersink from inside a bore UNABLE, letters a cut goes out through reached past; letters on a moved
   face read up its own way, what stands across edges a rounding rounds asked about; a counterbore or a countersink
-  leaving a sliver of its hole asked about);
+  leaving a sliver of its hole asked about, what is on a pocket's floor within a rounding of its rim asked about);
   its fifth (a torus) waits for 4b.0d1.
 - **4b.0d, the rest, in four parts, old against new after each:** d1 the
   oracle and the reader (items 4, 5, 9, 24, the continuity check kind, and

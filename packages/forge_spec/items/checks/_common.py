@@ -569,6 +569,7 @@ def check_rounding(
     reached_into(spec, item, target, edges, size, size_name == "size", layout, at, c)
     base_over_cut(spec, item, target, edges, size_name == "size", layout, at, c)
     stood_across(spec, item, target, edges, size_name == "size", layout, at, c)
+    floor_reached_into(spec, item, target, edges, size, size_name == "size", layout, at, c)
     if edges.which == "top" and _cut(target):
         rim_reached_into(spec, item, target, size, size_name == "size", layout, at, c)
     after_thread(spec, item, target, edges, layout, at, c)
@@ -1747,6 +1748,50 @@ def stood_across(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, bevel
                               f"{item.id} be left off them?",
                               item.get("size" if bevel else "radius"), *_place_values(other),
                               *_place_values(target))  # fmt: skip
+                    return
+
+
+def floor_reached_into(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, size: float, bevel: bool,
+                       layout: Layout, at: str, c: Collect) -> None:  # fmt: skip
+    """What is on a pocket's floor within a rounding (a bevel) of its floor's rim: asked about.
+
+    The rounding fills the corner round the floor, out over it by its size,
+    after what is cut into the floor or stands on it (frame.md): a hole's
+    mouth there is filled over, what stands there run into (a fuzz's round
+    pocket 2.86 mm across in a rod's end, its floor's rim bevelled 0.61 mm, a
+    hole 1.01 mm across 0.67 mm off its middle: OpenCascade made no bevel).
+    Asked, as round a body's edges (:func:`reached_into`): further in, or a
+    smaller rounding.
+    """
+    from forge_spec.placement import _covered, _footing, _place_values, turned_outline
+
+    if not _cut(target) or edges.which != "bottom":
+        return
+    for copy in layout.instances.get(target.id) or []:
+        floor = layout.faces.get((target.id, copy.index), {}).get("bottom")
+        if not isinstance(floor, FlatFace) or floor.shape not in ("rect", "disc") or floor.turn != 0.0:
+            continue
+        half = (floor.half[0] - size, floor.half[1] - size)
+        if min(half) <= EPS:
+            continue
+        r1, r2, r3, r4 = (max(r - size, 0.0) for r in floor.corners)
+        flat = replace(floor, half=half, corners=(r1, r2, r3, r4))
+        host = (target.id, copy.index, "bottom")
+        for other in spec.items:
+            for moved in layout.instances.get(other.id) or []:
+                if moved.host != host:
+                    continue
+                inst = moved.local or moved
+                footing = _footing(other)
+                turned = turned_outline(other, layout, floor.axes)
+                footprint = turned if turned is not None else footing if footing is not None else _covered(
+                    other, layout, floor)  # fmt: skip
+                if not footprint:
+                    continue
+                where = floor.frame.on(inst.origin)
+                cut = _cut(other)
+                if floor.holds(footprint, where, cut=cut) and not flat.holds(footprint, where, cut=cut):
+                    _asked(item, other, inst.index, target, "bottom", size, bevel, at, c, _place_values(other))
                     return
 
 

@@ -24,7 +24,8 @@ it, a sliver of its wall, is asked about (its sixty-eighth part;
 ``Hole.check_shape``). And a countersunk hole's rim bevelled 0.86 mm of its
 countersink's 1.2 mm slant: the judge's points didn't fix the strip of cone
 left; it is covered as finely as that strip needs
-(``forge_checks.items.compile.hole``).
+(``forge_checks.items.compile.hole``); so too a hole's wall below its
+counterbore, 0.21 mm of it in a tube's side.
 """
 
 from __future__ import annotations
@@ -129,6 +130,22 @@ def _sunk(b: Any) -> list[dict[str, Any]]:
 
 
 CASES["a countersunk hole's rim bevelled most of its slant (a fuzz's)"] = (_SUNK, _sunk, None)
+_SIDE = "A tube with a counterbored hole in its side."
+
+
+def _side(b: Any) -> list[dict[str, Any]]:
+    """The fuzz's: a hole counterbored in a tube's side, 0.21 mm of its wall below its counterbore."""
+    return [
+        {"id": "t", "kind": "tube", "words": cite(b, "tube"), "outer_diameter": assumed("across", 43.79),
+         "inner_diameter": assumed("bore", 18.17), "length": assumed("long", 40.35)},
+        {"id": "h", "kind": "hole", "words": cite(b, "hole"), "diameter": assumed("across", 2.07),
+         "depth": assumed("deep", 1.19), "counterbore": {"diameter": assumed("across", 4.55),
+                                                         "depth": assumed("deep", 0.98)},
+         "on": {"item": "t", "face": "side"}, "place": {"angle": assumed("round", 102.52, "deg")}},
+    ]  # fmt: skip
+
+
+CASES["a counterbored hole in a tube's side, 0.21 mm of its wall below (a fuzz's)"] = (_SIDE, _side, None)
 _SLIVER = "the counterbore (1.2 mm deep) leaves 0.04 mm of the hole (1.24 mm) below it, less than 0.1 mm"
 CASES["a counterbore 0.04 mm short of the hole's floor (a fuzz's)"] = (_BALL, lambda b: _ball(b, 1.24), _SLIVER)
 CASES["0.6 mm short of it"] = (_BALL, lambda b: _ball(b, 1.8), None)

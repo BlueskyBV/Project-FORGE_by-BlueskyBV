@@ -99,6 +99,11 @@ class Hole(CompileKind):
             axis = _t(-_v(copy.direction))
             # Past its rim's rounding's zone round a side, on a ball or a cone (c.rim_zone).
             start, end = max(copy.span[0], recess, c.rim_zone(item, copy, radius)), copy.span[1]
+            if start > copy.span[0] + 1e-9 and 0.0 < end - start < 2 * radius:
+                # Its wall below a counterbore or a countersink a short strip: covered as finely as it needs (a fuzz's
+                # hole round a tube's side, 0.21 mm of its wall below its counterbore: no round surface was found
+                # there: V2-stage4b-0c.md 3.5, revision 28, step 4's sixty-eighth part).
+                c.size(item, end - start)
             if start > side_end(copy, start) - PAST_RIM and start > max(copy.span[0], recess):
                 c.skip(item, "diameter", IN_ITS_RIM)
             else:

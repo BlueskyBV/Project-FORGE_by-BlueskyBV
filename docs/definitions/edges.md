@@ -125,6 +125,10 @@ position or by number.
   (V2-stage4b-0c.md 3.5, revision 28, step 4's sixty-seventh part). An edge
   all within what stands there, or running into it at an end, is rounded
   where it is.
+- What is on a pocket's floor within a rounding or a bevel of the floor's
+  rim (its `bottom` edges), which fills the corner round the floor after
+  it: you are asked to put it further in, or make the rounding smaller
+  (V2-stage4b-0c.md 3.5, revision 28, step 4's sixty-eighth part).
 - Over what is cut into the face under its foot (a pocket, a hole, letters),
   a body's base is open, with edges round it: an edge set holding its
   base's edges with others (a cylinder's `both`, a block's `all`) would
