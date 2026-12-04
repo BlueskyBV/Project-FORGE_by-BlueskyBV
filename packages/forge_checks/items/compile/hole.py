@@ -6,7 +6,7 @@ import math
 from typing import TYPE_CHECKING
 
 from forge_numeric import scalar as fs
-from forge_spec.draft import Counterbore, Countersink, Fit, Item
+from forge_spec.draft import Counterbore, Countersink, EdgeSet, Fit, Item
 from forge_spec.ends import ThroughAll, ThroughEverything, end_of
 from forge_spec.values import Value
 
@@ -43,6 +43,18 @@ def leaning_wall(item: Item, copy: Copy, radius: float, recess: float) -> Round 
     if end - start < _PLAIN:
         return None
     return Round(copy.point, _t(-_v(copy.lean)), radius, start, end, True)
+
+
+def _rim_rounded(c: CompileContext, item: Item) -> float:
+    """How big the biggest rounding or bevel of a hole's rim (its ``top`` edge) is: 0 where none is."""
+    found = 0.0
+    for other in c.spec.items:
+        edges = other.get("edges")
+        if isinstance(edges, EdgeSet) and edges.of == item.id and edges.which == "top":
+            size = other.get("size") if other.get("size") is not None else other.get("radius")
+            if isinstance(size, Value):
+                found = max(found, _mm(size))
+    return found
 
 
 class Hole(CompileKind):
@@ -124,6 +136,13 @@ class Hole(CompileKind):
                     copy.index,
                 )
                 slant = fs.hypot(r - radius, recess)
+                left = slant - _rim_rounded(c, item)
+                if 0.0 < left < slant:
+                    # A rounding or a bevel of its rim takes the countersink's cone from its mouth in: covered as finely
+                    # as the strip of it left needs (a fuzz's countersink 1.2 mm along its slant, its rim bevelled
+                    # 0.86 mm: the built points didn't fix a cone: V2-stage4b-0c.md 3.5, revision 28, step 4's
+                    # sixty-eighth part).
+                    c.size(item, left)
                 angle = sink.angle
                 assert isinstance(angle, Value)
                 tolerance_angle = tolerance_of(angle, shorter_side=slant)

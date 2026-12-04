@@ -6048,6 +6048,30 @@ each designed when it is reached:
    Tests: `tests/test_v2_plan_movedletters.py`,
    `tests/test_v2_spec_stoodacross.py` (new).
 
+68. *A counterbore or a countersink leaving a sliver of its hole asked about,
+   and a countersink's strip left by a bevel of its rim judged (designed
+   and built 3 December 2026).* The sixty-sixth part's
+   counterbored holes on a ball, one 0.04 mm deeper than its counterbore,
+   another hole into the counterbore's edge: OpenCascade's cut left the
+   ball's surface over part of the second's mouth, and the judge failed it
+   (0.6 mm short of the hole's floor, it builds and passes). A counterbore
+   or a countersink leaving less than 0.1 mm of a blind hole below it, a
+   sliver of its wall, is asked about, as a rounding leaving a sliver of a
+   face is (`Hole.check_shape`). The fuzz run on (its seeds 3600 to 4799)
+   found a hole countersunk 4.15 mm across at 120 degrees, its rim bevelled
+   0.86 mm of the countersink's 1.2 mm slant: the judge's points didn't fix
+   the strip of cone left (inconclusive). The judge covers it as finely as
+   that strip needs (`forge_checks.items.compile.hole`). Of what it had
+   found, two OpenCascade refuses every
+   way Forge makes them, said so (a gap: `forge_occ/planned.py:run`,
+   closed with Forge's own geometry, V2-stage4b.md 3.1): a post round the
+   side of a tube itself round a rod's side, its vertical edges rounded, at
+   one angle round the tube (at three others, and round a tube alone,
+   built; not by the tube's seam); a hole's rim rounded 0.88 mm round a rod
+   5 mm across (0.5 mm, built).
+   Tests: `tests/test_v2_spec_insidesink.py` (its counterbores on a ball,
+   and the bevelled countersink).
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

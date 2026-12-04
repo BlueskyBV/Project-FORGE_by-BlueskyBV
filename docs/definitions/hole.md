@@ -84,14 +84,16 @@ preview finds).
 A wider recess at the hole's mouth: a cylinder of the counterbore's
 `diameter`, on the hole's axis, from the face to the counterbore's `depth`,
 with a flat bottom. Its diameter is more than the hole's, and its depth less
-than the hole's.
+than the hole's: a blind hole's by 0.1 mm at least (less leaves a sliver of
+its wall, and you are asked).
 
 ### `countersink`
 
 A cone-shaped recess at the hole's mouth, on the hole's axis: its
 `diameter` at the face, narrowing in at its `angle` (the angle across the
 cone's point, 90 degrees for most screws) until it meets the hole's diameter.
-So it is (countersink diameter - hole diameter) / 2 / tan(angle / 2) deep.
+So it is (countersink diameter - hole diameter) / 2 / tan(angle / 2) deep,
+less than a blind hole by 0.1 mm at least (as a counterbore).
 A hole has a counterbore or a countersink, not both, for now.
 
 ### `tilt`

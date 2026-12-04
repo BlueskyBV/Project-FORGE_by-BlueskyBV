@@ -1,6 +1,7 @@
-"""V2: a hole countersunk from inside a bore UNABLE, and one out through everything past letters embossed round its
-mouth (V2-stage4b-0c.md 3.5, revision 28, step 4's sixty-sixth part; placement._side_instances,
-placement._placed_corners, forge_checks.place._placed_corners).
+"""V2: a hole countersunk from inside a bore UNABLE, one out through everything past letters embossed round its mouth,
+and a counterbore leaving a sliver of its hole asked about (V2-stage4b-0c.md 3.5, revision 28, step 4's sixty-sixth
+and sixty-eighth parts; placement._side_instances, placement._placed_corners, forge_checks.place._placed_corners,
+Hole.check_shape).
 
 A fuzz found a hole countersunk from inside a tube's bore refused by
 OpenCascade: from inside, the countersink's cylinder in front of it and its
@@ -14,6 +15,16 @@ And a hole out through everything in front of a face (its second direction)
 where letters 1.32 mm high were embossed round its mouth: through everything
 went on 1 mm out, as past nothing, the letters having no box, and left their
 tops over it. Letters embossed on a flat face reach as high as they stand.
+
+And a counterbored hole on a ball 0.04 mm deeper than its counterbore,
+another hole into the counterbore's edge: OpenCascade's cut left the ball's
+surface over part of the second's mouth, and the judge failed it. A
+counterbore or a countersink leaving less than 0.1 mm of a blind hole below
+it, a sliver of its wall, is asked about (its sixty-eighth part;
+``Hole.check_shape``). And a countersunk hole's rim bevelled 0.86 mm of its
+countersink's 1.2 mm slant: the judge's points didn't fix the strip of cone
+left; it is covered as finely as that strip needs
+(``forge_checks.items.compile.hole``).
 """
 
 from __future__ import annotations
@@ -80,6 +91,49 @@ def _report(text: str, make: Any) -> Any:
     return check_draft(number_words(text), draft("part", make(number_words(text))), strict=False)
 
 
+def _ball(b: Any, deep: float) -> list[dict[str, Any]]:
+    """The fuzz's: three holes counterbored 1.2 mm on a ball, ``deep``; another hole into one's counterbore's edge."""
+    def on(lat: float, angle: float) -> dict[str, Any]:
+        return {"latitude": assumed("lat", lat, "deg"), "angle": assumed("round", angle, "deg")}
+
+    return [
+        {"id": "s", "kind": "sphere", "words": cite(b, "ball"), "diameter": assumed("across", 26.57),
+         "portion": {"choose": "whole", "from": SO}},
+        {"id": "h", "kind": "hole", "words": cite(b, "holes"), "diameter": assumed("across", 2.51),
+         "depth": assumed("deep", deep), "counterbore": {"diameter": assumed("across", 3.54),
+                                                          "depth": assumed("deep", 1.2)},
+         "on": {"item": "s", "face": "surface"},
+         "place": {**on(63.39, 303.44), "pattern": {"circle": {"count": {"count": 3, "from": {"assumed": "evenly"}}}}}},
+        {"id": "g", "kind": "hole", "words": cite(b, "hole"), "diameter": assumed("across", 1.66),
+         "depth": assumed("deep", 2.31), "on": {"item": "s", "face": "surface"}, "place": on(70.11, 289.04)},
+    ]  # fmt: skip
+
+
+_BALL = "A ball with holes counterbored in it, and a hole by them."
+_SUNK = "A block with a countersunk hole, its rim bevelled."
+
+
+def _sunk(b: Any) -> list[dict[str, Any]]:
+    """The fuzz's: a hole 2.06 mm across countersunk 4.15 mm at 120 degrees, its rim bevelled 0.86 mm of the
+    countersink's 1.2 mm slant."""
+    return [
+        {"id": "k", "kind": "block", "words": cite(b, "block"), "length": assumed("long", 38.44),
+         "width": assumed("wide", 32.1), "height": assumed("high", 14.14)},
+        {"id": "h", "kind": "hole", "words": cite(b, "hole"), "diameter": assumed("across", 2.06),
+         "depth": {"through_all": True, "from": SO},
+         "countersink": {"diameter": assumed("across", 4.15), "angle": assumed("sink", 120.0, "deg")},
+         "on": {"item": "k", "face": "-z"}, "place": {"u": MIDDLE, "v": MIDDLE}},
+        {"id": "c", "kind": "chamfer", "words": cite(b, "bevelled"), "size": assumed("bevel", 0.86),
+         "edges": {"of": "h", "which": "top"}},
+    ]  # fmt: skip
+
+
+CASES["a countersunk hole's rim bevelled most of its slant (a fuzz's)"] = (_SUNK, _sunk, None)
+_SLIVER = "the counterbore (1.2 mm deep) leaves 0.04 mm of the hole (1.24 mm) below it, less than 0.1 mm"
+CASES["a counterbore 0.04 mm short of the hole's floor (a fuzz's)"] = (_BALL, lambda b: _ball(b, 1.24), _SLIVER)
+CASES["0.6 mm short of it"] = (_BALL, lambda b: _ball(b, 1.8), None)
+
+
 class Said(unittest.TestCase):
     def test_what_is_said(self) -> None:
         for name, (text, make, said) in CASES.items():
@@ -88,7 +142,9 @@ class Said(unittest.TestCase):
                 if said is None:
                     self.assertEqual(found, [])
                 else:
-                    self.assertTrue(any(kind == "unable" and said in m for kind, m in found), found)
+                    self.assertTrue(any(said in m for _, m in found), found)
+                    if "countersink" in said:
+                        self.assertTrue(any(kind == "unable" for kind, _ in found), found)
 
     def test_through_everything_reaches_past_the_letters(self) -> None:
         from forge_checks.place import place

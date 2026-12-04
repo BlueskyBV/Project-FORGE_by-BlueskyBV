@@ -87,6 +87,14 @@ class Hole(SolveKind):
             layout.problem("question", at + pointer("counterbore"),
                            f"the counterbore ({mm(bore.depth):g} mm deep) is as deep as the hole ({mm(depth):g} mm): "
                            "there's no hole left below it", [bore.depth, depth])  # fmt: skip
+        elif isinstance(bore, Counterbore) and isinstance(depth, Value) and mm(depth) - mm(bore.depth) < _LEFT:
+            # A sliver of the hole's wall below it: a fuzz's counterbored hole on a ball 0.04 mm deeper than its
+            # counterbore, another hole into the counterbore's edge, OpenCascade's cut leaving the ball's surface
+            # over part of the second's mouth (V2-stage4b-0c.md 3.5, revision 28, step 4's sixty-eighth part).
+            layout.problem("question", at + pointer("counterbore"),
+                           f"the counterbore ({mm(bore.depth):g} mm deep) leaves {mm(depth) - mm(bore.depth):.3g} mm "
+                           f"of the hole ({mm(depth):g} mm) below it, less than {_LEFT:g} mm: a sliver of its wall. "
+                           "Should the hole be deeper, or the counterbore shallower?", [bore.depth, depth])  # fmt: skip
         hole = layout.diameters.get(item.id)
         if (
             isinstance(sink, Countersink)
@@ -103,6 +111,17 @@ class Hole(SolveKind):
                                f"the countersink ({cone:g} mm deep) is as deep as the hole ({mm(depth):g} mm): "
                                "there's no hole left below it",
                                [sink.diameter, sink.angle, item.get("diameter"), depth])  # fmt: skip
+            elif mm(depth) - cone < _LEFT:
+                layout.problem("question", at + pointer("countersink"),
+                               f"the countersink ({cone:.3g} mm deep) leaves {mm(depth) - cone:.3g} mm of the hole "
+                               f"({mm(depth):g} mm) below it, less than {_LEFT:g} mm: a sliver of its wall. Should the "
+                               "hole be deeper, or the countersink smaller?",
+                               [sink.diameter, sink.angle, item.get("diameter"), depth])  # fmt: skip
+
+
+#: The least of a blind hole's depth a counterbore or a countersink leaves below it (mm): less, a sliver of its wall,
+#: as a rounding leaving a sliver of a face is (``_common.SLIVER``, twice).
+_LEFT = 0.1
 
 
 ENTRY = Hole()
