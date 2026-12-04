@@ -404,8 +404,9 @@ class Sphere(BodyPlan):
         d = _mm(item, "diameter")
         r = d / 2
         pole = (chain.poling or {}).get((item.id, k))  # its poles on the one round thing on it (5.8)
+        mine = chain.unturned != item.id  # as OpenCascade makes it, where so constructed
         if _choice(item, "portion") == "upper_half":
-            turn = ball_motion(ctx, item.id, k, o, r, u) if pole is None else _poles_out(o, pole)
+            turn = (ball_motion(ctx, item.id, k, o, r, u) if mine else None) if pole is None else _poles_out(o, pole)
             if turn is None and (chain.clearing == item.id or (u[2] < 1.0 - 1e-12 and _bevelled(ctx, item))):
                 turn = _poles_out(o, u)
             if turn is not None:
@@ -413,8 +414,8 @@ class Sphere(BodyPlan):
             return _dome(chain, item, k, o, u, r, cut=dome_cut)
         assert copy.lo is not None and copy.hi is not None
         centre = scale(add(copy.lo, copy.hi), 0.5)
-        turn = (ball_motion(ctx, item.id, k, centre, r, u if copy.host is not None else None) if pole is None
-                else _poles_out(centre, pole))  # fmt: skip
+        turn = ((ball_motion(ctx, item.id, k, centre, r, u if copy.host is not None else None) if mine else None)
+                if pole is None else _poles_out(centre, pole))  # fmt: skip
         if turn is None and copy.host is not None and (chain.clearing == item.id
                                                        or (u[2] < 1.0 - 1e-12 and _bevelled(ctx, item))):  # fmt: skip
             turn = _poles_out(centre, u)
@@ -501,6 +502,27 @@ class Sphere(BodyPlan):
                 continue  # on its way out: made so already
             found[(item.id, copy.index)] = way
         return found
+
+    def unturns(self, ctx: Context, item: Item) -> bool:
+        """A copy its definition makes turned, its seam and poles clear of what is on it (5.8): made as OpenCascade
+        makes it last. A fuzz's two slots and a boss on a ball 10.12 mm across, the slots' rims bevelled 0.9 mm: the
+        ball turned as clear of them as it goes, OpenCascade's bevel was invalid every way; made unturned, built and
+        judged (V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-fourth part)."""
+        from forge_plan.seams import ball_motion
+
+        dome = _choice(item, "portion") == "upper_half"
+        r = _mm(item, "diameter") / 2
+        for copy in ctx.layout.instances.get(item.id, []):
+            if dome:
+                turned = ball_motion(ctx, item.id, copy.index, copy.origin, r, copy.normal)
+            elif copy.lo is not None and copy.hi is not None:
+                turned = ball_motion(ctx, item.id, copy.index, scale(add(copy.lo, copy.hi), 0.5), r,
+                                     copy.normal if copy.host is not None else None)  # fmt: skip
+            else:
+                continue
+            if turned is not None:
+                return True
+        return False
 
     def clears(self, ctx: Context, item: Item) -> bool:
         """A ball standing on a face, or a dome, its way out not +z (OpenCascade makes a ball about z): made with its

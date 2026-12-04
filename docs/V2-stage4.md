@@ -856,6 +856,15 @@ another face): its poles where the cut's axis meets it, the pole cut away
 with it. A fuzz's hole 2.08 mm across up through a dome from its flat face,
 1.04 mm off its middle, its wall through the dome's pole: OpenCascade's cut
 warned every way, and the search tries the dome so (its sixty-sixth part).
+What is on a ball or a cone reaches round it by its outline and on by the
+largest rounding or bevel of its edges or its joint (`seams._on`), which
+runs out over the surface round it. And a ball or a dome its definition
+makes turned clear of what is on it has a last construction made as
+OpenCascade makes it, unturned (`unturned`): two slots and a boss on a ball
+10.12 mm across, the slots' rims bevelled 0.9 mm, the ball turned as clear
+of them as it goes, its seam through a bevel, OpenCascade's bevel was
+invalid every way; the search tries the ball unturned, and it builds (its
+seventy-fourth part).
 
 ### 5.9 A ball's bevel turned round its axis
 

@@ -335,6 +335,11 @@ def _item_constructions(ctx: Context, item: Item) -> tuple[Construction, ...]:
         # What stands in a bore, cut by its side widened into its wall (5.11): its own side then lies off the bore's
         # (a fuzz's ball in a moved tube's bore, OpenCascade failing to intersect the two, every way).
         found.append(_widened(item.id, found[0] if found[0].name == "flush" else found[1]))
+    if PLAN[item.kind].unturns(ctx, item):
+        # A ball or a dome its definition makes turned, its seam and poles clear of what is on it (5.8): as
+        # OpenCascade makes it, last, where a later item's refusal is how it was made (a fuzz's slots' rims bevelled on
+        # a small ball: V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-fourth part).
+        found.append(_unturned(item.id, found[0] if found[0].name == "flush" else found[1]))
     hosts = {(c.host[0], c.host[1]) for c in ctx.layout.instances.get(item.id, [])
              if c.host is not None and isinstance(ctx.face(c), BallFace)}  # fmt: skip
     if hosts and not PLAN[item.kind].taken:  # what stands there (a cut's tools are its own)
@@ -432,6 +437,20 @@ def _cleared(item: str, made: Construction) -> Construction:
             chain.clearing = None
 
     return Construction(f"{made.name} cleared", f"{made.proof}, 5.8", write, made.applies)
+
+
+def _unturned(item: str, made: Construction) -> Construction:
+    """A construction with the item's ball made as OpenCascade makes it, its seam and poles not turned clear of what is
+    on it (5.8): the same set of points."""
+
+    def write(chain: Chain) -> None:
+        chain.unturned = item
+        try:
+            made.write(chain)
+        finally:
+            chain.unturned = None
+
+    return Construction(f"{made.name} unturned", f"{made.proof}, 5.8", write, made.applies)
 
 
 def _rounding(ctx: Context, item: Item, part: str | None) -> Construction:

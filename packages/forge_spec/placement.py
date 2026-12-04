@@ -4070,6 +4070,17 @@ def _inside_body(item: Item, copy: Instance, p: Vec, layout: Layout) -> bool:
                 and entry.holds_point(item, replace(copy, normal=copy.direction), p, layout))  # fmt: skip
     place = _place_of(item)
     if place is None or place.turn is None or not entry.prism:  # a round one turned is the same; an extrusion its own
+        behind, longer = _behind(item) if entry.body else (0.0, 0.0)
+        if behind or longer:
+            # Started off its face, or going on behind it (schema 1.14, 1.16): its base so far behind the face, and
+            # so much longer (a fuzz's rod 15 mm across sunk 2.33 mm into a threaded rod's end, the thread's groove
+            # there: V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-fourth part).
+            made = _lengthened(item, longer, Layout(), "")
+            if made is None:
+                return False
+            n = copy.normal
+            base = (copy.origin[0] - behind * n[0], copy.origin[1] - behind * n[1], copy.origin[2] - behind * n[2])
+            return entry.holds_point(made, replace(copy, origin=base), p, layout)
         return entry.holds_point(item, copy, p, layout)
     face = layout.faces.get((copy.host[0], copy.host[1]), {}).get(copy.host[2]) if copy.host is not None else None
     height = height_of(item)
@@ -5976,7 +5987,6 @@ def _second_of(item: Item, layout: Layout, at: str) -> tuple[float, float] | Non
     symmetric, (0, 0) for none. None where it can't be (said): leaning, turned in its face or hollowed, for now."""
     second = item.get("second")
     start = item.get("start")
-    off = mm(start.offset) if isinstance(start, Start) else 0.0  # where its foot is, off its face (schema 1.16)
     if second is None and start is None:
         return 0.0, 0.0
     here = at + pointer("second" if second is not None else "start")
@@ -5990,8 +6000,18 @@ def _second_of(item: Item, layout: Layout, at: str) -> tuple[float, float] | Non
         layout.issue("fault", here, f"{item.id}'s second direction is how far it goes on behind its foot, or symmetric: "
                      "through everything is a cut's")  # fmt: skip
         return None
+    return _behind(item)
+
+
+def _behind(item: Item) -> tuple[float, float]:
+    """How far behind its face a body standing on one stands, and how much longer than its length it is made, by its
+    second direction and its start (schema 1.14, 1.16; :func:`_second_of`, which says where it can't be): (0, 0) for
+    neither."""
+    second = item.get("second")
+    start = item.get("start")
+    off = mm(start.offset) if isinstance(start, Start) else 0.0  # where its foot is, off its face (schema 1.16)
     height = height_of(item)
-    if height is None:  # pragma: no cover - every kind that takes one has a length
+    if (second is None and start is None) or height is None or isinstance(second, Through):
         return 0.0, 0.0
     if isinstance(second, Symmetric):
         return height[0] / 2 - off, 0.0

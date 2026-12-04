@@ -81,7 +81,11 @@ def occ_first_axis(axis: Sequence[float]) -> Vec:
 
 def _on(ctx: Any, host: tuple[str, int, str]) -> list[tuple[Vec, float, Any]]:
     """What is on a surface (by its host): each copy's point, how far it reaches across the surface from it (its
-    outline's reach, or the box round it where it has none), and the copy."""
+    outline's reach, or the box round it where it has none, and on by the largest rounding or bevel of its edges or of
+    its joint: a cut's rim's runs out over the surface round its mouth by its size, a joint's round its foot), and the
+    copy. A fuzz's slots on a ball, their rims bevelled 0.9 mm: the ball's seam turned clear of the slots' mouths ran
+    through the bevels, and OpenCascade made an invalid solid (V2-stage4b-0c.md 3.5, revision 28, step 4's
+    seventy-fourth part)."""
     from forge_spec.items.solve import SOLVE
 
     found = []
@@ -89,6 +93,7 @@ def _on(ctx: Any, host: tuple[str, int, str]) -> list[tuple[Vec, float, Any]]:
         item = ctx.items.get(item_id)
         if item is None:
             continue
+        rounded = _rounded_by(ctx, item_id)
         for copy in copies:
             if copy.host != host:
                 continue
@@ -98,8 +103,24 @@ def _on(ctx: Any, host: tuple[str, int, str]) -> list[tuple[Vec, float, Any]]:
             else:
                 lo, hi = copy.lo or copy.origin, copy.hi or copy.origin
                 wide = fs.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2.0
-            found.append((copy.origin, wide, copy))
+            found.append((copy.origin, wide + rounded, copy))
     return found
+
+
+def _rounded_by(ctx: Any, item_id: str) -> float:
+    """The largest rounding or bevel of an item's edges, or of a joint it is named in (either side of it); 0 for none."""
+    from forge_spec.draft import EdgeSet
+    from forge_spec.values import Value
+
+    most = 0.0
+    for other in ctx.items.values():
+        edges = other.get("edges")
+        if not isinstance(edges, EdgeSet) or item_id not in (edges.of, edges.where_meets):
+            continue
+        size = other.get("size") or other.get("radius")
+        if isinstance(size, Value):
+            most = max(most, size.made_in("mm"))
+    return most
 
 
 def _clearance(on: Sequence[tuple[Vec, float]], pole: Vec, seam: Vec) -> float:

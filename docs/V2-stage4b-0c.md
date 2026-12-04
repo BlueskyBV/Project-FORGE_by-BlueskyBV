@@ -6188,6 +6188,41 @@ each designed when it is reached:
    apart: a CAN'T).
    Tests: `tests/test_v2_spec_recessrims.py` (new).
 
+74. *A ball made unturned where its turn is how a later item was refused, a
+   nearest point off its face not trusted, and a started body held as made
+   (designed and built 4 December 2026).* The broad fuzz run on (its seeds
+   31200 to 32399) and the sixty-sixth part's (10400 to 11199) found four
+   more. Two slots and a boss on a ball 10.12 mm across, the slots' rims
+   bevelled 0.9 mm: the ball, turned as clear of its seam and poles as what
+   is on it lets it, had its seam through a bevel, and OpenCascade's bevel
+   was invalid every way. What is on a ball or a cone reaches round it on
+   by the largest rounding of its rim or joint (`forge_plan.seams._on`),
+   and a ball its definition turns has a last construction unturned, which
+   the search reaches back to (V2-stage4.md 5.8). An M10 rod, a tube on its
+   other end, failed by the judge's check of which end the tube is on: a
+   point 16.5 mm over the threaded end was read inside, by its nearest point
+   of the part, which OpenCascade found on a thread flank's surface 0.35 mm
+   past the flank's end, beyond the part, its normal pointing back down. A
+   nearest point found inside a face counts only where the face's boundary
+   holds it; otherwise the side is OpenCascade's classifier's, and the
+   distance no less than a sound mesh's and its deviation
+   (`forge_occ.view.BrepView._feet_on_faces`). A rod 15 mm across sunk
+   2.33 mm into an M5 rod's threaded end: the groove there cut into it, and
+   OpenCascade refused the thread; the solver read the sunk rod from its
+   face (its sunk stretch missed, and as far past its far end). A body
+   started off its face, or going on behind it, is read as made, its base
+   so far behind the face (`placement._inside_body`, `_behind`), and the
+   thread in its way is asked about. One OpenCascade refuses every way: a
+   rod 1.79 mm across on the side of a cone 3 mm across there, its joint
+   rounded 0.89 mm (0.4 mm, built): UNABLE when run (a gap:
+   `forge_occ/planned.py:run`, closed with Forge's own geometry,
+   V2-stage4b.md 3.1). Run on (to 11999 and 32999), they found two more,
+   scheduled (V2-gaps.md, 10): a hole through everything, its wall just
+   touching the underside of a post it goes through; a hole on a pocket's
+   floor where a hole through everything has taken the floor away.
+   Tests: `tests/test_v2_plan_ballunturned.py`,
+   `tests/test_v2_occ_threadfeet.py` (new).
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

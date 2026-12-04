@@ -295,6 +295,9 @@ class Chain:
     clearing: str | None = None
     #: The item whose tools are cut by the ball they stand on made as before its seam was turned (5.8), or None.
     unseamed: str | None = None
+    #: While a construction that makes a ball or a dome as OpenCascade makes it, its seam and poles not turned clear of
+    #: what is on it (5.8), is written: the item's id.
+    unturned: str | None = None
     #: While a construction that makes a ball or a dome with its poles on the one round thing on its surface is written
     #: (5.8): the way from its centre to that thing, as its copy's tool is made (upright, where it is moved), by its
     #: copy; None otherwise.

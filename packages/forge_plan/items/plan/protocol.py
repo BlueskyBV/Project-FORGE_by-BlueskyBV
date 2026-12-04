@@ -185,6 +185,11 @@ class PlanKind:
         OpenCascade puts it, comes near what is on it (:meth:`seam_turn`)."""
         return any(self.seam_turn(ctx, item, copy) is not None for copy in ctx.layout.instances.get(item.id, []))
 
+    def unturns(self, ctx: Context, item: Item) -> bool:
+        """Whether its last construction makes it as OpenCascade makes it where its definition turns its seam and
+        poles clear of what is on it (a ball's or a dome's: V2-stage4.md, 5.8)."""
+        return False
+
     def poles_on(self, ctx: Context, item: Item) -> dict[tuple[str, int], Vec]:
         """Where its last construction makes a copy of it, a ball or a dome, with its poles on the one round thing on its
         surface (V2-stage4.md, 5.8): the way from its centre to it, as the copy's tool is made, by the copy; none for

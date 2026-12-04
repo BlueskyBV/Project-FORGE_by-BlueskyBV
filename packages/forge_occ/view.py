@@ -90,7 +90,7 @@ from OCP.GeomAbs import (
     GeomAbs_SurfaceOfExtrusion,
     GeomAbs_Torus,
 )
-from OCP.gp import gp_Dir, gp_Lin, gp_Pnt, gp_Vec
+from OCP.gp import gp_Dir, gp_Lin, gp_Pnt, gp_Pnt2d, gp_Vec
 from OCP.GProp import GProp_GProps
 from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
 from OCP.IntCurveSurface import IntCurveSurface_In, IntCurveSurface_Out
@@ -373,7 +373,7 @@ class BrepView:
         meter = self._meter
         meter.LoadS1(BRepBuilderAPI_MakeVertex(where).Vertex())
         meter.Perform()
-        if not meter.IsDone():
+        if not meter.IsDone() or not self._feet_on_faces(meter):
             return None
         gap = float(meter.Value())
         if gap <= ON:
@@ -468,7 +468,9 @@ class BrepView:
         return out
 
     def _measured(self, points: Array) -> Array:
-        """OpenCascade's distance from each point to the shape."""
+        """OpenCascade's distance from each point to the shape; where a nearest point it found isn't on its face
+        (:meth:`_feet_on_faces`), the distance to a sound mesh of the part, and its measured deviation on, which is no
+        less than the true one (where the part has such a mesh: one with a face that isn't analytic)."""
         out = np.empty(len(points))
         meter = self._meter
         with boundary("measuring distances"):
@@ -482,7 +484,35 @@ class BrepView:
                 if not meter.IsDone():
                     raise RuntimeError("OpenCascade could not measure a distance")
                 out[k] = meter.Value()
+                if not self._feet_on_faces(meter) and self._mesh_for_sides is not None:
+                    mesh, error = self._mesh_for_sides
+                    out[k] = max(out[k], float(mesh.distance(p.reshape(1, 3))[0]) + error)
         return out
+
+    def _feet_on_faces(self, meter: Any) -> bool:
+        """Whether each nearest point OpenCascade's distance found inside a face lies on that face, its parameters in
+        the face's boundary (its classifier: OUT only past :data:`~forge_occ.uvclass.ON`). On a thread's B-spline flank
+        it was seen to give a point of the flank's surface past the face's end, 0.35 mm beyond the part, nearer than
+        the part: a point 16.5 mm over a threaded rod's end was read inside, and failed a part (V2-stage4b-0c.md 3.5,
+        revision 28, step 4's seventy-fourth part)."""
+        for i in range(1, meter.NbSolution() + 1):
+            if meter.SupportTypeShape2(i) != BRepExtrema_IsInFace:
+                continue
+            k = self._face_index.FindIndex(meter.SupportOnShape2(i)) - 1
+            if k < 0:
+                return False
+            u, v = meter.ParOnFaceS2(i)
+            if self._classifier(k).Perform(gp_Pnt2d(u, v)) == TopAbs_OUT:
+                return False
+        return True
+
+    @cached_property
+    def _face_index(self) -> Any:
+        """Each face of the part's place in :attr:`_faces` (from 1), by its shape."""
+        found = TopTools_IndexedMapOfShape()
+        for face in self._faces:
+            found.Add(face)
+        return found
 
     def near(self, points: Array, tolerances: Array) -> NDArray[np.bool_]:
         """Whether each point is within its tolerance of the surface: exactly, with a certificate first.
