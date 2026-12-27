@@ -6,7 +6,7 @@ import math
 
 from forge_numeric import scalar as fs
 
-from forge_spec.draft import Item, PartSpec, Text
+from forge_spec.draft import EdgeSet, Item, PartSpec, Text
 from forge_spec.geometry import EPS
 from forge_spec.items.checks._common import Collect
 from forge_spec.items.checks.protocol import SpecCheckKind
@@ -67,10 +67,40 @@ class Thread(SpecCheckKind):
                       f"a {mm(length):g} mm thread is longer than {target.id} ({mm(room):g} mm)", length, room)  # fmt: skip
             return
         pitch = size[1] if size[1] is not None else TAPPED[size[0]][0]
+        if _rounded_away(spec, item, target, length, room, pitch, at, c):
+            return
         if isinstance(diameter, Value) and isinstance(room, Value):
             whole = mm(room)
             _in_its_way(spec, item, target, mm(diameter) / 2, pitch,
                         (whole - mm(length) if isinstance(length, Value) else 0.0, whole), layout, at, c)
+
+
+def _rounded_away(spec: PartSpec, item: Item, target: Item, length: object, room: object, pitch: float, at: str,
+                  c: Collect) -> bool:  # fmt: skip
+    """A thread its rod's rounded or bevelled end leaves less than a turn of: asked about.
+
+    A thread runs from its rod's +end, and is cut into the end as it was
+    rounded or bevelled (frame.md): past the round, the rod is as wide as
+    the thread. A fuzz's M20 thread 8 mm long on a rod whose end was
+    bevelled 10 mm, to a point, had no rod to be cut into (V2-stage4b-0c.md
+    3.5, revision 28, step 4's seventy-eighth part).
+    """
+    if not isinstance(room, Value):
+        return False
+    long = mm(length) if isinstance(length, Value) else mm(room)
+    for other in spec.items:
+        edges, size = other.get("edges"), other.get("size") or other.get("radius")
+        if not isinstance(edges, EdgeSet) or edges.of != target.id or not isinstance(size, Value):
+            continue
+        if edges.which not in ("top", "both", "all"):
+            continue
+        if long - mm(size) < pitch - EPS:
+            c.problem("question", at + pointer("length"),
+                      f"{other.id} takes {mm(size):g} mm of {target.id} from its end, where {item.id} is {long:g} mm "
+                      "long: less than a turn of it is left to cut. Should the thread be longer, or the end's rounding "
+                      "smaller?", length if isinstance(length, Value) else room, size)  # fmt: skip
+            return True
+    return False
 
 
 #: Round a threaded rod, and along it, where its groove is looked for what else is there.

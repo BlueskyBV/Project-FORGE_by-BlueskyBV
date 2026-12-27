@@ -541,8 +541,14 @@ def round_band(face: RoundSide | RoundBall | RoundCone, reach: float) -> Node:
         outer = Frustum(axis, -reach, face.length + reach, r0 + grow, r1 + grow)
         if max(r0, r1) - grow <= 1e-9:
             return outer
-        return Inter((outer, Complement(Frustum(axis, -reach, face.length + reach, max(r0 - grow, 0.0),
-                                                max(r1 - grow, 0.0)))))  # fmt: skip
+        # The cone ``reach`` in from its side: to its own point where it comes to one before its end (a pointed
+        # cone's), not to the end as a blunter one.
+        low, high, a, b = -reach, face.length + reach, r0 - grow, r1 - grow
+        if b < 0.0:
+            low, high, a, b = low, low + (high - low) * a / (a - b), a, 0.0
+        elif a < 0.0:
+            low, high, a, b = high - (high - low) * b / (b - a), high, 0.0, b
+        return Inter((outer, Complement(Frustum(axis, low, high, a, b))))
     axis = Frame.along(at.origin, at.n)
     return Inter(
         (
@@ -567,7 +573,7 @@ def _rim_band(
         radius = placed.diameters[item.id] / 2
     elif "across_flats" in sizes:
         radius = sizes["across_flats"] / math.sqrt(3.0)  # to its corners
-    elif item.get("ends") is None and len(sizes) == 2:  # a box's corners
+    elif len(sizes) == 2 and _choice(item, "ends") != "round":  # a box's corners
         radius = fs.hypot(*sizes.values()) / 2
     else:
         radius = max(sizes.values()) / 2

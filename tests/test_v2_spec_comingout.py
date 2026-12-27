@@ -87,7 +87,7 @@ CASES: dict[str, tuple[Any, str | None]] = {
     "within a pocket's rounded rim, clear of it": (
         lambda b: [_block(b), _through(b, -2.2), _into_x(b, "pocket", -2.2, 12.0), _rim(b)], None),
     "near a rounded vertical edge": (lambda b: [_block(b), _through(b, 25.5), _edges(b)],
-                                     "h copy 1 coming out on b's +x face is within 1 mm of an edge that e rounds"),
+                                     "h copy 1 on b's -x face is within 1 mm of an edge that e rounds"),
     "further in": (lambda b: [_block(b), _through(b, 20.0), _edges(b)], None),
 }
 

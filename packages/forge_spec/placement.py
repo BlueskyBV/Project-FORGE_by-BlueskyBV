@@ -4241,20 +4241,30 @@ def _check_hidden(spec: PartSpec, layout: Layout, asked: set[str]) -> None:
     its size couldn't be measured: V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-eighth part). Held by points
     within it, on a grid across the box round it, each within one of the others: one copy on another, the two at the
     same place, too, and what is all within one round body its box's corners stand out of. Asked about, with the
-    values that put them there, unless ``asked`` already (by :func:`_check_buried`)."""
+    values that put them there, unless ``asked`` already (by :func:`_check_buried`).
+
+    So too a body at its own place all within the other bodies (a fuzz's cone within a block about the same point,
+    nowhere on the part, its sizes not to be measured: step 4's seventy-eighth part), but where one of those has a cut
+    in it, which may show it."""
     position = {item.id: n for n, item in enumerate(spec.items)}
     standing: dict[tuple[str, int, str], list[tuple[Item, Instance]]] = {}
+    solid: list[tuple[Item, Instance]] = []
     for owner in spec.items:
         if SOLVE[owner.kind].solid and owner.id not in layout.unplaced:
             for inst in layout.instances.get(owner.id, []):
-                if inst.host is not None and inst.lo is not None and inst.hi is not None and inst.local is None:
-                    standing.setdefault(inst.host, []).append((owner, inst))
+                if inst.lo is not None and inst.hi is not None and inst.local is None:
+                    solid.append((owner, inst))
+                    if inst.host is not None:
+                        standing.setdefault(inst.host, []).append((owner, inst))
+    cut_into = {inst.host[0] for item in spec.items if SOLVE[item.kind].cut
+                for inst in layout.instances.get(item.id, []) if inst.host is not None}  # fmt: skip
     asked = set(asked)
-    for there in standing.values():
+    alone = [pair for pair in solid if pair[1].host is None]
+    for there, those in [*((found, found) for found in standing.values()), (solid, alone)]:
         if len(there) < 2:
             continue
         boxes = _Boxes(there)
-        for item, copy in there:
+        for item, copy in those:
             if item.id in asked:
                 continue
             assert copy.lo is not None and copy.hi is not None
@@ -4292,6 +4302,8 @@ def _check_hidden(spec: PartSpec, layout: Layout, asked: set[str]) -> None:
                 # Named by what holds it, not by all standing there (a dome's arc of six copies 90 degrees apart, its
                 # first on its fifth, a tab beside them); a copy on another copy (two, at the same place), too.
                 holders = {name for name, _ in held}
+                if copy.host is None and holders & cut_into:
+                    continue
                 whom = " and ".join([*(["its other copies"] if item.id in holders else []),
                                      *sorted(holders - {item.id})])  # fmt: skip
                 if len(held) == 1:  # one other: a round one its box's corners stand out of, or a copy on it
@@ -4301,7 +4313,14 @@ def _check_hidden(spec: PartSpec, layout: Layout, asked: set[str]) -> None:
                 else:
                     whom, lost = f"{whom}, standing there too", "it would be lost in them"
                 values = [*_item_values(item, *_outline_fields(item)), *_place_values(item)]
-                assert copy.host is not None
+                if copy.host is None:
+                    at_place = " and ".join(sorted(holders))
+                    layout.problem("question", pointer("items", position[item.id]),
+                                   f"{item.id} lies all within {at_place}: it would be lost in "
+                                   f"{'it' if len(holders) == 1 else 'them'}, its own surface nowhere on the part. "
+                                   "Should it be bigger, stand elsewhere, or be left out?", values)  # fmt: skip
+                    asked.add(item.id)
+                    continue
                 layout.problem("question", pointer("items", position[item.id]),
                                f"{item.id} copy {copy.index + 1} stands on {copy.host[0]} copy {copy.host[1] + 1}'s "
                                f"{copy.host[2]} face all within {whom}: {lost}, its own surface nowhere on the part. "
@@ -5482,6 +5501,7 @@ def _check_letters_held(spec: PartSpec, layout: Layout, position: Mapping[str, i
     stands on nothing (a fuzz's QA embossed over a hole 13 mm across, built in three pieces, and held by the judge
     alone: V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth part). Asked about, as anything standing over a
     mouth is (:func:`_check_over_openings`, which leaves letters out: their box isn't their shape)."""
+    from .items.checks._common import coming_out
     from .items.solve.text import letter_pieces
 
     for item in spec.items:
@@ -5491,19 +5511,25 @@ def _check_letters_held(spec: PartSpec, layout: Layout, position: Mapping[str, i
         for inst in layout.instances.get(item.id, []):
             face = layout.faces.get(inst.host[:2], {}).get(inst.host[2]) if inst.host is not None else None
             found = layout.footprints.get(inst.host) if inst.host is not None else None
-            if not isinstance(face, FlatFace) or found is None or not found.cuts:
+            if not isinstance(face, FlatFace) or inst.host is None:
+                continue
+            mouths = [(cut.item, cut.index, "the mouth of", lambda p, cut=cut: _in_print(cut, p))
+                      for cut in (found.cuts if found is not None else ())]  # fmt: skip
+            ends = [(other.id, cut.index, "where it comes out,", lambda p, shapes=shapes: any(shape_holds(s, p) for s in shapes))
+                    for other, cut, shapes in coming_out(spec, face, inst.host, layout)]  # fmt: skip
+            if not mouths and not ends:
                 continue
             upright, at = face.upright(), (inst.local or inst).origin
             for letter, points in letter_pieces(item, upright, upright.frame.on(at)):
-                over = next((cut for cut in found.cuts if all(_in_print(cut, p) for p in points)), None)
+                over = next((o for o in [*mouths, *ends] if all(o[3](p) for p in points)), None)
                 if over is None:
                     continue
-                owner = layout.items[over.item]
+                owner = layout.items[over[0]]
                 values = [*_item_values(item, *_outline_fields(item)), *_place_values(item),
                           *_item_values(owner, *_outline_fields(owner)), *_place_values(owner)]  # fmt: skip
                 layout.problem("question", pointer("items", position[item.id]),
-                               f"{item.id}'s {letter!r} stands wholly over the mouth of {over.item} copy "
-                               f"{over.index + 1}: nothing would hold it up", values)  # fmt: skip
+                               f"{item.id}'s {letter!r} stands wholly over {over[2]} {over[0]} copy "
+                               f"{over[1] + 1}: nothing would hold it up", values)  # fmt: skip
                 break
 
 
@@ -5760,7 +5786,9 @@ def _out_of_face(item: Item, made: list[Instance], layout: Layout, at: str) -> l
         if not isinstance(second, Through) and not _comes_out_of(item, copy, face, out, layout, here,
                                                                  nothing=second is not None):  # fmt: skip
             return []
-        found.append(replace(copy, out=out))
+        # Moved with what it is on, as it stands with that upright too: what its tool is made as.
+        local = replace(copy.local, out=out) if copy.local is not None else None
+        found.append(replace(copy, out=out, local=local))
     return found
 
 

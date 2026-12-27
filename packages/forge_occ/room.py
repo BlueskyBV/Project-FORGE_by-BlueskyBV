@@ -1,0 +1,318 @@
+"""Whether a rounding (a bevel) OpenCascade refused has room: the part it is made on, measured round the edges it takes.
+
+A round of radius ``r`` along an edge ends on each face beside it where the
+ball rolling along the edge touches it, ``r / tan(φ / 2)`` in from the edge
+where the faces meet at ``φ``; a bevel ends its size in on each. Where the
+face has an edge of its own nearer than that (a hole's mouth, the foot of
+something standing there, the face's far side), the definitions' rounding
+has nothing to end on there: no kernel makes it, and what one made instead
+would not be what was asked. The spec's checks ask about most such places
+before anything is built (:func:`~forge_spec.items.checks._common.reached_into`
+and the like), each from what it knows of two items; a part drawn wildly
+enough gets past them, where a third item, or a corner two of them make, is
+in the way. The ending is then the spec's (a CAN'T, with what is in the way
+and what would fit), as a part that comes apart is
+(:mod:`forge_occ.apart`), and not Forge's.
+
+Measured on the exact part the refused step was given, never guessed: each
+edge rounded, at :data:`_ALONG` places along it, how far in the round
+reaches on the face either side, and how near the face's other edges come
+to it there. Where everything is far enough, nothing is said, and the
+refusal stands as OpenCascade's.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+from forge_numeric import scalar as fs
+from forge_numeric import vector as fv
+from numpy.typing import NDArray
+from OCP.BRep import BRep_Tool
+from OCP.BRepAdaptor import (
+    BRepAdaptor_Curve,
+    BRepAdaptor_Curve2d,
+    BRepAdaptor_Surface,
+)
+from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
+from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+from OCP.BRepLProp import BRepLProp_SLProps
+from OCP.collections import (
+    IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher as TopTools_IndexedDataMapOfShapeListOfShape,
+)
+from OCP.gp import gp_Pnt, gp_Vec
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_REVERSED
+from OCP.TopExp import TopExp
+from OCP.TopoDS import TopoDS
+
+from .backend import OccBackend
+from .errors import OccError
+from .occt import edges, plane_of, vertices
+from .refs import resolve_reference
+
+__all__ = ["NoRoom", "no_room"]
+
+Array = NDArray[np.float64]
+
+#: Pieces each edge rounded is measured in: straight between them, a circle 50 mm in radius is 0.001 mm out.
+_PIECES = 512
+#: Places along each other edge of a face how near it comes is measured at.
+_ASKED = 129
+#: How little of a face left beside a round is as good as none (mm): what the spec's checks leave (``SLIVER``).
+_LEFT = 0.01
+
+
+@dataclass(frozen=True)
+class NoRoom:
+    """A rounding with no room: the item, what it rounds (its faces' item), how far it reaches there (``reach`` mm),
+    whose edge is in the way (None: its own faces' far side), how near (``near`` mm), and the largest size that fits
+    there, or None."""
+
+    item: str
+    bevel: bool
+    size: float
+    of: str | None
+    by: str | None
+    reach: float
+    near: float
+    fits: float | None
+
+    def message(self) -> str:
+        """The CAN'T, in the person's terms."""
+        does = "bevel" if self.bevel else "round"
+        where = f"on a face of {self.of}" if self.of else "on a face beside its edge"
+        what = f"{self.by} meets that face" if self.by and self.by != self.of else "that face ends"
+        fits = f"; less than {self.fits:.3g} mm fits there" if self.fits is not None and self.fits > 0.01 else ""
+        return (f"{self.item} has no room: its {self.size:g} mm {does} would reach {self.reach:.3g} mm in {where}, and "
+                f"{what} {self.near:.3g} mm from the edge it {does}s{fits}")  # fmt: skip
+
+
+def no_room(planned: Any, built: Any, *, backend: Any = None) -> NoRoom | None:
+    """Why a refused rounding has no room (see the module), its tightest place: ``planned`` the plan, ``built`` what
+    building it came to (a :class:`~forge_occ.planned.PlannedBuild` with a gap); None where every way it was refused
+    isn't a rounding's, or it has room everywhere, or that can't be told.
+
+    One with no gap, built but held by its judge: the first of its
+    roundings with no room, where one has none: made anyway, what it made
+    isn't the definitions' (a fuzz's rod's end bevelled up to a ball's
+    joint, rounded there before it: V2-stage4b-0c.md 3.5, revision 28, step
+    4's seventy-eighth part)."""
+    gap = built.gap
+    written = planned.written(built.choice)
+    products: dict[str, Any] = {}
+    refused = None
+    try:
+        (backend or OccBackend()).build(written.document, "part", kept=products)
+    except OccError as error:
+        refused = str(error.detail.get("step", ""))
+        owner = written.owners.get(refused)
+        if gap is None or owner is None or planned.planned(owner).item != gap.item:
+            return None
+    else:
+        if gap is not None:
+            return None
+    items = {key: planned.planned(k).item for key, k in written.owners.items()}
+    for step in written.document.steps("part"):
+        if step.op not in ("fillet", "chamfer") or (refused is not None and step.id != refused):
+            continue
+        bevel = step.op == "chamfer"
+        size = _size(step, "distance" if bevel else "radius")
+        if size is None or step.id not in items or not all(i in products for i in step.inputs):
+            continue
+        part = products[step.inputs[0]]
+        try:
+            chosen = resolve_reference(part, step.references["edges"], tangent=True).edges
+        except OccError:
+            continue
+        found = _tightest(part, chosen, size, bevel, items[step.id], items)
+        if found is not None:
+            return found
+    return None
+
+
+def _size(step: Any, name: str) -> float | None:
+    """A step's length, where it is written as one (a plan's are)."""
+    quantity = getattr(step.params.get(name), "quantity", None)
+    return None if quantity is None else float(quantity.value_in("mm"))
+
+
+@dataclass(frozen=True, eq=False)
+class _Taken:
+    """An edge rounded, on one of its two faces: its line in straight pieces, how far into the face the round reaches at
+    each corner of it (mm), the way into the face there, and whether it closes on itself."""
+
+    edge: Any
+    face: Any
+    line: Array
+    reach: Array
+    into: Array
+    closed: bool
+
+    def from_(self, points: Array) -> tuple[Array, Array, NDArray[np.bool_]]:
+        """How far each point is from the line, the reach where it is nearest, and whether that is on it (not past an
+        end of it)."""
+        a, b = self.line[:-1], self.line[1:]
+        ab = b - a
+        long = np.maximum(fv.dot(ab, ab), 1e-300)
+        far, reach, on = [], [], []
+        for p in points:
+            t = np.clip(fv.dot(p - a, ab) / long, 0.0, 1.0)
+            d = a + t[:, None] * ab - p
+            square = fv.dot(d, d)
+            i = int(np.argmin(square))
+            far.append(math.sqrt(float(square[i])))
+            reach.append(float(self.reach[i] + t[i] * (self.reach[i + 1] - self.reach[i])))
+            past = (i == 0 and t[i] <= 0.0) or (i == len(t) - 1 and t[i] >= 1.0)
+            on.append(self.closed or not past)
+        return np.array(far), np.array(reach), np.array(on, dtype=bool)
+
+    def meets(self, other: Any) -> bool:
+        return any(v.IsSame(w) for v in vertices(self.edge) for w in vertices(other))
+
+
+def _tightest(part: Any, chosen: Sequence[Any], size: float, bevel: bool, item: str,
+              items: Mapping[str, str]) -> NoRoom | None:  # fmt: skip
+    """The place a rounding of ``chosen`` has least room for its size, where it has none."""
+    beside = TopTools_IndexedDataMapOfShapeListOfShape()
+    TopExp.MapShapesAndAncestors_s(part.shape, TopAbs_EDGE, TopAbs_FACE, beside)
+    taken = [t for edge in chosen for t in _taken(edge, beside, size, bevel)]
+    found: list[NoRoom] = []
+
+    def say(t: _Taken, by: Any, near: float, reach: float, fits: float) -> None:
+        of = _item_of(part, t.face, items)
+        found.append(NoRoom(item, bevel, size, of, None if by is None else _item_across(part, by, t.face, beside, items),
+                            reach, near, max(fits, 0.0)))  # fmt: skip
+
+    for t in taken:
+        mine = [o for o in taken if o.face.IsSame(t.face)]
+        for other in edges(t.face):
+            if BRep_Tool.Degenerated_s(TopoDS.Edge(other)) or other.IsSame(t.edge):
+                continue
+            too = next((o for o in mine if o.edge.IsSame(other)), None)
+            if t.meets(other) and (too is not None or not _another(part, other, t, beside, items)):
+                continue  # a corner of the face: the rounds, or the round and the face beside, meet there
+            points = _points(other)
+            far, reach, on = t.from_(points)
+            theirs = np.zeros(len(far)) if too is None else too.reach[
+                np.arange(len(far)) * (len(too.reach) - 1) // (len(far) - 1)]  # fmt: skip
+            if t.meets(other):  # what cuts the edge itself: where they part from each other
+                on &= far > 0.25 * reach
+            short = np.where(on, (far - _LEFT) / np.maximum(reach + theirs, 1e-300), math.inf)
+            i = int(np.argmin(short))
+            if short[i] < 1.0:
+                say(t, other, float(far[i]), float(reach[i]), float(short[i]) * size)
+        # Its own far side: a round end narrower than the round all round it.
+        if t.closed and plane_of(t.face) is not None:
+            inner = t.line + t.into * t.reach[:, None]
+            back, reach, _ = t.from_(inner)
+            short = back / np.maximum(reach, 1e-300)
+            i = int(np.argmin(short))
+            if short[i] < 1.0 - 1e-3:
+                across = float(back[i] + reach[i])
+                say(t, None, across, float(reach[i]), size * (across / 2 - _LEFT) / float(reach[i]))
+    return min(found, key=lambda n: n.fits if n.fits is not None else math.inf) if found else None
+
+
+def _another(part: Any, other: Any, t: _Taken, beside: Any, items: Mapping[str, str]) -> bool:
+    """Whether an edge of a face is another item's (a hole's mouth that cuts the edge rounded): not the face's own
+    item's, nor that of the face past the edge rounded."""
+    by = _item_across(part, other, t.face, beside, items)
+    return by is not None and by not in (
+        _item_of(part, t.face, items), _item_across(part, t.edge, t.face, beside, items))  # fmt: skip
+
+
+def _taken(edge: Any, beside: Any, size: float, bevel: bool) -> list[_Taken]:
+    """An edge rounded, on each of its two faces; none where it isn't between two."""
+    k = beside.FindIndex(edge)
+    edge = TopoDS.Edge(edge)
+    if k < 1 or BRep_Tool.Degenerated_s(edge):
+        return []
+    found: list[Any] = []
+    for face in beside.FindFromIndex(k):
+        if not any(face.IsSame(f) for f in found):
+            found.append(TopoDS.Face(face))
+    if len(found) != 2:
+        return []
+    curve = BRepAdaptor_Curve(edge)
+    t0, t1 = curve.FirstParameter(), curve.LastParameter()
+    pcurves = [BRepAdaptor_Curve2d(edge, f) for f in found]
+    surfaces = [BRepAdaptor_Surface(f) for f in found]
+    line, ways, normals = [], [], []
+    for i in range(_PIECES + 1):
+        t = t0 + (t1 - t0) * i / _PIECES
+        p, d = gp_Pnt(), gp_Vec()
+        curve.D1(t, p, d)
+        if not d.Magnitude() > 0.0:
+            continue
+        pair: list[Array] = []
+        for face, pcurve, surface in zip(found, pcurves, surfaces, strict=True):
+            uv = pcurve.Value(t)
+            local = BRepLProp_SLProps(surface, uv.X(), uv.Y(), 1, 1e-9)
+            if not local.IsNormalDefined():
+                break
+            n = local.Normal()
+            normal = np.array([n.X(), n.Y(), n.Z()])
+            pair.append(-normal if face.Orientation() == TopAbs_REVERSED else normal)
+        if len(pair) != 2:
+            continue
+        line.append((p.X(), p.Y(), p.Z()))
+        ways.append(np.array([d.X(), d.Y(), d.Z()]) / d.Magnitude())
+        normals.append(pair)
+    if len(line) < 3:
+        return []
+    at, way = np.array(line), np.array(ways)
+    # The faces turn by ω from one to the other: the ball of a round touches each r·tan(ω / 2) in from the edge.
+    turn = [fs.acos(min(max(float(fv.dot(a, b)), -1.0), 1.0)) for a, b in normals]
+    reach = np.array([size if bevel else size * fs.tan(min(w, math.pi - 1e-3) / 2) for w in turn])
+    ends = at[0] - at[-1]
+    closed = float(fv.dot(ends, ends)) < 1e-12
+    out = []
+    for j, face in enumerate(found):
+        into = np.asarray(np.cross(np.array([n[j] for n in normals]), way), dtype=np.float64)
+        into = into * _inward(face, at, into)
+        out.append(_Taken(edge, face, at, reach, into, closed))
+    return out
+
+
+def _inward(face: Any, at: Array, into: Array) -> float:
+    """1 where ``into`` points into the face at the edge's middle, -1 where out of it."""
+    i = len(at) // 3
+    step = 1e-3
+    gaps = []
+    for sign in (1.0, -1.0):
+        q = at[i] + sign * step * into[i]
+        meter = BRepExtrema_DistShapeShape(BRepBuilderAPI_MakeVertex(gp_Pnt(*(float(c) for c in q))).Vertex(), face)
+        gaps.append(float(meter.Value()) if meter.IsDone() else math.inf)
+    return 1.0 if gaps[0] <= gaps[1] else -1.0
+
+
+def _faces_of(edge: Any, beside: Any) -> list[Any]:
+    k = beside.FindIndex(edge)
+    return [] if k < 1 else list(beside.FindFromIndex(k))
+
+
+def _points(edge: Any) -> Array:
+    curve = BRepAdaptor_Curve(TopoDS.Edge(edge))
+    t0, t1 = curve.FirstParameter(), curve.LastParameter()
+    found = [curve.Value(t0 + (t1 - t0) * i / (_ASKED - 1)) for i in range(_ASKED)]
+    return np.array([[p.X(), p.Y(), p.Z()] for p in found])
+
+
+def _item_of(part: Any, face: Any, items: Mapping[str, str]) -> str | None:
+    try:
+        held = part.names.of(face)
+    except KeyError:
+        return None
+    return next((items[n.step] for n in held if n.step in items), None)
+
+
+def _item_across(part: Any, edge: Any, face: Any, beside: Any, items: Mapping[str, str]) -> str | None:
+    """The item whose face meets ``face`` along ``edge``."""
+    for other in _faces_of(edge, beside):
+        if not TopoDS.Face(other).IsSame(face):
+            return _item_of(part, TopoDS.Face(other), items)
+    return None

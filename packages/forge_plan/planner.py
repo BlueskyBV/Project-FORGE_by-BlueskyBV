@@ -10,7 +10,7 @@ spec and the choice.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -26,7 +26,7 @@ from forge_spec.values import Value
 from .edges import edge_reference
 from .errors import GapError, PlanError
 from .items.plan import PLAN
-from .items.plan._tools import turned_on
+from .items.plan._tools import turn_of, turned_on
 from .letters import letters_step
 from .moved import moved_tools
 from .regions import (
@@ -45,7 +45,19 @@ from .tools import (
     Context,
     early_applies,
 )
-from .write import Box, Chain, Done, Early, Vec, direction, length, num, point, unit
+from .write import (
+    Box,
+    Chain,
+    Done,
+    Early,
+    Vec,
+    direction,
+    length,
+    num,
+    point,
+    turned_ring,
+    unit,
+)
 
 __all__ = [
     "Construction",
@@ -665,6 +677,12 @@ def _regions(ctx: Context, item: Item, part: str | None) -> Construction | None:
             pairs.append((copy, None))
     if not pairs:
         return None
+    turn = turn_of(target)
+    if (turn is not None and min(abs(turn[0]), abs(turn[1])) > 0.0) or any(copy.frame is not None for copy, _ in pairs):
+        # Turned in its face's plane (but by quarter turns), or moved with what it is on: its edges aren't those of the
+        # box round it, which its regions run along (a fuzz's rib turned 45 degrees, its edges rounded so, and held by
+        # the judge: V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth part).
+        return None
     which = edges.which
     owner = target
 
@@ -749,18 +767,7 @@ def _turned_bevel(ctx: Context, item: Item, part: str | None) -> Construction | 
         tools = []
         for (copy, rings), points, ring in ((s, points, k) for s in sections for k, points in enumerate(s[1])):
             key = f"{chain.planning}.{copy.index}" + (f".{ring}" if len(rings) > 1 else "")
-            plane = chain.datum(f"{key}.plane", "z", 0.0, item=item.id)
-            outline = chain.profile(f"{key}.outline", "profile_outline", plane,
-                                    {"points": {"points": [[num(a), num(b)] for a, b in (*points, points[0])], "unit": "mm"}},
-                                    item=item.id)  # fmt: skip
-            axis = chain.axis(f"{key}.axis", copy.origin, copy.normal, item=item.id)
-            tools.append(chain.revolve(f"{key}.ring", outline, axis, item=item.id))
-            far = max(a for a, _ in points)
-            low, high = min(b for _, b in points), max(b for _, b in points)
-            o, n = copy.origin, copy.normal
-            ends = [tuple(o[i] + h * n[i] for i in range(3)) for h in (low, high)]
-            chain.note(Box(tuple(min(e[i] for e in ends) - far for i in range(3)),  # type: ignore[arg-type]
-                           tuple(max(e[i] for e in ends) + far for i in range(3)), item.id, -1))  # type: ignore[arg-type]
+            tools.append(turned_ring(chain, key, copy, points, item.id))
         (chain.join if joint else chain.take)(chain.planning, tools, item=item.id)
         if not joint and part == "before":
             for copy, _ in sections:
@@ -771,8 +778,9 @@ def _turned_bevel(ctx: Context, item: Item, part: str | None) -> Construction | 
 
 def _turned_rim(ctx: Context, item: Item, part: str | None) -> Construction | None:
     """A rounding (a bevel) of a turned outline's end's rims made as its section turned round its axis and taken from the
-    part (5.12); None where not offered: its side straight there (4.7's is what the definitions say), or moved with
-    what it stands on, or something else where the ring runs (the kind's ``rim_sections``)."""
+    part (5.12); None where not offered: its side straight there (4.7's is what the definitions say), or
+    leaning, or something else where the ring runs (the kind's ``rim_sections``). One moved with what it stands on is
+    turned about its own axis there."""
     edges = item.get("edges")
     bevel = PLAN[item.kind].bevel
     value = item.get("size" if bevel else "radius")
@@ -784,7 +792,7 @@ def _turned_rim(ctx: Context, item: Item, part: str | None) -> Construction | No
         return None
     sections = []
     for copy in copies:
-        if copy.direction is not None or copy.frame is not None or copy.local is not None:
+        if copy.direction is not None:
             return None
         found = PLAN[target.kind].rim_sections(ctx, target, copy, edges.which, value.made_in("mm"), bevel)
         if found is None:
@@ -794,21 +802,53 @@ def _turned_rim(ctx: Context, item: Item, part: str | None) -> Construction | No
     def write(chain: Chain) -> None:
         tools = []
         for copy, ring, points in sections:
-            key = f"{chain.planning}.{copy.index}.{ring}"
-            plane = chain.datum(f"{key}.plane", "z", 0.0, item=item.id)
-            outline = chain.profile(f"{key}.outline", "profile_outline", plane,
-                                    {"points": {"points": [[num(x) for x in p] for p in points], "unit": "mm"}},
-                                    item=item.id)  # fmt: skip
-            axis = chain.axis(f"{key}.axis", copy.origin, copy.normal, item=item.id)
-            tools.append(chain.revolve(f"{key}.ring", outline, axis, item=item.id))
-            far = max(p[0] for p in points)
-            o, n = copy.origin, copy.normal
-            ends = [tuple(o[i] + h * n[i] for i in range(3)) for h in (min(p[1] for p in points), max(p[1] for p in points))]
-            chain.note(Box(tuple(min(e[i] for e in ends) - far for i in range(3)),  # type: ignore[arg-type]
-                           tuple(max(e[i] for e in ends) + far for i in range(3)), item.id, -1))  # type: ignore[arg-type]
+            tools.append(turned_ring(chain, f"{chain.planning}.{copy.index}.{ring}", copy, points, item.id))
         chain.take(chain.planning, tools, item=item.id)
 
     return Construction("turned", "5.12", write)
+
+
+def _turned_early(ctx: Context, item: Item, part: str | None) -> Construction | None:
+    """A bevel of a dome's rim, or a rounding of a turned outline's, made as its section turned round its axis, as
+    :func:`_turned_bevel`'s and :func:`_turned_rim`'s, but taken from the body's own tool before anything is joined to
+    it or cut from it (5.9, 5.12): where another body lies over some of the rim, the round runs up to it, as the
+    definitions say of an edge that ends there, and no ring runs into it. A fuzz's dome with a block beside it, over a
+    third of its rim, the rim bevelled by OpenCascade with its leg round the ball a chord (V2-stage4b-0c.md 3.5,
+    revision 28, step 4's seventy-eighth part)."""
+    edges, bevel = item.get("edges"), PLAN[item.kind].bevel
+    value = item.get("size" if bevel else "radius")
+    if (not isinstance(edges, EdgeSet) or edges.which == "joint" or not isinstance(value, Value) or part is not None
+            or edges.of in ctx.layout.shells):  # fmt: skip
+        return None
+    size = value.made_in("mm")
+    target = ctx.items.get(edges.of)
+    copies = ctx.layout.instances.get(edges.of, [])
+    if target is None or not copies:
+        return None
+    rings: set[tuple[tuple[tuple[float, ...], ...], ...]] = set()
+    for copy in copies:
+        if copy.host is not None or copy.direction is not None or copy.frame is not None or copy.local is not None:
+            return None
+        entry = PLAN[target.kind]
+        found: Sequence[Sequence[Sequence[float]]] | None = (
+            entry.bevel_section(ctx, target, copy, size, False, clear=False) if bevel else None)  # fmt: skip
+        found = found or entry.rim_sections(ctx, target, copy, edges.which, size, bevel, clear=False)
+        if found is None:
+            return None
+        rings.add(tuple(tuple(tuple(p) for p in points) for points in found))
+    if len(rings) != 1:
+        return None
+
+    def prepare(chain: Chain) -> None:
+        chain.early.setdefault(target.id, []).append(Early(item.id, edges.which, bevel, size, next(iter(rings))))
+
+    def write(chain: Chain) -> None:
+        for copy in copies:
+            if (item.id, copy.index) not in chain.made_early:
+                raise PlanError(f"its bevel of {target.id}#{copy.index} wasn't made early", item=item.id)
+            chain.note(next(b for b in chain.added if (b.item, b.copy) == (target.id, copy.index)))
+
+    return Construction("turned early", "5.9", write, prepare=prepare)
 
 
 def _end(item: Item) -> str | None:
@@ -862,7 +902,8 @@ def _constructions(
     if entry.made_into_tools:
         return _item_constructions(ctx, item)
     if entry.rounding:
-        turned = _turned_bevel(ctx, item, part) or _turned_rim(ctx, item, part)
+        turned = (_turned_bevel(ctx, item, part) or _turned_rim(ctx, item, part)
+                  or _turned_early(ctx, item, part))  # fmt: skip
         others = (_early(ctx, item, part), _regions(ctx, item, part), _in_two(ctx, item, part))
         return (*([turned] if turned is not None else []), _rounding(ctx, item, part),
                 *(c for c in others if c is not None))  # fmt: skip
@@ -931,7 +972,9 @@ def _plan(
             candidate = PlannedItem(
                 key, item_id, item.kind, _constructions(ctx, item, part)
             )
-            candidate.constructions[0].write(trial)
+            # One made early asks it of its body before that is written: tried here, the next, made after it, stands
+            # for it.
+            next(c for c in candidate.constructions if c.prepare is None).write(trial)
         except GapError as why:
             skipped[item_id] = why.message
             continue

@@ -10,8 +10,9 @@ on). Nothing knows beforehand whether such a draft can be made, so what is
 held is Forge's promise itself (docs/V2-plan.md, 1.1): every draft either
 
 - is **said**: a fault, a question, a CAN'T or an UNABLE, before it is
-  built (its judge's CAN'T among them, and a part's that comes apart, once
-  built, :mod:`forge_occ.apart`); or
+  built (its judge's CAN'T among them; and, once a build is refused, a part's
+  that comes apart, :mod:`forge_occ.apart`, and a rounding's that has no room,
+  :mod:`forge_occ.room`); or
 - is **passed**: built, and held by nothing of its spec's own judge
   (:class:`forge_checks.judge.Judge`).
 
@@ -800,10 +801,12 @@ def ends(items: Sequence[dict[str, Any]], *, files: bool = False, judged: bool =
     from forge_checks.judge import Judge
     from forge_checks.oracle import CannotMakeError
     from forge_checks.view import ViewProxy
+    from forge_cli.again import judged_again
     from forge_cli.spec import with_asked, with_unresolved
     from forge_occ.apart import comes_apart
     from forge_occ.planned import build_plan
     from forge_occ.resolve import resolve_draft
+    from forge_occ.room import no_room
     from forge_occ.view import BrepView
     from forge_plan import plan
     from forge_spec.checks import check_draft
@@ -850,6 +853,11 @@ def ends(items: Sequence[dict[str, Any]], *, files: bool = False, judged: bool =
         if apart is not None:
             out["outcome"], out["said"], out["why"] = "said", ["apart"], [apart.message()]
             return out
+        cramped = no_room(planned, built)
+        timed("room")
+        if cramped is not None:
+            out["outcome"], out["said"], out["why"] = "said", ["room"], [cramped.message()]
+            return out
         out["outcome"] = "refused"
         out["why"] = [f"{built.gap.item}: {built.gap.reason}" if built.gap else "no part",
                       *(f"{r.item}: {r.construction}: {str(r.error.get('message', ''))[:200]}"
@@ -857,6 +865,16 @@ def ends(items: Sequence[dict[str, Any]], *, files: bool = False, judged: bool =
         return out
     judgement = judge.view(ViewProxy(BrepView(built.result.shape)), "B-rep", PROBE_SEED)
     timed("judge B-rep")
+    # OpenCascade misread a step, or STEP doesn't hold it (asked of those whose files are): built other ways, as forge
+    # build does.
+    built, judgement, tried = judged_again(planned, built, judge, judgement, PROBE_SEED, carried=files)
+    if tried:
+        out["again"], out["made_by"] = tried, dict(built.made_by)
+    timed("again")
+    cramped = None if judgement.passed else no_room(planned, built)
+    if cramped is not None:
+        out["outcome"], out["said"], out["why"] = "said", ["room"], [cramped.message()]
+        return out
     held = exit4._held(judgement)
     if held:
         out["outcome"], out["why"] = "held", held[:6]
@@ -864,7 +882,7 @@ def ends(items: Sequence[dict[str, Any]], *, files: bool = False, judged: bool =
     out["outcome"] = "passed"
     if files:
         record: dict[str, Any] = {}
-        exit4._views(None, planned, built, judge, record)
+        exit4._views(None, planned, built, judge, record, judgement)
         timed("files")
         out["views"] = record["views"]
         if not record["views"]["passed"]:

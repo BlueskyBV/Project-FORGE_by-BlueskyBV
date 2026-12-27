@@ -55,6 +55,12 @@ class Open:
     radius: float
 
 
+#: How closely (mm) where a line meets an exact surface is worked out.
+_WORKED = 1e-6
+#: The most an exact part's surface strays (mm): what is left within that at a cut's far end is no wall of it.
+_EXACT = 1e-4
+
+
 def measure(
     target: size.Between | Position | Open,
     nominal: float,
@@ -96,7 +102,9 @@ def _open(target: Open, probe: Probe) -> Measurement:
     else:
         return Measurement(None, 0, "every line along the cut grazed an edge", missing=False,
                            verdict=Verdict.INCONCLUSIVE)  # fmt: skip
-    if math.isinf(first) or first > target.span:
+    # Met right where the material ends (what stands on the far side, a letter's stroke over where it comes out), but
+    # for what the exact part is held to and a line's meeting it is worked out to: air through all of it.
+    if math.isinf(first) or first > target.span or (d <= _EXACT and first > target.span - d - _WORKED):
         return Measurement(None, 5, f"air from the mouth through all {target.span:g} mm of material",
                            verdict=Verdict.PASS)  # fmt: skip
     if first < target.span - d:

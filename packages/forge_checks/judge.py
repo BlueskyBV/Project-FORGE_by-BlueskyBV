@@ -157,6 +157,9 @@ class ViewJudgement:
     items: Mapping[str, str] = field(repr=False)
     #: The brief's limits on the whole part (schema 1.11; :mod:`.limits`), each judged on this view.
     limits: tuple[Evidence, ...] = ()
+    #: The checks this view (a mesh file) is too coarse to tell, told by the exact part, by the check's id: why
+    #: (V2-stage4.md, 9.4). They hold nothing here, and are listed as not cross-checked.
+    told: Mapping[str, str] = field(default_factory=dict)
 
     @property
     def held(self) -> tuple[Finding, ...]:
@@ -166,7 +169,7 @@ class ViewJudgement:
             for why in self.admitted
         ]
         found += [Finding(self.name, "check", self.items.get(e.check), e.check, e.verdict, e.reason)
-                  for e in self.evidence if e.verdict is not Verdict.PASS]  # fmt: skip
+                  for e in self.evidence if e.verdict is not Verdict.PASS and e.check not in self.told]  # fmt: skip
         if self.accounting.verdict is not Verdict.PASS:
             first = (self.accounting.misses or self.accounting.unsure)[:1]
             why = (f"{first[0].side} point at ({', '.join(f'{c:.4g}' for c in first[0].point)}): {first[0].why}"
@@ -204,13 +207,15 @@ class ViewJudgement:
     @property
     def not_cross_checked(self) -> tuple[str, ...]:
         """What the detectors don't count on this view: changes no ending, and is listed."""
-        return tuple(self.topology.unchecked) + tuple(
-            f"{item}: no fresh probes ({why})" for item, why in self.no_probes
+        return (
+            tuple(self.topology.unchecked)
+            + tuple(f"{item}: no fresh probes ({why})" for item, why in self.no_probes)
+            + tuple(f"{self.name}: {check}: {why}" for check, why in self.told.items())
         )
 
     def item_held(self, item: str) -> bool:
         """Whether everything of an item held on this view: its checks run here, and its fresh probes."""
-        mine = [e for e in self.evidence if self.items.get(e.check) == item]
+        mine = [e for e in self.evidence if self.items.get(e.check) == item and e.check not in self.told]
         mine += [e for e in self.probes if e.check.split("/")[0] == item]
         return all(e.verdict is Verdict.PASS for e in mine)
 
@@ -221,6 +226,7 @@ class ViewJudgement:
             "view": self.name, "source": self.source, "admitted": list(self.admitted),
             "checks": [evidence_dict(e) for e in self.evidence],
             "not_applicable": list(self.not_applicable),
+            "told_by_the_exact_part": dict(self.told),
             "face_accounting": {
                 "verdict": a.verdict.value, "radius": a.radius, "finest": a.finest, "tolerance": list(a.tolerance),
                 "built": _tally(a.built), "spec": _tally(a.spec),

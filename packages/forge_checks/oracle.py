@@ -1197,6 +1197,8 @@ def _edge_chains(
         return chains, False, [], whole, single
     found, single = entry.rim_chains(target, base, which, pairs, making, moved_node(whole, motion.inverse()), hollow)
     moved = {id(chain): moved_chain(chain, motion) for chain in found}
+    if copy.lean is not None:  # its long edges run down to the face it leans on, aslant
+        moved = {k: replace(chain, foot=(copy.point, copy.direction)) for k, chain in moved.items()}
     return [moved[id(c)] for c in found], False, [], whole, [(moved[id(c)], faces) for c, faces in single]
 
 

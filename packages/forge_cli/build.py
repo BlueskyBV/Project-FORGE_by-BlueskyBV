@@ -34,7 +34,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from forge_numeric import vector as fv
+from forge_cli.again import judged_again
+from forge_cli.meshes import Meshes, export_tolerance
 
 __all__ = [
     "ENDINGS",
@@ -73,10 +74,6 @@ ENDINGS = {
 RELEASED = frozenset({"VERIFIED", "VERIFIED EXCEPT", "BUILT TO DRAFT"})
 #: The files a build can ship, in the order they are made.
 FORMATS = ("step", "stl", "3mf")
-#: The STL's and 3MF's deflection: a twentieth of the smallest half-band, within these (mm; 9.4).
-FINEST, COARSEST, SHARE = 0.0005, 0.01, 20.0
-#: Their angular deflection (radians).
-ANGULAR = 0.1
 #: Names Windows keeps for its devices: no file may be called them.
 _RESERVED = frozenset(
     {"con", "prn", "aux", "nul"}
@@ -177,84 +174,6 @@ def file_stem(name: str) -> str:
     """A spec's name as a file's name (9.4): lower-case ASCII letters, digits and dashes, at most 64; ``part`` when none is left or Windows keeps the name."""
     stem = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:64].strip("-")
     return "part" if not stem or stem in _RESERVED else stem
-
-
-#: Round a check's own surface, how far its finer mesh tolerance holds (mm; docs/V2-stage4.md, 13.10).
-AROUND = 1.0
-
-
-def export_tolerance(suite: Any, as_turned: Any = None) -> Any:
-    """The meshes' tolerance (9.4): a twentieth of the half-band of a size each check holds, and as fine as a cone's angle needs to be measured on them, from 0.0005 to 0.01 mm; 0.1 rad.
-
-    A check measured on its own surface alone (a diameter, a cone's angle)
-    asks it there: in the box round that surface, grown by :data:`AROUND`,
-    where finer than the rest ask everywhere (docs/V2-stage4.md, 13.10).
-    The suite's boxes are of the part as drafted; the part as it is made is
-    turned where its first body says so (schema 1.12), and ``as_turned``
-    (the judge's :meth:`~forge_checks.judge.Judge.as_turned`) gives each box
-    so.
-    """
-    from forge_checks.kinds.angle import mesh_deflection
-    from forge_checks.kinds.surfaces import Cone
-    from forge_occ.export import ExportTolerance
-
-    everywhere = [COARSEST]
-    there: list[tuple[Any, float]] = []
-    for c in suite.checks:
-        if c.tolerance is None or (
-            c.kind == "angle" and not isinstance(c.target, Cone)
-        ):
-            continue
-        if c.kind == "angle":
-            need = max(mesh_deflection(c.target, c.tolerance), FINEST)
-        else:
-            need = max(c.tolerance.band / 2 / SHARE, FINEST)
-        box = _own_surface(c.target) if c.kind in ("angle", "diameter") else None
-        if box is None:
-            everywhere.append(need)
-        else:
-            there.append((box if as_turned is None else as_turned(box), need))
-    linear = max(min(everywhere), FINEST)
-    return ExportTolerance(
-        linear, ANGULAR, tuple((b, n) for b, n in there if n < linear)
-    )
-
-
-def _own_surface(target: Any) -> Any:
-    """The box round the surface a diameter or a cone's angle is measured on, grown by :data:`AROUND`; None for any other."""
-    import numpy as np
-    from forge_checks.kinds.diameter import Across
-    from forge_checks.kinds.surfaces import Ball, Cone, Round
-    from forge_checks.view import Box
-
-    if isinstance(target, Across):
-        target = target.cone
-    if isinstance(target, Ball):
-        (x, y, z), reach = target.centre, target.radius + AROUND
-        return Box((x - reach, y - reach, z - reach), (x + reach, y + reach, z + reach))
-    if isinstance(target, Round):
-        ends, radii = (target.start, target.end), (target.radius, target.radius)
-    elif isinstance(target, Cone):
-        ends, radii = target.ends, target.radii
-    else:
-        return None
-    axis = np.asarray(target.axis, dtype=np.float64)
-    axis = axis / fv.norm(axis)
-    # A circle of radius r square to the axis reaches r·√(1 - a_k²) along each frame axis k.
-    across = np.sqrt(np.maximum(1.0 - axis * axis, 0.0))
-    rims = [np.asarray(target.centre) + s * axis for s in ends]
-    lo = (
-        np.min([c - r * across for c, r in zip(rims, radii, strict=True)], axis=0)
-        - AROUND
-    )
-    hi = (
-        np.max([c + r * across for c, r in zip(rims, radii, strict=True)], axis=0)
-        + AROUND
-    )
-    return Box(
-        (float(lo[0]), float(lo[1]), float(lo[2])),
-        (float(hi[0]), float(hi[1]), float(hi[2])),
-    )
 
 
 # ----------------------------------------------------------------------
@@ -369,9 +288,34 @@ def _build(run: _Run) -> str:
         if apart is not None:  # not Forge's gap: the part as drafted comes apart, which no build makes one piece
             run.cant = apart
             return _finish(run, "CAN'T")
+        cramped = _no_room(run, planned, built)
+        if cramped is not None:  # nor this: the round has nothing to end on, whatever makes it
+            run.cant = cramped
+            return _finish(run, "CAN'T")
         return _finish(run, "UNABLE")
     assert built.result is not None and document is not None
-    _judge_brep(run, built.result.shape)
+    found = _judge_brep(run, built.result.shape)
+    started = time.perf_counter()
+    built, better, tried = judged_again(planned, built, judge, found, run.seed, carried="step" in run.formats)
+    run.timed("built again", started)
+    if better is not found:
+        what = "OpenCascade misread a step" if not found.passed else "no STEP file held it as it was built"
+        run.say(f"Again    : {what}; built another way ({tried} tried): passed")
+        run.held.clear()
+        run.views.remove(found)
+        run.build = _build_record(built)
+        document = planned.document(built.choice)
+        _write_text(run.folder / "record" / "document.json", document.to_json())
+        _found(run, better, "B-rep")
+    elif tried:
+        run.say(f"Again    : built {tried} other way(s): none passed")
+    if not better.passed:
+        cramped = _no_room(run, planned, built)
+        if cramped is not None:  # a rounding made where it has no room: what it made isn't the definitions'
+            run.cant = cramped
+            run.held.clear()
+            return _finish(run, "CAN'T")
+    assert built.result is not None
     if planned.turns:  # the whole part turned (schema 1.12): the two kernels held together on it as drafted
         _agreement(run, planned.upright().document(built.choice), None)
     else:
@@ -401,6 +345,22 @@ def _apart(run: _Run, planned: Any, built: Any) -> str | None:
     return None if found is None else found.message()
 
 
+def _no_room(run: _Run, planned: Any, built: Any) -> str | None:
+    """Why a refused rounding or bevel has no room on the part it is made on (:mod:`forge_occ.room`); None otherwise,
+    and where that can't be told (said): the gap then stands."""
+    from forge_occ.room import no_room
+
+    started = time.perf_counter()
+    try:
+        found = no_room(planned, built)
+    except Exception as error:  # telling it is past the gap: the gap stands, and why it wasn't told is said
+        run.say(f"Room?    : couldn't tell whether it has room ({type(error).__name__}: {error})")
+        return None
+    finally:
+        run.timed("whether it has room", started)
+    return None if found is None else found.message()
+
+
 def _build_record(built: Any) -> dict[str, Any]:
     traces = (
         [t.as_dict() for t in built.result.traces] if built.result is not None else []
@@ -414,11 +374,17 @@ def _build_record(built: Any) -> dict[str, Any]:
             "gap": gap, "traces": traces}  # fmt: skip
 
 
-def _judged(run: _Run, view: Any, name: str) -> None:
+def _judged(run: _Run, view: Any, name: str) -> Any:
     """Judge one view, note what holds the part, and say how it went."""
     started = time.perf_counter()
     found = run.judge.view(view, name, run.seed)
     run.timed(f"judge {name}", started)
+    _found(run, found, name)
+    return found
+
+
+def _found(run: _Run, found: Any, name: str) -> None:
+    """What judging a view found, noted and said."""
     run.views.append(found)
     run.held += [f.as_dict() for f in found.held]
     passed = sum(1 for e in found.evidence if e.verdict.value == "pass")
@@ -427,11 +393,11 @@ def _judged(run: _Run, view: Any, name: str) -> None:
             f" points), topology, volume, fresh probes: {state}")  # fmt: skip
 
 
-def _judge_brep(run: _Run, shape: Any) -> None:
+def _judge_brep(run: _Run, shape: Any) -> Any:
     from forge_checks.view import ViewProxy
     from forge_occ.view import BrepView
 
-    _judged(run, ViewProxy(BrepView(shape)), "B-rep")
+    return _judged(run, ViewProxy(BrepView(shape)), "B-rep")
 
 
 def _agreement(run: _Run, document: Any, result: Any) -> None:
@@ -491,20 +457,20 @@ def _files(run: _Run, shape: Any, stem: str) -> None:
     """Each file asked for: written, read back and held to the part by the exporter, then judged as a view."""
     from forge_occ.errors import OperationError
 
-    run.tolerance = export_tolerance(run.judge.suite, run.judge.as_turned)
-    meshed: Any = None
+    exact = next(v for v in run.views if v.name == "B-rep")
+    meshes = Meshes(shape, run.judge, run.seed, exact)
+    run.tolerance = meshes.tolerance
     for kind in run.formats:
         name = f"{stem}.{kind}"
         started = time.perf_counter()
+        view, found = None, None
         try:
             if kind == "step":
                 data, view, check = _step(shape, stem)
             else:
-                if meshed is None:
-                    from forge_occ.export import mesh_part
-
-                    meshed = mesh_part(shape, run.tolerance)
-                data, view, check = _mesh(shape, meshed, kind, stem, run.tolerance)
+                made = meshes.judged(kind, stem, name)
+                data, found, check = made.data, made.found, made.read_back
+                run.tolerance = made.tolerance
         except OperationError as error:
             run.timed(f"file {name}", started)
             run.files.append(
@@ -528,7 +494,10 @@ def _files(run: _Run, shape: Any, stem: str) -> None:
         run.files.append({"name": name, "format": kind, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(),
                           "read_back": check})  # fmt: skip
         run.timed(f"file {name}", started)
-        _judged(run, view, name)
+        if found is None:
+            _judged(run, view, name)
+        else:  # judged as it was made: as fine as judging it needs
+            _found(run, found, name)
 
 
 def _step(shape: Any, stem: str) -> tuple[bytes, Any, dict[str, Any]]:
@@ -541,37 +510,6 @@ def _step(shape: Any, stem: str) -> tuple[bytes, Any, dict[str, Any]]:
     found, report = check_step(data, parts)
     view = ViewProxy(BrepView(found.parts[stem], source="step-file"))
     return data, view, {"differences": report.parts[stem]}
-
-
-def _mesh(
-    shape: Any, meshed: Any, kind: str, stem: str, tolerance: Any
-) -> tuple[bytes, Any, dict[str, Any]]:
-    import numpy as np
-    from forge_checks.mesh import Mesh
-    from forge_checks.readers import read_3mf, read_stl
-    from forge_checks.view import ViewProxy
-    from forge_occ.export import (
-        check_mesh_file,
-        file_view,
-        plate_shift,
-        stl_bytes,
-        threemf_bytes,
-    )
-
-    if kind == "stl":
-        shift = (0.0, 0.0, 0.0)
-        data = stl_bytes(meshed.mesh, stem)
-        triangles = read_stl(data).triangles
-    else:
-        shift = plate_shift(meshed.mesh)
-        data = threemf_bytes(meshed.mesh, stem, shift)
-        triangles = read_3mf(data).triangles
-    check = check_mesh_file(data, shape, meshed, tolerance, shift=shift)
-    # Judged where the spec has it: moved back by the shift Forge wrote, never by the file's own word.
-    mesh = Mesh.from_triangles(triangles - np.asarray(shift))
-    view = ViewProxy(file_view(mesh, tolerance))
-    return data, view, {"triangles": check.triangles, "deviation": check.deviation, "volume": list(check.volume),
-                        "exact_volume": check.exact_volume, "shift": list(shift)}  # fmt: skip
 
 
 # ----------------------------------------------------------------------

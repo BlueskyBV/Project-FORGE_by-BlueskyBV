@@ -87,6 +87,11 @@ class SpecCheckKind:
         (joint_room), is made: it is (a block's, a post's, a cone's), but where its kind says not (edges.md)."""
         return True
 
+    def straight_side(self, item: Item) -> float | None:
+        """How far its side rises square to its foot where that is less than all its height (a round-ended tab's, up to
+        where its half-circle starts): a joint's rounding runs up no more of it; None where it is all of it."""
+        return None
+
     def creased_foot(self, item: Item) -> float | None:
         """Standing on a ball, the radius of its foot where its foot's side, carried down to the ball (place.md), meets
         its own side at a crease (a cone's base: its side tapers on from there), which a rounding of its joint doesn't

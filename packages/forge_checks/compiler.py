@@ -100,6 +100,7 @@ from .items.compile.pattern import PATTERN_COMPILE
 from .kinds.angle import Turns
 from .kinds.count import Copies
 from .kinds.depth import Open
+from .kinds.diameter import Across
 from .kinds.pattern import Circle, Pitches
 from .kinds.position import (
     BallCentre,
@@ -301,6 +302,13 @@ class _Compiler:
         self.checks.append(
             Check(at, item.id, name, kind, klass, needs, nominal, tolerance, target)
         )
+        # A size fitted to a short surface (a countersink a few hundredths of a millimetre deep) needs points on it.
+        surface = target.cone if isinstance(target, Across) else target
+        if isinstance(surface, Cone):
+            (r0, r1), (s0, s1) = surface.radii, surface.ends
+            self.size(item, fs.hypot(r1 - r0, s1 - s0))
+        elif isinstance(surface, Round):
+            self.size(item, surface.end - surface.start)
 
     def skip(self, item: Item, name: str, why: str, held_by: str | None = None) -> None:
         """Note a field given no check of its own, and why: held by ``held_by`` where something else holds it (face accounting, where its faces are :class:`Buried`)."""
@@ -2469,7 +2477,8 @@ def _resolution(
     item's steps is made of, cut to the boxes round what holds it
     (:func:`~.csg.pieces`: the step's surface is on theirs; a rounding's
     stretches along its edges, not the body they are cut from), grown by
-    :data:`LARGEST_RADIUS` and the size itself (a wall's far face); round
+    :data:`LARGEST_RADIUS` (or :data:`_AROUND` times the size, if that is
+    less) and the size itself (a wall's far face); round
     the step's box itself where it is made of more than :data:`_PIECES`.
     There the radius is half the item's smallest size. A size whose item
     makes no solid holds everywhere. Never more than :data:`LARGEST_RADIUS`.
@@ -2494,7 +2503,7 @@ def _resolution(
     for item, size in least.items():
         if size / 2 >= radius:
             continue
-        grow = LARGEST_RADIUS + size
+        grow = min(LARGEST_RADIUS, _AROUND * size) + size
         for lo, hi in boxes[item]:
             box = Box(_t(_v(lo) - grow), _t(_v(hi) + grow))
             finer.append(Finer(item, box, size / 2))
@@ -2506,6 +2515,9 @@ _OPEN_BEHIND = 1e-3
 
 #: A step whose surface is held by more pieces than this asks for its finer coverage round its own box (:func:`_resolution`).
 _PIECES = 256
+
+#: Round a small feature, how many times its size the finer coverage it asks for reaches (:func:`_resolution`).
+_AROUND = 8.0
 
 #: Points along a straight stretch of rounding its surface is asked to be on the part at (:meth:`_Compiler._still_on`).
 _ALONG_STRETCH = 64

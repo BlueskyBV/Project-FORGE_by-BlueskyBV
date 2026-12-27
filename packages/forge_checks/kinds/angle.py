@@ -42,7 +42,7 @@ from ..measure import Measurement, Probe, basis, fit_circle, fit_cone
 from .position import Centre, Middle, Spot, locate, ring
 from .surfaces import Cone, Round, _margin, fitted_cone, fitted_round, width_for
 
-__all__ = ["Turns", "measure", "mesh_deflection", "mutants"]
+__all__ = ["Turns", "cone_reach", "measure", "mesh_deflection", "mutants"]
 
 Vec = tuple[float, float, float]
 Array = NDArray[np.float64]
@@ -84,16 +84,17 @@ def _near(angle: float, expected: float) -> float:
     return expected + ((angle - expected + 180.0) % 360.0 - 180.0)
 
 
-def _cone(target: Cone, tolerance: Tolerance, probe: Probe) -> Measurement:
-    deflection = float(probe.deflection.max(initial=0.0))
+def cone_reach(target: Cone, tolerance: Tolerance, deflection: float = 0.01) -> float:
+    """How far from the spec's cone its built points are looked for (mm): the band, as how far the cone's far end moves
+    square to it, and the deflection twice."""
     (r0, r1), (s0, s1) = target.radii, target.ends
     slant = fs.hypot(r1 - r0, s1 - s0)
-    # The band, as how far the cone's far end moves square to it.
-    width = (
-        2 * slant * fs.tan(math.radians(min(tolerance.band, 60.0)))
-        + 2 * deflection
-        + 1e-3
-    )
+    return 2 * slant * fs.tan(math.radians(min(tolerance.band, 60.0))) + 2 * deflection + 1e-3
+
+
+def _cone(target: Cone, tolerance: Tolerance, probe: Probe) -> Measurement:
+    deflection = float(probe.deflection.max(initial=0.0))
+    width = cone_reach(target, tolerance, deflection)
     cone = fitted_cone(target, width, probe)
     if isinstance(cone, str):
         return Measurement(None, 0, cone, missing=cone.startswith("no built"))

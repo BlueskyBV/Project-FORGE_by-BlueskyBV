@@ -231,6 +231,8 @@ class Early:
     which: str
     bevel: bool
     size: float
+    #: The sections turned round its axis that are taken from it (5.9), where it is made so.
+    rings: tuple[tuple[tuple[float, ...], ...], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -496,3 +498,21 @@ class Chain:
     ) -> DocumentV2:
         payload = self.payload(document_id=document_id, name=name, material=material)
         return DocumentV2.from_json(json.dumps(payload, sort_keys=True))
+
+
+def turned_ring(chain: Chain, key: str, copy: Any, points: Sequence[Sequence[float]], item: str) -> str:
+    """A closed outline (each point a distance from the axis, a height along it, and, where the piece to it is an arc,
+    that arc's middle) turned a full turn about the line along a copy's way out through its point, for ``item``: the
+    revolve's step; its box noted as that item's."""
+    plane = chain.datum(f"{key}.plane", "z", 0.0, item=item)
+    closed = points if tuple(points[0][:2]) == tuple(points[-1][:2]) else (*points, points[0])
+    outline = chain.profile(f"{key}.outline", "profile_outline", plane,
+                            {"points": {"points": [[num(x) for x in p] for p in closed], "unit": "mm"}},
+                            item=item)  # fmt: skip
+    axis = chain.axis(f"{key}.axis", copy.origin, copy.normal, item=item)
+    ring = chain.revolve(f"{key}.ring", outline, axis, item=item)
+    far = max(p[0] for p in points)
+    ends = [add(copy.origin, copy.normal, h) for h in (min(p[1] for p in points), max(p[1] for p in points))]
+    lo, hi = box_round(ends)
+    chain.note(Box((lo[0] - far, lo[1] - far, lo[2] - far), (hi[0] + far, hi[1] + far, hi[2] + far), item, -1))
+    return ring

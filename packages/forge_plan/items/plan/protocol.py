@@ -86,19 +86,21 @@ class PlanKind:
         raise PlanError(f"a {item.kind} isn't compiled", item=item.id)
 
     def bevel_section(self, ctx: Context, item: Item, copy: Instance, size: float, joint: bool,
-                      hollowed: bool = False) -> list[list[tuple[float, float]]] | None:  # fmt: skip
+                      hollowed: bool = False, clear: bool = True) -> list[list[tuple[float, float]]] | None:  # fmt: skip
         """A bevel of its rim round its axis (``joint``: of its joint with the flat face it stands on) as the sections
         the definitions give it, to be turned about the line along ``copy.normal`` through ``copy.origin`` (5.9): each
         an outline (distance from the axis, height along it) to join to the part (a joint) or take from it (a rim); None
-        where it isn't made so. ``hollowed``: made after its hollow (frame.md, "The order")."""
+        where it isn't made so. ``hollowed``: made after its hollow (frame.md, "The order"); ``clear``: only where
+        nothing on it comes within the bevel's band, which the ring would run into."""
         return None
 
     def rim_sections(self, ctx: Context, item: Item, copy: Instance, which: str, size: float,
-                     bevel: bool) -> list[list[list[float]]] | None:  # fmt: skip
+                     bevel: bool, clear: bool = True) -> list[list[list[float]]] | None:  # fmt: skip
         """A rounding (``bevel``: a bevel) of its edges ``which`` as the sections the definitions give it, to be turned
         about the line along ``copy.normal`` through ``copy.origin`` and taken from the part (5.12): each an outline's
         points (distance from the axis, height along it, and an arc's middle), carried out into the air beyond; None
-        where OpenCascade's own is what the definitions say, or the ring would run into something else."""
+        where OpenCascade's own is what the definitions say, or the ring would run into something else (asked only
+        where ``clear``)."""
         return None
 
     def other_construction(

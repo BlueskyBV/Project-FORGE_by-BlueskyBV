@@ -339,7 +339,13 @@ def _cut(ctx: Context, part: SolidProduct, helix: _Helix, per: float) -> SolidPr
                 f"it took {before - volume(done.shape):.6g} mm³ of a whole rod, not {taken:.6g}"
             )
     else:
-        taken = volume(boolean("intersect", [part.shape], pieces).shape)
+        try:
+            taken = volume(boolean("intersect", [part.shape], pieces).shape)
+        except BooleanFlagError:
+            # The measure alone warned, not the cut (a fuzz's rod hollowed, a hole along its wall: V2-stage4b-0c.md
+            # 3.5, revision 28, step 4's seventy-eighth part): what the cut took is held at its points below, by no
+            # more than a whole rod's, and by the judge.
+            taken = before - volume(done.shape)
         _held(part.shape, done.shape, helix)
         if taken > most + slack:
             raise ctx.fail(AfterCheckError("the thread took more than its groove takes from a whole rod: "
@@ -372,8 +378,11 @@ def _plain(shape: Any, helix: _Helix) -> bool:
         helix.radius + 2.0 * helix.carried,
         helix.end - helix.first,
     ).Shape()
-    with boundary("measuring the rod round the thread"):
-        there = boolean("intersect", [shape], [zone]).shape
+    try:
+        with boundary("measuring the rod round the thread"):
+            there = boolean("intersect", [shape], [zone]).shape
+    except BooleanFlagError:
+        return False  # not measured: held as a part with more than its rod there
     rod = math.pi * (helix.radius * helix.radius) * (helix.end - helix.first)
     return len(faces(there)) == 3 and abs(volume(there) - rod) <= 1e-9 * rod
 

@@ -12,6 +12,8 @@ from typing import TYPE_CHECKING, Any
 
 from forge_numeric import scalar as fs
 from forge_spec.draft import Choice, Faces, Item
+from forge_spec.geometry import FlatFace
+from forge_spec.outline import farthest
 from forge_spec.placement import Instance
 from forge_spec.values import Value
 
@@ -19,7 +21,7 @@ from forge_plan.errors import PlanError
 from forge_plan.items.plan._edges import Queries, _choice, _count, _mm, circle_where
 from forge_plan.items.plan._families import BodyPlan
 from forge_plan.items.plan._shells import _check_walls, _inner, _open, _round, _span
-from forge_plan.items.plan._tools import _id, _span_box
+from forge_plan.items.plan._tools import _id, _span_box, rims_early, ring_clear
 from forge_plan.write import (
     Box,
     Chain,
@@ -125,7 +127,8 @@ def _clear_of_band(ctx: Context, item: Item, copy: Instance, r: float, size: flo
     """Whether everything on a copy of a ball keeps clear of a bevel's band round its joint or its rim (5.9): on its
     surface, all of it further round from its equator than the bevel's leg round the ball (the circle round its outline
     at its point, seen from the centre), or, a joint's, below the face it stands on; on a dome's flat face, all of it
-    further in than the bevel's leg along it."""
+    (as it lies there, turned or not) further in than the bevel's leg along it."""
+    from forge_spec.items.checks._common import print_shapes
     from forge_spec.items.solve import SOLVE
 
     o, u = copy.origin, copy.normal
@@ -137,6 +140,12 @@ def _clear_of_band(ctx: Context, item: Item, copy: Instance, r: float, size: flo
             other = ctx.items.get(inst.item)
             if other is None:
                 return False
+            flat = ctx.layout.faces.get((item.id, copy.index), {}).get(inst.host[2])
+            if not joint and isinstance(flat, FlatFace) and inst.host[2] != "surface":
+                shapes = print_shapes(other, inst, flat, ctx.layout)
+                if not shapes or max(farthest(s, flat.frame.on(o)) for s in shapes) > r - size - 1e-6:
+                    return False
+                continue
             parts = SOLVE[other.kind].outline(other, ctx.layout, inst.face_axes or ("x", "y"))
             far = max((fs.hypot(*p.centre) + max(p.half) for p in parts), default=r)
             d = (inst.origin[0] - o[0], inst.origin[1] - o[1], inst.origin[2] - o[2])
@@ -146,7 +155,7 @@ def _clear_of_band(ctx: Context, item: Item, copy: Instance, r: float, size: flo
                 wide = fs.asin(min(1.0, far / r))
                 if lat - wide < band + 1e-6 and (not joint or lat + wide > -1e-6):
                     return False
-            elif joint or fs.hypot(d[0] - up * u[0], d[1] - up * u[1], d[2] - up * u[2]) + far > r - size - 1e-6:
+            else:
                 return False
     return True
 
@@ -411,7 +420,7 @@ class Sphere(BodyPlan):
                 turn = _poles_out(o, u)
             if turn is not None:
                 chain.seams[(item.id, k)] = turn
-            return _dome(chain, item, k, o, u, r, cut=dome_cut)
+            return rims_early(chain, item, copy, _dome(chain, item, k, o, u, r, cut=dome_cut))
         assert copy.lo is not None and copy.hi is not None
         centre = scale(add(copy.lo, copy.hi), 0.5)
         turn = ((ball_motion(ctx, item.id, k, centre, r, u if copy.host is not None else None) if mine else None)
@@ -428,7 +437,7 @@ class Sphere(BodyPlan):
         return tool
 
     def bevel_section(self, ctx: Context, item: Item, copy: Instance, size: float, joint: bool,
-                      hollowed: bool = False) -> list[list[tuple[float, float]]] | None:  # fmt: skip
+                      hollowed: bool = False, clear: bool = True) -> list[list[tuple[float, float]]] | None:  # fmt: skip
         """A ball's joint with the flat face it stands on (its equator there: a whole one is centred on it), or a dome's
         rim, the face square to its axis through its centre: the bevel's legs ``size`` along the face and round the
         ball, by arc length (chamfer.md, "measured along each face"; forge_checks.rounds). A joint's triangle, its
@@ -438,9 +447,10 @@ class Sphere(BodyPlan):
         hollow and under the face. Hollowed sealed, its rim is made before the hollow, as on one not hollowed (a fuzz's
         sealed dome's rim bevelled by OpenCascade, its leg round the ball a chord: V2-stage4b-0c.md 3.5, revision 28,
         step 4's fifty-fifth part). Not where what is on the ball comes within its band round it, or, a rim, what is on
-        its flat face within its band there (:func:`_clear_of_band`), nor after a hollow otherwise."""
+        its flat face within its band there (:func:`_clear_of_band`; asked only where ``clear``: made on its own tool,
+        before anything is on it, nothing is there), nor after a hollow otherwise."""
         r = _mm(item, "diameter") / 2
-        if not 0.0 < size < r * math.pi / 2 or not _clear_of_band(ctx, item, copy, r, size, joint):
+        if not 0.0 < size < r * math.pi / 2 or (clear and not _clear_of_band(ctx, item, copy, r, size, joint)):
             return None
         a = size / r
         t2 = (r * fs.cos(a), r * fs.sin(a))
@@ -462,6 +472,9 @@ class Sphere(BodyPlan):
             into = 1.0 - size / inner
             rings.append([(inner + size, 0.0), t3, (t3[0] * into, t3[1] * into), (inner - size, -size),
                           (inner + size, -size)])  # fmt: skip
+        # Nor where another body, not standing on it, reaches into a ring: the ring would cut it.
+        if clear and any(not ring_clear(ctx, item, copy, ring, standing=False) for ring in rings):
+            return None
         return rings
 
     def poles_on(self, ctx: Context, item: Item) -> dict[tuple[str, int], Vec]:

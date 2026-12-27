@@ -411,6 +411,9 @@ class Chain:
     #: Whether a rounding reaching an open chain's start, and its end, stops there cleanly: the edge
     #: ends at a face square across it (a box's edge at its corner), not running on into another edge.
     clean: tuple[bool, bool] = (True, True)
+    #: The plane (a point, and square to it) of the face a leaning item stands on, where its edges end at it aslant:
+    #: each straight edge's rounding runs on down to it, and stops there (edges.md, "A leaning item's edges").
+    foot: tuple[Vec, Vec] | None = None
 
     def __post_init__(self) -> None:
         joins = len(self.edges) if self.closed else len(self.edges) - 1
@@ -651,6 +654,8 @@ def make(
                     e, held, places, turns, fill, touches(e, size, fillet)
                 )
             ]
+        if chain.foot is not None:
+            stretches = _to_its_foot(chain, stretches)
         edged = edged or any(k in (EDGE, UNSURE) for _, _, _, k in stretches)
         rounded = [k in (EDGE, CUT) for _, _, _, k in stretches]
         n = len(stretches)
@@ -680,6 +685,8 @@ def make(
             for i in run:
                 e_index, a, b, _ = stretches[i]
                 edge = chain.edges[e_index]
+                a -= _past_foot(chain, edge, a, sections[e_index])
+                b += _past_foot(chain, edge, b, sections[e_index])
                 pieces.append((_piece(edge, sections[e_index], a, b), edge, a, b))
             through |= {stretches[i][0] for i in run}
             if whole:
@@ -697,8 +704,10 @@ def make(
                         and b == edge.span
                     )
                 )
-                clean = chain_end and chain.clean[0 if at_start else 1]
-                ends.append((point, zone, clean))
+                clean = (chain_end and chain.clean[0 if at_start else 1]) or _at_foot(chain, edge, s_)
+                wide = zone if clean else max(zone, _runs_on(
+                    edge, s_, at_start, held, places, turns, fill, touches(edge, size, fillet), zone) + size / 10)  # fmt: skip
+                ends.append((point, wide, clean))
         # Corners within the chain where its edges meet at an angle, and the rounding turns or stops there.
         for j, smooth in enumerate(chain.smooth):
             if not smooth and (j in through or (j + 1) % len(chain.edges) in through):
@@ -724,6 +733,72 @@ def make(
                 Ball((float(point[0]), float(point[1]), float(point[2])), radius)
             )
     return Made(tuple(pieces), tuple(zones), fill, size, fillet, edged)
+
+
+def _runs_on(edge: Edge, s: float, at_start: bool, held: Held, places: Places, turns: Turns, fill: bool,
+             meets: tuple[Point, Point], zone: float) -> float:  # fmt: skip
+    """How far from where a rounding's edge stops at ``s`` (what stops it standing over it there) its lines on the two
+    faces beside it may run on: each goes on along its face until that ends too, further the more aslant what stops
+    the edge crosses it (a fuzz's cone standing over a block's bevelled edge, the bevel running on beside it 5.02 mm
+    from where the edge went under it, the zone round there 5: V2-stage4b-0c.md 3.5, revision 28, step 4's
+    seventy-eighth part). At most four times ``zone``."""
+    corner, most = edge.corner(), 4.0 * zone
+    found = 0.0
+    for side, meet in ((1, meets[0]), (2, meets[1])):
+        across = fs.dist(corner, meet)
+        if isinstance(edge, StraightEdge):
+            origin = np.asarray(edge.origin) + meet[0] * np.asarray(edge.u) + meet[1] * np.asarray(edge.v)
+            cuts = [float(t) for t in places(origin, np.asarray(edge.along), edge.length)]
+            scale, span = 1.0, edge.length
+        else:
+            if meet[0] <= 1e-9:
+                continue
+            middle = np.asarray(edge.centre) + meet[1] * np.asarray(edge.axis)
+            angles = turns(middle, np.asarray(edge.u), np.asarray(edge.v), meet[0])
+            cuts = [float(t) for t in np.mod(angles - edge.start, 2 * math.pi)]
+            scale, span = edge.rho, edge.sweep
+        beyond = sorted({abs(t - s) for t in (*cuts, 0.0, span) if (t < s - 1e-9 if at_start else t > s + 1e-9)})
+        last = 0.0
+        for d in beyond:
+            middle_s = s - (last + d) / 2 if at_start else s + (last + d) / 2
+            if last * scale > most or not _faced(held, edge, [middle_s], side, meet, fill)[0]:
+                break
+            last = d
+        found = max(found, fs.hypot(min(last * scale, most), across))
+    return found
+
+
+def _at_foot(chain: Chain, edge: Edge, s: float) -> bool:
+    """Whether a straight edge meets the plane its chain stands on at ``s`` along it."""
+    if chain.foot is None or not isinstance(edge, StraightEdge):
+        return False
+    point, square = np.asarray(chain.foot[0]), np.asarray(chain.foot[1])
+    return abs(float(fv.matmul(edge.at(s)[0] - point, square))) <= 1e-6
+
+
+def _past_foot(chain: Chain, edge: Edge, s: float, sec: Section) -> float:
+    """How far past where it meets the plane its chain stands on, aslant, an edge's rounding runs to meet the plane all
+    across its section (what is past the plane is no part of what it rounds); 0 elsewhere."""
+    if chain.foot is None or not isinstance(edge, StraightEdge) or not _at_foot(chain, edge, s):
+        return 0.0
+    along = abs(float(fv.matmul(np.asarray(edge.along), np.asarray(chain.foot[1]))))
+    return sec.reach * math.sqrt(max(1.0 - along * along, 0.0)) / along if along > 1e-9 else 0.0
+
+
+def _to_its_foot(chain: Chain, stretches: list[tuple[int, float, float, str]]) -> list[tuple[int, float, float, str]]:
+    """An edge's stretches, one the rounding is known on by the edge but not where it meets a face, from where the edge
+    meets the plane it stands on to where that line does, known too: its rounding stops at the plane."""
+    found = list(stretches)
+    for i, (e, a, b, kind) in enumerate(stretches):
+        if kind != UNSURE:
+            continue
+        edge = chain.edges[e]
+        after = stretches[i + 1] if i + 1 < len(stretches) else None
+        before = stretches[i - 1] if i > 0 else None
+        if (_at_foot(chain, edge, a) and after is not None and after[0] == e and after[3] == EDGE) or (
+                _at_foot(chain, edge, b) and before is not None and before[0] == e and before[3] == EDGE):  # fmt: skip
+            found[i] = (e, a, b, EDGE)
+    return found
 
 
 def _ball(edge: Edge, s: float, radius: float) -> Node:

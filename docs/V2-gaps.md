@@ -98,6 +98,7 @@ Stages are as the plan names them: 4b.0c's and 4b.0d's items and 4b.1 to
 
 | Where | What Forge can't do yet | Closed in |
 |---|---|---|
+| `forge_spec/items/checks/hole.py:edges_missing` (1) | Rounding or bevelling a leaning hole's rim: an ellipse whose angle to the face changes all round it (a fuzz's hole leaning 15 degrees, its rim bevelled: V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth part) | 4b.0d1 (with a leaning item's joint), then 4b.3 |
 | `forge_spec/items/checks/pocket.py:edges_missing` (1) | Rounding or bevelling the edges of a pocket of its own outline | 4b.3 (rounding and chamfer on any selection: item 12) |
 | `forge_spec/items/checks/tab.py:edges_missing` (1) | Rounding or bevelling a round-ended tab's vertical edges or its top's half-circles, which run on smoothly into each other: some of them without the rest | 4b.3 (rounding along tangent chains, item 12) |
 | `forge_plan/items/plan/tab.py:_round_tab_edges` (1) | The same, at the planner (a guard: the spec says so first) | 4b.3 (rounding along tangent chains, item 12) |

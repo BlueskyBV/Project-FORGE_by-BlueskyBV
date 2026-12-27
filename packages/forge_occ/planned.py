@@ -28,8 +28,8 @@ shape.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from forge_plan import Gap, Plan
@@ -41,10 +41,12 @@ from .errors import AfterCheckError, OccError
 from .occt import solids
 from .products import SolidProduct
 
-__all__ = ["MOST", "PlannedBuild", "Refusal", "build_plan"]
+__all__ = ["MOST", "OTHERS", "PlannedBuild", "Refusal", "build_plan", "other_builds"]
 
 #: The most builds one plan is given.
 MOST = 64
+#: The most builds made other ways of a part its judge held.
+OTHERS = 8
 
 
 @dataclass(frozen=True)
@@ -250,3 +252,36 @@ def build_plan(
             found.made_by,
         )
     return found
+
+
+def other_builds(
+    plan: Plan, built: PlannedBuild, first: Sequence[str] = (), *, cache: StepCache | None = None, most: int = OTHERS
+) -> Iterator[PlannedBuild]:
+    """The part built other ways, for one built and then held by its judge (docs/V2-stage4.md, 8): one item at a time
+    made by another of its constructions whose proof holds, the rest as they were; the items of ``first`` before the
+    others, those latest first; refused builds passed over, and at most ``most`` builds made.
+
+    OpenCascade can misread a step silently: the part it makes is valid, one
+    solid, and not the spec's (a fuzz's three holes through a ball, crossing
+    at its centre: two corners 8e-6 mm beside the one where they all meet).
+    Each construction's proof says it makes the same part, so whichever its
+    judge passes is the part; which, only the judge can say.
+    """
+    search = _Search(plan, cache or StepCache(), most)
+    made = plan.written(built.choice).made
+    keys = [planned.key for planned in plan.items]
+    asked = [key for item in first for key in keys if plan.planned(key).item == item]
+    for key in dict.fromkeys([*asked, *reversed(keys)]):
+        rest = {k: v for k, v in made.items() if k != key}
+        before = {k: rest[k] for k in keys[: keys.index(key)]}
+        for index in plan.applying(before, key):
+            if index == made[key]:
+                continue
+            if search.builds >= most:
+                return
+            # What comes after it, by its own first way where the one it was made by doesn't hold on this one.
+            choice = {**before, key: index}
+            result, _ = search.build(choice)
+            if result is not None:
+                found = search.done(result, choice, None)
+                yield replace(found, refusals=(*built.refusals, *found.refusals), builds=built.builds + search.builds)

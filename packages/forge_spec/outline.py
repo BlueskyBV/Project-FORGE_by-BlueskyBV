@@ -601,6 +601,23 @@ def apart(p: Piece, q: Piece) -> float:
     return min(found)
 
 
+def farthest(shape: Shape, p: Point) -> float:
+    """How far a shape reaches from a point.
+
+    >>> farthest(Shape.disc((3.0, 4.0), 1.0), (0.0, 0.0))
+    6.0
+    """
+    found = 0.0
+    for q in shape.pieces:
+        found = max(found, *(fs.dist(p, end) for end in q.ends()))
+        if isinstance(q, Arc):
+            out = fs.dist(p, q.centre)
+            away = fs.atan2(q.centre[1] - p[1], q.centre[0] - p[0])
+            if out <= TOL or q.whole or q.fraction(away) is not None:
+                found = max(found, out + q.radius)
+    return found
+
+
 def pieces_apart(ps: Sequence[Piece], qs: Sequence[Piece]) -> float:
     """How far apart two runs of pieces are at their nearest (two outlines' boundaries): 0 where they meet."""
     return min((apart(p, q) for p in ps for q in qs), default=math.inf)

@@ -33,6 +33,8 @@ from forge_plan.items.plan._tools import (
     _bounds_of_cylinder,
     _id,
     outline_points,
+    rims_early,
+    ring_clear,
 )
 from forge_plan.write import Box, Chain, Ref, add
 
@@ -261,38 +263,6 @@ def _along_piece(q: Line | Arc, by: float, from_end: bool) -> tuple[tuple[float,
     return p, ((p[0] - q.centre[0]) / q.radius, (p[1] - q.centre[1]) / q.radius)
 
 
-def _ring_clear(ctx: Context, item: Item, copy: Instance, points: list[list[float]]) -> bool:
-    """Whether nothing else added to the part reaches where a ring (its section ``points``, turned about a copy's axis)
-    runs: the box round each other thing's copy, its nearest and farthest from the axis and its heights along it."""
-    from forge_spec.items.solve import SOLVE
-
-    o, n = copy.origin, copy.normal
-    k = max(range(3), key=lambda i: abs(n[i]))
-    if abs(n[k]) < 1.0 - 1e-12:
-        return False
-    near, far = min(p[0] for p in points), max(p[0] for p in points)
-    low, high = min(p[1] for p in points), max(p[1] for p in points)
-    sign = 1.0 if n[k] > 0 else -1.0
-    across = [i for i in range(3) if i != k]
-    for other_id, others in ctx.layout.instances.items():
-        other = ctx.items.get(other_id)
-        if other is None or SOLVE[other.kind].cut or SOLVE[other.kind].modifies:
-            continue
-        for inst in others:
-            if (inst.item, inst.index) == (item.id, copy.index):
-                continue
-            if inst.lo is None or inst.hi is None:
-                return False
-            a, b = sorted((sign * (inst.lo[k] - o[k]), sign * (inst.hi[k] - o[k])))
-            if b < low - 1e-6 or a > high + 1e-6:
-                continue
-            nearest = fs.hypot(*(max(inst.lo[i] - o[i], o[i] - inst.hi[i], 0.0) for i in across))
-            farthest = fs.hypot(*(max(abs(inst.lo[i] - o[i]), abs(inst.hi[i] - o[i])) for i in across))
-            if nearest < far + 1e-6 and farthest > near - 1e-6:
-                return False
-    return True
-
-
 class Revolution(BodyPlan):
     key = "revolution"
 
@@ -360,10 +330,10 @@ class Revolution(BodyPlan):
     def body_tool(
         self, chain: Chain, ctx: Context, item: Item, copy: Instance, dome_cut: bool
     ) -> str:
-        return _revolution(chain, item, copy)
+        return rims_early(chain, item, copy, _revolution(chain, item, copy))
 
     def rim_sections(self, ctx: Context, item: Item, copy: Instance, which: str, size: float,
-                     bevel: bool) -> list[list[list[float]]] | None:  # fmt: skip
+                     bevel: bool, clear: bool = True) -> list[list[list[float]]] | None:  # fmt: skip
         """Where a side next to the end is an arc (5.12): OpenCascade's bevel there lies its size off the edge by a
         chord, its legs the definitions' by the arc's length, and its own surface is a spline."""
         shape = Shape.of_profile(_profile(item))
@@ -378,7 +348,7 @@ class Revolution(BodyPlan):
         found = []
         for rim in rims:
             points = _rim_section(shape, top, rim, size, bevel)
-            if points is None or min(p[0] for p in points) < 0.0 or not _ring_clear(ctx, item, copy, points):
+            if points is None or min(p[0] for p in points) < 0.0 or (clear and not ring_clear(ctx, item, copy, points)):
                 return None
             found.append(points)
         return found

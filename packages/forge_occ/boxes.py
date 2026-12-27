@@ -35,6 +35,7 @@ from OCP.GeomAbs import (
     GeomAbs_Parabola,
     GeomAbs_Plane,
     GeomAbs_Sphere,
+    GeomAbs_SurfaceOfExtrusion,
     GeomAbs_Torus,
 )
 from OCP.GeomConvert import GeomConvert
@@ -62,6 +63,15 @@ def add_face(face: Any, box: Any, held: bool = True) -> None:
     surface = BRepAdaptor_Surface(face, True)
     if surface.GetType() != GeomAbs_Sphere:
         BRepBndLib.AddOptimal_s(face, box, False, False)
+        if surface.GetType() not in CLOSED_SURFACES:
+            # Its edges' too, and its own farthest points: of a turned outline's side cut along its seam into halves,
+            # as STEP writes it, OpenCascade's search finds none but its edges', its box 1.45 mm short of the side
+            # bulging out between them (a fuzz's: V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth part).
+            for edge in edges(face):
+                if not BRep_Tool.Degenerated_s(edge):
+                    BRepBndLib.AddOptimal_s(edge, box, False, False)
+            if surface.GetType() != GeomAbs_SurfaceOfExtrusion:  # its extremes are on its edges
+                _add_extremes(face, surface, box)
         return
     ball = surface.Sphere()
     centre, radius = ball.Location(), ball.Radius()
@@ -81,6 +91,49 @@ def add_face(face: Any, box: Any, held: bool = True) -> None:
             u, v = ElSLib.Parameters_s(ball, point)
             if classifier.Perform(gp_Pnt2d(u, v)) != TopAbs_OUT:
                 box.Add(point)
+
+
+#: Points a side of the grid a face's farthest points are looked for from, and how many times a step of it is halved.
+_LOOKED, _HALVED = 17, 40
+
+
+def _add_extremes(face: Any, surface: Any, box: Any) -> None:
+    """The farthest points of a face along each frame axis, added: from the best of a grid of points of it, climbed to
+    the farthest near it. Points of the face all, so its box is never past it."""
+    u0, u1 = surface.FirstUParameter(), surface.LastUParameter()
+    v0, v1 = surface.FirstVParameter(), surface.LastVParameter()
+    if not all(abs(x) < 1e6 for x in (u0, u1, v0, v1)):
+        return
+    classifier = IntTools_FClass2d(face, ON_FACE)
+
+    def at(u: float, v: float) -> tuple[float, float, float]:
+        p = surface.Value(u, v)
+        return p.X(), p.Y(), p.Z()
+
+    def on(u: float, v: float) -> bool:
+        return u0 <= u <= u1 and v0 <= v <= v1 and classifier.Perform(gp_Pnt2d(u, v)) != TopAbs_OUT
+
+    n = _LOOKED - 1
+    grid = [(u0 + (u1 - u0) * i / n, v0 + (v1 - v0) * j / n) for i in range(_LOOKED) for j in range(_LOOKED)]
+    points = [at(u, v) for u, v in grid]
+    for k in range(3):
+        for sign in (-1.0, 1.0):
+            start = next((i for i in sorted(range(len(grid)), key=lambda i: -sign * points[i][k]) if on(*grid[i])), None)
+            if start is None:
+                return
+            (u, v), best = grid[start], sign * points[start][k]
+            du, dv = (u1 - u0) / n, (v1 - v0) / n
+            for _ in range(_HALVED):
+                moved = True
+                while moved:
+                    moved = False
+                    for a, b in ((du, 0.0), (-du, 0.0), (0.0, dv), (0.0, -dv)):
+                        if (reach := sign * at(min(max(u + a, u0), u1), min(max(v + b, v0), v1))[k]) > best + 1e-15 \
+                                and on(min(max(u + a, u0), u1), min(max(v + b, v0), v1)):  # fmt: skip
+                            u, v, best, moved = min(max(u + a, u0), u1), min(max(v + b, v0), v1), reach, True
+                            break
+                du, dv = du / 2, dv / 2
+            box.Add(surface.Value(u, v))
 
 
 def closed_form(face: Any) -> bool:

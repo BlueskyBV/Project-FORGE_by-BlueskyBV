@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
-from typing import Any
+from collections.abc import Mapping, Sequence
+from itertools import product
+from typing import TYPE_CHECKING, Any
 
 from forge_numeric import scalar as fs
 from forge_spec.draft import Choice, Item, Place, Profile
@@ -42,8 +43,12 @@ from forge_plan.write import (
     num,
     point,
     role_of,
+    turned_ring,
     unit,
 )
+
+if TYPE_CHECKING:
+    from forge_plan.tools import Context
 
 #: How far a tube's bore, built alone, runs past each end of the tube (mm).
 _BORE_PAST = 1.0
@@ -620,4 +625,64 @@ def leaning_standing(chain: Chain, item: Item, copy: Instance, face: FlatFace, s
     tool = chain.boolean(_id(item.id, k, "standing"), "intersect", [solid, keep], item=item.id)
     assert copy.lo is not None and copy.hi is not None
     chain.add_box(Box(copy.lo, copy.hi, item.id, k))
+    return tool
+
+
+def ring_clear(ctx: Context, item: Item, copy: Instance, points: Sequence[Sequence[float]], *,
+               standing: bool = True) -> bool:  # fmt: skip
+    """Whether nothing else added to the part reaches where a ring (its section ``points``, turned about a copy's axis)
+    runs: the box round each other thing's copy, its nearest and farthest from the axis and its heights along it. Not
+    ``standing``: what stands on the copy itself is left out (its kind has a closer test of it)."""
+    from forge_spec.items.solve import SOLVE
+
+    o, n = copy.origin, copy.normal
+    k = max(range(3), key=lambda i: abs(n[i]))
+    straight = abs(n[k]) >= 1.0 - 1e-12  # its axis along the part's: a box's distances from it exactly, else bounded
+    near, far = min(p[0] for p in points), max(p[0] for p in points)
+    low, high = min(p[1] for p in points), max(p[1] for p in points)
+    sign = 1.0 if n[k] > 0 else -1.0
+    across = [i for i in range(3) if i != k]
+    for other_id, others in ctx.layout.instances.items():
+        other = ctx.items.get(other_id)
+        if other is None or SOLVE[other.kind].cut or SOLVE[other.kind].modifies:
+            continue
+        for inst in others:
+            if (inst.item, inst.index) == (item.id, copy.index):
+                continue
+            if not standing and inst.host is not None and inst.host[:2] == (item.id, copy.index):
+                continue
+            if inst.lo is None or inst.hi is None:
+                return False
+            if not straight:
+                corners = [tuple(c[i] - o[i] for i in range(3)) for c in product(*zip(inst.lo, inst.hi, strict=True))]
+                heights = [c[0] * n[0] + c[1] * n[1] + c[2] * n[2] for c in corners]
+                if max(heights) < low - 1e-6 or min(heights) > high + 1e-6:
+                    continue
+                away = [fs.hypot(*(c[i] - h * n[i] for i in range(3))) for c, h in zip(corners, heights, strict=True)]
+                middle = tuple((inst.lo[i] + inst.hi[i]) / 2 - o[i] for i in range(3))
+                h = middle[0] * n[0] + middle[1] * n[1] + middle[2] * n[2]
+                centre = fs.hypot(*(middle[i] - h * n[i] for i in range(3)))
+                if centre - fs.dist(inst.lo, inst.hi) / 2 < far + 1e-6 and max(away) > near - 1e-6:
+                    return False
+                continue
+            a, b = sorted((sign * (inst.lo[k] - o[k]), sign * (inst.hi[k] - o[k])))
+            if b < low - 1e-6 or a > high + 1e-6:
+                continue
+            nearest = fs.hypot(*(max(inst.lo[i] - o[i], o[i] - inst.hi[i], 0.0) for i in across))
+            farthest = fs.hypot(*(max(abs(inst.lo[i] - o[i]), abs(inst.hi[i] - o[i])) for i in across))
+            if nearest < far + 1e-6 and farthest > near - 1e-6:
+                return False
+    return True
+
+
+def rims_early(chain: Chain, item: Item, copy: Instance, tool: str) -> str:
+    """A round body's tool, a rounding of its rim made on it where that is made early (5.9, 5.12): its rings taken from
+    it, before anything is joined to it or cut from it."""
+    for early in chain.early.get(item.id, []):
+        if not early.rings:
+            raise PlanError(f"a {item.kind}'s {early.which} edges aren't rounded early", item=item.id)
+        key = f"{early.rounding}.{copy.index}.early"
+        rings = [turned_ring(chain, f"{key}.{n}", copy, ring, early.rounding) for n, ring in enumerate(early.rings)]
+        tool = chain.boolean(key, "subtract", [tool, *rings], item=item.id)
+        chain.made_early.add((early.rounding, copy.index))
     return tool

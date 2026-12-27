@@ -123,6 +123,8 @@ def joint_room(spec: PartSpec, target: Item, meets: str | None, layout: Layout, 
     corner. The rounding must fit all along the joint, so the smallest of
     these bounds it.
     """
+    from forge_spec.items.checks import SPEC_CHECKS
+
     other = spec.item(meets) if meets is not None else None
     if other is None:
         c.fault(at + pointer("edges", "where_meets"), f"no item {meets!r}")
@@ -139,6 +141,10 @@ def joint_room(spec: PartSpec, target: Item, meets: str | None, layout: Layout, 
     if height is None:
         return None
     rising: list[object] = [standing.get(height[1])]
+    straight = SPEC_CHECKS[standing.kind].straight_side(standing)
+    if straight is not None and straight < height[0]:  # its side turns over before its far end (a round-ended tab's)
+        height = (straight, height[1])
+        rising += [standing.get("width")]
     best: tuple[float, list[object]] | None = None
     flush: FlatFace | None = None
     for copy in layout.instances.get(standing.id, ()):
@@ -209,7 +215,7 @@ def copies_joined(item: Item, target: Item, edges: EdgeSet, layout: Layout, at: 
             face = layout.faces.get((a.host[0], a.host[1]), {}).get(a.host[2])
             if not isinstance(face, FlatFace):
                 continue
-            mine, theirs = _print_shapes(target, a, face, layout), _print_shapes(target, b, face, layout)
+            mine, theirs = print_shapes(target, a, face, layout), print_shapes(target, b, face, layout)
             # Or side by side, a side of each along the other's for a stretch (two posts in a row as far apart as
             # they are wide, their top edges rounded: OpenCascade's edge ran on onto the other: V2-stage4b-0c.md
             # 3.5, revision 28, step 4's sixty-third part).
@@ -388,7 +394,7 @@ def joints_joined(item: Item, target: Item, layout: Layout, at: str, c: Collect)
         face = layout.faces.get(inst.host[:2], {}).get(inst.host[2])
         if not isinstance(face, FlatFace):
             continue
-        shapes = _print_shapes(target, inst, face, layout)
+        shapes = print_shapes(target, inst, face, layout)
         if len(shapes) != 1:
             continue
         lo, hi = shapes[0].box()
@@ -798,6 +804,22 @@ def reached_into(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, size:
         side = next((f for f in faces.values() if isinstance(f, ConeFace)), None)
         for name, face in faces.items():
             ends = [a if b == name else b for a, b in pairs if name in (a, b)]
+            if name.startswith("inner ") and isinstance(face, FlatFace):  # a hollow's face, rounded as the hollow follows
+                inner = name.removeprefix("inner ")
+                band = _hollow_band(target, inner, pairs, size, bevel, layout)
+                bare = face if band is None else _rounded_face(face, inner, pairs, band, bevel)
+                if band is not None and bare is not None:
+                    left, middle = bare
+                    for other in spec.items:
+                        for inst in layout.instances.get(other.id) or []:
+                            if inst.host != (target.id, copy.index, name):
+                                continue
+                            shapes = print_shapes(other, inst.local or inst, face, layout)
+                            if any(not left.holds(s, (-middle[0], -middle[1]), cut=True) for s in shapes):
+                                _asked(item, other, inst.index, target, name, float(f"{band:.4g}"), bevel, at, c,
+                                       _place_values(other))  # fmt: skip
+                                break
+                continue
             if isinstance(face, BallFace) and ends:  # a dome's curve, over its flat face's rim
                 run = max((run for _, end, run, _ in SPEC_CHECKS[target.kind].runs_along(target, edges.which, size, bevel)
                            if end in ends), default=0.0)  # fmt: skip
@@ -890,6 +912,24 @@ def reached_into(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, size:
                 return
 
 
+def _hollow_band(target: Item, name: str, pairs: Sequence[tuple[str, str]], size: float, bevel: bool,
+                 layout: Layout) -> float | None:  # fmt: skip
+    """How far in on the inside of a hollowed body's face ``name`` its hollow's own round, following a rounding of the
+    edges ``pairs`` made before it (shell.md), takes: the size less the wall (a bevel's, the wall by ``2 - √2`` less);
+    None where it takes nothing there, or the face is open. A fuzz's slot in the floor of a hollowed rod, its rims
+    rounded nearly to its middle, ran out under the hollow's round (V2-stage4b-0c.md 3.5, revision 28, step 4's
+    seventy-eighth part)."""
+    shell = layout.shells.get(target.id)
+    wall = shell.get("thickness") if shell is not None else None
+    if shell is None or not isinstance(wall, Value) or not any(name in pair for pair in pairs):
+        return None
+    opened = shell.get("open")
+    if isinstance(opened, Faces) and any(name in pair and set(pair) & set(opened.faces) for pair in pairs):
+        return None
+    band = size - mm(wall) * ((2.0 - math.sqrt(2.0)) if bevel else 1.0)
+    return band if band > EPS else None
+
+
 def _over_rounded_side(face: FlatFace, rounded: FlatFace, middle: tuple[float, float], footprint: Footprint,
                        at: tuple[float, float]) -> bool:  # fmt: skip
     """Whether what overhangs a rectangular face lies over a side of it a rounding takes in (where the face as the
@@ -963,7 +1003,7 @@ def rim_reached_into(spec: PartSpec, item: Item, target: Item, size: float, beve
             continue
         if not isinstance(face, FlatFace):
             continue
-        mouth = _print_shapes(target, copy, face, layout)
+        mouth = print_shapes(target, copy, face, layout)
         if not mouth:
             continue
         rim = [q for m in mouth for q in m.pieces]
@@ -998,7 +1038,7 @@ def rim_reached_into(spec: PartSpec, item: Item, target: Item, size: float, beve
                           item.get("size" if bevel else "radius"), theirs_size, *mine)  # fmt: skip
                 return
         if copy.host not in printed:  # what is on each face, read once (thousands of copies: V2-stage4b-0c.md 3.5)
-            on_face = [(other, inst, _print_shapes(other, inst, face, layout), "on") for other in spec.items
+            on_face = [(other, inst, print_shapes(other, inst, face, layout), "on") for other in spec.items
                        for inst in layout.instances.get(other.id) or [] if inst.host == copy.host]  # fmt: skip
             on_face += [(other, inst, shapes, "coming out on")
                         for other, inst, shapes in coming_out(spec, face, copy.host, layout)]  # fmt: skip
@@ -1291,7 +1331,7 @@ def _cut(item: Item) -> bool:
     return SOLVE[item.kind].cut
 
 
-def _print_shapes(item: Item, inst: Instance, face: FlatFace, layout: Layout) -> list[Shape]:
+def print_shapes(item: Item, inst: Instance, face: FlatFace, layout: Layout) -> list[Shape]:
     """What a copy of an item covers on a flat face, where it is on it: its outline's parts, or its turned (leaning)
     outline; letters, their ink's box."""
     from forge_spec.items.solve import SOLVE
@@ -1968,7 +2008,7 @@ def base_over_cut(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, beve
         here = face.frame.on(copy.origin)
         feet = [(Shape.disc(p.centre, p.half[0]) if p.disc else Shape.rect(p.centre, p.half)).moved(*here)
                 for p in _covered(target, layout, face)]  # fmt: skip
-        cuts = [(other, inst, _print_shapes(other, inst, face, layout), "cut into")
+        cuts = [(other, inst, print_shapes(other, inst, face, layout), "cut into")
                 for other in spec.items if _cut(other) and not SOLVE[other.kind].embossed(other)
                 for inst in layout.instances.get(other.id) or [] if inst.host == host]  # fmt: skip
         out = [(other, inst, shapes, "coming out on") for other, inst, shapes in coming_out(spec, face, host, layout)]

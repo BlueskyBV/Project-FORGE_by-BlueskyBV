@@ -115,6 +115,7 @@ __all__ = [
     "refine_each",
     "refined",
     "refined_each",
+    "step_holds",
     "stl_bytes",
     "threemf_bytes",
     "triangles_meet",
@@ -1085,18 +1086,23 @@ def exchanged(shape: Any) -> Any:
     would change the part written.
     """
     clear: float | None = None
+    near: list[Any] = []
     for points in _SPLIT_POINTS:
         split = _closed_split(shape, points)
         if split is None:
             return shape
         if clear is None:
             clear = min(SPLIT_CLEARANCE, _clearance(shape))
-        if (
-            _clearance(split) >= clear
-            and _sound_split(shape, split)
-            and _reads_back(split, loosest_tolerance(shape))
-        ):
+        if not _sound_split(shape, split):
+            continue
+        if _clearance(split) < clear:
+            near.append(split)
+        elif _reads_back(split, loosest_tolerance(shape)):
             return split
+    if near and not _reads_back(shape, loosest_tolerance(shape)):
+        # None clear, and as it is it doesn't read back: a split with a corner near the cut that does (a fuzz's ball,
+        # two slots, a post and a block on it: V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth part).
+        return next((split for split in near if _reads_back(split, loosest_tolerance(shape))), shape)
     return shape
 
 
@@ -1107,9 +1113,17 @@ def _reads_back(split: Any, at_least: float) -> bool:
 
     data = _step_bytes([StepPart("part", split)], (), None, "MM", at_least=at_least)
     return all(
-        is_valid(back) and not too_loose(loosest_tolerance(back))
+        is_valid(back) and not too_loose(loosest_tolerance(back)) and _same_part(split, back)
         for back in read_step(data).parts.values()
     )
+
+
+def _same_part(written: Any, back: Any) -> bool:
+    """Whether a part read back is the one written, to :data:`STEP_MATCH`: OpenCascade can read a valid solid that
+    isn't (a fuzz's ball sunk in a cone's end, in halves, read back with half of it over a face it wasn't on:
+    V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth part)."""
+    return len(solids(back)) == len(solids(written)) and max(
+        properties(written).differences(properties(back)).values()) <= STEP_MATCH  # fmt: skip
 
 
 def _closed_split(shape: Any, points: int) -> Any | None:
@@ -1191,7 +1205,8 @@ def write_step(parts: Sequence[StepPart], instances: Sequence[StepInstance] = ()
 
     Each face that closes on itself split in two (:func:`exchanged`), unless
     the file so written reads back held more loosely anywhere than a step's
-    solid may be (:func:`~.aftercheck.too_loose`), or not a valid solid
+    solid may be (:func:`~.aftercheck.too_loose`), or not a valid solid, or
+    another part than was written (:func:`_same_part`)
     (generated part 3500: a plane and a cylinder of the halves read back with
     their wires turned against each other, though the split part was valid
     and its file read back loosely nowhere): then the parts as they are.
@@ -1208,10 +1223,11 @@ def write_step(parts: Sequence[StepPart], instances: Sequence[StepInstance] = ()
     data = _step_bytes(split, instances, assembly, unit, at_least=at_least)
     if all(s.shape is p.shape for s, p in zip(split, parts, strict=True)):
         return data
-    back = read_step(data).parts.values()
+    back = read_step(data).parts
     if not any(
-        too_loose(loosest_tolerance(shape)) or not is_valid(shape) for shape in back
-    ):
+        too_loose(loosest_tolerance(back[s.name])) or not is_valid(back[s.name]) or not _same_part(s.shape, back[s.name])
+        for s in split
+    ):  # fmt: skip
         return data
     return _step_bytes(parts, instances, assembly, unit, at_least=at_least)
 
@@ -1416,6 +1432,16 @@ class StepCheck:
 
     parts: dict[str, dict[str, float]]
     instances: int
+
+
+def step_holds(shape: Any) -> bool:
+    """Whether a part written to STEP reads back as the part."""
+    parts = [StepPart("part", shape)]
+    try:
+        check_step(write_step(parts), parts)
+    except OperationError:
+        return False
+    return True
 
 
 def check_step(data: bytes, parts: Sequence[StepPart], instances: Sequence[StepInstance] = (), *,

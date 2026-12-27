@@ -113,7 +113,10 @@ class OccBackend:
         *,
         overrides: Mapping[str, Quantity] | None = None,
         cache: StepCache | None = None,
+        kept: dict[str, Product] | None = None,
     ) -> BuildResult:
+        """The component built; each step's product put in ``kept``, where given, as it is made: what a build refused
+        had come to."""
         part = document.component(component)
         where = {"component": component}
         try:
@@ -127,7 +130,7 @@ class OccBackend:
             raise DesignError("parameters are outside their declared bounds", **where,
                               parameters=[p.identifier for p in out_of_bounds])  # fmt: skip
         v1 = _V1Products(document, component, overrides)
-        products: dict[str, Product] = {}
+        products: dict[str, Product] = {} if kept is None else kept
         keys: dict[str, str] = {}
         traces: list[Trace] = []
         for step in document.steps(component):

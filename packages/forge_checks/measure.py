@@ -96,6 +96,8 @@ FACING = 30.0
 FEWEST = 3
 #: Gauss-Newton stops when a step moves nothing more than this, relative to the size fitted.
 _STEP = 1e-14
+#: or, where rounding keeps the steps from shrinking further, once they are this small.
+_STALLED = 1e-11
 #: How many built points a window needs at most: a fit's bound is as sound on these as on all.
 ENOUGH = 4000
 #: A fit's normal matrix whose condition number exceeds this can't fix its unknowns.
@@ -103,7 +105,7 @@ _CONDITION = 1e12
 #: A measurement too uncertain for its tolerance is taken again this many times finer where it looked.
 FINER = 4.0
 #: But never finer than this (mm),
-FINEST = 0.005
+FINEST = 0.0005
 #: nor over more than this many of its radius's squares of surface (bounds the memory a finer probe takes),
 MOST = 5e5
 #: nor where the faces it meets, each covered whole, would come to more points than this.
@@ -709,10 +711,15 @@ def fit_circle(
     """
     if len(points) < FEWEST:
         return None
-    p = np.asarray(points, dtype=np.float64)
-    c = np.array(centre, dtype=np.float64)
+    # About the guess: a small circle far from the frame's middle is fitted to its own size's rounding, not to the
+    # place's (a fuzz's four holes 0.3 mm apart, 24 mm out: V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth
+    # part).
+    about = np.array(centre, dtype=np.float64)
+    p = np.asarray(points, dtype=np.float64) - about
+    c = np.zeros(2)
     r = float(radius)
-    scale = max(r, float(np.abs(p - c).max()), 1e-300)
+    scale = max(r, float(np.abs(p).max()), 1e-300)
+    last = math.inf
     for _ in range(100):
         d = p - c
         rho = np.sqrt(fv.dot(d, d))
@@ -726,8 +733,10 @@ def fit_circle(
             return None
         c = c + step[:2]
         r = r + float(step[2])
-        if float(np.abs(step).max()) <= _STEP * scale:
+        moved = float(np.abs(step).max())
+        if moved <= _STEP * scale or last <= moved <= _STALLED * scale:
             break
+        last = moved
     else:
         return None
     if r <= 0:
@@ -746,6 +755,7 @@ def fit_circle(
     if errors is None:
         return None
     u = [errors.bound(unit) for unit in np.eye(3)]
+    c = c + about
     return CircleFit(
         (float(c[0]), float(c[1])),
         r,
@@ -830,14 +840,17 @@ def fit_cone(
         )
         return gap * k, jacobian
 
+    last = math.inf
     for _ in range(100):
         residual, jacobian = model(theta)
         step = _solve(jacobian, -residual)
         if step is None:
             return None
         theta = theta + step
-        if float(np.abs(step).max()) <= _STEP * scale:
+        moved = float(np.abs(step).max())
+        if moved <= _STEP * scale or last <= moved <= _STALLED * scale:
             break
+        last = moved
     else:
         return None
     residual, jacobian = model(theta)
@@ -910,10 +923,12 @@ def fit_sphere(
     """The sphere nearest the points (least squares of their distances from it), from a guess; None if they can't fix one."""
     if len(points) < FEWEST + 1:
         return None
-    p = np.asarray(points, dtype=np.float64)
-    c = np.array(centre, dtype=np.float64)
+    about = np.array(centre, dtype=np.float64)  # about the guess, as fit_circle
+    p = np.asarray(points, dtype=np.float64) - about
+    c = np.zeros(3)
     r = float(radius)
-    scale = max(r, float(np.abs(p - c).max()), 1e-300)
+    scale = max(r, float(np.abs(p).max()), 1e-300)
+    last = math.inf
     for _ in range(100):
         d = p - c
         rho = np.sqrt(fv.dot(d, d))
@@ -925,8 +940,10 @@ def fit_sphere(
             return None
         c = c + step[:3]
         r = r + float(step[3])
-        if float(np.abs(step).max()) <= _STEP * scale:
+        moved = float(np.abs(step).max())
+        if moved <= _STEP * scale or last <= moved <= _STALLED * scale:
             break
+        last = moved
     else:
         return None
     if r <= 0:
@@ -944,6 +961,7 @@ def fit_sphere(
     if errors is None:
         return None
     u = [errors.bound(unit) for unit in np.eye(4)]
+    c = c + about
     return SphereFit(
         (float(c[0]), float(c[1]), float(c[2])),
         r,

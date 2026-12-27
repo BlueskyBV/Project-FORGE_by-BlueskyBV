@@ -194,6 +194,7 @@ def _strays(shape: Any, other: Any) -> bool:
 def _as_asked(seed: int, record: dict[str, Any]) -> Any:
     from forge_checks.judge import Judge
     from forge_checks.view import ViewProxy
+    from forge_cli.again import judged_again
     from forge_eval.generator import generate
     from forge_occ.view import BrepView
 
@@ -219,6 +220,12 @@ def _as_asked(seed: int, record: dict[str, Any]) -> Any:
     started = time.perf_counter()
     judgement = judge.view(ViewProxy(BrepView(built.result.shape)), "B-rep", PROBE_SEED)
     record["seconds"]["judge B-rep"] = round(time.perf_counter() - started, 2)
+    # OpenCascade misread a step, or STEP doesn't hold it: built other ways, as forge build does.
+    started = time.perf_counter()
+    built, judgement, tried = judged_again(plan, built, judge, judgement, PROBE_SEED, carried=seed % EVERY == 0)
+    if tried:
+        record["again"], record["made_by"] = tried, dict(built.made_by)
+    record["seconds"]["again"] = round(time.perf_counter() - started, 2)
     held = _held(judgement)
     assert case.truth is not None
     started = time.perf_counter()
@@ -229,7 +236,7 @@ def _as_asked(seed: int, record: dict[str, Any]) -> Any:
     record["outcome"] = (
         "passed" if not held and not wrong else "held" if held else "graded wrong"
     )
-    return case, spec, judge, plan, built
+    return case, spec, judge, plan, built, judgement
 
 
 def _mutant(seed: int, case: Any, judge: Any, record: dict[str, Any]) -> None:
@@ -281,24 +288,13 @@ def _impossible(seed: int, record: dict[str, Any]) -> None:
 
 
 def _views(
-    case: Any, plan: Any, built: Any, judge: Any, record: dict[str, Any]
+    case: Any, plan: Any, built: Any, judge: Any, record: dict[str, Any], exact: Any
 ) -> None:
-    """The second kernel and the three files, on the part as asked."""
-    from forge_checks.mesh import Mesh
-    from forge_checks.readers import read_3mf, read_stl
+    """The second kernel and the three files, on the part as asked (``exact``: what judging its B-rep found)."""
     from forge_checks.view import ViewProxy
-    from forge_cli.build import export_tolerance
+    from forge_cli.meshes import Meshes
     from forge_occ.agreement import agree
-    from forge_occ.export import (
-        StepPart,
-        check_step,
-        file_view,
-        mesh_part,
-        plate_shift,
-        stl_bytes,
-        threemf_bytes,
-        write_step,
-    )
+    from forge_occ.export import StepPart, check_step, write_step
     from forge_occ.view import BrepView
 
     shape = built.result.shape
@@ -321,21 +317,10 @@ def _views(
             PROBE_SEED,
         )
     )
-    tolerance = export_tolerance(judge.suite, judge.as_turned)
-    meshed = mesh_part(shape, tolerance)
-    stl = stl_bytes(meshed.mesh, "part")
-    mesh = Mesh.from_triangles(read_stl(stl).triangles)
-    entry["stl"] = _held(
-        judge.view(ViewProxy(file_view(mesh, tolerance)), "STL", PROBE_SEED)
-    )
-    shift = plate_shift(meshed.mesh)
-    three = threemf_bytes(meshed.mesh, "part", shift)
-    import numpy as np
-
-    mesh = Mesh.from_triangles(read_3mf(three).triangles - np.asarray(shift))
-    entry["3mf"] = _held(
-        judge.view(ViewProxy(file_view(mesh, tolerance)), "3MF", PROBE_SEED)
-    )
+    meshes = Meshes(shape, judge, PROBE_SEED, exact)
+    stl, three = meshes.judged("stl", "part", "STL").found, meshes.judged("3mf", "part", "3MF").found
+    entry["stl"], entry["3mf"] = _held(stl), _held(three)
+    entry["told"] = sorted({*stl.told, *three.told})
     entry["passed"] = (
         report.holds and not entry["step"] and not entry["stl"] and not entry["3mf"]
     )
@@ -348,10 +333,10 @@ def run_seed(seed: int) -> dict[str, Any]:
     try:
         made = _as_asked(seed, record)
         if made is not None:
-            case, _spec, judge, plan, built = made
+            case, _spec, judge, plan, built, exact = made
             _mutant(seed, case, judge, record)
             if seed % EVERY == 0:
-                _views(case, plan, built, judge, record)
+                _views(case, plan, built, judge, record, exact)
         if seed % EVERY == 0:
             _impossible(seed, record)
     except Exception as error:  # every fault is a record, and the run goes on
