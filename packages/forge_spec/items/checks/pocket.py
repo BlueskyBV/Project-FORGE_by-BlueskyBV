@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from forge_spec.draft import Item
+from forge_spec.draft import Item, Through
+from forge_spec.ends import ThroughAll, ThroughNext
 from forge_spec.items.checks._common import cut_rounding_limit, size_of
 from forge_spec.items.checks.protocol import SpecCheckKind
 from forge_spec.placement import Layout
@@ -31,6 +32,8 @@ class Pocket(SpecCheckKind):
         if getattr(choice, "value", None) == "profile":
             return "unable", (f"{target.id} is a pocket of its own outline: Forge doesn't round or bevel its edges "
                               "yet")  # fmt: skip
+        if which == "bottom" and isinstance(target.get("depth"), Through | ThroughAll | ThroughNext):
+            return "fault", f"{target.id} goes right through: it has no floor, so no bottom edges to round or bevel"
         return super().edges_missing(target, which, layout)
 
 

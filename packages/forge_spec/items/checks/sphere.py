@@ -4,6 +4,12 @@ from __future__ import annotations
 
 from forge_spec.draft import Choice, Item, Orientation, PartSpec
 from forge_spec.items.checks._common import Collect, size_of
+from forge_spec.items.checks._outlines import (
+    dome_section,
+    turned_bands,
+    turned_limit,
+    turned_runs,
+)
 from forge_spec.items.checks.protocol import SpecCheckKind
 from forge_spec.orientation import pointing, turn_of, turned
 from forge_spec.placement import Layout
@@ -93,8 +99,18 @@ class Sphere(SpecCheckKind):
         return tuple(found)
 
     def rounding_limit(self, target: Item, which: str, layout: Layout) -> float | None:
-        diameter = size_of(target, "diameter")
-        return None if diameter is None else diameter / 2
+        """A dome's rim's: no more than half its height, a round's ball within it (`bevel_limit` says)."""
+        return size_of(target, "diameter") if which == "bottom" else None
+
+    def bevel_limit(self, target: Item, which: str, bevel: bool, layout: Layout) -> float | None:
+        """As its half outline's rim leaves some of its flat face and of its curve."""
+        return turned_limit(dome_section(target), which, bevel)
+
+    def end_bands(self, target: Item, end: str, size: float, bevel: bool) -> tuple[float, float] | None:
+        return turned_bands(dome_section(target), end, size, bevel)
+
+    def runs_along(self, target: Item, which: str, size: float, bevel: bool) -> list[tuple[object, str, float, float]]:
+        return turned_runs(dome_section(target), which, size, bevel)
 
     def edges_missing(
         self, target: Item, which: str, layout: Layout

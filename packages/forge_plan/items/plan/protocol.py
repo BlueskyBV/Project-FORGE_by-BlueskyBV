@@ -93,6 +93,14 @@ class PlanKind:
         where it isn't made so. ``hollowed``: made after its hollow (frame.md, "The order")."""
         return None
 
+    def rim_sections(self, ctx: Context, item: Item, copy: Instance, which: str, size: float,
+                     bevel: bool) -> list[list[list[float]]] | None:  # fmt: skip
+        """A rounding (``bevel``: a bevel) of its edges ``which`` as the sections the definitions give it, to be turned
+        about the line along ``copy.normal`` through ``copy.origin`` and taken from the part (5.12): each an outline's
+        points (distance from the axis, height along it, and an arc's middle), carried out into the air beyond; None
+        where OpenCascade's own is what the definitions say, or the ring would run into something else."""
+        return None
+
     def other_construction(
         self, ctx: Context, item: Item
     ) -> tuple[str, str, Any] | None:

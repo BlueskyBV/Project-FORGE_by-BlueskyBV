@@ -8,13 +8,22 @@ asked of the registry.
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import Protocol
 
 from forge_numeric import scalar as fs
 
-from forge_spec.draft import Counterbore, EdgeSet, Faces, Item, On, PartSpec, Place
+from forge_spec.draft import (
+    Counterbore,
+    EdgeSet,
+    Faces,
+    Item,
+    On,
+    PartSpec,
+    Place,
+    Through,
+)
 from forge_spec.geometry import (
     EPS,
     BallFace,
@@ -28,7 +37,16 @@ from forge_spec.geometry import (
     disc,
     shapes_overlap,
 )
-from forge_spec.outline import Arc, Line, Shape, meet, pieces_apart
+from forge_spec.outline import (
+    Arc,
+    Line,
+    Shape,
+    corners,
+    inset,
+    meet,
+    pieces_apart,
+    rounded,
+)
 from forge_spec.placement import (
     Instance,
     Layout,
@@ -627,6 +645,8 @@ def check_rounding(
         return
     if earlier_roundings(spec, item, target, edges, size, size_name, at, c):
         return
+    if roundings_meet(spec, item, target, edges, size, size_name, at, c):
+        return
     reached_into(spec, item, target, edges, size, size_name == "size", layout, at, c)
     base_over_cut(spec, item, target, edges, size_name == "size", layout, at, c)
     stood_across(spec, item, target, edges, size_name == "size", layout, at, c)
@@ -655,15 +675,28 @@ def check_rounding(
                      + "which edges get it, or how big may the rim's be?", size_value, thickness)  # fmt: skip
 
 
-def _rounded_face(face: FlatFace, name: str, pairs: list[tuple[str, str]], size: float,
-                  bevel: bool) -> tuple[FlatFace, tuple[float, float]] | None:  # fmt: skip
+def _rounded_face(face: FlatFace, name: str, pairs: list[tuple[str, str]], size: float, bevel: bool,
+                  bands: tuple[float, float] | None = None) -> tuple[FlatFace, tuple[float, float]] | None:  # fmt: skip
     """A body's flat face as a rounding (a bevel) of its edges leaves it, made after what is on it, and where its old
     centre is from the new one; None where it takes none of the face. A rectangle's side along a rounded edge is
     ``size`` further in, a corner where a rounded edge square to it ends is rounded (bevelled) by ``size``, unless a
     side at that corner is further in already: the corner's round lies within that side's (a block's top edges
     bevelled, on its sides: generated part 3063's post, by its side's corner, was asked about for a bevel cut at the
     corner of what was left, not of the side); a disc's rim, ``size`` in. (Faces at right angles: a block's, a
-    cylinder's ends and its side.)"""
+    cylinder's ends and its side.) An outline's (an extrusion's end) moved in all round, or its corners rounded; a
+    turned outline's end's, its outer rim and its bore's as far in as ``bands`` says, its sides leaning."""
+    if face.shape == "profile" and face.profile is not None:
+        if (name, "side") in pairs:
+            left = inset(face.profile, size)
+        elif ("side", "side") in pairs:
+            left = rounded(face.profile, size, bevel)
+        else:
+            return None
+        return None if left is None else (replace(face, profile=left), (0.0, 0.0))
+    if bands is not None and face.shape in ("disc", "annulus") and any(name in pair for pair in pairs):
+        outer = face.half[0] - bands[0]
+        inner = face.inner_radius + bands[1] if face.shape == "annulus" else 0.0
+        return (replace(face, half=(outer, outer), inner_radius=inner), (0.0, 0.0)) if outer - inner > EPS else None
     if face.shape == "disc":
         if not any(name in pair for pair in pairs):
             return None
@@ -730,15 +763,24 @@ def reached_into(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, size:
     OpenCascade refuses to make most such roundings, and where it makes one
     the part is not what the definitions say. Asked, with the values that put
     it there: further in, or a smaller rounding. A block's faces, a
-    cylinder's and a cone's: their ends and their sides.
+    cylinder's, a tube's and a cone's, and a dome's: their ends, their sides
+    and bores, and its curve; an outline's ends (an extrusion's, a
+    revolution's).
 
     Just touching a round's band is within it: the round would end right on
     the hole's mouth or on what stands there, which OpenCascade doesn't make
     (a hole's rim on the line where a rod's rounded rim starts: not built). A
     bevel ending there is made.
     """
+    from forge_spec.items.checks import SPEC_CHECKS
     from forge_spec.items.solve import SOLVE
-    from forge_spec.placement import _covered, _footing, _place_values, turned_outline
+    from forge_spec.placement import (
+        _covered,
+        _footing,
+        _place_values,
+        _reach_there,
+        turned_outline,
+    )
 
     copies = layout.instances.get(target.id) or []
     shown = size
@@ -754,9 +796,21 @@ def reached_into(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, size:
         side = next((f for f in faces.values() if isinstance(f, ConeFace)), None)
         for name, face in faces.items():
             ends = [a if b == name else b for a, b in pairs if name in (a, b)]
+            if isinstance(face, BallFace) and ends:  # a dome's curve, over its flat face's rim
+                run = max((run for _, end, run, _ in SPEC_CHECKS[target.kind].runs_along(target, edges.which, size, bevel)
+                           if end in ends), default=0.0)  # fmt: skip
+                for other in spec.items:
+                    for moved in layout.instances.get(other.id) or []:
+                        if moved.host != (target.id, copy.index, name):
+                            continue
+                        w = _reach_there(other, moved, face, layout)
+                        high = sum((moved.origin[i] - copy.origin[i]) * copy.normal[i] for i in range(3)) / face.radius
+                        low = fs.asin(min(max(high, -1.0), 1.0)) - fs.asin(min(w / face.radius, 1.0))
+                        if low < run / face.radius - EPS:
+                            _asked(item, other, moved.index, target, name, shown, bevel, at, c, _place_values(other))
+                            break
+                continue
             if isinstance(face, (SideFace, ConeFace)) and ends:
-                if isinstance(face, SideFace) and not face.outward:
-                    continue
                 axis = "xyz".index(face.axis)
                 low, high = face.start[axis], face.start[axis] + face.length
                 for end in ends:
@@ -789,7 +843,8 @@ def reached_into(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, size:
             if side is not None and face.shape == "disc" and ends:  # a cone's end: as far in as the round meets it
                 axis = "xyz".index(side.axis)
                 band = _cone_band(side, abs(face.centre[axis] - side.start[axis]) < EPS, size, bevel)[0]
-            found = _rounded_face(face, name, pairs, band, bevel)
+            found = _rounded_face(face, name, pairs, band, bevel, SPEC_CHECKS[target.kind].end_bands(
+                target, name, size, bevel) if ends else None)  # fmt: skip
             if found is None:
                 continue
             rounded, middle = found
@@ -1064,14 +1119,14 @@ def _side_rim(spec: PartSpec, item: Item, target: Item, copy: Instance, face: Si
         gap, more, _ = ends[end]
         if extra > more:
             ends[end] = (gap, extra, by)
-    for gap, extra, rounded in ends.values():
+    for gap, extra, rounding in ends.values():
         if gap < reach + extra - 1e-9:
-            where = "the side's end" if rounded is None else f"where {rounded.id}'s {rounded.kind} of its end starts"
+            where = "the side's end" if rounding is None else f"where {rounding.id}'s {rounding.kind} of its end starts"
             c.problem("question", at,
                       whose + f"{verb} {size:g} mm, is within {size + extra:g} mm of {where}: the {what} would run "
-                      f"{'off it' if rounded is None else 'into it'}. Should it be further from the end, or the {what} "
+                      f"{'off it' if rounding is None else 'into it'}. Should it be further from the end, or the {what} "
                       "smaller?", item.get("size" if bevel else "radius"),
-                      *([] if rounded is None else [rounded.get("size") or rounded.get("radius")]), *mine)  # fmt: skip
+                      *([] if rounding is None else [rounding.get("size") or rounding.get("radius")]), *mine)  # fmt: skip
             return True
     if face.half is not None:  # a tab's round end: the half's edges, a quarter turn round from its middle either way
         (low, _), (high, _) = mouth.box()
@@ -1176,6 +1231,7 @@ def _rounded_edges(spec: PartSpec, item: Item, face: FlatFace, host: tuple[str, 
     (:func:`_rounded_face`: an upright, unturned rectangle's or disc's), its size along the face's whole edge
     otherwise."""
     from forge_spec.geometry import _walls
+    from forge_spec.items.checks import SPEC_CHECKS
 
     body = spec.item(host[0])
     copies = layout.instances.get(host[0]) or []
@@ -1198,13 +1254,14 @@ def _rounded_edges(spec: PartSpec, item: Item, face: FlatFace, host: tuple[str, 
         pairs = edges_of(body.kind, edges.which, up)
         if not any(host[2] in pair for pair in pairs):
             continue
-        if face.local is None and face.turn == 0.0 and face.shape in ("rect", "disc", "annulus") and not any(
+        if face.local is None and face.turn == 0.0 and face.shape in ("rect", "disc", "annulus", "profile") and not any(
                 face.corners):  # fmt: skip
             band = size
             if side is not None and face.shape == "disc":  # a cone's end: as far in as the round meets it
                 axis = "xyz".index(side.axis)
                 band = _cone_band(side, abs(face.centre[axis] - side.start[axis]) < EPS, size, bevel)[0]
-            left = _rounded_face(face, host[2], pairs, band, bevel)
+            left = _rounded_face(face, host[2], pairs, band, bevel,
+                                 SPEC_CHECKS[body.kind].end_bands(body, host[2], size, bevel))  # fmt: skip
             if left is not None:
                 rounded, middle = left
                 found.append((other, list(Shape(tuple(_walls(rounded))).moved(*middle).pieces), 0.0))
@@ -1263,6 +1320,8 @@ def coming_out(spec: PartSpec, face: FlatFace, host: tuple[str, int, str], layou
             if sum(n[k] * frame.n[k] for k in range(3)) > -1.0 + 1e-9:
                 continue
             length = inst.depth if inst.depth is not None else size_of(other, "depth")
+            if length is None and isinstance(other.get("depth"), Through):  # as deep as the material under its face
+                length = material_of_cut(other, layout)
             far = sum((inst.origin[k] - face.centre[k]) * n[k] for k in range(3))
             if length is None or not EPS < far <= length + EPS:
                 continue
@@ -1401,6 +1460,39 @@ def earlier_roundings(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, 
                       f"{other.id} rounds {mm(radius):g} mm: it can be no bigger than they are", item.get(size_name),
                       radius)  # fmt: skip
             return True
+    return False
+
+
+def roundings_meet(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, size: float, size_name: str, at: str,
+                   c: Collect) -> bool:  # fmt: skip
+    """A rounding (a bevel) that runs along a face as far as an earlier one of the same body's runs from the edge across
+    it, or leaves a sliver between them: a rod's two ends' rims, a plate's top and bottom edges, a tube's end's outer
+    and inner rims, each rounded by its own item, each fitting alone (V2-stage4b-0c.md 3.5, revision 28, step 4's
+    seventy-eighth part: a disc 5 mm thick, its top rounded 3 mm and its bottom 3 mm, was accepted, and OpenCascade
+    made no fillet). Asked: which is smaller. Whether it said so."""
+    from forge_spec.items.checks import SPEC_CHECKS
+
+    entry = SPEC_CHECKS[target.kind]
+    bevel = size_name == "size"
+    mine = entry.runs_along(target, edges.which, size, bevel)
+    for other in spec.items[: spec.items.index(item)]:
+        theirs = other.get("edges")
+        if not isinstance(theirs, EdgeSet) or theirs.of != target.id or theirs.which == "joint":
+            continue
+        their_bevel = other.get("size") is not None
+        their_size = other.get("size") or other.get("radius")
+        if not isinstance(their_size, Value):
+            continue
+        for face, edge, run, long in entry.runs_along(target, theirs.which, mm(their_size), their_bevel):
+            for my_face, my_edge, my_run, _ in mine:
+                if my_face != face or my_edge == edge or my_run + run <= long - 2 * SLIVER + 1e-9:
+                    continue
+                c.problem("question", at + pointer(size_name),
+                          f"{item.id}'s {size:g} mm {'bevel' if bevel else 'rounding'} of {target.id}'s {edges.which} "
+                          f"edges and {other.id}'s {mm(their_size):g} mm of its {theirs.which} edges run "
+                          f"{my_run + run:.4g} mm along the {long:.4g} mm between them: they would meet, or leave a "
+                          "sliver. Should one of them be smaller?", item.get(size_name), their_size)  # fmt: skip
+                return True
     return False
 
 
@@ -1800,7 +1892,7 @@ def stood_across(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, bevel
         k = max(range(3), key=lambda i: abs(normal[i]))
         faces = layout.faces.get((target.id, copy.index), {})
         lines = [found for a, b in edges_of(target.kind, edges.which, ("+" if normal[k] > 0 else "-") + "xyz"[k])
-                 if (found := _edge_points(faces.get(a), faces.get(b)))[0]]  # fmt: skip
+                 for found in _edge_lines(faces, a, b) if found[0]]  # fmt: skip
         points = [p for line, _ in lines for p in line]
         if not points:
             continue
@@ -1884,6 +1976,38 @@ def _runs_on_past(within: list[bool], rim: bool) -> bool:
     return first > 0 and last < len(within) - 1
 
 
+def _edge_lines(faces: Mapping[str, object], a: str, b: str) -> list[tuple[list[tuple[float, float, float]], bool]]:
+    """The edges where two faces of a body meet, each as :func:`_edge_points` gives one: an outline's end's, one along
+    each of its pieces, and those along it, one at each of its corners from one end to the other; a turned outline's
+    end's rims."""
+    one, other = faces.get(a), faces.get(b)
+    if isinstance(one, FlatFace) and other is None and b in ("side", "bore"):
+        f, o = one.frame, one.centre
+
+        def at(p: tuple[float, float]) -> tuple[float, float, float]:
+            x, y, z = (o[i] + p[0] * f.u[i] + p[1] * f.v[i] for i in range(3))
+            return x, y, z
+
+        if one.shape == "profile" and one.profile is not None:
+            return [([at(q.at(j / _ACROSS_ALONG)) for j in range(_ACROSS_ALONG + 1)], False)
+                    for q in one.profile.pieces]  # fmt: skip
+        if one.shape in ("disc", "annulus"):
+            r = one.half[0] if b == "side" else one.inner_radius
+            turns = [fs.sincos(2 * math.pi * j / _ACROSS_ALONG) for j in range(_ACROSS_ALONG)]
+            return [([at((r * c, r * s)) for s, c in turns], True)] if r > EPS else []
+    if a == b == "side":
+        far, near = faces.get("+end"), faces.get("-end")
+        ends = [e for e in (far, near) if isinstance(e, FlatFace) and e.profile is not None]
+        if len(ends) == 2 and ends[0].profile is not None:
+            f, o, n = ends[0].frame, ends[0].centre, ends[0].frame.n
+            long = sum((o[i] - ends[1].centre[i]) * n[i] for i in range(3))
+            return [([(o[0] + p[0] * f.u[0] + p[1] * f.v[0] - long * j / _ACROSS_ALONG * n[0],
+                       o[1] + p[0] * f.u[1] + p[1] * f.v[1] - long * j / _ACROSS_ALONG * n[1],
+                       o[2] + p[0] * f.u[2] + p[1] * f.v[2] - long * j / _ACROSS_ALONG * n[2])
+                      for j in range(_ACROSS_ALONG + 1)], False) for p in corners(ends[0].profile)]  # fmt: skip
+    return [_edge_points(one, other)]
+
+
 def _edge_points(a: object, b: object) -> tuple[list[tuple[float, float, float]], bool]:
     """Points along the edge where two faces of a body meet, in turn, and whether it is a rim (closing on itself): two
     flat faces' (a box's), or a flat end's rim round a round side; none where the edge isn't one of those."""
@@ -1910,8 +2034,8 @@ def _edge_points(a: object, b: object) -> tuple[list[tuple[float, float, float]]
             x, y, z = (o[i] + sign * half * edge[i] + t * along[0][i] for i in range(3))
             found.append((x, y, z))
         return found, False
-    if isinstance(b, SideFace) and a.shape == "disc":
-        r = a.half[0]
+    if isinstance(b, SideFace | ConeFace | BallFace) and a.shape in ("disc", "annulus"):
+        r = a.half[0] if not isinstance(b, SideFace) or b.outward else a.inner_radius
         for j in range(_ACROSS_ALONG):
             sin, cos = fs.sincos(2 * math.pi * j / _ACROSS_ALONG)
             x, y, z = (o[i] + r * (cos * f.u[i] + sin * f.v[i]) for i in range(3))

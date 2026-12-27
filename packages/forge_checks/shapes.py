@@ -1091,7 +1091,12 @@ class Torus(Solid):
     rim nearly as big as the rim makes): then the solid is what the tube's
     disc sweeps, bounded by the outer part of its surface alone, and the two
     points where that surface meets the axis are singular (a cone of facets,
-    as at a frustum's apex). With ``big == 0`` it is a ball.
+    as at a frustum's apex). With ``big == 0`` it is a ball. With ``big``
+    below 0 (more than ``-r``) the tube's centre is across the axis: the
+    solid is what the part of its disc on this side of the axis sweeps, a
+    barrel pointed at both ends (a crowned side's, a lens's), its ends on
+    the axis singular too; everything within it is within ``r`` of the
+    farther side of the circle of radius ``-big``.
     """
 
     frame: Frame
@@ -1104,16 +1109,22 @@ class Torus(Solid):
         if not (
             math.isfinite(self.big)
             and math.isfinite(self.r)
-            and self.big >= 0
             and self.r > 0
+            and self.big > -self.r
         ):
             raise ValueError(
-                f"a torus has a tube and a circle of 0 or more: {self.big}, {self.r}"
+                f"a torus has a tube, its centre less than its radius across the axis: {self.big}, {self.r}"
             )
         reach = self.big + self.r
-        lo, hi = _box_of(self.frame, (-reach, -reach), (reach, reach), -self.r, self.r)
+        tall = self.r if self.big >= 0 else self._pole
+        lo, hi = _box_of(self.frame, (-reach, -reach), (reach, reach), -tall, tall)
         object.__setattr__(self, "lo", lo)
         object.__setattr__(self, "hi", hi)
+
+    @property
+    def _pole(self) -> float:
+        """How far along the axis, either way, the surface meets it where the tube crosses it."""
+        return math.sqrt(self.r * self.r - self.big * self.big)
 
     def _meridian(self, points: Array) -> tuple[Array, Array, Array, Array]:
         a, b, c = self.frame.local(points)
@@ -1126,7 +1137,7 @@ class Torus(Solid):
     def signed_distance(self, points: Array) -> Array:
         rho, c, _, _ = self._meridian(points)
         found = fv.hypot(rho - self.big, c) - self.r
-        if 0 < self.big < self.r:
+        if self.big != 0 and self.big < self.r:
             # Where the tube's circle's nearest point is past the axis, the
             # surface's is where it meets the axis, above or below.
             dr, dc = rho - self.big, c
@@ -1134,8 +1145,7 @@ class Torus(Solid):
             ur = np.where(length > 0, dr / np.where(length > 0, length, 1.0), 1.0)
             across = self.big + self.r * ur < 0
             if across.any():
-                h = math.sqrt(self.r * self.r - self.big * self.big)
-                pole = fv.hypot(rho, np.abs(c) - h)
+                pole = fv.hypot(rho, np.abs(c) - self._pole)
                 found = np.where(across, np.where(found < 0, -pole, pole), found)
         return np.asarray(found)
 
@@ -1146,11 +1156,11 @@ class Torus(Solid):
         safe = length > 0
         ur = np.where(safe, dr / np.where(safe, length, 1.0), 1.0)
         uc = np.where(safe, dc / np.where(safe, length, 1.0), 0.0)
-        if 0 < self.big < self.r:
+        if self.big != 0 and self.big < self.r:
             # Past the axis the tube's circle isn't the surface: its nearest
             # point is then where the surface meets the axis, above or below.
             across = self.big + self.r * ur < 0
-            h = math.sqrt(self.r * self.r - self.big * self.big)
+            h = self._pole
             ur = np.where(across, -self.big / self.r, ur)
             uc = np.where(across, np.where(c >= 0, h, -h) / self.r, uc)
         q = self.frame.world(
@@ -1160,7 +1170,8 @@ class Torus(Solid):
 
     def _candidates(self, origins: Array, directions: Array) -> Array:
         # From the point of each line nearest the centre, s along it: the
-        # torus's quartic (|p|^2 + R^2 - r^2)^2 = 4 R^2 (a^2 + b^2) in s: its real
+        # torus's quartic (|p|^2 + R^2 - r^2)^2 = 4 R^2 (a^2 + b^2) in s (the same with
+        # the tube's centre across the axis, -R: of its two sheets, one is each's): its real
         # roots (forge_numeric's, a near-real pair a double root), polished by
         # Newton's method.
         a, b, c = self.frame.local(origins)
@@ -1212,7 +1223,7 @@ class Torus(Solid):
 
     def locals(self, points: Array, eps: float = ON) -> Locals:
         found = self._smooth(points, eps)
-        if 0 < self.big <= self.r:
+        if self.big != 0 and self.big <= self.r:
             # Where the surface meets the axis it comes to a point.
             rho, _, _, _ = self._meridian(points)
             pole = (found.where == SURFACE) & (rho <= eps)

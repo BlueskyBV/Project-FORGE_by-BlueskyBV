@@ -189,6 +189,12 @@ class Revolution(SolveKind):
                     layout.issue("fault", at + pointer("profile"), f"standing on a face, {item.id} must meet it: its "
                                  "outline runs straight across the axis at height 0")  # fmt: skip
 
+    def edges(self, which: str, up: str) -> list[tuple[str, str]]:
+        """Its flat ends' rims (revolution.md): round its side, and round a ring's bore (its side too, no face of its
+        own)."""
+        rims = {"top": [("+end", "side"), ("+end", "bore")], "bottom": [("-end", "side"), ("-end", "bore")]}
+        return rims.get(which, [])
+
     def holds_point(self, item: Item, copy: Instance, p: Vec, layout: Layout) -> bool:
         """Its distance from its axis and its height along it inside its half outline (revolution.md)."""
         shape = _profile_shape(item)

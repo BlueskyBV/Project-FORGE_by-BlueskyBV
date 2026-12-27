@@ -90,6 +90,13 @@ class Extrusion(SolveKind):
     def turned_shape(self, item: Item, layout: Layout, axes: tuple[str, str]) -> Shape | None:
         return _profile_shape(item)
 
+    def edges(self, which: str, up: str) -> list[tuple[str, str]]:
+        """Along its length, between one stretch of its side and the next, at each of its outline's corners; round each
+        end, between it and its side."""
+        rims = {"vertical": [("side", "side")], "top": [("+end", "side")], "bottom": [("-end", "side")]}
+        rims["all"] = rims["vertical"] + rims["top"] + rims["bottom"]
+        return rims.get(which, [])
+
     def holds_point(self, item: Item, copy: Instance, p: Vec, layout: Layout) -> bool:
         """Between its ends, within its outline as its +end has it (turned with it too), seen along its axis."""
         plus = layout.faces.get((item.id, copy.index), {}).get("+end")

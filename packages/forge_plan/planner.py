@@ -769,6 +769,48 @@ def _turned_bevel(ctx: Context, item: Item, part: str | None) -> Construction | 
     return Construction("turned", "5.9", write)
 
 
+def _turned_rim(ctx: Context, item: Item, part: str | None) -> Construction | None:
+    """A rounding (a bevel) of a turned outline's end's rims made as its section turned round its axis and taken from the
+    part (5.12); None where not offered: its side straight there (4.7's is what the definitions say), or moved with
+    what it stands on, or something else where the ring runs (the kind's ``rim_sections``)."""
+    edges = item.get("edges")
+    bevel = PLAN[item.kind].bevel
+    value = item.get("size" if bevel else "radius")
+    if not isinstance(edges, EdgeSet) or edges.which == "joint" or not isinstance(value, Value) or part is not None:
+        return None
+    target = ctx.items.get(edges.of)
+    copies = ctx.layout.instances.get(edges.of, [])
+    if target is None or not copies:
+        return None
+    sections = []
+    for copy in copies:
+        if copy.direction is not None or copy.frame is not None or copy.local is not None:
+            return None
+        found = PLAN[target.kind].rim_sections(ctx, target, copy, edges.which, value.made_in("mm"), bevel)
+        if found is None:
+            return None
+        sections += [(copy, k, points) for k, points in enumerate(found)]
+
+    def write(chain: Chain) -> None:
+        tools = []
+        for copy, ring, points in sections:
+            key = f"{chain.planning}.{copy.index}.{ring}"
+            plane = chain.datum(f"{key}.plane", "z", 0.0, item=item.id)
+            outline = chain.profile(f"{key}.outline", "profile_outline", plane,
+                                    {"points": {"points": [[num(x) for x in p] for p in points], "unit": "mm"}},
+                                    item=item.id)  # fmt: skip
+            axis = chain.axis(f"{key}.axis", copy.origin, copy.normal, item=item.id)
+            tools.append(chain.revolve(f"{key}.ring", outline, axis, item=item.id))
+            far = max(p[0] for p in points)
+            o, n = copy.origin, copy.normal
+            ends = [tuple(o[i] + h * n[i] for i in range(3)) for h in (min(p[1] for p in points), max(p[1] for p in points))]
+            chain.note(Box(tuple(min(e[i] for e in ends) - far for i in range(3)),  # type: ignore[arg-type]
+                           tuple(max(e[i] for e in ends) + far for i in range(3)), item.id, -1))  # type: ignore[arg-type]
+        chain.take(chain.planning, tools, item=item.id)
+
+    return Construction("turned", "5.12", write)
+
+
 def _end(item: Item) -> str | None:
     value = item.get("end")
     return value.value if isinstance(value, Choice) else None
@@ -816,7 +858,7 @@ def _constructions(
     if entry.made_into_tools:
         return _item_constructions(ctx, item)
     if entry.rounding:
-        turned = _turned_bevel(ctx, item, part)
+        turned = _turned_bevel(ctx, item, part) or _turned_rim(ctx, item, part)
         others = (_early(ctx, item, part), _regions(ctx, item, part), _in_two(ctx, item, part))
         return (*([turned] if turned is not None else []), _rounding(ctx, item, part),
                 *(c for c in others if c is not None))  # fmt: skip

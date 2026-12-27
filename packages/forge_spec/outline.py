@@ -41,7 +41,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 from typing import TYPE_CHECKING
 
@@ -59,12 +59,18 @@ __all__ = [
     "apart",
     "boundary_within",
     "corners",
+    "inset",
+    "inset_limit",
     "meet",
     "pieces_apart",
+    "rounded",
+    "rounded_limit",
     "runs_on",
+    "setbacks",
     "sizes",
     "turned_depth",
     "turned_extremes",
+    "turned_rim_setbacks",
     "turned_rims",
     "turned_widest",
 ]
@@ -816,6 +822,286 @@ def corners(shape: Shape) -> list[Point]:
         for n, q in enumerate(shape.pieces)
         if not runs_on(q, shape.pieces[(n + 1) % count])
     ]
+
+
+# ----------------------------------------------------------------------
+# An outline's corners rounded, and its edge moved in: what an extrusion's roundings leave of it
+# ----------------------------------------------------------------------
+def _beside(q: Piece, by: float) -> Piece | None:
+    """The line or circle a piece lies on, ``by`` to its left (less than 0: to its right): None where a circle moved in
+    so far has closed. Its ends are the piece's own moved so."""
+    if isinstance(q, Line):
+        dx, dy = _direction(q, False)
+        return Line((q.a[0] - by * dy, q.a[1] + by * dx), (q.b[0] - by * dy, q.b[1] + by * dx))
+    radius = q.radius - by if q.sweep > 0 else q.radius + by
+    return replace(q, radius=radius) if radius > TOL else None
+
+
+def _crossing(p: Piece, q: Piece, near: Point) -> Point | None:
+    """Where the whole lines or circles two pieces lie on cross, nearest a point; None where they don't."""
+    found: list[Point] = []
+    if isinstance(p, Line) and isinstance(q, Line):
+        (px, py), (dx, dy), (ex, ey) = p.a, _direction(p, False), _direction(q, False)
+        det = dx * ey - dy * ex
+        if abs(det) <= 1e-12:
+            return None
+        t = ((q.a[0] - px) * ey - (q.a[1] - py) * ex) / det
+        found = [(px + t * dx, py + t * dy)]
+    elif isinstance(p, Arc) and isinstance(q, Arc):
+        dx, dy = q.centre[0] - p.centre[0], q.centre[1] - p.centre[1]
+        far = fs.hypot(dx, dy)
+        if far <= TOL:
+            return None
+        along = (far * far + p.radius * p.radius - q.radius * q.radius) / (2 * far)
+        high2 = p.radius * p.radius - along * along
+        if high2 < -TOL:
+            return None
+        high = math.sqrt(max(high2, 0.0))
+        x, y = p.centre[0] + along * dx / far, p.centre[1] + along * dy / far
+        found = [(x - high * dy / far, y + high * dx / far), (x + high * dy / far, y - high * dx / far)]
+    else:
+        line, arc = (p, q) if isinstance(p, Line) else (q, p)
+        assert isinstance(line, Line) and isinstance(arc, Arc)
+        dx, dy = _direction(line, False)
+        ox, oy = line.a[0] - arc.centre[0], line.a[1] - arc.centre[1]
+        half = ox * dx + oy * dy
+        disc = half * half - (ox * ox + oy * oy - arc.radius * arc.radius)
+        if disc < -TOL:
+            return None
+        root = math.sqrt(max(disc, 0.0))
+        found = [(line.a[0] + t * dx, line.a[1] + t * dy) for t in (-half - root, -half + root)]
+    return min(found, key=lambda x: fs.dist(x, near))
+
+
+def _back(q: Piece, foot: Point, from_end: bool) -> float:
+    """How far along a piece's line or circle a point of it is from the piece's end (``from_end``) or its start, going
+    along the piece (less than 0: past it), by arc length."""
+    if isinstance(q, Line):
+        dx, dy = _direction(q, False)
+        on = q.b if from_end else q.a
+        along = (foot[0] - on[0]) * dx + (foot[1] - on[1]) * dy
+        return -along if from_end else along
+    angle = fs.atan2(foot[1] - q.centre[1], foot[0] - q.centre[0])
+    turn = 1.0 if q.sweep > 0 else -1.0
+    at = q.start + (q.sweep if from_end else 0.0)
+    gone = ((angle - at) * turn * (-1.0 if from_end else 1.0) + math.pi) % _TURN - math.pi
+    return gone * q.radius
+
+
+def _long(q: Piece) -> float:
+    """How long a piece is."""
+    return fs.dist(q.a, q.b) if isinstance(q, Line) else abs(q.sweep) * q.radius
+
+
+def setbacks(before: Piece, after: Piece, size: float, bevel: bool) -> tuple[float, float] | None:
+    """How far along each of two pieces, from the corner they meet at, a rounding (``bevel``: a bevel) of the corner
+    runs, by arc length (fillet.md, chamfer.md: a round's ball touches both, a bevel's legs lie its size along each);
+    None where no ball so big touches both there.
+
+    >>> [round(x, 9) for x in setbacks(Line((0.0, 0.0), (4.0, 0.0)), Line((4.0, 0.0), (4.0, 4.0)), 1.5, False)]
+    [1.5, 1.5]
+    """
+    if bevel:
+        return size, size
+    corner = before.ends()[1]
+    t_in, t_out = _direction(before, True), _direction(after, False)
+    side = size if t_in[0] * t_out[1] - t_in[1] * t_out[0] > 0 else -size  # its ball on the narrow side of the corner
+    one, other = _beside(before, side), _beside(after, side)
+    centre = _crossing(one, other, corner) if one is not None and other is not None else None
+    if centre is None:
+        return None
+    found = []
+    for q, from_end in ((before, True), (after, False)):
+        if isinstance(q, Line):
+            dx, dy = _direction(q, False)
+            t = (centre[0] - q.a[0]) * dx + (centre[1] - q.a[1]) * dy
+            foot = (q.a[0] + t * dx, q.a[1] + t * dy)
+        else:
+            far = fs.dist(centre, q.centre)
+            if far <= TOL:
+                return None
+            foot = (q.centre[0] + q.radius * (centre[0] - q.centre[0]) / far,
+                    q.centre[1] + q.radius * (centre[1] - q.centre[1]) / far)  # fmt: skip
+        found.append(_back(q, foot, from_end))
+    return found[0], found[1]
+
+
+def _shortened(q: Piece, first: float, last: float) -> Piece:
+    """A piece without its first ``first`` and its last ``last`` (by arc length)."""
+    long = _long(q)
+    a, b = first / long, 1.0 - last / long
+    if isinstance(q, Line):
+        return Line(q.at(a) if first else q.a, q.at(b) if last else q.b)
+    return replace(q, start=q.start + a * q.sweep, sweep=(b - a) * q.sweep)
+
+
+def rounded(shape: Shape, size: float, bevel: bool) -> Shape | None:
+    """An outline with every corner rounded (``bevel``: bevelled), as an extrusion's ``vertical`` edges are; None where
+    that doesn't fit: a piece gone, or a round running into another piece.
+
+    >>> bar = rounded(Shape.rect((0.0, 0.0), (5.0, 2.0)), 1.0, False)
+    >>> len(bar.pieces), round(bar.area(), 9) == round(40.0 - (4.0 - math.pi), 9)
+    (8, True)
+    >>> rounded(Shape.rect((0.0, 0.0), (5.0, 2.0)), 2.5, False) is None
+    True
+    """
+    count = len(shape.pieces)
+    at: list[tuple[float, float] | None] = []  # each corner's setbacks, by the piece before it
+    for n, q in enumerate(shape.pieces):
+        after = shape.pieces[(n + 1) % count]
+        if runs_on(q, after):
+            at.append(None)
+            continue
+        found = setbacks(q, after, size, bevel)
+        if found is None or min(found) <= 0.0:
+            return None
+        at.append(found)
+    pieces: list[Piece] = []
+    rounds: list[tuple[int, Piece]] = []  # each round, and the corner it is at
+    for n, q in enumerate(shape.pieces):
+        before, after_ = at[n - 1], at[n]
+        first, last = before[1] if before is not None else 0.0, after_[0] if after_ is not None else 0.0
+        if _long(q) - first - last <= TOL:
+            return None
+        pieces.append(_shortened(q, first, last))
+    joined: list[Piece] = []
+    for n, q in enumerate(pieces):
+        joined.append(q)
+        if at[n] is None:
+            continue
+        a, b = q.ends()[1], pieces[(n + 1) % count].ends()[0]
+        if bevel:
+            made: Piece = Line(a, b)
+        else:
+            t_in, t_out = _direction(q, True), _direction(pieces[(n + 1) % count], False)
+            left = 1.0 if t_in[0] * t_out[1] - t_in[1] * t_out[0] > 0 else -1.0
+            centre = (a[0] - left * size * t_in[1], a[1] + left * size * t_in[0])
+            start = fs.atan2(a[1] - centre[1], a[0] - centre[0])
+            sweep = (left * (fs.atan2(b[1] - centre[1], b[0] - centre[0]) - start)) % _TURN
+            made = Arc(centre, size, start, left * sweep)
+        joined.append(made)
+        rounds.append((n, made))
+    for n, made in rounds:
+        others = [q for k, q in enumerate(pieces) if k not in (n, (n + 1) % count)]
+        others += [q for k, q in rounds if k != n]
+        near = [q for q in others if apart(made, q) <= TOL]
+        # Its neighbours along a piece meet it at that piece's ends only where the piece is gone, which is held above.
+        if near:
+            return None
+    return Shape(tuple(joined))
+
+
+def inset(shape: Shape, by: float) -> Shape | None:
+    """An outline moved in by ``by`` all round, its corners where its pieces, moved, cross: what a rounding of an
+    extrusion's end's edges leaves of its end; None where that doesn't fit: a piece gone, or moved as near another as
+    the other moves too.
+
+    >>> inset(Shape.rect((0.0, 0.0), (5.0, 2.0)), 1.0).box()
+    ((-4.0, -1.0), (4.0, 1.0))
+    >>> inset(Shape.rect((0.0, 0.0), (5.0, 2.0)), 2.0) is None
+    True
+    """
+    count = len(shape.pieces)
+    side = by if shape.signed_area() > 0 else -by
+    moved = [_beside(q, side) for q in shape.pieces]
+    points: list[Point] = []  # where each moved piece ends
+    for n, q in enumerate(shape.pieces):
+        one, other = moved[n], moved[(n + 1) % count]
+        if one is None or other is None:
+            return None
+        if runs_on(q, shape.pieces[(n + 1) % count]):
+            points.append(one.ends()[1])
+            continue
+        found = _crossing(one, other, q.ends()[1])
+        if found is None:
+            return None
+        points.append(found)
+    pieces: list[Piece] = []
+    for n, q in enumerate(q for q in moved if q is not None):
+        a, b = points[n - 1], points[n]
+        if isinstance(q, Line):
+            dx, dy = _direction(q, False)
+            if (b[0] - a[0]) * dx + (b[1] - a[1]) * dy <= TOL:
+                return None
+            pieces.append(Line(a, b))
+            continue
+        turn = 1.0 if q.sweep > 0 else -1.0
+        start = fs.atan2(a[1] - q.centre[1], a[0] - q.centre[0])
+        sweep = (turn * (fs.atan2(b[1] - q.centre[1], b[0] - q.centre[0]) - start)) % _TURN
+        change = (sweep - abs(q.sweep) + math.pi) % _TURN - math.pi  # the nearest it comes to as it was
+        sweep = abs(q.sweep) + change
+        if sweep * q.radius <= TOL:
+            return None
+        pieces.append(Arc(q.centre, q.radius, start, turn * sweep))
+    if any(pieces_apart((q,), shape.pieces) < by - 1e-7 for q in pieces):
+        return None
+    return Shape(tuple(pieces))
+
+
+def _most(fits: Callable[[float], bool], most: float) -> float:
+    """The most a size may be and fit, up to ``most``, where every smaller one fits too (halved down to 1e-9 of it)."""
+    low, high = 0.0, most
+    if fits(high):
+        return high
+    while high - low > 1e-9 * most:
+        middle = (low + high) / 2
+        if fits(middle):
+            low = middle
+        else:
+            high = middle
+    return round(high, 7)
+
+
+def rounded_limit(shape: Shape, bevel: bool) -> float:
+    """How big a rounding (``bevel``: a bevel) of all an outline's corners may be: at it, a piece between two is gone,
+    or two rounds meet (:func:`rounded`).
+
+    >>> round(rounded_limit(Shape.rect((0.0, 0.0), (5.0, 2.0)), False), 6)
+    2.0
+    """
+    (lo1, lo2), (hi1, hi2) = shape.box()
+    return _most(lambda size: rounded(shape, size, bevel) is not None, max(hi1 - lo1, hi2 - lo2))
+
+
+def inset_limit(shape: Shape) -> float:
+    """How far in an outline may be moved all round: at it, a piece of it is gone, or two meet (:func:`inset`).
+
+    >>> round(inset_limit(Shape.rect((0.0, 0.0), (5.0, 2.0))), 6)
+    2.0
+    """
+    (lo1, lo2), (hi1, hi2) = shape.box()
+    return _most(lambda by: inset(shape, by) is not None, max(hi1 - lo1, hi2 - lo2) / 2)
+
+
+def turned_rim_setbacks(
+    shape: Shape, top: bool, size: float, bevel: bool
+) -> list[tuple[float, float, int]] | None:
+    """How far a rounding (``bevel``: a bevel) of a revolution's end's rims runs along the end and along the side next
+    to each, outermost first, with that side's piece (its place in the outline); None where no ball so big touches both
+    at one of them, or it has no flat end. A rim off the axis its side runs on smoothly from is no edge, and left out.
+
+    >>> rod = Shape.of((0.0, 0.0), [((4.0, 0.0), None, False), ((4.0, 9.0), None, False), ((0.0, 9.0), None, False),
+    ...                              ((0.0, 0.0), None, False)])
+    >>> turned_rim_setbacks(rod, True, 1.5, False)
+    [(1.5, 1.5, 1)]
+    """
+    found = _turned_end(shape, top)
+    if found is None:
+        return None
+    count = len(shape.pieces)
+    end = shape.pieces[found]
+    out: list[tuple[float, tuple[float, float, int]]] = []
+    for n, at_end in (((found - 1) % count, False), ((found + 1) % count, True)):
+        rim = end.ends()[1 if at_end else 0]
+        before, after = (end, shape.pieces[n]) if at_end else (shape.pieces[n], end)
+        if rim[0] <= TOL or runs_on(before, after):
+            continue
+        back = setbacks(before, after, size, bevel)
+        if back is None or min(back) <= 0.0:
+            return None
+        along, down = back if at_end else (back[1], back[0])
+        out.append((rim[0], (along, down, n)))
+    return [b for _, b in sorted(out, key=lambda x: -x[0])]
 
 
 def turned_rims(shape: Shape, top: bool) -> list[float] | None:

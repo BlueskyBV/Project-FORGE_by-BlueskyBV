@@ -58,7 +58,7 @@ class Shrunk(unittest.TestCase):
             {"id": "fil4", "kind": "fillet", "edges": {"of": "bos2", "which": "top"}, "radius": size(0.5)},
         ]  # fmt: skip
 
-        def ends(given: list[dict[str, Any]], *, files: bool = False) -> dict[str, Any]:
+        def ends(given: list[dict[str, Any]], *, files: bool = False, judged: bool = True) -> dict[str, Any]:
             deep = any(i["kind"] == "hole" and i["depth"]["value"] > 3 for i in given)
             return {"outcome": "held", "why": ["a hole 4 mm deep"]} if deep else {"outcome": "passed"}
 

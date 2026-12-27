@@ -100,8 +100,9 @@ def _revolution_node(item: Item, copy: Copy) -> Node:
     Each polygon a :class:`Revolved`; each bulge the ring its arc's circle
     sweeps (a :class:`Torus`, a ball for a centre on the axis) meeting the
     :class:`Revolved` of a polygon round the bulge on its side of the chord.
-    An arc about a centre across the axis sweeps something else, and is not
-    made yet.
+    An arc about a centre across the axis (a crowned side's) sweeps a barrel
+    pointed at both ends, the same class's: the part of its circle on the
+    outline's side of the axis turned round it.
     """
     pieces = convex_pieces_of(item)
     u = np.asarray(copy.direction, dtype=float)
@@ -114,10 +115,7 @@ def _revolution_node(item: Item, copy: Copy) -> Node:
     taken: list[Node] = []
     for bulge in pieces.bulges:
         (c_rho, c_h), r = bulge.arc.centre, bulge.arc.radius
-        if c_rho < -1e-9:
-            raise OracleError(f"{item.id}: an arc of its outline turns about a centre across the axis, "
-                              f"at ({c_rho:g}, {c_h:g}); the oracle doesn't make that yet")  # fmt: skip
-        ring = Torus(Frame.along(origin + c_h * u, u), max(c_rho, 0.0), r)
+        ring = Torus(Frame.along(origin + c_h * u, u), 0.0 if abs(c_rho) <= 1e-9 else c_rho, r)
         around = Polygon(_round_bulge(bulge.arc.centre, r, bulge.a, bulge.outward))
         node = Inter((ring, Revolved(frame, around)))
         (added if bulge.adds else taken).append(node)

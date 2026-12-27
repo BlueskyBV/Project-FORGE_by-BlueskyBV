@@ -1756,7 +1756,8 @@ def _bend(patch: Patch, size_u: Array, size_v: Array) -> Array:
     ``size_u`` round its axis (measured at its outer equator, R + r) and
     ``size_v`` round its tube (r): in those lengths the surface's second
     derivatives are at most 1/(R + r) round the axis, 1/(R + r) across and
-    1/r round the tube, so from its middle's tangent plane (Taylor's
+    1/r round the tube (with the tube's centre across the axis, R below 0,
+    too), so from its middle's tangent plane (Taylor's
     remainder) and from the two flat pieces between its corners (the
     bilinear piece's error, and its twist from them) it strays no more than
     size_u²/8(R + r) + size_u·size_v/4(R + r) + size_v²/8r; a ball's
@@ -1774,7 +1775,7 @@ def _bend(patch: Patch, size_u: Array, size_v: Array) -> Array:
         sag = np.asarray(size_v * size_v / (8 * max(piece.r0, piece.r1)))
         flat = np.zeros(len(sag)) if piece.t0 == piece.t1 else sag
         return np.stack([flat, sag], axis=1)
-    if isinstance(piece, TorusPatch) and piece.big >= 0:
+    if isinstance(piece, TorusPatch):
         outer = piece.big + piece.r
         bow = np.asarray(
             size_u * size_u / (8 * outer)
@@ -2817,7 +2818,9 @@ def _width(solid: Solid) -> float:
         return min(_width2d(solid.shape), solid.t1 - solid.t0)
     if isinstance(solid, Frustum):
         return min(2 * max(solid.r0, solid.r1), solid.t1 - solid.t0)
-    if isinstance(solid, (Ball, Torus, Round)):
+    if isinstance(solid, Torus):
+        return 2 * (solid.r + min(solid.big, 0.0))  # its centre across the axis: a barrel, as wide as its middle
+    if isinstance(solid, (Ball, Round)):
         return 2 * solid.r
     return _INF
 

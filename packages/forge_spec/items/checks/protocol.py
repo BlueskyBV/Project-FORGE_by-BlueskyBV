@@ -59,6 +59,24 @@ class SpecCheckKind:
         rounding's round set back as far along it); None where they don't."""
         return None
 
+    def runs_along(self, target: Item, which: str, size: float, bevel: bool) -> list[tuple[object, str, float, float]]:
+        """How far a rounding (``bevel``: a bevel) of its edges ``which`` runs along each face another edge set's could
+        run along from the other side: the face, which of its edges it runs from, how far, and how far apart the two
+        edges are. A box's sides, a rod's and a tube's: between its two ends, its size, and its height."""
+        from forge_spec.placement import edges_of, height_of
+
+        height = height_of(target)
+        if height is None:
+            return []
+        ends = ("+end", "-end", "+z", "-z")
+        return [(side, end, size, height[0]) for a, b in edges_of(target.kind, which, "+z")
+                for end, side in ((a, b), (b, a)) if end in ends and side not in ends]  # fmt: skip
+
+    def end_bands(self, target: Item, end: str, size: float, bevel: bool) -> tuple[float, float] | None:
+        """How far in over its flat ``end`` a rounding (``bevel``: a bevel) of its rims runs, from its outer rim and from
+        its bore's, where its sides lean there; None where they stand square to it."""
+        return None
+
     def rounds_whole(self, target: Item, which: str, bevel: bool, layout: Layout) -> bool:
         """Whether a rounding (``bevel``: a bevel) of its edges ``which`` as big as fits there (:meth:`rounding_limit`),
         taking all of a face beside them, is made: none is, but where its kind says so (edges.md)."""

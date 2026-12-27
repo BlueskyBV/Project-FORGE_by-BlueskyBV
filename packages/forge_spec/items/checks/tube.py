@@ -36,6 +36,14 @@ class Tube(SpecCheckKind):
                 "outer": min(wall, length / 2), "bore": min(wall, length / 2)}.get(which)  # fmt: skip
 
 
+    def runs_along(self, target: Item, which: str, size: float, bevel: bool) -> list[tuple[object, str, float, float]]:
+        """Its side and its bore between its ends, and each end's ring between them."""
+        outer, inner = size_of(target, "outer_diameter"), size_of(target, "inner_diameter")
+        found = super().runs_along(target, which, size, bevel)
+        if outer is not None and inner is not None:
+            found += [(end, str(side), size, (outer - inner) / 2) for side, end, _, _ in found]
+        return found
+
     def joint_whole(self, target: Item, bevel: bool) -> bool:
         """Not where its straight round side would go whole (OpenCascade makes no rounding there)."""
         return False

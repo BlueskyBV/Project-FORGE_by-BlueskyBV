@@ -48,7 +48,8 @@ def _names(items: list[dict[str, Any]], key: str) -> list[str]:
 
 class Planned(unittest.TestCase):
     def test_offered_in_a_bore(self) -> None:
-        self.assertEqual(_names(_part(), "r")[-1], "flush widened")
+        names = _names(_part(), "r")
+        self.assertEqual([n for n in names if not n.endswith("unturned")][-1], "flush widened")
 
     def test_not_round_a_side(self) -> None:
         self.assertNotIn("flush widened", _names(_part("side"), "r"))

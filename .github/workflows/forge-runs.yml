@@ -22,7 +22,8 @@
 #                   the branch named by base and on this commit, one after the other on the same runner, under
 #                   the Python named by python: old code against new (its records held by compare).
 # mode fuzz:        the broad fuzz (tests/v2_fuzz.py) on a contiguous seed range (seeds "A-B"), split over the
-#                   shards, on this commit alone (base none): wild drafts, each said or built and judged.
+#                   shards, on this commit alone (base none): wild drafts, each said or built and judged,
+#                   each fault's least draft looked for; seeds "kept": the faults found before and closed.
 # mode migrations:  a schema migration's proof (tests/v2_migrations.py; V2-stage4b-0c.md, 3.2): every draft Forge
 #                   holds, collected on the branch named by base (the suite's and the regressions' on shard 0, and
 #                   each of this shard's seeds' three), read and judged there and on this commit, and compared.
@@ -194,8 +195,14 @@ jobs:
           SHARDS: ${{ inputs.shards }}
           SHARD: ${{ matrix.shard }}
         run: |
-          read FROM TO < <(python -c "import sys; a, b = map(int, sys.argv[1].split('-')); n, k = int(sys.argv[2]), int(sys.argv[3]); print(a + (b - a) * k // n, a + (b - a) * (k + 1) // n)" "$SEEDS" "$SHARDS" "$SHARD")
-          (cd fin && python tests/v2_fuzz.py --from "$FROM" --to "$TO" --workers 4 --memory 3500 --out "$GITHUB_WORKSPACE/out/fuzz/shard-$SHARD") || true
+          if [ "$SEEDS" = "kept" ]; then
+            awk -v n="$SHARDS" -v k="$SHARD" 'NR % n == k' fin/tests/v2_fuzz_kept.jsonl > kept.jsonl
+            WHICH="--kept $PWD/kept.jsonl --least 600"
+          else
+            read FROM TO < <(python -c "import sys; a, b = map(int, sys.argv[1].split('-')); n, k = int(sys.argv[2]), int(sys.argv[3]); print(a + (b - a) * k // n, a + (b - a) * (k + 1) // n)" "$SEEDS" "$SHARDS" "$SHARD")
+            WHICH="--from $FROM --to $TO --least 600"
+          fi
+          (cd fin && python tests/v2_fuzz.py $WHICH --workers 4 --memory 3500 --out "$GITHUB_WORKSPACE/out/fuzz/shard-$SHARD") || true
           cat "out/fuzz/shard-$SHARD/report.md"
       - name: Migrations
         if: inputs.mode == 'migrations'

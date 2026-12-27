@@ -10,8 +10,8 @@ on). Nothing knows beforehand whether such a draft can be made, so what is
 held is Forge's promise itself (docs/V2-plan.md, 1.1): every draft either
 
 - is **said**: a fault, a question, a CAN'T or an UNABLE, before it is
-  built (and a part that comes apart, once built: a CAN'T,
-  :mod:`forge_occ.apart`); or
+  built (its judge's CAN'T among them, and a part's that comes apart, once
+  built, :mod:`forge_occ.apart`); or
 - is **passed**: built, and held by nothing of its spec's own judge
   (:class:`forge_checks.judge.Judge`).
 
@@ -33,7 +33,10 @@ Run it: ``python tests/v2_fuzz.py --from 0 --to 1000 --workers 2``. One
 seed's draft is printed by ``--show SEED`` (a kept one by ``--draft FILE``
 beside it), and ``--shrink SEED`` takes away
 what its fault doesn't need (items, options, then sizes to rounder ones)
-and prints the least draft that still ends the same way.
+and prints the least draft that still ends the same way (``--least SECONDS``
+does so for each fault of a run, in its record). ``--kept FILE`` runs the
+drafts a file of records keeps: the faults found, once closed, are kept in
+``tests/v2_fuzz_kept.jsonl``.
 """
 
 from __future__ import annotations
@@ -791,9 +794,11 @@ def draft_of(items: Sequence[dict[str, Any]]) -> tuple[Any, dict[str, Any]]:
     return brief, draft("part", given)
 
 
-def ends(items: Sequence[dict[str, Any]], *, files: bool = False) -> dict[str, Any]:
-    """How a draft of these items ends: its outcome, and what is said or wrong (see the module)."""
+def ends(items: Sequence[dict[str, Any]], *, files: bool = False, judged: bool = True) -> dict[str, Any]:
+    """How a draft of these items ends: its outcome, and what is said or wrong (see the module). Not ``judged``: only
+    whether it is said or refused is asked, and one built has no outcome."""
     from forge_checks.judge import Judge
+    from forge_checks.oracle import CannotMakeError
     from forge_checks.view import ViewProxy
     from forge_cli.spec import with_asked, with_unresolved
     from forge_occ.apart import comes_apart
@@ -826,10 +831,18 @@ def ends(items: Sequence[dict[str, Any]], *, files: bool = False) -> dict[str, A
         return out
     confirmed = lock(report, brief, by="draft", strict=False)
     planned = plan(confirmed)
+    if not judged:
+        built = build_plan(planned)
+        if built.gap is None:
+            return out
+    try:
+        judge = Judge.of(confirmed.spec)
+    except CannotMakeError as why:  # as forge build ends it: CAN'T
+        out["outcome"], out["said"], out["why"] = "said", ["cant"], [f"cant: {why}"]
+        return out
+    timed("judge")
     built = build_plan(planned)
     timed("build")
-    judge = Judge.of(confirmed.spec)
-    timed("judge")
     out["made_by"] = dict(built.made_by)
     if built.gap is not None or built.result is None:
         apart = comes_apart(planned, built, judge)
@@ -860,12 +873,30 @@ def ends(items: Sequence[dict[str, Any]], *, files: bool = False) -> dict[str, A
     return out
 
 
+#: Drafts run instead of the seeds' own, by seed (``--kept``).
+_KEPT: dict[int, list[dict[str, Any]]] = {}
+#: The longest a fault's least draft is looked for, in the seed's own record (s); 0: it isn't.
+_LEAST = [0.0]
+
+
+def kept(path: Path) -> dict[int, list[dict[str, Any]]]:
+    """The drafts a file of records holds, a line each, by seed: a fault's least draft where it has one."""
+    found = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        record = json.loads(line) if line.strip() else {}
+        given = record.get("least") or record.get("draft")
+        if given:
+            found[int(record["seed"])] = given
+    return found
+
+
 def run_seed(seed: int) -> dict[str, Any]:
-    """One seed's record."""
+    """One seed's record: its own draft's, or the one kept for it."""
     record: dict[str, Any] = {"seed": seed, "seconds": {}}
     started = time.perf_counter()
+    items: list[dict[str, Any]] = []
     try:
-        items = draw(seed)
+        items = _KEPT[seed] if _KEPT else draw(seed)
         record["items"] = [_line(i) for i in items]
         record["draft"] = items
         record.update(ends(items, files=seed % EVERY == 0))
@@ -883,6 +914,9 @@ def run_seed(seed: int) -> dict[str, Any]:
             record["trace"] = "(no room left to write the trace)"
     if "why" in record:
         record["why"] = _AND.join(record["why"])
+    if _LEAST[0] and items and fault_of(record) is not None and "MemoryError" not in record.get("why", ""):
+        record["least"] = shrink(items, files=seed % EVERY == 0, say=lambda _: None, limit=_LEAST[0])
+        record["least items"] = [_line(i) for i in record["least"]]
     record["seconds"]["all"] = round(time.perf_counter() - started, 2)
     return record
 
@@ -928,9 +962,11 @@ def shrink(items: list[dict[str, Any]], *, files: bool = False, say: Callable[[s
     """The least draft found that ends in the same way: items taken away, then options, then sizes made rounder."""
     started = time.perf_counter()
 
+    judged = True
+
     def ending(candidate: list[dict[str, Any]]) -> str | None:
         try:
-            return fault_of(ends(candidate, files=files))
+            return fault_of(ends(candidate, files=files, judged=judged))
         except Exception as error:
             return fault_of({"outcome": "error", "why": [f"{type(error).__name__}: {error}"]})
 
@@ -940,6 +976,7 @@ def shrink(items: list[dict[str, Any]], *, files: bool = False, say: Callable[[s
         return items
     say(f"its fault: {wanted}")
     kind = wanted.split(":")[0]
+    judged = kind != "refused"
     again = True
     while again and time.perf_counter() - started < limit:
         again = False
@@ -1040,6 +1077,8 @@ def report(records: list[dict[str, Any]], seconds: float) -> str:
         for r in bad:
             lines.append(f"- seed {r['seed']}: {r.get('outcome')}: {r.get('why', '')[:500]}")
             lines.append(f"  - {'; '.join(r.get('items', []))}")
+            if "least items" in r:
+                lines.append(f"  - at the least: {'; '.join(r['least items'])}")
     return "\n".join(lines) + "\n"
 
 
@@ -1054,8 +1093,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--shrink", type=int, help="print the least draft that ends as one seed's does")
     parser.add_argument("--sum", type=Path, help="print one report of every records.jsonl under a folder")
     parser.add_argument("--draft", type=Path, help="a draft's items (JSON), shown or shrunk instead of a seed's")
+    parser.add_argument("--kept", type=Path, help="run the drafts a file of records keeps (JSON lines), not the seeds' own")
+    parser.add_argument("--least", type=float, default=0.0, help="look for each fault's least draft, at most so long (s)")
     parser.add_argument("--worker", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    if args.kept is not None:
+        _KEPT.update(kept(args.kept))
+    _LEAST[0] = args.least
     if args.sum is not None:
         found = [json.loads(x) for path in sorted(args.sum.rglob("records.jsonl"))
                  for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]  # fmt: skip
@@ -1084,14 +1128,17 @@ def main(argv: list[str] | None = None) -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     path = args.out / "records.jsonl"
     done = {json.loads(x)["seed"] for x in path.read_text(encoding="utf-8").splitlines() if x.strip()} if path.exists() else set()
-    command = [sys.executable, str(Path(__file__).resolve())]
+    command = [sys.executable, str(Path(__file__).resolve()), "--least", str(args.least)]
+    if args.kept is not None:
+        command += ["--kept", str(args.kept.resolve())]
     if args.memory is not None:
         command += ["--memory", str(args.memory)]
     started = time.time()
     with path.open("a", encoding="utf-8") as out:
-        exit4.run([s for s in range(args.first, args.last) if s not in done], args.workers, out, [*command, "--worker"])
+        seeds = sorted(_KEPT) if _KEPT else range(args.first, args.last)
+        exit4.run([s for s in seeds if s not in done], args.workers, out, [*command, "--worker"])
     records = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
-    records = sorted((r for r in records if args.first <= r["seed"] < args.last), key=lambda r: r["seed"])
+    records = sorted((r for r in records if _KEPT or args.first <= r["seed"] < args.last), key=lambda r: r["seed"])
     (args.out / "report.md").write_text(report(records, time.time() - started), encoding="utf-8")
     print(f"wrote {args.out / 'report.md'}")
     return 0 if all(r.get("outcome") in ("passed", "said") for r in records) else 1

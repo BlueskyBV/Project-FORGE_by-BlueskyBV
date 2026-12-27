@@ -9,11 +9,21 @@ from __future__ import annotations
 
 import math
 from dataclasses import replace
+from itertools import pairwise
 from typing import TYPE_CHECKING
 
 from forge_numeric import scalar as fs
 from forge_spec.draft import Item, Profile
-from forge_spec.outline import Shape, turned_extremes, turned_rim_slopes, turned_rims
+from forge_spec.outline import (
+    Arc,
+    Line,
+    Shape,
+    meet,
+    setbacks,
+    turned_extremes,
+    turned_rim_slopes,
+    turned_rims,
+)
 from forge_spec.placement import Instance
 
 from forge_plan.errors import PlanError
@@ -183,6 +193,106 @@ def _turned_rims(chain: Chain, queries: Queries, target: Item, copy: Instance,
     return frozenset(frozenset((end, "side")) for end in ends)
 
 
+#: The most a ring taking a rim's corner (5.12) is carried out into the air beyond it (mm).
+_OUT = 1.0
+
+
+def _rim_section(shape: Shape, top: bool, rim: float, size: float, bevel: bool) -> list[list[float]] | None:
+    """The section a rounding (a bevel) of a turned outline's end's rim takes, turned about its axis (5.12): from where
+    it ends on the end, along its bevel (its ball's arc) to where it ends on the side, and round the corner through the
+    air, :data:`_OUT` at most out of both; None where it isn't the rim of a side meeting the end at an angle."""
+    ends = turned_extremes(shape, top)
+    if ends is None:
+        return None
+    height = ends[0]
+    pieces = shape.pieces
+    for n, q in enumerate(pieces):
+        after = pieces[(n + 1) % len(pieces)]
+        corner = q.ends()[1]
+        if fs.dist(corner, (rim, height)) > 1e-9:
+            continue
+        flat_first = isinstance(q, Line) and abs(q.a[1] - height) <= 1e-9
+        end, side = (q, after) if flat_first else (after, q)
+        backs = setbacks(q, after, size, bevel)
+        if backs is None or not isinstance(end, Line):
+            return None
+        along, down = backs if flat_first else (backs[1], backs[0])
+        way = 1.0 if (end.a[0] + end.b[0]) / 2 > rim else -1.0  # over the end, in from the rim
+        on_end = (rim + way * along, height)
+        on_side, out = _along_piece(side, down, not flat_first)
+        up = 1.0 if top else -1.0
+        if out[0] * -way < 0.0:  # out of the material: away from the end's own way in
+            out = (-out[0], -out[1])
+        far = min(_OUT, size)
+        beyond = (on_side[0] + far * out[0], on_side[1] + far * out[1])
+        above = height + up * far
+        corner_out = max(abs(beyond[0] - rim), far)
+        points = [[on_end[0], on_end[1]]]
+        if bevel:
+            points.append([on_side[0], on_side[1]])
+        else:
+            centre = (on_end[0], height - up * size)
+            a, b = fs.atan2(on_end[1] - centre[1], on_end[0] - centre[0]), fs.atan2(on_side[1] - centre[1],
+                                                                                     on_side[0] - centre[0])  # fmt: skip
+            sweep = (b - a + math.pi) % (2 * math.pi) - math.pi
+            middle = a + sweep / 2
+            points.append([on_side[0], on_side[1], centre[0] + size * fs.cos(middle), centre[1] + size * fs.sin(middle)])
+        wide = max(rim - way * corner_out, 0.0)
+        points += [[beyond[0], beyond[1]], [wide, beyond[1]] if abs(wide - beyond[0]) > 1e-9 else [],
+                   [wide, above], [on_end[0], above], [on_end[0], on_end[1]]]  # fmt: skip
+        points = [p for p in points if p]
+        air = [(p[0], p[1]) for p in points[1:]]  # its way round through the air: clear of the rest of the outline
+        for p, q_ in pairwise(air):
+            for piece in pieces:
+                if any(min(fs.dist(x, on_end), fs.dist(x, on_side)) > 1e-6 for x in meet(Line(p, q_), piece)):
+                    return None
+        return points
+    return None
+
+
+def _along_piece(q: Line | Arc, by: float, from_end: bool) -> tuple[tuple[float, float], tuple[float, float]]:
+    """The point ``by`` along a piece from its end (or its start), and a unit way square to it there."""
+    long = fs.dist(q.a, q.b) if isinstance(q, Line) else abs(q.sweep) * q.radius
+    t = 1.0 - by / long if from_end else by / long
+    p = q.at(t)
+    if isinstance(q, Line):
+        dx, dy = (q.b[0] - q.a[0]) / long, (q.b[1] - q.a[1]) / long
+        return p, (-dy, dx)
+    return p, ((p[0] - q.centre[0]) / q.radius, (p[1] - q.centre[1]) / q.radius)
+
+
+def _ring_clear(ctx: Context, item: Item, copy: Instance, points: list[list[float]]) -> bool:
+    """Whether nothing else added to the part reaches where a ring (its section ``points``, turned about a copy's axis)
+    runs: the box round each other thing's copy, its nearest and farthest from the axis and its heights along it."""
+    from forge_spec.items.solve import SOLVE
+
+    o, n = copy.origin, copy.normal
+    k = max(range(3), key=lambda i: abs(n[i]))
+    if abs(n[k]) < 1.0 - 1e-12:
+        return False
+    near, far = min(p[0] for p in points), max(p[0] for p in points)
+    low, high = min(p[1] for p in points), max(p[1] for p in points)
+    sign = 1.0 if n[k] > 0 else -1.0
+    across = [i for i in range(3) if i != k]
+    for other_id, others in ctx.layout.instances.items():
+        other = ctx.items.get(other_id)
+        if other is None or SOLVE[other.kind].cut or SOLVE[other.kind].modifies:
+            continue
+        for inst in others:
+            if (inst.item, inst.index) == (item.id, copy.index):
+                continue
+            if inst.lo is None or inst.hi is None:
+                return False
+            a, b = sorted((sign * (inst.lo[k] - o[k]), sign * (inst.hi[k] - o[k])))
+            if b < low - 1e-6 or a > high + 1e-6:
+                continue
+            nearest = fs.hypot(*(max(inst.lo[i] - o[i], o[i] - inst.hi[i], 0.0) for i in across))
+            farthest = fs.hypot(*(max(abs(inst.lo[i] - o[i]), abs(inst.hi[i] - o[i])) for i in across))
+            if nearest < far + 1e-6 and farthest > near - 1e-6:
+                return False
+    return True
+
+
 class Revolution(BodyPlan):
     key = "revolution"
 
@@ -251,6 +361,27 @@ class Revolution(BodyPlan):
         self, chain: Chain, ctx: Context, item: Item, copy: Instance, dome_cut: bool
     ) -> str:
         return _revolution(chain, item, copy)
+
+    def rim_sections(self, ctx: Context, item: Item, copy: Instance, which: str, size: float,
+                     bevel: bool) -> list[list[list[float]]] | None:  # fmt: skip
+        """Where a side next to the end is an arc (5.12): OpenCascade's bevel there lies its size off the edge by a
+        chord, its legs the definitions' by the arc's length, and its own surface is a spline."""
+        shape = Shape.of_profile(_profile(item))
+        top = which == "top"
+        rims = turned_rims(shape, top)
+        if not rims or which not in ("top", "bottom"):
+            return None
+        height = (turned_extremes(shape, top) or (0.0, 0.0, 0.0))[0]
+        if not any(isinstance(q, Arc) and any(fs.dist(e, (rim, height)) <= 1e-9 for e in q.ends())
+                   for q in shape.pieces for rim in rims):  # fmt: skip
+            return None
+        found = []
+        for rim in rims:
+            points = _rim_section(shape, top, rim, size, bevel)
+            if points is None or min(p[0] for p in points) < 0.0 or not _ring_clear(ctx, item, copy, points):
+                return None
+            found.append(points)
+        return found
 
     def own_edges(self, chain: Chain, queries: Queries, target: Item, copy: Instance, which: str,
                   open_faces: set[str], part: str | None) -> frozenset[frozenset[str]]:  # fmt: skip
