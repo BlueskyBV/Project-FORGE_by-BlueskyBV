@@ -1369,11 +1369,15 @@ def _joint_chains(
         base, motion = upright(copy)
         if motion is None:
             foot = ORACLE[standing.kind].footprint_chain(standing, copy, corners)
+            edge = _face_chains(face, copy)
         else:  # turned, or on a turned item's face: found as it stands upright and unturned, then moved (edges.md)
             lo, hi = csg_box(moved_node(making.made[(standing.id, copy.index)], motion.inverse()))
             foot = moved_chain(ORACLE[standing.kind].footprint_chain(standing, replace(base, lo=lo, hi=hi), corners),
                                motion)  # fmt: skip
-        yield copy.index, [foot, *_face_chains(face, copy)], [], box
+            # The face's edge too: as it stands upright, its axes the part's (a fuzz's rib on the side of a tab turned
+            # a quarter turn, its joint rounded: V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth part).
+            edge = [moved_chain(chain, motion) for chain in _face_chains(face, base)]
+        yield copy.index, [foot, *edge], [], box
 
 
 def _by_the_copy(result: rounds.Made, box: tuple[Vec, Vec], size: float) -> rounds.Made:

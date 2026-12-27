@@ -37,6 +37,12 @@ class Hole(SpecCheckKind):
         0.73 mm: OpenCascade made no fillet; V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-third part)."""
         return cut_rounding_limit(target, layout, rim=which == "top")
 
+    def edges_missing(self, target: Item, which: str, layout: Layout) -> tuple[str, str] | None:
+        if target.get("tilt") is not None:
+            return "unable", (f"{target.id} leans, so its rim is an ellipse whose angle to the face changes all round it: "
+                              "Forge doesn't round or bevel it yet")  # fmt: skip
+        return super().edges_missing(target, which, layout)
+
     def bevel_limit(self, target: Item, which: str, bevel: bool, layout: Layout) -> float | None:
         """Its rim with a countersink: a bevel no wider than the countersink's cone's slant, from its mouth to the
         hole's bore, and a rounding whose round is set back no further along it, ``r tan(b / 2)`` for a cone ``b`` off

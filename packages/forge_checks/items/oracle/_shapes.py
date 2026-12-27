@@ -562,14 +562,15 @@ def _rim_band(
             f"{item.id}: a cut starting inside a bore is on its round side"
         )
     reach = 4 * size
-    radius = (
-        placed.diameters.get(item.id, 0.0)
-        or max(
-            _mm(item.get(n))
-            for n in ("width", "length", "diameter")
-            if item.get(n) is not None
-        )
-    ) / 2
+    sizes = {n: _mm(item.get(n)) for n in ("width", "length", "diameter", "across_flats") if item.get(n) is not None}
+    if item.id in placed.diameters:
+        radius = placed.diameters[item.id] / 2
+    elif "across_flats" in sizes:
+        radius = sizes["across_flats"] / math.sqrt(3.0)  # to its corners
+    elif item.get("ends") is None and len(sizes) == 2:  # a box's corners
+        radius = fs.hypot(*sizes.values()) / 2
+    else:
+        radius = max(sizes.values()) / 2
     # The rim's curve on the side (the ball, the cone) falls back from the
     # mouth's point, along the way the cut goes, by at most its sagitta over
     # the mouth (round a cone, at its narrowest under it, twice).

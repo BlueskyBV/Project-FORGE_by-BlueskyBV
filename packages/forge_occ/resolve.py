@@ -267,7 +267,9 @@ def _mouth(item: Item, layout: Layout, axes: tuple[str, str]) -> Shape:
     if sizes is not None:
         h1, h2, r = sizes
         return Shape.rect((0.0, 0.0), (h1, h2), (r, r, r, r))
-    (part, *rest) = SOLVE[item.kind].outline(item, layout, axes)
+    # Its bore's, where it comes out: not its counterbore's (a fuzz's, 1.5 mm across on a bore of 1.25 out through a
+    # cone's side, found 0.17 mm further out than it is: V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth part).
+    (part, *rest) = SOLVE[item.kind].far_outline(item, layout, axes)
     if rest or not part.disc:
         raise _UnresolvedError("the preview finds how deep a hole, a pocket or a slot goes")
     return Shape((Arc(part.centre, part.half[0], 0.0, 2 * math.pi),))

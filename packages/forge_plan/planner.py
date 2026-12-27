@@ -837,6 +837,8 @@ def _letters(ctx: Context, item: Item) -> Construction:
     def write(chain: Chain) -> None:
         for copy in ctx.layout.instances.get(item.id, []):
             letters_step(chain, ctx, item, copy)
+            assert chain.head is not None
+            chain.parts.append(chain.head)  # a letter standing over a cut is no part of it (8)
 
     return Construction("letters", "7.1", write)
 
@@ -847,6 +849,8 @@ def _thread(ctx: Context, item: Item) -> Construction:
     def write(chain: Chain) -> None:
         for copy in ctx.layout.instances.get(str(item.get("of")), []):
             thread_step(chain, ctx, item, copy)
+            assert chain.head is not None
+            chain.parts.append(chain.head)
 
     return Construction("thread", "7.2", write)
 

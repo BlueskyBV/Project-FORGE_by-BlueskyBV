@@ -3707,8 +3707,10 @@ def solve(spec: PartSpec) -> Layout:
     _check_side_within(spec, layout, position)
     _check_swallowed(spec, layout, position)
     _check_wall_touching(spec, layout, position)
+    _check_letters_held(spec, layout, position)
     _check_closed(spec, layout)
     _check_filled(spec, layout)
+    _check_stood_in(spec, layout, position)
     _check_hidden(spec, layout, _check_buried(spec, layout))
     return layout
 
@@ -4343,6 +4345,110 @@ def _surface_held(inside: Callable[[Vec], bool], held: Callable[[Vec], bool], lo
 #: How far out of a cut's mouth, and past where a cut right through comes out, a body at its own place over it closes
 #: it (mm).
 _COVERS = 0.1
+
+
+#: How far across a cut from its middle (parts of its half sizes) and along it what stands in it is looked for.
+_STOOD_ACROSS = (0.0, 0.5, 0.97)
+_STOOD_ALONG = 9
+
+
+def _check_stood_in(spec: PartSpec, layout: Layout, position: Mapping[str, int]) -> None:
+    """What stands on a face, made after a cut into another, where the cut is: its material in the cut (a ball half
+    sunk into a rod's end over a cross hole), or over where the cut comes out (a post on a pocket's floor over a slot
+    come up through it from below), fills it or closes it, and the cut isn't as deep as it says (a fuzz's, held by the
+    judge alone: V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth part). Asked about, as a body at its own
+    place there is (:func:`_check_filled`), with the values that put them there. Looked for at points through the cut,
+    square to its face, its bore's or its box's upright."""
+    from .items.checks._common import material_of_cut
+
+    made: dict[str, int] = {}
+    for k, item_id in enumerate(layout.order):
+        made.setdefault(item_id, k)
+    standing = [other for other in spec.items if isinstance(other.get("on"), On) and SOLVE[other.kind].solid
+                and not SOLVE[other.kind].cut and other.id not in layout.unplaced]  # fmt: skip
+    if not standing:
+        return
+    for item in spec.items:
+        entry = SOLVE[item.kind]
+        after = [other for other in standing if made.get(other.id, -1) > made.get(item.id, -1)]
+        if not entry.cut or entry.lettered or item.id in layout.unplaced or not after:
+            continue
+        for cut in layout.instances.get(item.id, []):
+            face = layout.faces.get(cut.host[:2], {}).get(cut.host[2]) if cut.host is not None else None
+            axes = cut.face_axes or ("x", "y")
+            parts = [q for q in entry.far_outline(item, layout, axes) if q.half[0] > EPS and q.half[1] > EPS]
+            if cut.host is None or cut.direction is not None or cut.frame is not None:
+                continue
+            through = isinstance(item.get("depth"), Through | ThroughAll)
+            depth = cut.depth if cut.depth is not None else size_or_none(item, "depth")
+            if depth is None and through:
+                depth = material_of_cut(item, layout) if isinstance(face, FlatFace) else getattr(face, "wall", None)
+            if depth is None or not math.isfinite(depth) or depth <= EPS:
+                continue
+            across = [p for part in parts for p in _cut_across(item, cut, part, axes) or ()]
+            depths = [depth * (k + 0.5) / _STOOD_ALONG for k in range(_STOOD_ALONG)]
+            found = None
+            for other in after:
+                for inst in layout.instances.get(other.id, []):
+                    if inst.host is not None and (inst.host[0] == item.id or inst.host == cut.host):
+                        continue  # on its own floor; or on the same face, where what covers its mouth is said
+                    if any(_inside_body(other, inst, _down(p, cut, t), layout) for t in depths for p in across):
+                        found = (other, inst, "fills")
+                    elif through and any(_inside_body(other, inst, _down(p, cut, depth + _COVERS), layout) for p in across):
+                        found = (other, inst, "exit")
+                    if found is not None:
+                        break
+                if found is not None:
+                    break
+            if found is None:
+                continue
+            owner, there, how = found
+            values = [*_item_values(item, *_outline_fields(item)), *_place_values(item),
+                      *_item_values(owner, *_outline_fields(owner)), *_place_values(owner)]  # fmt: skip
+            where = (f"stands where {item.id} copy {cut.index + 1} is cut, filling some of it" if how == "fills" else
+                     f"stands over where {item.id} copy {cut.index + 1} comes out, closing it")  # fmt: skip
+            layout.problem("question", pointer("items", position[item.id]),
+                           f"{owner.id} copy {there.index + 1}, made after {item.id}, {where}: should {item.id} be made "
+                           f"after it (and cut it too), or {owner.id} stand clear of it?", values)  # fmt: skip
+            break
+
+
+def size_or_none(item: Item, name: str) -> float | None:
+    """A size of an item's own field (mm), or None where it has none."""
+    value = item.get(name)
+    return mm(value) if isinstance(value, Value) else None
+
+
+def _cut_across(item: Item, cut: Instance, part: Part, axes: tuple[str, str]) -> list[Vec] | None:
+    """Points across a cut's mouth, on the plane square to its way in through its point: a disc's, or a box's along
+    its face's axes; None where they aren't known."""
+    n = cut.normal
+    if part.disc:
+        k = min(range(3), key=lambda i: abs(n[i]))
+        e1 = [(1.0 if i == k else 0.0) - n[k] * n[i] for i in range(3)]
+        size = fs.hypot(*e1)
+        u: Vec = (e1[0] / size, e1[1] / size, e1[2] / size)
+        v: Vec = (n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0])
+        spots = [(r * part.half[0] * c, r * part.half[0] * s) for r in _STOOD_ACROSS
+                 for s, c in (fs.sincos(math.pi * j / 4) for j in range(8 if r else 1))]  # fmt: skip
+    elif axes[0] != axes[1] and all(a in _INDEX for a in axes):
+        u, v = _axis_vec(axes[0]), _axis_vec(axes[1])
+        steps = [s * r for r in _STOOD_ACROSS for s in ((1.0, -1.0) if r else (1.0,))]
+        spots = [(part.centre[0] + a * part.half[0], part.centre[1] + b * part.half[1]) for a in steps for b in steps]
+        place = _place_of(item)
+        if place is not None and place.turn is not None:  # from its face's first axis towards its second
+            c, s = _turn(degrees(place.turn))
+            spots = [(c * a - s * b, s * a + c * b) for a, b in spots]
+    else:
+        return None
+    o = cut.origin
+    return [(o[0] + a * u[0] + b * v[0], o[1] + a * u[1] + b * v[1], o[2] + a * u[2] + b * v[2]) for a, b in spots]
+
+
+def _down(p: Vec, cut: Instance, t: float) -> Vec:
+    """A point ``t`` along a cut's way in from one on its mouth's plane."""
+    n = cut.normal
+    return p[0] - t * n[0], p[1] - t * n[1], p[2] - t * n[2]
 
 
 def _check_filled(spec: PartSpec, layout: Layout) -> None:
@@ -5369,6 +5475,43 @@ def _check_swallowed(spec: PartSpec, layout: Layout, position: Mapping[str, int]
                            f"all of its cut {other.id}'s: it is nowhere on the part. Should it lie elsewhere?",
                            values)  # fmt: skip
             break
+
+
+def _check_letters_held(spec: PartSpec, layout: Layout, position: Mapping[str, int]) -> None:
+    """Embossed letters stand on their face: a letter (or a piece of one: an i's dot) wholly over a cut's mouth there
+    stands on nothing (a fuzz's QA embossed over a hole 13 mm across, built in three pieces, and held by the judge
+    alone: V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth part). Asked about, as anything standing over a
+    mouth is (:func:`_check_over_openings`, which leaves letters out: their box isn't their shape)."""
+    from .items.solve.text import letter_pieces
+
+    for item in spec.items:
+        entry = SOLVE[item.kind]
+        if not entry.lettered or not entry.embossed(item) or item.id in layout.unplaced:
+            continue
+        for inst in layout.instances.get(item.id, []):
+            face = layout.faces.get(inst.host[:2], {}).get(inst.host[2]) if inst.host is not None else None
+            found = layout.footprints.get(inst.host) if inst.host is not None else None
+            if not isinstance(face, FlatFace) or found is None or not found.cuts:
+                continue
+            upright, at = face.upright(), (inst.local or inst).origin
+            for letter, points in letter_pieces(item, upright, upright.frame.on(at)):
+                over = next((cut for cut in found.cuts if all(_in_print(cut, p) for p in points)), None)
+                if over is None:
+                    continue
+                owner = layout.items[over.item]
+                values = [*_item_values(item, *_outline_fields(item)), *_place_values(item),
+                          *_item_values(owner, *_outline_fields(owner)), *_place_values(owner)]  # fmt: skip
+                layout.problem("question", pointer("items", position[item.id]),
+                               f"{item.id}'s {letter!r} stands wholly over the mouth of {over.item} copy "
+                               f"{over.index + 1}: nothing would hold it up", values)  # fmt: skip
+                break
+
+
+def _in_print(cut: _Print, p: tuple[float, float]) -> bool:
+    """Whether a point of a face is in a cut's mouth there."""
+    if cut.shape is not None:
+        return shape_holds(cut.shape.moved(*cut.at), p)
+    return _point_in_parts(cut.parts, cut.at, p[0], p[1])
 
 
 def _check_wall_touching(spec: PartSpec, layout: Layout, position: Mapping[str, int]) -> None:

@@ -2865,8 +2865,13 @@ def _next_depth(item: Item, face: FlatFace, point: Vec, mouth: Outline, layout: 
     (c1, c2), (h1, h2) = mouth.centre, mouth.half
     across += [(c1 + h1 * a, c2 + h2 * b) for a in (-0.6, -0.3, 0.0, 0.3, 0.6) for b in (-0.6, -0.3, 0.0, 0.3, 0.6)
                if mouth.contains((c1 + h1 * a, c2 + h2 * b))]  # fmt: skip
+    shape = oracle(layout.spec, made)
+    # A cone's point under its mouth: the last of the part there, which no line asked round it would meet (a fuzz's hole
+    # 7 mm across up through a pointed cone's axis: V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth part).
+    across += [at for p in shape.apexes
+               if mouth.contains(at := face.frame.plane((float(p[0]), float(p[1]), float(p[2]))))]  # fmt: skip
     base = np.array([face.frame.point(u, v) for u, v in across], dtype=np.float64)
-    return _comes_out(item, base, np.asarray(face.frame.n, dtype=np.float64), oracle(layout.spec, made), layout)
+    return _comes_out(item, base, np.asarray(face.frame.n, dtype=np.float64), shape, layout)
 
 
 def _next_moved(item: Item, face: FlatFace, point: Vec, motion: Motion, layout: _Layout) -> float:
