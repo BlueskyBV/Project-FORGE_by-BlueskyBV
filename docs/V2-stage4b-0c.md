@@ -6257,6 +6257,26 @@ each designed when it is reached:
    before (the thread stopping short of it, or the two apart).
    Tests: `tests/test_v2_checks_threadcut.py` (its rib).
 
+77. *The broad fuzz kept in the repo, and run on GitHub's runners
+   (designed and built 27 December 2026).* The parts above were found by
+   scripts kept beside the work, not in it: lost with the machine they
+   were on, and run two seeds at a time. `tests/v2_fuzz.py` is the fuzz as
+   part of the project: a draft of any items on any faces of any others
+   (every kind but a region; leaning, turned, sunk, going on behind,
+   patterned, rounded, hollowed, threaded, lettered, at their own places,
+   the whole part turned), its sizes to two places or, now and then, the
+   round fractions people write (flush, tangent, as wide as what it is
+   on). An item the spec checks have something to say of is mostly drawn
+   again, so nine drafts in ten go on to be built, of five items on
+   average and up to nine, where the scripts' one in five did. Each must
+   be said (or come apart) or pass its spec's whole judge
+   (`forge_checks.judge.Judge`: every check, face accounting, topology,
+   volume, fresh probes), and every sixth its files and its second kernel
+   too; anything else is a fault, kept with its draft. `--shrink` takes
+   away what a fault doesn't need. The workflow's mode `fuzz` splits a
+   range of seeds over up to 20 runners, four at a time on each.
+   Tests: `tests/test_v2_fuzz.py` (new).
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on
