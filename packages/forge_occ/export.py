@@ -38,7 +38,7 @@ import struct
 import tempfile
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import ROUND_CEILING, Context, Decimal
 from typing import Any
 
@@ -65,6 +65,7 @@ from OCP.GeomAbs import (
     GeomAbs_Cylinder,
     GeomAbs_Plane,
     GeomAbs_Sphere,
+    GeomAbs_SurfaceOfExtrusion,
     GeomAbs_Torus,
 )
 from OCP.gp import gp_Pnt
@@ -99,6 +100,7 @@ from .view import BrepView, may_reach
 __all__ = [
     "REMESHES",
     "ExportTolerance",
+    "Held",
     "PartMesh",
     "StepFile",
     "StepPart",
@@ -109,6 +111,7 @@ __all__ = [
     "exchanged",
     "face_tolerances",
     "file_view",
+    "held",
     "mesh_part",
     "plate_shift",
     "read_step",
@@ -222,6 +225,53 @@ def face_tolerances(shape: Any, tolerance: ExportTolerance) -> Array:
     return found
 
 
+@dataclass(frozen=True, eq=False)
+class Held:
+    """What each triangle of a part's mesh is held to: its face's tolerance (``faces``), or, on one of the faces held by their triangles (``local``), what a mesh file's reader works out for it (:meth:`ExportTolerance.of_triangles`); ``share`` of either.
+
+    A finer box round a small cone may just reach a big round or a ball
+    beside it: meshed whole at the cone's tolerance, a rounding of a dome's
+    rim took a million triangles, and three gigabytes to measure them (a
+    fuzz's countersink 1.4 mm across: docs/V2-stage4.md, 13.10). A flat
+    face, a rod's side or a cone's takes few more however fine; a face
+    curved both ways is meshed at the part's tolerance and split where it
+    meets the box.
+    """
+
+    faces: Array
+    local: NDArray[np.bool_]
+    tolerance: ExportTolerance
+    share: float = 1.0
+
+    def of(self, owner: NDArray[np.int64], triangles: Array) -> Array:
+        """Each triangle's."""
+        found = self.faces[owner]
+        mine = np.flatnonzero(self.local[owner])
+        if mine.size:
+            found[mine] = self.tolerance.of_triangles(triangles[mine])
+        return np.asarray(found * self.share)
+
+    def at(self, owner: NDArray[np.int64], points: Array) -> Array:
+        """What the mesh is held to at a point of each face."""
+        found = self.faces[owner]
+        mine = np.flatnonzero(self.local[owner])
+        for box, linear in self.tolerance.finer:
+            lo, hi = np.asarray(box.lo), np.asarray(box.hi)
+            inside = mine[np.all((points[mine] >= lo) & (points[mine] <= hi), axis=1)]
+            found[inside] = np.minimum(found[inside], linear)
+        return np.asarray(found * self.share)
+
+
+def held(shape: Any, tolerance: ExportTolerance) -> Held:
+    """What a mesh of the part is held to, the faces curved both ways that a finer box may reach by their triangles."""
+    each = face_tolerances(shape, tolerance)
+    local = each < tolerance.linear
+    for k in np.flatnonzero(local):
+        kind = BRepAdaptor_Surface(TopoDS.Face(faces(shape)[int(k)]), False).GetType()
+        local[k] = kind not in (GeomAbs_Plane, GeomAbs_Cylinder, GeomAbs_Cone, GeomAbs_SurfaceOfExtrusion)
+    return Held(np.where(local, float(tolerance.linear), each), local, tolerance)
+
+
 # --- meshes ----------------------------------------------------------------------------
 
 
@@ -238,6 +288,8 @@ class PartMesh:
     measured: int = field(default=0)
     #: Each face's tolerance, by the shape's faces (:func:`face_tolerances`); None: the deflection's everywhere.
     tolerance: Array | None = field(default=None)
+    #: What each triangle is held to, where some faces are held by their triangles; None: its face's.
+    held: Held | None = field(default=None)
 
 
 def _mesher(shape: Any, deflection: float, angular: float, controlled: bool) -> Any:
@@ -472,7 +524,7 @@ def deviation(shape: Any, triangles: Array, owner: NDArray[np.int64], uv: Array,
     return float(by_face.max(initial=0.0)), count
 
 
-def deviations(shape: Any, triangles: Array, owner: NDArray[np.int64], uv: Array, *, enough: float | Array,
+def deviations(shape: Any, triangles: Array, owner: NDArray[np.int64], uv: Array, *, enough: float | Array | Held,
                view: BrepView | None = None, mesh_view: MeshView | None = None,
                radius: float | None = None, mesh_to_surface: float | Array | None = None) -> tuple[Array, int]:  # fmt: skip
     """The largest distance measured between a mesh of ``shape`` and each of its faces (at most), by the shape's faces, and how many points were measured.
@@ -484,16 +536,20 @@ def deviations(shape: Any, triangles: Array, owner: NDArray[np.int64], uv: Array
     refined), unless already measured (``mesh_to_surface``, as :func:`refine`
     measures it: the largest, or each triangle's). Surface to mesh: every
     point of the exact surface's coverage (at ``radius``, a fortieth of the
-    part's size by default) from the mesh, as its face's.
+    part's size by default) from the mesh, as its face's. On a face held by
+    its triangles (:class:`Held`), what is measured counts as much of its
+    face's tolerance as it is of what is held to there.
     """
     shape_faces = faces(shape)
     by_face = np.zeros(len(shape_faces))
     count = 0
-    each = np.asarray(enough, dtype=np.float64)
+    by = enough if isinstance(enough, Held) else None
+    each = np.asarray(by.faces * by.share if by is not None else enough, dtype=np.float64)
+    least = by.of(owner, triangles) if by is not None else None
     if mesh_to_surface is not None:
         measured = np.asarray(mesh_to_surface, dtype=np.float64)
         if measured.ndim:
-            np.maximum.at(by_face, owner, measured)
+            np.maximum.at(by_face, owner, measured if least is None else measured * each[owner] / least)
         else:
             by_face[np.unique(owner)] = float(measured)
         count = len(triangles) * len(_WEIGHTS)
@@ -502,10 +558,13 @@ def deviations(shape: Any, triangles: Array, owner: NDArray[np.int64], uv: Array
         params = fv.matmul(_WEIGHTS, uv)
         for k in np.unique(owner):
             mine = owner == k
+            within = float(each[k] if each.ndim else each) if least is None else float(least[mine].min())
             found = _face_deviation(TopoDS.Face(shape_faces[int(k)]), samples[mine].reshape(-1, 3),
-                                    params[mine].reshape(-1, 2), float(each[k] if each.ndim else each))  # fmt: skip
-            by_face[k] = max(by_face[k], float(found.max()))
+                                    params[mine].reshape(-1, 2), within)  # fmt: skip
             count += len(found)
+            if least is not None:
+                found = found * (float(each[k]) / np.repeat(least[mine], len(_WEIGHTS)))
+            by_face[k] = max(by_face[k], float(found.max()))
     exact = view if view is not None else BrepView(shape)
     if mesh_view is None:
         mesh_view = MeshView(
@@ -514,7 +573,10 @@ def deviations(shape: Any, triangles: Array, owner: NDArray[np.int64], uv: Array
     size = float(max(exact.bounds().size))
     cover = exact.coverage(radius if radius is not None else max(size / 40.0, 1e-3))
     if len(cover.points):
-        np.maximum.at(by_face, cover.patch, mesh_view.distance(cover.points))
+        away = mesh_view.distance(cover.points)
+        if by is not None:
+            away = away * each[cover.patch] / by.at(cover.patch, cover.points)
+        np.maximum.at(by_face, cover.patch, away)
         count += len(cover.points)
     return by_face, count
 
@@ -574,7 +636,7 @@ def refine(shape: Any, mesh: Mesh, owner: NDArray[np.int64], uv: Array, enough: 
     return fine, fine_owner, fine_uv, float(each.max(initial=0.0))
 
 
-def refine_each(shape: Any, mesh: Mesh, owner: NDArray[np.int64], uv: Array, enough: float | Array,
+def refine_each(shape: Any, mesh: Mesh, owner: NDArray[np.int64], uv: Array, enough: float | Array | Held,
                 rounds: int = REFINES) -> tuple[Mesh, NDArray[np.int64], Array, Array]:  # fmt: skip
     """The mesh with every triangle measured further than ``enough`` (the part's, or each face's) from its face split, until none is or ``rounds`` run out.
 
@@ -597,22 +659,27 @@ def refine_each(shape: Any, mesh: Mesh, owner: NDArray[np.int64], uv: Array, eno
         np.asarray(mesh.faces, dtype=np.int64),
     )
     owner, uv = np.asarray(owner, dtype=np.int64), np.asarray(uv, dtype=np.float64)
-    allowed = np.asarray(enough, dtype=np.float64)
+    by = enough if isinstance(enough, Held) else None
+    allowed = np.asarray(by.faces if by is not None else enough, dtype=np.float64)
 
-    def enough_for(k: int) -> float:
-        return float(allowed[k] if allowed.ndim else allowed)
+    def held_to(which: NDArray[np.int64]) -> Array:
+        """What each of the triangles is held to."""
+        if by is not None:
+            return by.of(owner[which], vertices[corners[which]])
+        return allowed[owner[which]] if allowed.ndim else np.full(len(which), float(allowed))
 
     def measure(which: NDArray[np.int64]) -> Array:
         out = np.zeros(len(which))
         samples = _samples(vertices[corners[which]])
         params = fv.matmul(_WEIGHTS, uv[which])
+        least = held_to(which)
         for k in np.unique(owner[which]):
             mine = owner[which] == k
             found = _face_deviation(
                 shape_faces[int(k)],
                 samples[mine].reshape(-1, 3),
                 params[mine].reshape(-1, 2),
-                enough_for(int(k)),
+                float(least[mine].min()),
             )
             out[mine] = found.reshape(-1, len(_WEIGHTS)).max(axis=1)
         return out
@@ -625,16 +692,21 @@ def refine_each(shape: Any, mesh: Mesh, owner: NDArray[np.int64], uv: Array, eno
         return _xyz(p)
 
     deviations = measure(np.arange(len(corners)))
+
+    def worst() -> float:
+        """The most a triangle strays: of what it is held to, where some faces are held by their triangles."""
+        return float((deviations if by is None else deviations / held_to(np.arange(len(corners)))).max())
+
     for _ in range(rounds):
-        bad = np.flatnonzero(deviations > (allowed[owner] if allowed.ndim else allowed))
+        bad = np.flatnonzero(deviations > held_to(np.arange(len(corners))))
         if not bad.size:
             break
-        before = float(deviations.max())
+        before = worst()
         vertices, corners, owner, uv, deviations, fresh = _split(
             vertices, corners, owner, uv, deviations, bad, on_surface
         )
         deviations[fresh] = measure(fresh)
-        if float(deviations.max()) > _GAINS * before:
+        if worst() > _GAINS * before:
             break  # what is left is on the part's edges (their own discretisation), which splitting can't reach
     return Mesh(vertices, corners), owner, uv, deviations
 
@@ -662,7 +734,7 @@ class UnsoundMeshError(OperationError):
     """OpenCascade's mesh of a part isn't watertight, or crosses itself."""
 
 
-def refined_each(shape: Any, mesh: Mesh, owner: NDArray[np.int64], uv: Array, enough: float | Array, *,
+def refined_each(shape: Any, mesh: Mesh, owner: NDArray[np.int64], uv: Array, enough: float | Array | Held, *,
                  sound: bool = True) -> tuple[Mesh, NDArray[np.int64], Array, Array | None, MeshView]:  # fmt: skip
     """:func:`refine_each`'s mesh if it is sound (or soundness isn't asked), else OpenCascade's own; and its view.
 
@@ -680,14 +752,19 @@ def refined_each(shape: Any, mesh: Mesh, owner: NDArray[np.int64], uv: Array, en
     topology = view.topology()
     if not topology.sound:
         # Each face's tolerance, where given, shown as the finest and the coarsest (an array has no place in a message).
+        each = enough.faces * enough.share if isinstance(enough, Held) else enough
         raise UnsoundMeshError("OpenCascade's mesh of the part is not watertight",
-                             enough=(float(np.min(enough)), float(np.max(enough))),
+                             enough=(float(np.min(each)), float(np.max(each))),
                              open_edges=topology.open_edges, bad_edges=topology.bad_edges)  # fmt: skip
     return mesh, owner, uv, None, view
 
 
 #: The sides of a triangle, as pairs of its corners.
 _SIDES = ((0, 1), (1, 2), (2, 0))
+
+
+#: How near one another (mm) the middles of a side its two triangles read apart are, where it is on a seam.
+_SEAM = 1e-9
 
 
 def _split(vertices: Array, corners: NDArray[np.int64], owner: NDArray[np.int64], uv: Array, deviations: Array,
@@ -706,8 +783,9 @@ def _split(vertices: Array, corners: NDArray[np.int64], owner: NDArray[np.int64]
         key, axis=0, return_inverse=True, return_counts=True
     )
     side_of = side_of.reshape(-1)
-    # A side can be split where it lies inside one face: two triangles of that face, which read its ends'
-    # parameters alike (on a seam or at a pole they don't; on the part's edges the faces differ).
+    # A side can be split where it lies inside one face: two triangles of that face, which read its ends' parameters
+    # alike, or whose own middles are one point of it all the same (on a seam; at a pole they aren't, and on the part's
+    # edges the faces differ).
     first = np.full(len(sides), -1, dtype=np.int64)
     second = np.full(len(sides), -1, dtype=np.int64)
     for h in range(3 * n):
@@ -722,7 +800,11 @@ def _split(vertices: Array, corners: NDArray[np.int64], owner: NDArray[np.int64]
     alike = (owner[t1] == owner[t2]) & np.all(
         key_uv[first[both]] == key_uv[second[both]], axis=(1, 2)
     )
-    splittable[both[~alike]] = False
+    for s in both[~alike].tolist():
+        h1, h2 = int(first[s]), int(second[s])
+        k = int(owner[h1 % n])
+        splittable[s] = k == int(owner[h2 % n]) and float(fv.norm(
+            on_surface(k, key_uv[h1].mean(axis=0)) - on_surface(k, key_uv[h2].mean(axis=0)))) < _SEAM  # fmt: skip
     triangle_sides = side_of.reshape(3, n).T  # (n, 3): each triangle's sides
     chosen = np.zeros(len(sides), dtype=bool)
     centred: list[int] = []
@@ -734,14 +816,10 @@ def _split(vertices: Array, corners: NDArray[np.int64], owner: NDArray[np.int64]
             centred.append(t)
     new_points: list[Array] = []
     middle = np.full(len(sides), -1, dtype=np.int64)
-    middle_uv = np.zeros((len(sides), 2))
     for s in np.flatnonzero(chosen).tolist():
         h = first[s]
-        t = h % n
-        at = key_uv[h].mean(axis=0)
         middle[s] = len(vertices) + len(new_points)
-        middle_uv[s] = at
-        new_points.append(on_surface(int(owner[t]), at))
+        new_points.append(on_surface(int(owner[h % n]), key_uv[h].mean(axis=0)))
     centre: dict[int, tuple[int, Array]] = {}
     for t in centred:
         at = uv[t].mean(axis=0)
@@ -770,7 +848,7 @@ def _split(vertices: Array, corners: NDArray[np.int64], owner: NDArray[np.int64]
         else:
             split = [bool(chosen[triangle_sides[t][i]]) for i in range(3)]
             mids = [
-                (int(middle[triangle_sides[t][i]]), middle_uv[triangle_sides[t][i]])
+                (int(middle[triangle_sides[t][i]]), key_uv[i * n + t].mean(axis=0))
                 for i in range(3)
             ]
             children = _children([(a, pa), (b, pb), (c, pc)], split, mids, vertices)
@@ -824,29 +902,42 @@ def mesh_part(
 
     Each face is meshed, refined and measured to its own tolerance
     (:func:`face_tolerances`): ``tolerance.linear``, or finer where a finer
-    box asks for it.
+    box asks for it; a face curved both ways that such a box may reach, its
+    triangles in the box alone first (:class:`Held`).
     """
     tolerance = tolerance if tolerance is not None else ExportTolerance()
-    allowed = face_tolerances(shape, tolerance)
-    scale = 1.0
     view = BrepView(shape)
+    by = held(shape, tolerance)
+    if by.local.any():
+        try:
+            return _meshed(shape, tolerance, by.faces, by, sound, view, 1)
+        except OperationError:
+            pass  # its edges in the box too far from it, which splitting can't reach: the whole face finer
+    return _meshed(shape, tolerance, face_tolerances(shape, tolerance), None, sound, view, REMESHES)
+
+
+def _meshed(shape: Any, tolerance: ExportTolerance, allowed: Array, by: Held | None, sound: bool, view: BrepView,
+            remeshes: int) -> PartMesh:  # fmt: skip
+    """:func:`mesh_part`, each face held to ``allowed``, or as ``by`` says; made finer as many as ``remeshes`` times."""
+    enough = allowed / 2.0 if by is None else replace(by, share=0.5)
+    scale = 1.0
     found: list[float] = []
     unsound: UnsoundMeshError | None = None
-    for _ in range(REMESHES + 1):
+    for _ in range(remeshes + 1):
         deflection = allowed * scale if tolerance.finer else tolerance.linear * scale
         for controlled, coarse in _MANNERS:
             made = _triangulate(shape, deflection, max(tolerance.angular, coarse), controlled)
             try:
-                mesh, owner, uv, near, mesh_view = refined_each(shape, *made, allowed / 2.0, sound=sound)
+                mesh, owner, uv, near, mesh_view = refined_each(shape, *made, enough, sound=sound)
             except UnsoundMeshError as error:
                 unsound = error
                 continue
-            by_face, measured = deviations(shape, mesh.vertices[mesh.faces], owner, uv, enough=allowed / 2.0,
+            by_face, measured = deviations(shape, mesh.vertices[mesh.faces], owner, uv, enough=enough,
                                            view=view, mesh_view=mesh_view, mesh_to_surface=near)  # fmt: skip
             found.append(float((by_face / allowed).max(initial=0.0)) * tolerance.linear)
             if np.all(by_face <= allowed):
                 return PartMesh(mesh, owner, uv, float(by_face.max(initial=0.0)), tolerance.linear * scale, measured,
-                                allowed if tolerance.finer else None)  # fmt: skip
+                                allowed if tolerance.finer else None, by)  # fmt: skip
             if near is not None:
                 break  # sound, its triangles split too: only made finer is it nearer
         scale /= 2.0
@@ -965,14 +1056,16 @@ def check_mesh_file(data: bytes, shape: Any, part: PartMesh, tolerance: ExportTo
         if part.tolerance is not None
         else np.full(len(faces(shape)), float(tolerance.linear))
     )
-    by_face, _ = deviations(shape, triangles, part.face, part.uv, enough=allowed / 2.0,
+    enough = allowed / 2.0 if part.held is None else replace(part.held, share=0.5)
+    by_face, _ = deviations(shape, triangles, part.face, part.uv, enough=enough,
                             mesh_view=view.with_deflection(0.0))  # fmt: skip
     worst = float(by_face.max(initial=0.0))
     if np.any(by_face > allowed):
         raise OperationError("the file read back is further from the part's surface than the tolerance",
                              tolerance=tolerance.linear, measured=worst)  # fmt: skip
     # Each triangle within its face's tolerance, so within the one a reader works out for it, or finer.
-    if np.any(allowed[part.face] > tolerance.of_triangles(triangles) * (1 + 1e-12)):
+    made_to = allowed[part.face] if part.held is None else part.held.of(part.face, triangles)
+    if np.any(made_to > tolerance.of_triangles(triangles) * (1 + 1e-12)):
         raise OperationError("a triangle read back is held to a finer tolerance than its face was meshed to",
                              tolerance=tolerance.linear)  # fmt: skip
     if found.kind == "3mf":

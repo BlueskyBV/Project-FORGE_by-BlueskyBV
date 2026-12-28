@@ -312,7 +312,8 @@ pockets' floors, tabs' round ends. It shares no code with
   culled by its box, so a point meets only the items near it.
 - **Roundings and chamfers** are exact along an edge between two flat faces
   (a cylinder; a chamfer's plane), and along a round rim or joint (a torus;
-  a cone). They are **bounded** only in stated zones, round where two
+  a cone), and in a corner of three flat faces whose edges one fillet rounds
+  (the ball at rest there; `rounds.RoundCorner`). They are **bounded** only in stated zones, round where two
   roundings meet, or where one runs out into a face (as built, below).
 - **Threads.** Where a thread's helix starts round its axis is not the
   spec's to say, so the oracle **bounds** it (thread.md): over its length

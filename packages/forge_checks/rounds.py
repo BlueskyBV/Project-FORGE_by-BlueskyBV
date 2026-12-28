@@ -13,9 +13,12 @@ rounded (the material, or for an inside edge the air) on one side of each.
   each round rim or joint, where a flat face meets a round side, a cone or a
   ball (the section turned round the axis, less the ball's torus). A bevel
   is the section's triangle.
+- **Exact** at a corner of three flat faces whose three edges are all
+  rounded by one fillet: the ball rests against all three faces there, and
+  its own surface is the corner's (:class:`RoundCorner`).
 - **Bounded** in zones: balls, as wide as the rounding's section reaches
-  from its edge and its size again, round each corner where its edges meet
-  at an angle, each place a rounded stretch stops (it runs into something
+  from its edge and its size again, round each other corner where its edges
+  meet at an angle, each place a rounded stretch stops (it runs into something
   standing over the edge, or out of the face, or an open edge ends at
   something other than a face square across it), and each place two of its
   stretches end together (they blend there); the stretches' own envelopes
@@ -75,6 +78,7 @@ __all__ = [
     "Circle2",
     "Line2",
     "Made",
+    "RoundCorner",
     "RoundEdge",
     "Section",
     "StraightEdge",
@@ -616,12 +620,141 @@ def _tidy(
 # What a rounding makes
 # ----------------------------------------------------------------------
 @dataclass(frozen=True)
+class RoundCorner:
+    """A corner of three flat faces, the three edges between them all rounded by one fillet: its ball rests against all
+    three there, its own surface the corner's between where the edges' rounds end (fillet.md).
+
+    ``point``: the corner; ``normals``: the faces' own, away from the region whose corner it is (the material, or for
+    an inside edge the air); ``ways``: the way each edge leaves it; ``feet``: how far along each the ball's middle
+    (``centre``) stands, where the edge's round ends.
+    """
+
+    point: Vec
+    normals: tuple[Vec, Vec, Vec]
+    ways: tuple[Vec, Vec, Vec]
+    size: float
+    centre: Vec
+    feet: tuple[float, float, float]
+
+    def node(self) -> Node:
+        """What the rounding changes there: what is between the faces and the ball, up to where the edges' rounds end."""
+        away = [np.asarray(self.point), np.asarray(self.centre)]
+        for way, foot in zip(self.ways, self.feet, strict=True):
+            away.append(np.asarray(self.point) + foot * np.asarray(way))
+        away += [np.asarray(self.centre) + self.size * np.asarray(n) for n in self.normals]
+        lo, hi = np.min(away, axis=0), np.max(away, axis=0)
+        square = all(max(abs(x) for x in n) > 1 - 1e-15 for n in (*self.normals, *self.ways))
+        # Its eight corners' box: the whole of it where the faces are square to the axes, else a box round it.
+        bound = Prism.box(_vec(lo if square else lo - self.size), _vec(hi if square else hi + self.size))
+        within: Node = bound if square else Inter((
+            bound, *(Halfspace(self.point, n) for n in self.normals), *(Halfspace(self.centre, w) for w in self.ways)))  # fmt: skip
+        return Minus(within, Ball(self.centre, self.size))
+
+    def reach(self, thickness: float, walls: tuple[float, float, float]) -> Node:
+        """Every point within ``thickness`` of its face, and within each flat face's wall's (``walls``) of where it
+        meets that face, from which the wall's own reach goes on (:func:`rounding_reach`)."""
+        ball: Node = Ball(self.centre, self.size + thickness)
+        if self.size > thickness:
+            ball = Minus(ball, Ball(self.centre, self.size - thickness))
+        parts: list[Node] = [Inter((ball, *(Halfspace(self.centre, w) for w in self.ways)))]
+        for n, wall in zip(self.normals, walls, strict=True):
+            if wall != thickness:
+                touch = np.asarray(self.centre) + self.size * np.asarray(n)
+                parts.append(Ball(_vec(touch), max(thickness, wall)))
+        return parts[0] if len(parts) == 1 else Union(tuple(parts))
+
+
+def _vec(x: Array) -> Vec:
+    return (float(x[0]), float(x[1]), float(x[2]))
+
+
+#: An edge of a chain and which end of it: whether where it starts.
+_End = tuple[Edge, bool]
+
+
+def _round_corners(chains: Sequence[Chain], size: float, held: Held, places: Places, fill: bool) -> list[
+        tuple[RoundCorner, tuple[_End, _End, _End]]]:  # fmt: skip
+    """The corners of three flat faces whose three edges the chains' are, with the ends of theirs that meet there."""
+    ends: list[tuple[Array, _End]] = []
+    for chain in chains:
+        n = len(chain.edges)
+        for k, edge in enumerate(chain.edges):
+            if not isinstance(edge, StraightEdge):
+                continue
+            before = chain.smooth[k - 1] if chain.smooth and (k > 0 or chain.closed) else False
+            after = chain.smooth[k] if chain.smooth and (k < n - 1 or chain.closed) else False
+            for at_start, smooth in ((True, before), (False, after)):
+                if not smooth:
+                    ends.append((edge.at(0.0 if at_start else edge.span)[0], (edge, at_start)))
+    found = []
+    left = list(range(len(ends)))
+    while left:
+        point = ends[left[0]][0]
+        here = [k for k in left if float(fv.norm(ends[k][0] - point)) <= 1e-9]
+        left = [k for k in left if k not in here]
+        if len(here) != 3:
+            continue
+        one, two, three = (ends[k][1] for k in here)
+        corner = _round_corner(point, (one, two, three), size)
+        if corner is not None and all(_sharp_to(edge, at_start, foot, held, places, fill) for (edge, at_start), foot in
+                                      zip((one, two, three), corner.feet, strict=True)):  # fmt: skip
+            found.append((corner, (one, two, three)))
+    # An edge its corners' balls would pass each other on isn't rounded between them: neither is known.
+    feet = [(edge, foot) for corner, at in found for (edge, _), foot in zip(at, corner.feet, strict=True)]
+    return [(corner, at) for corner, at in found
+            if all(sum(foot for e, foot in feet if e is edge) <= edge.span + 1e-9 for edge, _ in at)]  # fmt: skip
+
+
+def _round_corner(point: Array, meeting: tuple[_End, _End, _End], size: float) -> RoundCorner | None:
+    """The corner three edges leave ``point`` from, if it is one of three flat faces each two of them the sides of."""
+    planes: list[tuple[Array, list[int]]] = []  # each face's normal, and which edges are its
+    ways: list[Array] = []
+    for k, (edge, at_start) in enumerate(meeting):
+        ways.append(_leaving(edge, 0.0, at_start))
+        for boundary in (edge.b1, edge.b2):
+            if not isinstance(boundary, Line2):
+                return None
+            x, y = _unit2(*boundary.normal)
+            n = x * np.asarray(edge.frame().u) + y * np.asarray(edge.frame().v)
+            same = next((of for m, of in planes if float(fv.norm(n - m)) <= 1e-9), None)
+            if same is None:
+                planes.append((n, [k]))
+            else:
+                same.append(k)
+    if sorted(tuple(of) for _, of in planes) != [(0, 1), (0, 2), (1, 2)]:
+        return None
+    n1, n2, n3 = (n for n, _ in planes)
+    square = float(fv.matmul(n1, np.cross(n2, n3)))
+    # Each edge goes off inside the face it isn't in: the corner of what all three have on their one side.
+    if abs(square) < 1e-6 or any(float(fv.matmul(ways[3 - sum(of)], n)) >= -1e-6 for n, of in planes):
+        return None
+    inward = -size * (np.cross(n2, n3) + np.cross(n3, n1) + np.cross(n1, n2)) / square
+    feet = [float(fv.matmul(inward, way)) for way in ways]
+    if min(feet) <= 0:
+        return None
+    return RoundCorner(_vec(point), (_vec(n1), _vec(n2), _vec(n3)), (_vec(ways[0]), _vec(ways[1]), _vec(ways[2])), size,
+                       _vec(point + inward), (feet[0], feet[1], feet[2]))  # fmt: skip
+
+
+def _sharp_to(edge: Edge, at_start: bool, foot: float, held: Held, places: Places, fill: bool) -> bool:
+    """Whether a straight edge is there, the corner it rounds, all the way from one end of it to ``foot`` along it."""
+    if foot > edge.span + 1e-9:
+        return False
+    assert isinstance(edge, StraightEdge)
+    a, b = (0.0, foot) if at_start else (edge.span - foot, edge.span)
+    cuts = sorted(float(t) for t in places(np.asarray(edge.origin), np.asarray(edge.along), edge.length))
+    between = [t for t in cuts if a + _APART < t < b - _APART]
+    return all(kind == EDGE for kind in _what(held, edge, [(s + t) / 2 for s, t in pairwise([a, *between, b])], fill))
+
+
+@dataclass(frozen=True)
 class Made:
     """What a rounding makes on one copy of what it rounds.
 
     ``pieces``: its exact solids (taken away, or for an inside edge added),
     each with the edge and the stretch of it they round. ``zones``: where it
-    is only bounded. ``edged``: whether any of its edges is there, or may be
+    is only bounded. ``corners``: where three of its edges meet and it is
+    known (:class:`RoundCorner`). ``edged``: whether any of its edges is there, or may be
     (not known where something isn't: letters, a region, an earlier
     rounding's zone).
     """
@@ -632,6 +765,7 @@ class Made:
     size: float
     fillet: bool
     edged: bool = True
+    corners: tuple[RoundCorner, ...] = ()
 
 
 def make(
@@ -654,6 +788,8 @@ def make(
     """
     pieces: list[tuple[Node, Edge, float, float]] = []
     zones: list[Node] = []
+    corners = _round_corners(chains, size, held, places, fill) if fillet else []
+    known = {(id(edge), at_start): foot for corner, at in corners for (edge, at_start), foot in zip(at, corner.feet, strict=True)}
     ends: list[tuple[Array, float, bool]] = []
     ways: list[tuple[Array, float]] = []  # which way each end's edge goes from it, and how far its rounding reaches
     edged = False
@@ -670,8 +806,15 @@ def make(
             ]
         if chain.foot is not None:
             stretches = _to_its_foot(chain, stretches)
+        # By a corner that is known, a face may end before the rounding would reach it: the ball rests there already.
+        stretches = [(i, a, b, EDGE if k == UNSURE and (b <= known.get((id(chain.edges[i]), True), -1.0) + 1e-9
+                                                        or a >= chain.edges[i].span - known.get((id(chain.edges[i]), False), -1.0) - 1e-9)
+                      else k) for i, a, b, k in stretches]
         edged = edged or any(k in (EDGE, UNSURE) for _, _, _, k in stretches)
-        rounded = [k in (EDGE, CUT) for _, _, _, k in stretches]
+        # Through a cut only along an edge some of which is left: one cut away all along isn't rounded, whatever is left
+        # of those it runs on into (a fuzz's slot down an outline's edge, past the corner at its end).
+        left = {i for i, _, _, k in stretches if k in (EDGE, UNSURE)}
+        rounded = [k == EDGE or (k == CUT and i in left) for i, _, _, k in stretches]
         n = len(stretches)
         # Runs of stretches rounded, each with at least one of the edge itself in it.
         if chain.closed and all(rounded):
@@ -709,6 +852,8 @@ def make(
                 e_index, a, b, _ = stretches[i]
                 edge = chain.edges[e_index]
                 s_ = a if at_start else b
+                if (id(edge), at_start) in known and s_ == (0.0 if at_start else edge.span):
+                    continue
                 point, _, _ = edge.at(s_)
                 chain_end = not chain.closed and (
                     (at_start and e_index == 0 and a == 0.0)
@@ -725,7 +870,8 @@ def make(
                 ways.append((_leaving(edge, s_, at_start), sections[e_index].reach))
         # Corners within the chain where its edges meet at an angle, and the rounding turns or stops there.
         for j, smooth in enumerate(chain.smooth):
-            if not smooth and (j in through or (j + 1) % len(chain.edges) in through):
+            if not smooth and (id(chain.edges[j]), False) not in known and (
+                    j in through or (j + 1) % len(chain.edges) in through):
                 last, after = chain.edges[j], (j + 1) % len(chain.edges)
                 turned = _turned_out(_leaving(last, last.span, False), _leaving(chain.edges[after], 0.0, True),
                                      max(sections[j].reach, sections[after].reach))  # fmt: skip
@@ -749,7 +895,7 @@ def make(
             zones.append(
                 Ball((float(point[0]), float(point[1]), float(point[2])), radius)
             )
-    return Made(tuple(pieces), tuple(zones), fill, size, fillet, edged)
+    return Made(tuple(pieces), tuple(zones), fill, size, fillet, edged, tuple(corner for corner, _ in corners))
 
 
 def _leaving(edge: Edge, s: float, forward: bool) -> Array:

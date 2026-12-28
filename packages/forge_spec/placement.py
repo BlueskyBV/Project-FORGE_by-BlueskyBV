@@ -4129,7 +4129,7 @@ def _inside_body(item: Item, copy: Instance, p: Vec, layout: Layout) -> bool:
                 and entry.holds_point(item, replace(copy, normal=copy.direction), p, layout))  # fmt: skip
     place = _place_of(item)
     if place is None or place.turn is None or not entry.prism:  # a round one turned is the same; an extrusion its own
-        behind, longer = _behind(item) if entry.body else (0.0, 0.0)
+        behind, longer = _behind(item) if entry.solid else (0.0, 0.0)
         if behind or longer:
             # Started off its face, or going on behind it (schema 1.14, 1.16): its base so far behind the face, and
             # so much longer (a fuzz's rod 15 mm across sunk 2.33 mm into a threaded rod's end, the thread's groove

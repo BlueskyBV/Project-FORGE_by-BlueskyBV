@@ -46,7 +46,7 @@ from numpy.typing import NDArray
 
 from .triangles import closest_points
 
-__all__ = ["FEW", "LEAF", "Nearest", "Tree"]
+__all__ = ["FEW", "LEAF", "Nearest", "Tree", "reached"]
 
 #: The most triangles a leaf holds.
 LEAF = 4
@@ -194,6 +194,20 @@ class _Search:
                 self.run(rows[:half])
                 self.run(rows[half:])
                 return
+
+
+def reached(lo: Array, hi: Array, origins: Array, directions: Array, reach: Array) -> NDArray[np.bool_]:
+    """Whether each ray may reach its box (``lo``, ``hi``: one for all of them, or one each) ahead of its origin, no
+    farther along it than its ``reach``."""
+    with np.errstate(divide="ignore", invalid="ignore"):
+        t1 = (lo - origins) / directions
+        t2 = (hi - origins) / directions
+    flat = directions == 0.0
+    within = (lo <= origins) & (origins <= hi)
+    near = np.where(flat, np.where(within, -np.inf, np.inf), np.minimum(t1, t2))
+    far = np.where(flat, np.where(within, np.inf, -np.inf), np.maximum(t1, t2))
+    enter, leave = near.max(axis=1), far.min(axis=1)
+    return np.asarray((leave >= enter) & (leave >= 0.0) & (enter <= reach))
 
 
 @dataclass(frozen=True, eq=False)
@@ -417,22 +431,7 @@ class Tree:
             )
             node: Index = np.zeros(len(query), dtype=np.int64)
             while query.size:
-                o, d = origins[query], directions[query]
-                box_lo, box_hi = lo[node], hi[node]
-                with np.errstate(divide="ignore", invalid="ignore"):
-                    t1 = (box_lo - o) / d
-                    t2 = (box_hi - o) / d
-                flat = d == 0.0
-                within = (box_lo <= o) & (o <= box_hi)
-                near = np.where(
-                    flat, np.where(within, -np.inf, np.inf), np.minimum(t1, t2)
-                )
-                far = np.where(
-                    flat, np.where(within, np.inf, -np.inf), np.maximum(t1, t2)
-                )
-                enter = near.max(axis=1)
-                leave = far.min(axis=1)
-                keep = (leave >= enter) & (leave >= 0.0) & (enter <= reach[query])
+                keep = reached(lo[node], hi[node], origins[query], directions[query], reach[query])
                 query, node = query[keep], node[keep]
                 leaf = self.left[node] < 0
                 if leaf.any():

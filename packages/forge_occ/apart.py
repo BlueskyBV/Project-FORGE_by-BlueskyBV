@@ -114,10 +114,18 @@ _TOUCHING, _BY = 1e-6, (0.003, 0.03, 0.3)
 
 def meets_nothing(planned: Any, built: Any, *, backend: Any = None) -> Unmet | None:
     """Whether the refused item is a body that meets nothing of the part it is joined to (see the module): ``planned``
-    the plan, ``built`` what building it came to (with a gap); None where it does, or that can't be told."""
+    the plan, ``built`` what building it came to (with a gap); None where it does, or that can't be told.
+
+    Or one made before it whose join left the part in pieces some other way it was built, OpenCascade having made it
+    one solid the last way without a word (a fuzz's turned outline on a ball, over a hole's mouth there, 3.9 mm clear
+    of its walls: a bevel was refused after it): that is what is wrong first."""
     gap = built.gap
-    mine = [r for r in built.refusals if gap is not None and r.item == gap.item]
-    if not mine or not all(split_refusal(r.error) for r in mine):
+    if gap is None:
+        return None
+    mine = [r for r in built.refusals if r.item == gap.item]
+    whole = bool(mine) and all(split_refusal(r.error) for r in mine)
+    asked = {r.item for r in built.refusals if split_refusal(r.error) and (whole or r.item != gap.item)}
+    if not asked:
         return None
     written = planned.written(built.choice)
     products: dict[str, Any] = {}
@@ -125,17 +133,19 @@ def meets_nothing(planned: Any, built: Any, *, backend: Any = None) -> Unmet | N
         (backend or OccBackend()).build(written.document, "part", kept=products)
     # The first join of its own that leaves more solids than the part had.
     for step in written.document.steps("part"):
-        if step.op != "union" or step.id not in products or written.owners.get(step.id) != gap.item:
+        owner = written.owners.get(step.id)
+        if step.op != "union" or step.id not in products or owner not in asked:
             continue
-        if not all(i in products for i in step.inputs) or not (
-                len(solids(products[step.id].shape)) > 1 or hairs(products[step.id].shape)):  # fmt: skip
+        if not all(i in products for i in step.inputs) or (owner == gap.item and not (
+                len(solids(products[step.id].shape)) > 1 or hairs(products[step.id].shape))):  # fmt: skip
             continue
         part, *tools = (products[i].shape for i in step.inputs)
         if len(solids(part)) != 1:
             return None
         clear = [clear_of(part, tool) for tool in tools]
         found = [c for c in clear if c is not None]
-        return Unmet(gap.item, max(found)) if found else None
+        if found or owner == gap.item:
+            return Unmet(owner, max(found)) if found else None
     return None
 
 

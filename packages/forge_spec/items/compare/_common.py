@@ -158,9 +158,7 @@ def cut_material(copy: Instance, layout: Layout) -> float | None:
         else None
     )
     if isinstance(face, FlatFace):
-        i1, i2 = (_INDEX[a] for a in face.axes)
-        material = face.material_under((disc(0.0),), (copy.origin[i1] - face.centre[i1],
-                                                      copy.origin[i2] - face.centre[i2]))  # fmt: skip
+        material = face.material_under((disc(0.0),), face.frame.on(copy.origin))
     elif isinstance(face, (SideFace, BallFace, ConeFace)):
         material = face.wall
     else:  # pragma: no cover - a placed cut has its face

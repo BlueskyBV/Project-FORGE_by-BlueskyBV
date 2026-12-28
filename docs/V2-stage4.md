@@ -1011,6 +1011,10 @@ block, its corners alone out of it). Each says so (`Construction.last`), and:
 - one refused at an item made after it, in the order that way makes them, has
   got past what it is of: that item is what is refused then.
 
+A rounding of both ends' edges made early may be good at one end only,
+another body coming by the other: made early at that end, on the part at
+the other (`on_its_tool, top`; `on_its_tool, bottom`).
+
 ### 5.14 A rim rounded by what it takes
 
 What a rounding (a bevel) of the rim of a round cut takes from a flat face,
@@ -1069,7 +1073,91 @@ rounded, no fillet runs through it; the definitions take what of it lies in
 the corner, and no more. So: the body's own tool, rounded by a fillet's own
 step (as 5.5 rounds it), what the tool loses by it, and the part less that
 (`what_it_takes`). A last way (5.13): where the other covers some of the edge
-itself, that stretch isn't rounded, and the judge says so.
+itself, that stretch isn't rounded, and the judge says so. So a second
+(`what_it_takes beside`): each body made since that comes by the edge is
+taken from what is lost first, for one that covers some of it. Either only
+where every rounding of the body made before is in its own tool (`holds`),
+or the tool would lose what the part has already lost.
+
+### 5.16 A joint flared
+
+The joint of a sharp-cornered foot (a block's, a post's, a rib's) on a ball
+or a rod, bevelled, is one section along each of its walls too, as a sharp
+mouth's rim is (5.14): where a wall's plane meets a ball, turned about the
+line through the ball's middle square to the wall; along a rod, pushed; and
+across it, turned about the rod. So the foot, widened by its bevel, is what
+is in each two walls' section across from each other, down into the ball or
+the rod and up to where the bevel meets the wall (`forge_plan.jointcuts`,
+`flared`): one join of the part, the same set of points the definitions give
+(chamfer.md: each bevel its size round the ball, two of them meeting in a
+line from the foot's corner). OpenCascade's own bevel goes straight across
+from the ball, and where the joint runs near a dome's rim it made none. A
+fillet's ball rolls on round the foot's corner, no intersection of its
+walls' rounds: left to OpenCascade.
+
+Bevels longer than the foot leaves them meet nowhere on the ball: at a
+foot's corner, each runs down along its wall's circle, and where the two
+circles its size out don't cross, neither do the bevels. Asked
+(`_joint_by_rim`; a fuzz's 36 x 12 mm block on a dome 40 mm across, its
+joint bevelled 2 mm).
+
+### 5.17 A rounding by its section, along each edge
+
+A fillet or a chamfer is one section all along an edge, wherever the two
+faces beside it are the same to each other all along it. That is so of a
+straight edge between two flat faces, and of a circle between two faces
+turned about its axis: flat ones square to it, rods' and holes' sides,
+cones', balls'. There Forge makes it itself (`forge_occ.sections`): the
+corner between the two faces and the round (or the bevel), pushed along the
+edge or turned about its axis, filled into the part where the edge is an
+inside one, taken from it where it is an outside one. No construction of the
+planner's: every fillet step's own second try, where OpenCascade's
+
+- makes nothing, no valid solid, or one held only loosely;
+- or makes it with fitted surfaces (B-splines): a dome's rim's round, beside
+  two holes, was fitted where it is a torus; by its section it is that torus.
+
+What of it needs more than the section:
+
+- *Past an end.* What is taken goes on past an end in the air, out of the
+  face it ends at (reckoned from that face: flat, or a rod's or a hole's
+  side), and stops where something covers the rest of the edge. What is
+  filled goes up to that face and no further (cut to it), or a hair into what
+  covers the rest of the edge. Its sides lie on the faces themselves, so it
+  takes nothing of what stands past them; where OpenCascade can't make that
+  sound, a little out past them.
+- *Two edges at a corner that turns in* (a bracket's, seen along it): each
+  one's section runs on to the other's, and both take what is in both.
+- *Three straight edges at a corner*, all rounded: what is between their
+  faces and the ball that rests against them. (Three bevels meet in a
+  point, and take it between them: chamfer.md. OpenCascade cuts that point
+  off.)
+- *Inside and outside edges at once* (an outline's all): the inside ones are
+  filled first, and the outside ones then taken from what that leaves, with
+  the edges the fills leave between them.
+- *Rounds that don't fit*: each must keep a line of its own on both its faces,
+  clear of the others' (a 9.9 mm round of a 10 mm box: refused).
+
+Not made so, and left to OpenCascade: an edge on a fitted surface, or
+between faces that aren't turned about one axis; an inside corner's round
+going on round a foot's convex corner; roundings meeting that are of
+different sizes at a corner of three. Tested against OpenCascade's own,
+volume for volume, on boxes, brackets, rods, cones, balls, feet and pockets,
+and against numbers worked out by hand (`tests/test_v2_occ_sections.py`).
+
+### 5.18 Patches that run through each other
+
+Where rounds meet at a corner of a curved face, OpenCascade fills what is
+between them with a fitted patch. Now and then the patch runs through the
+round beside it, or folds through itself, tenths of a millimetre deep; its
+own check finds nothing wrong, and a judge that measures points of the faces
+finds them near enough to where the definitions let a corner's round lie. No
+mesh of such a part is sound, however fine: a slot's rim on a dome, rounded,
+passed, and then no STL of it could be made. So the fitted faces a rounding
+makes and those round them are meshed on their own (`forge_occ.crossing`),
+coarsely first and then finer; where every mesh of them crosses itself the
+rounding is refused, and the item's next construction is tried (the slot's
+flared rim, 5.14, which is exact).
 
 ## 6. Extrusions and revolutions
 
@@ -1652,6 +1740,12 @@ class PlannedBuild:
    earlier item's constructions once; at most 64 builds), and deterministic,
    but for its time: after 15 minutes no further way is tried (a boolean can
    take a minute; one of the fuzz's plans took more than an hour).
+   An item gone back to so may have been built past since: its other last
+   ways (5.13) are tried again with what is known now (`_Search.passed`).
+   And where every way to make the refused item leaves the part in pieces,
+   it is built on regardless: what is made after may join them again (a slot
+   right across a disc, a boss standing over it on both sides), and the part
+   is one solid at the end, or that was refused rightly (`bridged`).
 4. When it runs out, the refused item is the gap, with every refusal it
    met, and the run ends UNABLE for it (in stage 5 the construction agent
    gets it).
@@ -2498,6 +2592,13 @@ built point there was "unsure" and every pointed cone was held. The oracle
 now bounds a ball of `OFF` (its own surface tolerance) round an apex: a
 point within it passes as bounded, as at a rounding's corner.
 
+So are corners of three surfaces two of which meet at a small angle: found by
+stepping to where the three's tangent planes meet
+(`oracle._corner_steeply`), as an edge at a small angle is. Projected onto
+each in turn, the tips two holes leave between them where they all but touch
+were still a billionth of a millimetre inside one of them after two hundred
+turns.
+
 ### 13.5 Between the forms, on their surfaces too
 
 A built point passes as bounded where it lies between the spec's two forms;
@@ -2644,6 +2745,16 @@ mesher, meshing one face on its own, discretises its edges afresh to that
 face's deflection, so two finer faces meshed apart at two tolerances had
 different nodes along the edge they share, and the weld tore (part 4180);
 each face is refined and measured against its own (`face_tolerances`).
+A face curved both ways is another matter: its triangles grow as the
+inverse of its tolerance, not of its square root. A countersink 1.4 mm
+across in a dome's flat face asks 0.00005 mm round itself, its box just
+reached the round of the dome's rim, and that round was meshed all over at
+it: a million triangles, three gigabytes to measure them, and no file. Such
+a face is meshed at the part's tolerance, and held by its triangles
+(`export.Held`): each that meets the box is split until it is as near as the
+box asks (that part: 41,000 triangles, 9 s where it was 150). Where its own
+edges in the box are too coarse, which splitting can't reach, it is meshed
+whole at the finer one, as before.
 The STL and 3MF can't carry a tolerance per triangle, so the judge works it
 out as the reader does, from the spec alone (`ExportTolerance.of_triangles`,
 `file_view`): a triangle that meets a finer box (a point of it in the box,

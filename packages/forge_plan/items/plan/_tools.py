@@ -256,9 +256,9 @@ def _rod(chain: Chain, item: Item, k: int, o: Vec, u: Vec, diameter: float, heig
 # Cuts (4.4)
 # ----------------------------------------------------------------------
 def _on_face(face: FlatFace, w: Vec) -> tuple[float, float]:
-    """A point's place on a flat face, along its two axes from its centre."""
-    a1, a2 = face.axes
-    return along(w, a1) - along(face.centre, a1), along(w, a2) - along(face.centre, a2)
+    """A point's place on a flat face, along its two axes from its centre: its own, turned as it is (the floor of a
+    pocket turned in a boss on a dome's flat face, a hole beside its middle through it: 0.06 mm short of the dome)."""
+    return face.frame.on(w)
 
 
 def _through(item: Item) -> bool:

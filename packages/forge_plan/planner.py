@@ -28,6 +28,7 @@ from .edges import edge_reference, rounded_early
 from .errors import GapError, PlanError
 from .items.plan import PLAN
 from .items.plan._tools import turn_of, turned_on
+from .jointcuts import joint_flares
 from .letters import letters_step
 from .moved import moved_tools
 from .regions import (
@@ -671,11 +672,15 @@ def _in_two(ctx: Context, item: Item, part: str | None) -> Construction | None:
     return Construction("in_two", "5.10", write, applies)
 
 
-def _by_what_it_takes(ctx: Context, item: Item, part: str | None) -> Construction | None:
+def _by_what_it_takes(ctx: Context, item: Item, part: str | None, beside: bool = False) -> Construction | None:
     """A rounding of a body's own edges as what it takes away (5.15): made on the body's own tool, and what that loses
     taken from the part. Where another body comes through the corner rounded, no kernel's fillet runs through it, and the
     definitions take what of it lies in the corner, no more (a fuzz's rod through a dome's side, down into the round of
-    its rim). A last way only: where another covers some of the edge itself, that stretch isn't rounded."""
+    its rim). A last way only: where another covers some of the edge itself, that stretch isn't rounded.
+
+    ``beside``: less what the other bodies joined there are: where they bury some of the edge, nothing of theirs is
+    taken, and the round ends at their sides (a fuzz's tube in a block as wide as it, its base's rim bevelled where it
+    comes out of the block's sides: OpenCascade ran no bevel up to them)."""
     edges = item.get("edges")
     if not isinstance(edges, EdgeSet) or edges.which == "joint" or part is not None:
         return None
@@ -699,13 +704,35 @@ def _by_what_it_takes(ctx: Context, item: Item, part: str | None) -> Constructio
             if len(pieces) != 1 or (item.id, copy.index) in chain.made_early:
                 raise PlanError("its tool is several pieces, none of them its own to round", item=item.id)
             less = rounded_early(chain, target, copy, pieces[0], Early(item.id, edges.which, bevel, mm, own=True))
-            tools.append(chain.boolean(f"{item.id}.{copy.index}.taken", "subtract", [pieces[0], less], item=item.id))
+            taken = chain.boolean(f"{item.id}.{copy.index}.taken", "subtract", [pieces[0], less], item=item.id)
+            others = by_it(chain, key) if beside else []
+            if others:
+                taken = chain.boolean(f"{item.id}.{copy.index}.beside", "subtract", [taken, *others], item=item.id)
+            tools.append(taken)
             chain.own_tools[key] = (less,)
             chain.note(next(b for b in chain.added if (b.item, b.copy) == key))
         chain.take(chain.planning, tools, item=item.id)
 
-    return Construction("what_it_takes", "5.15", write, lambda chain: False,
-                        last=lambda chain: unrounded(chain, target, copies, edges.which, item.id))  # fmt: skip
+    def by_it(chain: Chain, key: tuple[str, int]) -> list[str]:
+        """The tools of the other bodies joined whose boxes meet a copy's."""
+        mine = next((b for b in chain.added if (b.item, b.copy) == key), None)
+        return [] if mine is None else [tool for b in chain.added if (b.item, b.copy) != key and b.meets(mine)
+                                        for tool in chain.own_tools.get((b.item, b.copy), ())]  # fmt: skip
+
+    def holds(chain: Chain) -> bool:
+        if beside and not any(by_it(chain, (target.id, copy.index)) for copy in copies):
+            return False
+        # Its own tool with every earlier rounding of it: one made on the part isn't in it (a fuzz's block, its top edges
+        # bevelled, then its upright ones, then its bottom ones so, of a tool the others weren't made on).
+        for copy in copies:
+            pieces = chain.own_tools.get((target.id, copy.index), ())
+            done = {made.step for made in chain.rounded.get((target.id, copy.index), ())}
+            if len(pieces) == 1 and not done <= chain.made_of(pieces[0]):
+                return False
+        return unrounded(chain, target, copies, edges.which, item.id)
+
+    return Construction("what_it_takes" + (" beside" if beside else ""), "5.15", write, lambda chain: False,
+                        last=holds)  # fmt: skip
 
 
 def _first_of_all(ctx: Context, item: Item, part: str | None) -> Construction | None:
@@ -804,13 +831,21 @@ def _early(ctx: Context, item: Item, part: str | None) -> Construction | None:
     )
 
 
-def _on_its_tool(ctx: Context, item: Item, part: str | None) -> Construction | None:
+def _on_its_tool(ctx: Context, item: Item, part: str | None, only: str | None = None) -> Construction | None:
     """A rounding of an item's own edges made early by a fillet's own step on its finished tool, before it is joined
     (5.5): any kind's, turned, leaning or standing on a curved face; its far end's edges and those along it, or, a body
-    at its own place, any of its edge sets. None where not offered."""
+    at its own place, any of its edge sets. None where not offered.
+
+    ``only``: of both ends' edges, one end's (``top``, ``bottom``), the other's buried in another body and no edges of
+    the part (a fuzz's rod, its foot in a ball, both its ends bevelled 12.85 mm of 13.33: OpenCascade made no bevel of
+    the one that is there on the part): a last way, which the judge alone says holds (5.13)."""
     edges = item.get("edges")
     if not isinstance(edges, EdgeSet) or edges.which == "joint" or part is not None:
         return None
+    if only is not None:
+        if edges.which != "both":
+            return None
+        edges = replace(edges, which=only)
     target = ctx.items.get(edges.of)
     if target is None or target.id in ctx.layout.shells:
         return None
@@ -845,8 +880,9 @@ def _on_its_tool(ctx: Context, item: Item, part: str | None) -> Construction | N
             boxes = chain.cut if floor else chain.added
             chain.note(next(b for b in boxes if (b.item, b.copy) == (target.id, copy.index)))
 
-    return Construction("in_its_outline" if outline else "on_its_tool", "5.5", write,
-                        lambda chain: not floor and clear_early(chain, target, copies, edges.which, item.id, beside,
+    name = "in_its_outline" if outline else "on_its_tool" if only is None else f"on_its_tool, {only}"
+    return Construction(name, "5.5", write,
+                        lambda chain: only is None and not floor and clear_early(chain, target, copies, edges.which, item.id, beside,
                                                                 (mm, bevel) if outline else None), prepare,
                         lambda chain: unrounded(chain, target, copies, edges.which, item.id))  # fmt: skip
 
@@ -988,6 +1024,28 @@ def _floor_turned(ctx: Context, item: Item) -> Construction | None:
 
     return Construction(floor.name, "5.14, 5.5", write, lambda chain: False, prepare,
                         lambda chain: unrounded(chain, target, copies, edges.which, item.id))  # fmt: skip
+
+
+def _joint_flared(ctx: Context, item: Item) -> Construction | None:
+    """A bevel of the joint of what stands with sharp corners on a ball or on a rod's side, made of its walls' own
+    sections and joined to the part (5.16; :mod:`forge_plan.jointcuts`): where anything but the two comes by its foot,
+    a last way only (5.13), for of a cut there it fills what the bevel does."""
+    found = joint_flares(ctx, item)
+    if found is None:
+        return None
+    standing, host, feet = found
+
+    def write(chain: Chain) -> None:
+        for foot in feet:
+            chain.note(foot.box)
+        tools = [foot.tool(chain, f"{chain.planning}.{foot.copy.index}", item.id) for foot in feet]
+        chain.join(chain.planning, tools, item=item.id)
+
+    def alone(chain: Chain) -> bool:
+        return not any(foot.box.meets(box) for foot in feet for key, boxes in chain.boxes.items()
+                       if key not in (standing.id, host.id, item.id) for box in boxes)  # fmt: skip
+
+    return Construction("flared", "5.16", write, alone, last=lambda chain: True)
 
 
 def _rims(ctx: Context, item: Item) -> list[Construction]:
@@ -1234,8 +1292,10 @@ def _constructions(
         if turned is None and rims and balls_rim(ctx, item):
             turned, *rims = rims
         others = (_early(ctx, item, part) or _on_its_tool(ctx, item, part), _floor_turned(ctx, item), _regions(ctx, item, part),
-                  _in_two(ctx, item, part), *rims, _sooner(ctx, item, part),
-                  _sooner(ctx, item, part, ends=False), _first_of_all(ctx, item, part), _by_what_it_takes(ctx, item, part), _turned_bevel(ctx, item, part, crowded=True))  # fmt: skip
+                  _in_two(ctx, item, part), _joint_flared(ctx, item), *rims, _sooner(ctx, item, part),
+                  *(_on_its_tool(ctx, item, part, only) for only in ("top", "bottom")),
+                  _sooner(ctx, item, part, ends=False), _first_of_all(ctx, item, part), _by_what_it_takes(ctx, item, part),
+                  _by_what_it_takes(ctx, item, part, beside=True), _turned_bevel(ctx, item, part, crowded=True))  # fmt: skip
         edges = item.get("edges")
         target = ctx.items.get(edges.of) if isinstance(edges, EdgeSet) and edges.which == "vertical" else None
         if target is not None and others[0] is not None and PLAN[target.kind].round_corners(target):

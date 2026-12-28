@@ -82,7 +82,18 @@ from numpy.typing import NDArray
 from . import compiled, rounds
 from .convex import Side as OutlineSide
 from .convex import sides_in_turn
-from .csg import Inter, Minus, Node, Union, bound, box, leaves, toward, toward_all
+from .csg import (
+    Inter,
+    Minus,
+    Node,
+    Union,
+    bound,
+    box,
+    leaves,
+    leaves_within,
+    toward,
+    toward_all,
+)
 from .csg import box as csg_box
 from .items.oracle import ORACLE
 from .items.oracle._shapes import (
@@ -100,7 +111,7 @@ from .items.oracle._shapes import (
     round_band,
 )
 from .letters import LetterPrism, Letters2D
-from .moved import moved_chain, moved_node, upright
+from .moved import moved_chain, moved_corner, moved_node, upright
 from .outlines import Arc as OutlineArc
 from .outlines import Outline
 from .outlines import Segment as OutlineSegment
@@ -114,6 +125,7 @@ from .place import (
     RoundSide,
     body_edges,
     direction_of,
+    opposite,
     section_of,
 )
 from .shapes import (
@@ -146,7 +158,7 @@ from .shapes import (
     TorusPatch,
     patches,
 )
-from .tree import Tree
+from .tree import Tree, reached
 from .view import Box, Resolution, Side
 
 __all__ = [
@@ -916,8 +928,9 @@ class _Making:
     made: dict[tuple[str, int], Node] = field(default_factory=dict)
     own: dict[tuple[str, int], list[rounds.Made]] = field(default_factory=dict)
     hollowed: set[tuple[str, int]] = field(default_factory=set)
-    #: A box-like body's edges a rounding made all along: by their two faces, ("fillet" or "chamfer", size).
-    corners: dict[tuple[str, int], dict[frozenset[str], tuple[str, float]]] = field(
+    #: A box-like body's edges a rounding made right up to an end of them: by their two faces and the face they end at
+    #: there, ("fillet" or "chamfer", size).
+    corners: dict[tuple[str, int], dict[tuple[frozenset[str], str], tuple[str, float]]] = field(
         default_factory=dict
     )
     #: An outline's body's edges along it rounded (bevelled) all of them up to an end of it (+1 its +end, -1 its -end):
@@ -925,6 +938,10 @@ class _Making:
     outlined: dict[tuple[str, int], dict[int, tuple[float, bool]]] = field(default_factory=dict)
     #: Every stretch of an edge rounded exactly, for the checks.
     rounded: list[Rounded] = field(default_factory=list)
+
+    def corners_at(self, key: tuple[str, int], face: str) -> dict[frozenset[str], tuple[str, float]]:
+        """The corners a box-like body's face has now, where roundings of the edges that end at it have made them."""
+        return {pair: made for (pair, end), made in self.corners.get(key, {}).items() if end == face}
 
     def step(
         self, item: Item, copy: Copy, adds: bool, node: Node, envelope: bool = False
@@ -1039,20 +1056,14 @@ def _rounding(
             Rounded(item.id, index, edge, a, b, size, fillet, result.fill)
             for _, edge, a, b in result.pieces
         ]
-        # A box-like body's edges rounded all along: the corners its faces now have.
+        # A box-like body's edges rounded right up to an end: the corners its face there now has (whatever is at the
+        # other: a box's top edges bevelled first, its upright ones known only up to where those meet).
         for chain, pair in singles.get(index, []):
             edge = chain.edges[0]
-            spans = sorted((a, b) for _, e, a, b in result.pieces if e is edge)
-            reach = 0.0
-            for a, b in spans:
-                if a > reach + 1e-9:
-                    break
-                reach = max(reach, b)
-            if spans and reach >= edge.span - 1e-9:
-                making.corners.setdefault((target.id, index), {})[pair] = (
-                    item.kind,
-                    size,
-                )
+            across = "xyz".index(next(iter({*"xyz"} - {face[1] for face in pair})))
+            for at_start, sign in ((True, "-"), (False, "+")):
+                if any(a <= 1e-9 if at_start else b >= edge.span - 1e-9 for _, e, a, b in result.pieces if e is edge):
+                    making.corners.setdefault((target.id, index), {})[(pair, sign + "xyz"[across])] = (item.kind, size)
         found += _rounding_steps(item.id, index, result, zones, within)
     if edges.which == "vertical" and ORACLE[target.kind].outline_rounded:
         _outline_corners(target, size, fillet, [(job[0], job[1]) for job in jobs], results, making)
@@ -1074,7 +1085,7 @@ def _outline_corners(target: Item, size: float, fillet: bool, jobs: Sequence[tup
                 if not any(a <= 1e-9 for a, _ in mine):
                     ends.discard(-1)
         # Its corners that turn inward, filled: its own material from here on, which a rounding of its ends takes too.
-        filled = [node for node, *_ in result.pieces] if result.fill else []
+        filled = [node for node, *_ in result.pieces] + [corner.node() for corner in result.corners] if result.fill else []
         if filled:
             key = (target.id, index)
             making.made[key] = Union((making.made[key], *filled))
@@ -1092,7 +1103,7 @@ def _rounding_steps(
     filling, the outer form gains the whole zone.
     """
     zones = [*result.zones, *more]
-    pieces = [node for node, *_ in result.pieces]
+    pieces = [*(node for node, *_ in result.pieces), *(corner.node() for corner in result.corners)]
     found: list[Step] = []
     if pieces:
         node: Node = pieces[0] if len(pieces) == 1 else Union(tuple(pieces))
@@ -1145,8 +1156,12 @@ def _hollows(shell: Item, making: _Making) -> list[Step]:
             zones += [_grown(zone if back is None else moved_node(zone, back), deepest) for zone in result.zones]
             for _, moved_edge, a, b in result.pieces:
                 edge = moved_edge if back is None else moved_chain(rounds.Chain((moved_edge,)), back).edges[0]
-                faces = (_face_of(body, upright_copy, edge, 1), _face_of(body, upright_copy, edge, 2))
+                faces = (_walled(body, upright_copy, edge, 1, bands), _walled(body, upright_copy, edge, 2, bands))
                 for side, face in ((1, faces[0]), (2, faces[1])):
+                    if face is None:
+                        # A corner rounded before, whose wall is the shell's: what is within it past where it ends is
+                        # within as much of this rounding's face, which runs in from there.
+                        continue
                     if face not in bands:
                         raise OracleError(
                             f"{shell.id}: a rounding of {body.id} meets its face {face}, which has no wall"
@@ -1156,12 +1171,17 @@ def _hollows(shell: Item, making: _Making) -> list[Step]:
                             edge, a, b, result.size, result.fillet, side, extent
                         )
                     )
-                thick = (hollow.walls[faces[0]], hollow.walls[faces[1]])
+                first, second = (thickness if face is None else hollow.walls[face] for face in faces)
+                # Up to where a corner's ball rests, whose own reach goes on from there.
                 near = rounds.rounding_reach(
-                    edge, a, b, result.size, result.fillet, thickness, thick
-                )
+                    edge, *_between_feet(moved_edge, a, b, result.corners), result.size, result.fillet, thickness,
+                    (first, second))  # fmt: skip
                 if near is not None:
                     reaches.append(near)
+            for corner in result.corners:
+                here = corner if back is None else moved_corner(corner, back)
+                one, two, three = (hollow.walls[_facing(n)] for n in here.normals)
+                reaches.append(here.reach(thickness, (one, two, three)))
         walls: list[Node] = [
             Minus(band, _union(off[face])) if off[face] else band
             for face, band in bands.items()
@@ -1181,6 +1201,40 @@ def _hollows(shell: Item, making: _Making) -> list[Step]:
         making.made[key] = _placed_by(Inter((whole, reach)), motion)
         making.hollowed.add(key)
     return found
+
+
+def _between_feet(edge: rounds.Edge, a: float, b: float, corners: Sequence[rounds.RoundCorner]) -> tuple[float, float]:
+    """A stretch of a rounded edge without what is by its corners' balls: up to where they rest."""
+    for corner in corners:
+        for way, foot in zip(corner.ways, corner.feet, strict=True):
+            for at_start in (True, False):
+                point, _, _ = edge.at(0.0 if at_start else edge.span)
+                on = float(fv.norm(point - np.asarray(corner.point))) <= 1e-9
+                if on and isinstance(edge, rounds.StraightEdge) and float(
+                        fv.matmul(np.asarray(edge.along), np.asarray(way))) * (1 if at_start else -1) > 1 - 1e-9:  # fmt: skip
+                    a, b = (max(a, foot), b) if at_start else (a, min(b, edge.span - foot))
+    return a, b
+
+
+def _facing(normal: Vec) -> str:
+    """The face of a box a normal is nearest."""
+    k = int(np.argmax(np.abs(np.asarray(normal))))
+    return ("+" if normal[k] > 0 else "-") + "xyz"[k]
+
+
+def _walled(body: Item, copy: Copy, edge: rounds.Edge, side: int, bands: Mapping[str, Node]) -> str | None:
+    """Which walled face of the body is on ``side`` of one of its own edges; None for the round of a corner an earlier
+    rounding made, which the edges of a box's end run round (a block's upright edges rounded, then its bottom ones)."""
+    face = _face_of(body, copy, edge, side)
+    if face in bands or not isinstance(edge, rounds.RoundEdge) or "side" in bands:
+        return face
+    if face == "side":
+        return None
+    boundary = edge.b1 if side == 1 else edge.b2
+    assert isinstance(boundary, rounds.Line2)
+    way = boundary.normal[1] * np.asarray(edge.axis, dtype=np.float64)
+    k = int(np.argmax(np.abs(way)))
+    return ("+" if way[k] > 0 else "-") + "xyz"[k]
 
 
 def _placed_by(node: Node, motion: Motion | None) -> Node:
@@ -1473,8 +1527,9 @@ def _joint_chains(
             yield copy.index, [], [_joint_band(standing, copy, face, size)], None
             continue
         box = None if copy.lo is None or copy.hi is None else (copy.lo, copy.hi)
-        corners = making.corners.get((standing.id, copy.index), {})
         base, motion = upright(copy)
+        away = direction_of(base.direction)
+        corners = {} if away is None else making.corners_at((standing.id, copy.index), opposite(away))
         if motion is None:
             foot = ORACLE[standing.kind].footprint_chain(standing, copy, corners)
             edge = _face_chains(face, copy)
@@ -2344,6 +2399,10 @@ def _witness(part: Oracle, points: Array, radius: float | Array) -> NDArray[np.b
                     steep = _meet_steeply(patches[0], patches[1], x)
                     if steep is not None:
                         tried.append(steep)
+                if many == 3 and (on_all is None or max(float(fv.norm(p.foot(on_all) - on_all)) for p in patches) > ON / 10):
+                    corner = _corner_steeply(patches, x)
+                    if corner is not None:
+                        tried.append(corner)
                 for at in tried:
                     gap = float(fv.norm(at - x))
                     if many == 2 and gap <= 2 * reach[row] + OFF:
@@ -2645,6 +2704,45 @@ def _meet_steeply(first: Patch, second: Patch, x: Array) -> Array | None:
     return q
 
 
+#: How far off a piece its normal there is read, and the most steps :func:`_corner_steeply` takes.
+_BESIDE, _CORNER_ROUNDS = 1e-4, 30
+
+
+def _corner_steeply(pieces: Sequence[Patch], x: Array) -> Array | None:
+    """The corner of three pieces near ``x``, two of them at a small angle; None if they don't meet near it.
+
+    Each step goes to where the three's tangent planes meet, as Newton's
+    method does (:func:`_meet_steeply`, for an edge). Two holes that all but
+    touch where they come out of a cone, their walls three degrees apart
+    there, leave the tips of the cone between them: projected onto in turn,
+    two hundred times, the tip was still a billionth of a millimetre in one
+    of them (a fuzz's: V2-stage4b-0c.md 3.5, revision 28, step 4's
+    eighty-first part).
+    """
+    q = np.asarray(x, dtype=np.float64)
+    for _ in range(_CORNER_ROUNDS):
+        feet = [piece.foot(q) for piece in pieces]
+        ways = []
+        for piece in pieces:  # its normal, from beside it: along the axis that comes off it the most
+            beside = q + _BESIDE * np.eye(3)
+            offs = [p - piece.foot(p) for p in beside]
+            gaps = [float(fv.norm(off)) for off in offs]
+            k = int(np.argmax(gaps))
+            if not gaps[k] > 0.1 * _BESIDE:
+                return None
+            ways.append(offs[k] / gaps[k])
+        a, b, c = ways
+        square = float(fv.dot(a, np.cross(b, c)))
+        if abs(square) < 1e-6:
+            return None
+        s, t, r = (float(fv.dot(way, foot - q)) for way, foot in zip(ways, feet, strict=True))
+        step = (s * np.cross(b, c) + t * np.cross(c, a) + r * np.cross(a, b)) / square
+        q = q + step
+        if float(fv.norm(step)) <= 1e-13 * (1 + float(fv.norm(q))):
+            break
+    return q if max(float(fv.norm(piece.foot(q) - q)) for piece in pieces) <= ON else None
+
+
 # ----------------------------------------------------------------------
 # Along lines, and round circles
 # ----------------------------------------------------------------------
@@ -2690,12 +2788,16 @@ def _places(
         ray_of, step_of = ray_of[order], step_of[order]
         for _, first, last in _groups(step_of):
             rows = ray_of[first:last]
-            for leaf in leaves(part.steps[int(step_of[first])].node):
-                found = leaf.crossings(origins[rows], directions[rows])
+            for leaf, lo, hi in leaves_within(part.steps[int(step_of[first])].node):
+                near = rows[reached(np.asarray(lo) - 1e-6, np.asarray(hi) + 1e-6, origins[rows], directions[rows],
+                                    lengths[rows] + 1e-6)]  # fmt: skip
+                if not len(near):
+                    continue
+                found = leaf.crossings(origins[near], directions[near])
                 line, column = np.nonzero(np.isfinite(found))
                 t = found[line, column]
-                keep = (t >= 0) & (t <= lengths[rows[line]])
-                lines_of.append(rows[line[keep]])
+                keep = (t >= 0) & (t <= lengths[near[line]])
+                lines_of.append(near[line[keep]])
                 ts_of.append(t[keep])
     line = np.concatenate(lines_of) if lines_of else np.zeros(0, dtype=np.int64)
     t = np.concatenate(ts_of) if ts_of else np.zeros(0)
@@ -3095,6 +3197,16 @@ class _Seeds:
     normals: Array
     #: How far apart two seeds on one wall may be, at most, with no seed between them.
     spacing: float
+    #: Whether the air in front of each is thin (it ends within the spacing along its normal): 1, -1 if not, 0 not asked.
+    ahead: NDArray[np.int8]
+
+    def thin(self, part: Oracle, rows: NDArray[np.int64]) -> NDArray[np.bool_]:
+        """Whether the air in front of each of ``rows`` is thin, each asked once for all the grids."""
+        new = rows[self.ahead[rows] == 0]
+        if len(new):
+            clear = _clear(part, self.points[new], self.points[new] + self.spacing * self.normals[new])
+            self.ahead[new] = np.where(clear, -1, 1)
+        return np.asarray(self.ahead[rows] == 1)
 
 
 #: The surface is covered for seeds to this many grid steps, and its finest cells this part of one.
@@ -3111,7 +3223,7 @@ def _seeds(part: Oracle, size: float) -> _Seeds:
     """
     cover = part.coverage(_SEED_RADIUS * size, _SEED_FINEST * size)
     spacing = 2 * (_SEED_RADIUS + _SEED_FINEST) * size + 4 * OFF
-    return _Seeds(cover.points + OFF * cover.normals, cover.normals, spacing)
+    return _Seeds(cover.points + OFF * cover.normals, cover.normals, spacing, np.zeros(len(cover.points), np.int8))
 
 
 #: Lines asked about at a time (each line's crossings with every solid near it are held at once).
@@ -3229,7 +3341,8 @@ def _voids_on_grid(
         inside = []  # whether any of it is air for sure, and whether any isn't known
         for seen in (air, unknown):
             some = where[seen[where[:, 0], where[:, 1], where[:, 2]]]
-            inside.append(len(some) > 0 and bool(np.any(bound(hollow, start + some * size, ON) < -ON)))
+            inside.append(any(bool(np.any(bound(hollow, start + some[k : k + _LINES_AT_ONCE] * size, ON) < -ON))
+                              for k in range(0, len(some), _LINES_AT_ONCE)))  # fmt: skip
         if not inside[0] and (bounded or inside[1]):
             # A grid is a quarter of the narrowest hollow or finer: another would see little more, and cost minutes.
             raise _NoFinerError("a hollow lies, but for less than the grid sees, where roundings of its body meet, or "
@@ -3436,14 +3549,7 @@ def _join_seeds(
         ok = _clear(part, points[a], points[b])
         _join(parent, runs + a[ok], runs + b[ok])
     # Seeds of two pieces of air side by side, either in thin air: a straight line joins them, or no count.
-    a, b = _near_pairs(points, _roots(parent, seed_node), seeds.spacing)
-    if len(a):
-        asked = np.unique(np.concatenate([a, b]))
-        thin = np.zeros(n, dtype=bool)
-        ahead = points[asked] + seeds.spacing * seeds.normals[asked]
-        thin[asked] = ~_clear(part, points[asked], ahead)
-        either = thin[a] | thin[b]
-        a, b = a[either], b[either]
+    a, b = _near_pairs(points, _roots(parent, seed_node), seeds.spacing, functools.partial(seeds.thin, part))
     blocked = np.zeros(len(a), dtype=bool)
     for k in range(0, len(a), _LINES_AT_ONCE):
         pa, pb = a[k : k + _LINES_AT_ONCE], b[k : k + _LINES_AT_ONCE]
@@ -3516,14 +3622,15 @@ def _nearest_points(
 
 
 def _near_pairs(
-    points: Array, labels: NDArray[np.int64], reach: float
+    points: Array, labels: NDArray[np.int64], reach: float, thin: Callable[[NDArray[np.int64]], NDArray[np.bool_]]
 ) -> tuple[NDArray[np.int64], NDArray[np.int64]]:
-    """Every pair of points (i < j) of different labels within ``reach`` of each other.
+    """Every pair of points (i < j, in order) of different labels within ``reach`` of each other, either of them ``thin``.
 
     The points are put in cells ``reach`` wide. Only points with a point of
     another label in a cell next to theirs are looked at, a few thousand at
     a time, so a crowd of points of one label (where a rounding meets a face)
-    costs little.
+    costs little; and only pairs with a thin one are made (the two sides of a
+    hollow's wall alone are tens of millions).
     """
     empty = np.zeros(0, dtype=np.int64)
     if len(points) < 2:
@@ -3546,6 +3653,9 @@ def _near_pairs(
         there = keys[at] == other
         asked |= there & ((least[at] != labels) | (most[at] != labels))
     rows = np.flatnonzero(asked)
+    rows = rows[thin(rows)]
+    is_thin = np.zeros(len(points), dtype=bool)
+    is_thin[rows] = True
     found_a, found_b = [], []
     for first_row in range(0, len(rows), 4096):
         chunk = rows[first_row : first_row + 4096]
@@ -3558,14 +3668,16 @@ def _near_pairs(
             i = np.repeat(chunk, count)
             within = np.arange(len(i)) - np.repeat(np.cumsum(count) - count, count)
             j = order[np.repeat(first, count) + within]
-            keep = (i < j) & (labels[i] != labels[j])
+            keep = (labels[i] != labels[j]) & ((i < j) | ~is_thin[j])  # two thin ones are found from both
             i, j = i[keep], j[keep]
             keep = fv.norm(points[i] - points[j], axis=1) <= reach
-            found_a.append(i[keep])
-            found_b.append(j[keep])
+            found_a.append(np.minimum(i[keep], j[keep]))
+            found_b.append(np.maximum(i[keep], j[keep]))
     if not found_a:
         return empty, empty
-    return np.concatenate(found_a), np.concatenate(found_b)
+    a, b = np.concatenate(found_a), np.concatenate(found_b)
+    ranked = np.lexsort((b, a))
+    return a[ranked], b[ranked]
 
 
 def _grid_line(

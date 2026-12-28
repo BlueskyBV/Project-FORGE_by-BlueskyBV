@@ -214,7 +214,10 @@ def combine(ctx: Context, kind: str, operands: Sequence[SolidProduct], *, blend:
         [names], merged.shape, merged.history, fallback=(Name(step, "other"),)
     )
     solid = one_solid(merged.shape)
-    if kind == "subtract" and volume(solid) >= volume(operands[0].shape) * (1.0 - 1e-9):
+    # No less of it than its volume is told to, and no face of a tool's its own: a hole 0.05 mm wide and deep in a part
+    # 100 mm across is a billionth of it, and there (a fuzz's, in a small tube's bore).
+    if (kind == "subtract" and volume(solid) >= volume(operands[0].shape) * (1.0 - 1e-9)
+            and all(not of or 0 in of for of in _origins(operands, done))):  # fmt: skip
         notes.append("removed nothing: the tools don't meet the body")
     lumps = len(solids(solid))
     if lumps > 1:

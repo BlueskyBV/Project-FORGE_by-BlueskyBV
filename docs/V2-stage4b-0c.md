@@ -6447,6 +6447,52 @@ each designed when it is reached:
 
    Tests: `tests/test_v2_found_later.py`, `tests/test_v2_found_files.py`.
 
+81. *The next 5,000 drafts' faults (designed and built 28 December 2026).*
+   Of seeds 10000 to 11999, 18 ended held, refused or in an error (0.9%); of
+   12000 to 14999, 15 (0.5%). By cause:
+
+   - *Edges OpenCascade makes no fillet of.* Forge makes them itself now, by
+     their section taken along each (V2-stage4.md 5.17), wherever the
+     section is one: between flat faces, and round circles between faces
+     turned about them. And a sharp-cornered foot's bevelled joint on a ball
+     or a rod, by its walls' sections (5.16); a rounding made early at one
+     end alone, or what it takes less what stands beside it (5.13, 5.15).
+   - *Edges it makes wrong without a word.* Where its patches at a corner of a
+     curved face run through each other, the rounding is refused, and made
+     another way (5.18): a kept draft's slot's rim on a dome had passed so,
+     and had no STL.
+   - *The judge was wrong.* The ball in a corner of three flat faces whose
+     edges are all rounded is a surface the definitions give, taken for a
+     zone: a hollow box with its upright edges rounded and then its bottom
+     had no wall there, or one void too many. A block bevelled round its top,
+     then its upright edges, then its bottom, was held: which corner of an
+     edge an earlier rounding left was told by the pair of faces, not by the
+     end. A thread's length was measured from a hole's rounded rim. The
+     tips two holes leave between them where they all but touch (V2-stage4.md
+     13.4).
+   - *A step OpenCascade made was refused.* A hole a billionth of its part's
+     volume, taken for a cut that took nothing; a rod in a block exactly as
+     wide as it, a face left inside the solid; a slot right across a part,
+     which a boss after it joins again (8).
+   - *Not said, or said wrongly.* Letters turned on their face, and whatever
+     is on a face turned in its plane, or comes out on one, within a
+     rounding's reach of its edge; a bevel so long that its foot's never meet
+     (5.16); a boss's second direction where a thread is cut; a joint's
+     rounding that runs past a dome's rim, or into the joint of another; an
+     earlier item that meets nothing, told as the later one it was refused
+     at. And "no room" said where there was: a ball's own seam, or a hole
+     behind the edge, taken for the face's end.
+   - *Too slow.* A sealed box rounded all over took four minutes to judge,
+     25 seconds now: the compiled core reads each solid only where its box
+     is met, and shares what it works out between its threads. A
+     countersink's own tolerance meshed a dome's round all over (13.10).
+
+   What still ends UNABLE: a bevel of a countersunk hole's rim on a rod's
+   side where a slot crosses it, and a cone's joint on a sliver a bore leaves
+   (V2-gaps.md, 4b.3).
+
+   Tests: `tests/test_v2_found_rounded.py`, `tests/test_v2_occ_sections.py`.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

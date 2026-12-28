@@ -769,8 +769,7 @@ def _cut_span(item: Item, copy: Instance, layout: Layout) -> tuple[float, bool]:
     )
     least = most = 0.0
     if isinstance(face, FlatFace):
-        i1, i2 = (_AXES.index(a) for a in face.axes)
-        p1, p2 = copy.origin[i1] - face.centre[i1], copy.origin[i2] - face.centre[i2]
+        p1, p2 = face.frame.on(copy.origin)
         turned = turned_outline(item, layout, face.axes)
         mouth: tuple[Part, ...] | Shape = (
             VIEWS[item.kind].cut_mouth(item, layout, face.axes) if turned is None else turned

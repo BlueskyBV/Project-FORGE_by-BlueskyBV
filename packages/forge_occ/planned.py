@@ -151,19 +151,23 @@ class _Search:
         self.backend = OccBackend()
         #: The last resorts tried already, each once.
         self.resorted: set[tuple[str, int]] = set()
+        #: The items a last resort got past, only to be refused at a later one: each with the choices before it. Where
+        #: nothing makes the later one so, their next last resorts are tried.
+        self.passed: list[tuple[Mapping[str, int], str]] = []
         self.until = time.monotonic() + LONGEST
 
     def spent(self) -> bool:
         """Whether it has been given its builds, or its time."""
         return self.builds >= self.most or time.monotonic() > self.until
 
-    def build(self, choice: Mapping[str, int]) -> tuple[BuildResult | None, str | None]:
-        """The part with ``choice``, or None and the planned item refused."""
+    def build(self, choice: Mapping[str, int], bridged: bool = False) -> tuple[BuildResult | None, str | None]:
+        """The part with ``choice``, or None and the planned item refused; ``bridged``: asked whether it is one solid of
+        the finished part alone."""
         written = self.plan.written(choice)
         self.builds += 1
         try:
             result = self.backend.build(written.document, "part", cache=self.cache)
-            _one_solid(result, written.chain.parts)
+            _one_solid(result, written.chain.parts[-1:] if bridged else written.chain.parts)
             _joined(result, {step.id: step.inputs for step in written.document.steps("part")
                              if step.op == "union" and step.id in written.chain.parts})  # fmt: skip
             cuts = {step: key for step, key in written.owners.items() if PLAN[self.plan.planned(key).kind].taken}
@@ -195,9 +199,15 @@ class _Search:
                 if self.spent():
                     return self.out_of_builds(choice)
                 found = self.last_resort(choice, refused)
+            while found is None and self.passed and not self.spent():
+                before, earlier = self.passed.pop()
+                found = self.last_resort(before, earlier)
             if found is None:
                 if self.spent():
                     return self.out_of_builds(choice)
+                result = self.bridged(choice, refused)
+                if result is not None:
+                    return self.done(result, choice, None)
                 why = self.refusals[-1].error.get("message", "OpenCascade refused it")
                 gap = Gap(
                     self.plan.planned(refused).item,
@@ -206,6 +216,21 @@ class _Search:
                 return self.done(None, choice, gap)
             result, choice, refused = found
         return self.done(result, choice, None)
+
+    def bridged(self, choice: Mapping[str, int], refused: str) -> BuildResult | None:
+        """The whole part, where every way to make the refused item left the part made so far in pieces and what is made
+        after it joins them again: a cut right across a disc, a boss standing over it on both sides (a fuzz's slot).
+        The part is one solid at the end; what its steps make on the way there is its own. None where it isn't."""
+        from .apart import split_refusal
+
+        mine = [r for r in self.refusals if r.item == refused]
+        if not mine or not all(split_refusal(r.error) for r in mine):
+            return None
+        kept = len(self.refusals)
+        result, _ = self.build(choice, bridged=True)
+        if result is None:
+            del self.refusals[kept:]  # what refused it so is no way of its own
+        return result
 
     def last_resort(
         self, choice: Mapping[str, int], refused: str
@@ -232,6 +257,7 @@ class _Search:
                 # Made after it, in the order they are made this way (one made sooner goes before items planned first).
                 order = list(self.plan.written(attempt).made)
                 if order.index(failed) > order.index(refused):
+                    self.passed.append((dict(choice), refused))
                     return None, attempt, failed
                 ways = self.plan.last_ways(attempt, failed)
                 if not ways:

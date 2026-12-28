@@ -19,6 +19,7 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -66,11 +67,14 @@ class FoundTests(unittest.TestCase):
 
     def test_a_last_way_the_judge_holds(self) -> None:
         # A tube's bore's rim that a rod's end covers most of, the two crossing at 29 degrees: OpenCascade makes no fillet
-        # there, and what the ways whose proof fails make isn't the spec's. The gap is told, not a part held as if a
-        # kernel had misread it.
+        # there, and what the ways whose proof fails make isn't the spec's. Without Forge's own sections, which make it
+        # (V2-stage4.md 5.17), the gap is told, not a part held as if a kernel had misread it.
         rod = item("r", "cylinder", diameter=10, length=11)
         tube = item("t", "tube", outer_diameter=16, inner_diameter=10.96, length=11, at=(-2.65, 0.0, 0.0))
-        outcome, why = ending([rod, tube, item("f", "fillet", radius=0.63, edges=("t", "bottom"))])
+        items = [rod, tube, item("f", "fillet", radius=0.63, edges=("t", "bottom"))]
+        self.assertEqual(ending(items), ("passed", ""))
+        with mock.patch("forge_occ.make._by_sections", lambda *args: None):
+            outcome, why = ending(items)
         self.assertEqual(outcome, "refused")
         self.assertIn("f: OpenCascade refused every way to make it that is surely the definition's", why)
 

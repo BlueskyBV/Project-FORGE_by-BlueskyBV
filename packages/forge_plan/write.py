@@ -366,6 +366,18 @@ class Chain:
         self.owners[step_id] = self.planning or item
         return step_id
 
+    def made_of(self, step_id: str) -> set[str]:
+        """A step, and every step it is made of."""
+        inputs = {step["id"]: step.get("inputs", ()) for step in self.steps}
+        found: set[str] = set()
+        waiting = [step_id]
+        while waiting:
+            step = waiting.pop()
+            if step not in found:
+                found.add(step)
+                waiting += inputs.get(step, ())
+        return found
+
     def box(
         self, step_id: str, lo: Sequence[float], hi: Sequence[float], *, item: str
     ) -> str:

@@ -161,6 +161,33 @@ class FinerWhereAsked(unittest.TestCase):
         with self.assertRaises(ValueError):
             ExportTolerance(0.0025, 0.1, ((near, 0.0025),))
 
+    def test_a_face_curved_both_ways_held_by_its_triangles(self) -> None:
+        """A countersink's box that just reaches the round of the dome's rim: that face is split where it meets the box,
+        not meshed all over at the cone's tolerance."""
+        dome = BRepAlgoAPI_Cut(
+            BRepPrimAPI_MakeSphere(5.0).Shape(),
+            BRepPrimAPI_MakeBox(gp_Pnt(-40, -40, -40), 80.0, 80.0, 40.0).Shape(),
+        ).Shape()
+        part = BRepAlgoAPI_Cut(dome, BRepPrimAPI_MakeTorus(3.75, 0.8).Shape()).Shape()
+        near = Box((4.3, -0.4, -1.0), (5.5, 0.4, 0.5))
+        fine = ExportTolerance(0.005, 0.1, ((near, 0.0004),))
+        by = export.held(part, fine)
+        kinds = [f.kind for f in BrepView(part).faces()]
+        self.assertEqual({k for k, mine in zip(kinds, by.local.tolist(), strict=True) if mine}, {"sphere", "torus"})
+        made, plain = mesh_part(part, fine), mesh_part(part, ExportTolerance(0.005))
+        self.assertIsNotNone(made.held)
+        self.assertLess(len(made.mesh.faces), 3 * len(plain.mesh.faces))
+        check_mesh_file(stl_bytes(made.mesh, "part"), part, made, fine)
+        # In the box within its tolerance, elsewhere within the part's; the coarser alone refused there.
+        triangles = made.mesh.vertices[made.mesh.faces]
+        off = np.abs(np.asarray(BrepView(part).distance(triangles.mean(axis=1))))
+        inside = export.triangles_meet(triangles, near)
+        self.assertGreater(int(inside.sum()), 100)
+        self.assertLessEqual(float(off[inside].max()), 0.0004)
+        self.assertGreater(float(off[~inside].max()), 0.0006)
+        with self.assertRaises(OperationError):
+            check_mesh_file(stl_bytes(plain.mesh, "part"), part, plain, fine)
+
     def test_two_finer_faces_meeting_at_an_edge(self) -> None:
         """A countersink in one finer box, the face round it reaching a finer one: one mesh along their edge (part 4180).
 

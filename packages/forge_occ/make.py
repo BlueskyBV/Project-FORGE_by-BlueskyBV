@@ -20,6 +20,7 @@ from OCP.BOPAlgo import BOPAlgo_BOP, BOPAlgo_Operation, BOPAlgo_PaveFiller
 from OCP.BRep import BRep_Builder
 from OCP.BRepFilletAPI import BRepFilletAPI_MakeChamfer, BRepFilletAPI_MakeFillet
 from OCP.BRepPrimAPI import BRepPrimAPI_MakePrism
+from OCP.BRepTools import BRepTools
 from OCP.ChFi3d import ChFi3d_ChBuilder
 from OCP.collections import (
     IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher as IndexedMap,
@@ -280,7 +281,11 @@ def _boolean(kind: str, arguments: Sequence[Any], tools: Sequence[Any], also_all
         )
         if refused:
             raise BooleanFlagError(f"OpenCascade's {kind} warned", warnings=refused)
-        return Boolean(tightened(op.Shape()), History(op.History()), warnings)
+        made = op.Shape()
+        # What a solid touching another from within leaves on its face, an edge of nothing (a rod in a block as wide as
+        # it: a line down each of the block's two sides, and a shell open there by every check), goes: the faces stay.
+        BRepTools.RemoveInternals_s(made)
+        return Boolean(tightened(made), History(op.History()), warnings)
 
 
 @dataclass(frozen=True)
@@ -460,6 +465,7 @@ def round_edges(
         raise OperationError("one size an edge", edges=len(chosen), sizes=len(sizes))
     from . import bounded
     from .aftercheck import too_loose
+    from .crossing import fitted_faces, patches_cross
 
     what = "a chamfer" if bevel else "a fillet"
     with boundary(what, size=max(sizes)):
@@ -493,6 +499,14 @@ def round_edges(
             if closer.IsDone() and is_valid(closer.Shape()) and (maker is None
                                     or loosest_tolerance(closer.Shape()) < loosest_tolerance(maker.Shape())):  # fmt: skip
                 maker = closer
+        # Fitted, a surface is close to what the definitions say; by its section, where it has one, it is that itself.
+        fitted = [] if maker is None else fitted_faces(shape, maker.Shape())
+        if maker is None or fitted or too_loose(loosest_tolerance(maker.Shape())):
+            own = _by_sections(shape, chosen, sizes, bevel)
+            if own is not None:
+                return own
+        if maker is not None and patches_cross(fitted, maker.Shape()):
+            raise OperationError(f"OpenCascade made {what} of {max(sizes):g} mm here with faces that run through each other")
         maker = unsound if maker is None else maker
         if maker is None:
             why = ""
@@ -522,6 +536,93 @@ def round_edges(
         return Rounded(
             _voids_kept(shape, maker.Shape()), History(maker), tuple(rounded), tuple(new), tuple(each_size)
         )
+
+
+def _by_sections(shape: Any, chosen: Sequence[Any], sizes: Sequence[float], bevel: bool) -> Rounded | None:
+    """The edges rounded by Forge's own sections taken along them (:mod:`forge_occ.sections`), where OpenCascade made
+    nothing sound; None where they aren't edges it does, or what it made isn't sound either."""
+    from .aftercheck import open_edges, too_loose
+    from .sections import OUTS, edge_faces, is_inside, tools_along
+
+    beside = edge_faces(shape)
+    turned = [is_inside(edge, beside) for edge in chosen]
+    if any(inside is None for inside in turned):
+        return None
+    ranked = [(e, s, bool(inside)) for e, s, inside in zip(chosen, sizes, turned, strict=True)]
+    filled = [(e, s) for e, s, inside in ranked if inside]
+    taken = [(e, s) for e, s, inside in ranked if not inside]
+    for out in OUTS:
+        made = shape
+        history: History | None = None
+        try:
+            for kind, each in (("union", filled), ("subtract", taken)):
+                now = _left_after(shape, made, history, filled, each) if history is not None else each
+                if not now:
+                    continue
+                tools = tools_along(made, [e for e, _ in now], [s for _, s in now], bevel, out)
+                if tools is None:
+                    return None
+                done = boolean(kind, [made], tools)
+                # A fill ends flush with the face it ends at: one with it, their edge between them gone.
+                merged = unify(done.shape)
+                made, then = merged.shape, History(_Twice(done.history, merged.history))
+                history = then if history is None else History(_Twice(history, then))
+        except OccError:
+            continue
+        if (history is not None and len(solids(made)) == len(solids(shape)) and is_valid(made)
+                and not open_edges(made) and not too_loose(loosest_tolerance(made))):  # fmt: skip
+            return Rounded(made, history, tuple(chosen), (), tuple(sizes))
+    return None
+
+
+def _left_after(shape: Any, made: Any, history: History, filled: Sequence[tuple[Any, float]],
+                taken: Sequence[tuple[Any, float]]) -> list[tuple[Any, float]]:  # fmt: skip
+    """The outside edges to round as the inside ones' fills left them, ``made`` of ``shape``; and, where a fill ends at a
+    face between two of them (an outline's corner that turns in, rounded with its end's edges), its own edge there."""
+    def now(old: Any) -> list[Any]:
+        return history.modified(old) or ([] if history.removed(old) else [old])
+
+    found = [(new, size) for edge, size in taken for new in now(edge)]
+    kept = [new for face in faces(shape) for new in now(face)]
+    index = IndexedMap()
+    for face in kept:
+        index.Add(face)
+    ends = [v for edge, _ in filled for v in vertices_of(edge)]
+    beside: dict[int, float] = {}  # the faces, as they are now, between two of the outside edges at a fill's end
+    for face in faces(shape):
+        mine = [(e, s) for e, s in taken if any(e.IsSame(x) for x in edges_of(face))]
+        for v in ends:
+            here = [s for e, s in mine if any(v.IsSame(w) for w in vertices_of(e))]
+            if len(here) > 1:
+                beside.update({index.FindIndex(new): max(here) for new in now(face)})
+    new_edges = [e for face in faces(made) if index.FindIndex(face) < 1 for e in edges_of(face)]
+    for edge in new_edges:
+        for face in kept:
+            size = beside.get(index.FindIndex(face))
+            if size is not None and any(edge.IsSame(x) for x in edges_of(face)) and not any(edge.IsSame(e) for e, _ in found):
+                found.append((edge, size))
+    return found
+
+
+@dataclass(frozen=True)
+class _Twice:
+    """The history of one operation made on another's result, in OpenCascade's terms."""
+
+    first: History
+    second: History
+
+    def Modified(self, face: Any) -> list[Any]:  # noqa: N802 - OpenCascade's interface
+        between = self.first.modified(face) or ([] if self.first.removed(face) else [face])
+        found = [made for one in between
+                 for made in (self.second.modified(one) or ([] if self.second.removed(one) else [one]))]  # fmt: skip
+        return [] if len(found) == 1 and found[0].IsSame(face) else found
+
+    def IsRemoved(self, face: Any) -> bool:  # noqa: N802
+        between = self.first.modified(face) or ([] if self.first.removed(face) else [face])
+        return all(not self.second.modified(one) and self.second.removed(one) for one in between)
+
+    def Generated(self, _shape: Any) -> list[Any]:  # noqa: N802
+        return []
 
 
 def _voids_kept(before: Any, after: Any) -> Any:

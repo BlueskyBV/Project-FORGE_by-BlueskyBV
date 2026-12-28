@@ -186,7 +186,8 @@ class _Taken:
     def from_(self, points: Array, on_at: tuple[bool, bool] = (False, False)) -> tuple[Array, Array, NDArray[np.bool_]]:
         """How far each point is from the line, the reach where it is nearest, and whether that is on it: not past an
         end of it, but where the round goes on from that end round a corner (``on_at``: its start, its end), as far
-        round it."""
+        round it; and whether it is over the face from there, not behind the edge (across a thin rib's foot from it, a
+        hole in the face)."""
         a, b = self.line[:-1], self.line[1:]
         ab = b - a
         long = np.maximum(fv.dot(ab, ab), 1e-300)
@@ -199,7 +200,8 @@ class _Taken:
             far.append(math.sqrt(float(square[i])))
             reach.append(float(self.reach[i] + t[i] * (self.reach[i + 1] - self.reach[i])))
             past = (i == 0 and t[i] <= 0.0 and not on_at[0]) or (i == len(t) - 1 and t[i] >= 1.0 and not on_at[1])
-            on.append(self.closed or not past)
+            ahead = float(fv.dot(p - (a[i] + t[i] * ab[i]), self.into[i] + self.into[i + 1])) > 0.0
+            on.append(ahead and (self.closed or not past))
         return np.array(far), np.array(reach), np.array(on, dtype=bool)
 
     def meets(self, other: Any) -> bool:
@@ -231,6 +233,8 @@ def _tightest(part: Any, chosen: Sequence[Any], size: float, bevel: bool, item: 
         for other in edges(t.face):
             if BRep_Tool.Degenerated_s(TopoDS.Edge(other)) or other.IsSame(t.edge):
                 continue
+            if all(TopoDS.Face(f).IsSame(t.face) for f in _faces_of(other, beside)):
+                continue  # its own seam, the face on both sides of it (a ball's, its pole beside a joint): it goes on
             too = next((o for o in mine if o.edge.IsSame(other)), None)
             if t.meets(other) and (too is not None or not _another(part, other, t, beside, items)):
                 continue  # a corner of the face: the rounds, or the round and the face beside, meet there

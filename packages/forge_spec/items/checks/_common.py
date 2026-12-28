@@ -91,9 +91,7 @@ def material_of_cut(cut: Item, layout: Layout) -> float | None:
     face = layout.faces.get((host_item, host_index), {}).get(face_name)
     if not isinstance(face, FlatFace):
         return None
-    i1, i2 = ("xyz".index(a) for a in face.axes)
-    point = copies[0].origin
-    return face.most_material_under((disc(0.0),), (point[i1] - face.centre[i1], point[i2] - face.centre[i2]))
+    return face.most_material_under((disc(0.0),), face.frame.on(copies[0].origin))
 
 
 def rim_rounded(
@@ -921,7 +919,7 @@ def reached_into(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, size:
                         _asked(item, other, inst.index, target, name, shown, bevel, at, c, _place_values(other),
                                where="coming out on")  # fmt: skip
                 continue
-            if not isinstance(face, FlatFace) or face.turn != 0.0:
+            if not isinstance(face, FlatFace):
                 continue
             band = size
             if side is not None and face.shape == "disc" and ends:  # a cone's end: as far in as the round meets it
@@ -1343,7 +1341,7 @@ def _rounded_edges(spec: PartSpec, item: Item, face: FlatFace, host: tuple[str, 
                    layout: Layout) -> list[tuple[Item, list[Line | Arc], float]]:  # fmt: skip
     """Each other rounding (bevel) of the edges round a face of a body, the face's edge as it leaves it (where its
     round starts), and how much further out it runs from there: none where the face is worked out as it leaves it
-    (:func:`_rounded_face`: an upright, unturned rectangle's or disc's), its size along the face's whole edge
+    (:func:`_rounded_face`: an upright rectangle's or disc's), its size along the face's whole edge
     otherwise."""
     from forge_spec.geometry import _walls
     from forge_spec.items.checks import SPEC_CHECKS
@@ -1369,8 +1367,7 @@ def _rounded_edges(spec: PartSpec, item: Item, face: FlatFace, host: tuple[str, 
         pairs = edges_of(body.kind, edges.which, up)
         if not any(host[2] in pair for pair in pairs):
             continue
-        if face.local is None and face.turn == 0.0 and face.shape in ("rect", "disc", "annulus", "profile") and not any(
-                face.corners):  # fmt: skip
+        if face.local is None and face.shape in ("rect", "disc", "annulus", "profile") and not any(face.corners):
             band = size
             if side is not None and face.shape == "disc":  # a cone's end: as far in as the round meets it
                 axis = "xyz".index(side.axis)
@@ -1396,12 +1393,18 @@ def print_shapes(item: Item, inst: Instance, face: FlatFace, layout: Layout) -> 
     """What a copy of an item covers on a flat face, where it is on it: its outline's parts, or its turned (leaning)
     outline; letters, their ink's box."""
     from forge_spec.items.solve import SOLVE
+    from forge_spec.items.solve._common import _place_of, _turn, degrees
     from forge_spec.placement import _covered, _in_its_axes, _print_of
 
     on = _in_its_axes(item, face)
     p1, p2 = face.frame.on(inst.origin)
     if SOLVE[item.kind].lettered:
         parts = _covered(item, layout, on)
+        place = _place_of(item)
+        if place is not None and place.turn is not None:  # turned about its point, its ink's box with it
+            turn = _turn(degrees(place.turn))
+            return [Shape.rect(q.centre, q.half).turned(*turn).moved(p1, p2) for q in parts
+                    if q.half[0] > EPS and q.half[1] > EPS]  # fmt: skip
     else:
         found = _print_of(item, inst.index, on, (p1, p2), layout)
         if found.shape is not None:
@@ -1418,11 +1421,11 @@ def coming_out(spec: PartSpec, face: FlatFace, host: tuple[str, int, str], layou
     its face and unmoved whose way in crosses this face's plane, square to it, within its length, meeting the face
     there, with its outline where it crosses (:meth:`~forge_spec.items.solve.protocol.SolveKind.far_outline`), turned
     in its own face, turned (a fuzz's slot turned 176 degrees, right through a cone, its far end bevelled over it: its
-    seventy-eighth part)."""
+    seventy-eighth part); from a face to one of them turned in its plane, turned between the two (its eighty-first)."""
     from forge_spec.items.solve import SOLVE
     from forge_spec.placement import _in_its_axes, turned_outline
 
-    if face.local is not None or face.turn != 0.0:
+    if face.local is not None:
         return []
     frame = face.frame
     found: list[tuple[Item, Instance, list[Shape]]] = []
@@ -1444,7 +1447,17 @@ def coming_out(spec: PartSpec, face: FlatFace, host: tuple[str, int, str], layou
                 continue
             p1, p2 = frame.on(tuple(inst.origin[k] - far * n[k] for k in range(3)))  # type: ignore[arg-type]
             into = layout.faces.get(inst.host[:2], {}).get(inst.host[2])
-            if isinstance(into, FlatFace) and into.local is None and into.turn == 0.0:
+            if isinstance(into, FlatFace) and into.local is None and (into.turn != 0.0 or face.turn != 0.0):
+                own = _in_its_axes(other, into).axes
+                turned = turned_outline(other, layout, own)
+                shapes = [turned] if turned is not None else [
+                    Shape.disc(q.centre, q.half[0]) if q.disc else Shape.rect(q.centre, q.half)
+                    for q in entry.far_outline(other, layout, own) if q.half[0] > EPS and q.half[1] > EPS]  # fmt: skip
+                shapes = [_between(shape, into, face).moved(p1, p2) for shape in shapes]
+                if any(face.meets(shape, (0.0, 0.0)) for shape in shapes):
+                    found.append((other, inst, shapes))
+                continue
+            if isinstance(into, FlatFace) and into.local is None:
                 turned = turned_outline(other, layout, _in_its_axes(other, into).axes)
                 if turned is not None:  # turned, or an outline of its own (a hexagon's): in this face's axes
                     turned = turned if into.axes == face.axes else turned.swapped()
@@ -1457,6 +1470,16 @@ def coming_out(spec: PartSpec, face: FlatFace, host: tuple[str, int, str], layou
             found.append((other, inst, [(Shape.disc(q.centre, q.half[0]) if q.disc else Shape.rect(q.centre, q.half))
                                         .moved(p1, p2) for q in parts]))  # fmt: skip
     return found
+
+
+def _between(shape: Shape, into: FlatFace, face: FlatFace) -> Shape:
+    """An outline about a point of one face, as another square to the same line names it, about where the line meets
+    it: its axes turned to the other's, and seen from its other side where theirs run round the other way."""
+    a, b = into.frame, face.frame
+    (c, s), (p, q) = ((sum(w[k] * u[k] for k in range(3)) for u in (b.u, b.v)) for w in (a.u, a.v))
+    if c * q - s * p > 0.0:
+        return shape.turned(c, s)
+    return shape.swapped().turned(p, q)
 
 
 #: Across a box's side from its middle, in parts of its half size.
@@ -1957,6 +1980,8 @@ def _curved_joint(spec: PartSpec, item: Item, standing: Item, host: Item, copy: 
     verb = "bevels" if bevel else "rounds"
     reach = size + (0.0 if bevel else 2 * EPS)
     assert copy.host is not None
+    if isinstance(face, BallFace) and _joint_by_rim(spec, item, standing, copy, face, size, bevel, layout, at, c):
+        return True
     for other, inst, gap, _, where in _curved_gaps(spec, copy, _reach_there(standing, copy, face, layout), face,
                                                     layout):  # fmt: skip
         if other.id == standing.id and where == "on":
@@ -1981,6 +2006,104 @@ def _curved_joint(spec: PartSpec, item: Item, standing: Item, host: Item, copy: 
                    f"the foot of {standing.id}, whose joint {item.id} {verb}", where)  # fmt: skip
             return True
     return False
+
+
+def _joint_by_rim(spec: PartSpec, item: Item, standing: Item, copy: Instance, face: BallFace, size: float,
+                  bevel: bool, layout: Layout, at: str, c: Collect) -> bool:  # fmt: skip
+    """A joint on a ball rounded (bevelled) whose rounding runs down over it past a dome's rim (the foot of a dome or a
+    ball standing on a face), or to where another rounding there starts: asked about, as on a flat face (:func:`_joint_by_rounded_edge`; a fuzz's block on a
+    small dome's top, its joint bevelled 0.38 mm, the two bevels at its corner meeting over the bevel of the dome's rim:
+    OpenCascade could make none: V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-first part); and two bevels of a
+    foot's corner that never meet, each running round past where the other could reach it. Whether it asked."""
+    from forge_spec.placement import _place_values, _reach_there
+
+    big, own, pole = face.radius, copy.local or copy, face.upright().frame.n
+    foot = _reach_there(standing, copy, face, layout)
+    corners = _bevels_meet(standing, own, face, size, layout) if bevel else None
+    what, whose = ("bevel" if bevel else "rounding"), item.get("size" if bevel else "radius")
+    if corners is not None and any(q is None for q in corners):
+        c.problem("question", at,
+                  f"the bevels {item.id} makes of the joint of {standing.id} copy {copy.index + 1} run so far round "
+                  f"{copy.host[0] if copy.host else ''}'s ball that they never meet at its foot's corner. Should the "
+                  "bevel, or the foot, be smaller?", whose, *_place_values(standing))  # fmt: skip
+        return True
+    if not (face.dome or face.seated) or copy.host is None:
+        return False
+    if corners is not None:  # as low as the lowest of them
+        low = min(fs.asin(min(1.0, max(-1.0, sum(q[k] * pole[k] for k in range(3)) / big))) for q in corners if q)
+    else:  # its foot held as the cap within its reach of its point; a round's ball rolled round it, against the dome
+        high = fs.asin(min(1.0, max(-1.0, sum(own.normal[k] * pole[k] for k in range(3)))))
+        low = high - (fs.asin(min(foot / big, 1.0)) + size / big if bevel else
+                      fs.asin(min((foot + size) / (big + size), 1.0)))  # fmt: skip
+    stands = next((i.host[0] for i in layout.instances.get(copy.host[0]) or [] if i.host is not None), None)
+    bands: list[tuple[float, Item | None]] = [(0.0, None)]
+    for other in spec.items:
+        edges, value = other.get("edges"), other.get("size") or other.get("radius")
+        if other is item or not isinstance(edges, EdgeSet) or not isinstance(value, Value):
+            continue
+        joint = edges.which == "joint" and {edges.of, edges.where_meets} == {copy.host[0], stands}
+        if not joint and (edges.of != copy.host[0] or edges.which == "joint"):
+            continue
+        r = mm(value)
+        if other.get("size") is not None:
+            bands.append((r / big, other))
+        elif joint:  # the ball rolled round its foot, against it from outside
+            bands.append((fs.asin(r / (big + r)), other))
+        elif 2 * r < big:  # the ball rolled round the rim, against the dome from within
+            bands.append((fs.asin(r / (big - r)), other))
+    band, rounding = max(bands, key=lambda b: b[0])
+    if low >= band - 1e-9:
+        return False
+    foot_or_rim = "rim" if face.dome and stands is None else "foot"
+    where = f"past its {foot_or_rim}" if rounding is None else (
+        f"to where {rounding.id}'s {rounding.kind} round its {foot_or_rim} starts: the two would run into each other")  # fmt: skip
+    c.problem("question", at,
+              f"the {what} {item.id} makes of the joint of {standing.id} copy {copy.index + 1} runs down over "
+              f"{copy.host[0]} {where}. Should it stand further from the {foot_or_rim}, or the {what} be smaller?", whose,
+              *([] if rounding is None else [rounding.get("size") or rounding.get("radius")]), *_place_values(standing))  # fmt: skip
+    return True
+
+
+def _bevels_meet(standing: Item, copy: Instance, face: BallFace, size: float, layout: Layout) -> list[
+        tuple[float, float, float] | None] | None:  # fmt: skip
+    """Where the bevels of the joint of what stands on a ball with straight walls meet on the ball round its foot, from
+    the ball's centre: a wall's edge there is as far out as the wall's plane's circle, its size further round the ball.
+    None among them where two never meet; none at all of a foot that isn't such an outline."""
+    from forge_spec.items.solve import SOLVE
+    from forge_spec.placement import curved_named, turned_outline
+
+    axes = copy.face_axes
+    if axes is None or axes[0] == axes[1]:
+        return None
+    named, big = curved_named(standing, axes, face.up[1]), face.radius
+    foot = turned_outline(named, layout, axes)
+    if foot is None:
+        sizes = SOLVE[standing.kind].turnable(named, layout, axes)
+        if sizes is None or sizes[2] > 0.0:
+            return None
+        foot = Shape.rect((0.0, 0.0), (sizes[0], sizes[1]))
+    sides = [p.ends() for p in foot.pieces if isinstance(p, Line)]
+    if len(sides) != len(foot.pieces) or len(sides) < 3:
+        return None
+    around = 1.0 if foot.signed_area() > 0.0 else -1.0
+    walls = []  # each one's way out, and how far out its bevel's edge is
+    for a, b in sides:
+        long = fs.hypot(b[0] - a[0], b[1] - a[1])
+        n = (around * (b[1] - a[1]) / long, -around * (b[0] - a[0]) / long)
+        walls.append((n, big * fs.sin(fs.asin(min(1.0, max(-1.0, (n[0] * a[0] + n[1] * a[1]) / big))) + size / big)))
+    ways = [tuple(float(x == a) for x in "xyz") for a in axes]
+    if copy.frame is not None:
+        ways = [copy.frame.vector((w[0], w[1], w[2])) for w in ways]
+    found: list[tuple[float, float, float] | None] = []
+    for (n, far), (m, other) in zip(walls, [*walls[1:], walls[0]], strict=True):
+        across = n[0] * m[1] - n[1] * m[0]
+        if abs(across) < 1e-9:
+            continue  # one wall, drawn in two
+        p = ((far * m[1] - other * n[1]) / across, (n[0] * other - m[0] * far) / across)
+        high = big * big - p[0] * p[0] - p[1] * p[1]
+        found.append(None if high <= 0.0 else tuple(  # type: ignore[arg-type]
+            p[0] * ways[0][k] + p[1] * ways[1][k] + math.sqrt(high) * copy.normal[k] for k in range(3)))
+    return found
 
 
 def _side_joint(spec: PartSpec, item: Item, standing: Item, host: Item, copy: Instance, face: SideFace, size: float,
@@ -2243,7 +2366,7 @@ def floor_reached_into(spec: PartSpec, item: Item, target: Item, edges: EdgeSet,
         return
     for copy in layout.instances.get(target.id) or []:
         floor = layout.faces.get((target.id, copy.index), {}).get("bottom")
-        if not isinstance(floor, FlatFace) or floor.shape not in ("rect", "disc") or floor.turn != 0.0:
+        if not isinstance(floor, FlatFace) or floor.shape not in ("rect", "disc"):
             continue
         half = (floor.half[0] - size, floor.half[1] - size)
         if min(half) <= EPS:
@@ -2377,9 +2500,7 @@ def base_edges_missing(
                           f"edges{instead}")  # fmt: skip
         if not isinstance(face, FlatFace):
             return None
-        i1, i2 = ("xyz".index(a) for a in face.axes)
-        p1, p2 = copy.origin[i1] - face.centre[i1], copy.origin[i2] - face.centre[i2]
-        if not face.holds(_outline(target, layout, face.axes), (p1, p2)):
+        if not face.holds(_outline(target, layout, face.axes), face.frame.on(copy.origin)):
             return None  # it overhangs: its base has outside edges there
     return kind, f"{target.id} stands wholly on {on.item}'s {on.face} face, so its base has no outside edges{instead}"
 

@@ -123,16 +123,20 @@ class FoundAgainTests(unittest.TestCase):
             item("f", "chamfer", size=2, edges=("b", "joint", "a"))])  # fmt: skip
 
     def test_a_hollow_nothing_tells(self) -> None:
-        # Its body's edges all rounded so far that the hollow lies where the definitions leave the round's corners open.
+        # Its body's edges all rounded so far that the hollow runs into the rounded corners: their ball's, given; where
+        # upright edges are bevelled and those round its bottom rounded, the definitions leave the corner open.
         from forge_checks.judge import Judge
         from v2_short import confirmed
 
+        block = item("a", "block", length=30.7, width=25, height=30)
+        hollow = item("s", "shell", of="a", thickness=5.4, open=())
+        judge = Judge.of(confirmed([block, item("f", "fillet", radius=11, edges=("a", "all")), hollow]).spec)
+        self.assertEqual(judge.expected.voids, 1)
         judge = Judge.of(confirmed([
-            item("a", "block", length=30.7, width=25, height=30),
-            item("f", "fillet", radius=11, edges=("a", "all")),
-            item("s", "shell", of="a", thickness=5.4, open=())]).spec)  # fmt: skip
+            block, item("u", "chamfer", size=8, edges=("a", "vertical")),
+            item("f", "fillet", radius=9, edges=("a", "bottom")), hollow]).spec)  # fmt: skip
         self.assertIsNone(judge.expected.voids)
-        self.assertTrue(any("a hollow lies" in why for why in judge.expected.unchecked), judge.expected)
+        self.assertTrue(any("a corner whose shape isn't given" in why for why in judge.expected.unchecked), judge.expected)
 
     def test_made_sooner_in_order(self) -> None:
         # The floor's edges made sooner, the boss's joint with the floor in its own place: no box of it is made by then.

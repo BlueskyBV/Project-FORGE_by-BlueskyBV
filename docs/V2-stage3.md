@@ -429,7 +429,7 @@ step gives the faces it creates; V1's published names are among them.
 | `pipe` | V1's construction: a cylinder per straight run, a ball at each joint, a torus segment for each `bend_radius` arc; the bore the same, lengthened past the open ends by the outer radius as V1; fused | `surface`, `bore`, `start_face`, `end_face` |
 | `coil` | A circle swept along a true helix (a line on the cylinder), starting where V1's starts (its frame's x axis: +y for an axis along z), right-handed, ends square to the wire; V1's refusal of a pitch below the wire | `surface`, `start_face`, `end_face` |
 | `loft` | V1's ordering of the two outlines (the lower first, both facing one way, refused as V1 refuses), joined by a ruled loft; lofts that run on from one another fused into one | `side`, `start_face`, `end_face` |
-| `union`, `subtract`, `intersect` | `BOPAlgo_BOP` with its pave filler, flags read; faces on one surface merged. `blend_radius`: the junction edges (9.3) filleted; `chamfer`: chamfered; then merged | the operands' names; `round`, `bevel` |
+| `union`, `subtract`, `intersect` | `BOPAlgo_BOP` with its pave filler, flags read; faces on one surface merged, and any left inside the solid taken out (a rod in a block exactly as wide as it). `blend_radius`: the junction edges (9.3) filleted; `chamfer`: chamfered; then merged | the operands' names; `round`, `bevel` |
 | `hole` | V1's construction: through as a tool reaching V1's envelope diagonal plus 2r each way; `depth`; `through: first_wall` found along the axis by exact ray crossings, with V1's margins and midpoints; counterbore and countersink at V1's surface (for a through hole, the first material along the whole axis line, or the last for `entry: end`; for `first_wall`, the wall's faces; for a blind hole, its position), each tool starting V1's margin outside it | `bore`, `counterbore_wall`, `counterbore_floor`, `countersink` |
 | `shell` | Inward: the part minus its inward offset (a sealed hollow, as V1); outward: the outward offset minus the part; `both` the two half-offsets | the part's names; `inner` (the new wall's faces take only this name) |
 | `offset` | `MakeOffsetShape`, joins as arcs: the true offset | the part's names |
@@ -437,7 +437,7 @@ step gives the faces it creates; V1's published names are among them.
 | `mirror` | The reflection (`BRepBuilderAPI_Transform`, orientation kept valid); `keep_original` | the names, with the image's index |
 | `transform` | Rotate about `rotate_origin`, then translate | the names, moved |
 | `bend` | 7.3 | the names, carried through |
-| `fillet`, `chamfer` (new) | `BRepFilletAPI_MakeFillet`/`MakeChamfer` on an edge reference (6.2), one radius or distance | `round`, `bevel` |
+| `fillet`, `chamfer` (new) | `BRepFilletAPI_MakeFillet`/`MakeChamfer` on an edge reference (6.2), one radius or distance; where that makes nothing sound, or fits a surface where the definitions have one, the edge's section taken along it (`forge_occ.sections`, V2-stage4.md 5.17); refused where its patches run through each other (`forge_occ.crossing`, 5.18) | `round`, `bevel` |
 
 **The limits of V1's ranges.** Where OpenCascade's own operation fails at a
 limit V1 allows, the construction above avoids the operation: a lug's end

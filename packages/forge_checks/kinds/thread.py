@@ -149,7 +149,7 @@ def _points(helix: Helix, probe: Probe, margin: float) -> _Points | None:
 
 
 def _on_others(helix: Helix, probe: Probe, points: Array, reach: float, cuts: bool = False) -> NDArray[np.bool_]:
-    """Which points are within ``reach`` of the surface of what a step of an item other than the thread's own and its rod's makes (a rod standing in a pocket, all within what the pocket takes away, is not near it); ``cuts``: of what it cuts away alone, not a rounding.
+    """Which points are within ``reach`` of the surface of what a step of an item other than the thread's own and its rod's makes (a rod standing in a pocket, all within what the pocket takes away, is not near it); ``cuts``: of what it cuts away alone, its rim's round with it (a line down a rod enters it again in the round of a hole across it: a fuzz's, 0.7 mm past the hole).
 
     What is cut into the threaded stretch (a hole across the rod, a flat, a
     keyway) or stands there is cut into the thread too: its walls stand
@@ -166,7 +166,7 @@ def _on_others(helix: Helix, probe: Probe, points: Array, reach: float, cuts: bo
         return near
     lo, hi = points.min(axis=0) - reach, points.max(axis=0) + reach
     for step in probe.part.steps:
-        if step.item in helix.items or (cuts and (step.adds or step.finish)):
+        if step.item in helix.items or (cuts and step.adds):
             continue
         if any(step.lo[i] > hi[i] or step.hi[i] < lo[i] for i in range(3)):
             continue

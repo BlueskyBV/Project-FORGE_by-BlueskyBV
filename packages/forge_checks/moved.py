@@ -17,7 +17,7 @@ from .csg import Inter, Minus, Node, Union
 from .place import Copy, Motion, unit
 from .shapes import Ball, Complement, Frame, Halfspace
 
-__all__ = ["moved_chain", "moved_frame", "moved_node", "upright"]
+__all__ = ["moved_chain", "moved_corner", "moved_frame", "moved_node", "upright"]
 
 
 def moved_frame(frame: Frame, motion: Motion) -> Frame:
@@ -54,6 +54,14 @@ def moved_chain(chain: rounds.Chain, motion: Motion) -> rounds.Chain:
             edges.append(replace(edge, centre=motion.point(edge.centre), axis=motion.vector(edge.axis),
                                  u=motion.vector(edge.u), v=motion.vector(edge.v)))  # fmt: skip
     return replace(chain, edges=tuple(edges))
+
+
+def moved_corner(corner: rounds.RoundCorner, motion: Motion) -> rounds.RoundCorner:
+    """A rounded corner moved by ``motion``."""
+    n, w = corner.normals, corner.ways
+    return replace(corner, point=motion.point(corner.point), centre=motion.point(corner.centre),
+                   normals=(motion.vector(n[0]), motion.vector(n[1]), motion.vector(n[2])),
+                   ways=(motion.vector(w[0]), motion.vector(w[1]), motion.vector(w[2])))  # fmt: skip
 
 
 def upright(copy: Copy) -> tuple[Copy, Motion | None]:

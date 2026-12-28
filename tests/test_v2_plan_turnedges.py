@@ -120,7 +120,9 @@ class ALeaningBoxsLongEdgesAreRoundedOnThePart(unittest.TestCase):
             with self.subTest(name):
                 _, planned = _planned(make)
                 (rounding,) = [p for p in planned.items if p.item == "round"]
-                self.assertEqual([c.name for c in rounding.constructions], ["on_the_part", "on_its_tool"])
+                names = [c.name for c in rounding.constructions]
+                self.assertEqual(names[:2], ["on_the_part", "on_its_tool"])
+                self.assertLessEqual({*names[2:]}, {"what_it_takes", "what_it_takes beside"})  # last ways (5.13)
 
 
 @needs_occ

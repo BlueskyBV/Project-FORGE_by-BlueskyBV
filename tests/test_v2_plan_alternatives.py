@@ -192,10 +192,9 @@ class EveryAlternativeMakesTheSameSolid(unittest.TestCase):
             rounding = item("r", kind, edges={"of": "box", "which": "vertical"},
                             **{"radius" if kind == "fillet" else "size": a(size)})  # fmt: skip
             found = plan(confirmed([block, rounding]))
-            self.assertEqual(
-                [c.name for c in found.planned("r").constructions],
-                ["on_the_part", "early", "regions"],
-            )
+            names = [c.name for c in found.planned("r").constructions]
+            self.assertEqual(names[:3], ["on_the_part", "early", "regions"])
+            self.assertLessEqual({*names[3:]}, {"what_it_takes", "what_it_takes beside"})  # last ways (5.13)
             self.assertEqual(found.applying({}, "r"), [0, 1, 2])
             early = OccBackend().build(found.document({"r": 1}), "part").shape
             if size < 5.0:
@@ -226,7 +225,7 @@ class EveryConstructionIsWritten(unittest.TestCase):
         found = _plan(spec, solve(spec), digest=None)
         names = [c.name for c in found.planned("round3").constructions]
         self.assertEqual(names[:3], ["on_the_part", "on_its_tool", "sooner"])
-        self.assertLessEqual({*names[3:]}, {"first of all", "what_it_takes"})
+        self.assertLessEqual({*names[3:]}, {"first of all", "what_it_takes", "what_it_takes beside"})
         for planned in found.items:
             for index in found.applying({}, planned.key):
                 with self.subTest(item=planned.key, construction=planned.constructions[index].name):

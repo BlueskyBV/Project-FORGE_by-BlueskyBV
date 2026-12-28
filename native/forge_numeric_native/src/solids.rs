@@ -746,6 +746,9 @@ struct Leaf {
     solid: Solid,
     /// Which solid it is (the Python object's identity): one solid may be in several steps.
     id: i64,
+    /// Its box.
+    lo: V3,
+    hi: V3,
 }
 
 struct Step {
@@ -755,6 +758,8 @@ struct Step {
     form: i64,
     /// Its leaves, first to last, in the part's list of them.
     leaves: Vec<usize>,
+    /// For each of them the box outside which it changes nothing of the step (`csg.leaves_within`).
+    within: Vec<(V3, V3)>,
 }
 
 /// A part's steps, in order, and the tree over their boxes (`tree.Tree`, for what a line reaches).
@@ -1054,9 +1059,20 @@ impl Reader<'_> {
         }
     }
 
-    /// A node, its solids put in `leaves` (each once, by its identity), and which they are in `mine`.
-    fn node(&mut self, leaves: &mut Vec<Leaf>, mine: &mut Vec<usize>, deep: usize) -> Node {
-        let (lo, hi) = (self.some(), self.some());
+    /// A node, its solids put in `leaves` (each once, by its identity), and which they are in `mine`, each with its box
+    /// where it is within `clip`.
+    fn node(
+        &mut self,
+        leaves: &mut Vec<Leaf>,
+        mine: &mut Vec<(usize, (V3, V3))>,
+        clip: &(V3, V3),
+        deep: usize,
+    ) -> Node {
+        let (lo, hi): (V3, V3) = (self.some(), self.some());
+        let clip = (
+            std::array::from_fn(|a| max(clip.0[a], lo[a])),
+            std::array::from_fn(|a| min(clip.1[a], hi[a])),
+        );
         let of = match self.int() {
             _ if deep > 200 => {
                 self.bad = true;
@@ -1066,10 +1082,10 @@ impl Reader<'_> {
                 let id = self.int();
                 let solid = self.solid();
                 let at = leaves.iter().position(|l| l.id == id).unwrap_or_else(|| {
-                    leaves.push(Leaf { solid, id });
+                    leaves.push(Leaf { solid, id, lo, hi });
                     leaves.len() - 1
                 });
-                mine.push(at);
+                mine.push((at, clip));
                 Of::Leaf(at)
             }
             kind @ (1 | 2) => {
@@ -1080,7 +1096,7 @@ impl Reader<'_> {
                     if self.bad {
                         break;
                     }
-                    parts.push(self.node(leaves, mine, deep + 1));
+                    parts.push(self.node(leaves, mine, &clip, deep + 1));
                 }
                 if kind == 1 {
                     Of::Union(parts)
@@ -1089,8 +1105,8 @@ impl Reader<'_> {
                 }
             }
             3 => {
-                let whole = self.node(leaves, mine, deep + 1);
-                let taken = self.node(leaves, mine, deep + 1);
+                let whole = self.node(leaves, mine, &clip, deep + 1);
+                let taken = self.node(leaves, mine, &clip, deep + 1);
                 Of::Minus(Box::new((whole, taken)))
             }
             _ => {
@@ -1122,7 +1138,8 @@ pub unsafe extern "C" fn fsol_make(
     for _ in 0..from.count() {
         let (adds, form) = (from.int() != 0, from.int());
         let mut mine = Vec::new();
-        let node = from.node(&mut leaves, &mut mine, 0);
+        let all = ([f64::NEG_INFINITY; 3], [f64::INFINITY; 3]);
+        let node = from.node(&mut leaves, &mut mine, &all, 0);
         if from.bad {
             return std::ptr::null_mut();
         }
@@ -1130,7 +1147,8 @@ pub unsafe extern "C" fn fsol_make(
             node,
             adds,
             form,
-            leaves: mine,
+            leaves: mine.iter().map(|&(l, _)| l).collect(),
+            within: mine.into_iter().map(|(_, clip)| clip).collect(),
         });
     }
     let tree: Vec<Branch> = (0..from.count())
@@ -1187,14 +1205,15 @@ pub unsafe extern "C" fn fsol_bound(
     enough: f64,
     out: *mut f64,
 ) {
-    let (part, bd) = (&*part, bounds());
+    let (part, p) = (&*part, points(p, n));
     let node = &part.steps[k].node;
-    for (o, p) in slice::from_raw_parts_mut(out, n)
-        .iter_mut()
-        .zip(points(p, n))
-    {
-        *o = part.bound(node, p, enough, &bd);
-    }
+    let out = slice::from_raw_parts_mut(out, n);
+    shared(n, [out], |first, [out]| {
+        let bd = bounds();
+        for (o, p) in out.iter_mut().zip(&p[first..]) {
+            *o = part.bound(node, p, enough, &bd);
+        }
+    });
 }
 
 /// `oracle._fold` at each point: `form` 1 the inner, 2 the outer; `reach` each point's.
@@ -1208,12 +1227,15 @@ pub unsafe extern "C" fn fsol_fold(
     enough: f64,
     out: *mut f64,
 ) {
-    let (part, bd) = (&*part, bounds());
+    let (part, p) = (&*part, points(p, n));
     let reach = slice::from_raw_parts(reach, n);
     let out = slice::from_raw_parts_mut(out, n);
-    for ((o, p), &r) in out.iter_mut().zip(points(p, n)).zip(reach) {
-        *o = part.fold(p, form, r, enough, &bd);
-    }
+    shared(n, [out], |first, [out]| {
+        let bd = bounds();
+        for ((o, p), &r) in out.iter_mut().zip(&p[first..]).zip(&reach[first..]) {
+            *o = part.fold(p, form, r, enough, &bd);
+        }
+    });
 }
 
 /// Each point's side of the part's inner form and of its outer (`Oracle._replay`): 1 in, -1 out, 0 on it, 2 not known
@@ -1848,23 +1870,27 @@ pub unsafe extern "C" fn fsol_near_other(
     n: usize,
     out: *mut u8,
 ) {
-    let (part, bd) = (&*part, bounds());
+    let part = &*part;
     let (centres, normals) = (points(centres, n), points(normals, n));
     let corners = slice::from_raw_parts(corners.cast::<[V3; 4]>(), n);
     let reach = slice::from_raw_parts(reach, n);
     let owners = slice::from_raw_parts(owners, n);
     let bend = slice::from_raw_parts(bend.cast::<[f64; 2]>(), n);
     let out = slice::from_raw_parts_mut(out, n);
-    for k in 0..n {
-        let cell = Cell {
-            centre: &centres[k],
-            corners: &corners[k],
-            normal: &normals[k],
-            reach: reach[k],
-            bend: bend[k],
-        };
-        out[k] = u8::from(near_other(part, &cell, owners[k], &bd));
-    }
+    shared(n, [out], |first, [out]| {
+        let bd = bounds();
+        for (at, o) in out.iter_mut().enumerate() {
+            let k = first + at;
+            let cell = Cell {
+                centre: &centres[k],
+                corners: &corners[k],
+                normal: &normals[k],
+                reach: reach[k],
+                bend: bend[k],
+            };
+            *o = u8::from(near_other(part, &cell, owners[k], &bd));
+        }
+    });
 }
 
 #[inline]
@@ -1876,7 +1902,9 @@ fn near_other(part: &Part_, cell: &Cell, owner: i64, bd: &Bounds) -> bool {
         }
         for &k in &step.leaves {
             let leaf = &part.leaves[k];
-            if leaf.id == owner {
+            if leaf.id == owner
+                || outside2(cell.centre, &leaf.lo, &leaf.hi) > cell.reach * cell.reach * (1.0 + 1e-9)
+            {
                 continue;
             }
             let d = leaf.solid.sd(cell.centre, bd);
@@ -1933,19 +1961,21 @@ pub unsafe extern "C" fn fsol_faces(
     out: *mut i8,
 ) {
     let out = slice::from_raw_parts_mut(out, n);
-    let (part, bd) = (&*part, bounds());
+    let part = &*part;
     let (at, normals) = (points(p, n), points(normals, n));
-    for k in 0..n {
-        let (q, m) = (&at[k], &normals[k]);
-        let ahead = [q[0] + OFF * m[0], q[1] + OFF * m[1], q[2] + OFF * m[2]];
-        let behind = [q[0] - OFF * m[0], q[1] - OFF * m[1], q[2] - OFF * m[2]];
-        out[k] = match (part.side(&ahead, &bd), part.side(&behind, &bd)) {
-            (3, _) | (_, 3) => 2,
-            (-1, 1) => 1,
-            (1, -1) => -1,
-            _ => 0,
-        };
-    }
+    shared(n, [out], |first, [out]| {
+        let bd = bounds();
+        for (o, (q, m)) in out.iter_mut().zip(at[first..].iter().zip(&normals[first..])) {
+            let ahead = [q[0] + OFF * m[0], q[1] + OFF * m[1], q[2] + OFF * m[2]];
+            let behind = [q[0] - OFF * m[0], q[1] - OFF * m[1], q[2] - OFF * m[2]];
+            *o = match (part.side(&ahead, &bd), part.side(&behind, &bd)) {
+                (3, _) | (_, 3) => 2,
+                (-1, 1) => 1,
+                (1, -1) => -1,
+                _ => 0,
+            };
+        }
+    });
 }
 
 impl Part_ {
@@ -2890,35 +2920,44 @@ fn letters_crossings(
     }
 }
 
+/// How much larger than it is a box is taken to be, where a segment is asked whether it reaches it.
+const PAD: f64 = 1e-6;
+
+/// Whether a segment `reach` long (its length and `PAD`) may reach a box grown by `PAD` (`tree.reached`).
+#[inline]
+fn reached(lo: &V3, hi: &V3, o: &V3, d: &V3, reach: f64) -> bool {
+    let (mut enter, mut leave) = (f64::NEG_INFINITY, f64::INFINITY);
+    for a in 0..3 {
+        let (lo, hi) = (lo[a] - PAD, hi[a] + PAD);
+        let (near, far) = if d[a] == 0.0 {
+            if lo <= o[a] && o[a] <= hi {
+                (f64::NEG_INFINITY, f64::INFINITY)
+            } else {
+                (f64::INFINITY, f64::NEG_INFINITY)
+            }
+        } else {
+            let (t1, t2) = ((lo - o[a]) / d[a], (hi - o[a]) / d[a]);
+            (min(t1, t2), max(t1, t2))
+        };
+        enter = max(enter, near);
+        leave = min(leave, far);
+    }
+    leave >= enter && leave >= 0.0 && enter <= reach
+}
+
 impl Part_ {
     /// The steps whose boxes a segment may reach (`Tree.along`, its boxes grown by 1e-6): in order, each once.
-    fn along(&self, o: &V3, d: &V3, length: f64, found: &mut Vec<usize>) {
-        const PAD: f64 = 1e-6;
+    fn along(&self, o: &V3, d: &V3, length: f64, waiting: &mut Vec<usize>, found: &mut Vec<usize>) {
         found.clear();
         if self.tree.is_empty() {
             return;
         }
         let reach = length + PAD;
-        let mut waiting = vec![0usize];
+        waiting.clear();
+        waiting.push(0);
         while let Some(k) = waiting.pop() {
             let b = &self.tree[k];
-            let (mut enter, mut leave) = (f64::NEG_INFINITY, f64::INFINITY);
-            for a in 0..3 {
-                let (lo, hi) = (b.lo[a] - PAD, b.hi[a] + PAD);
-                let (near, far) = if d[a] == 0.0 {
-                    if lo <= o[a] && o[a] <= hi {
-                        (f64::NEG_INFINITY, f64::INFINITY)
-                    } else {
-                        (f64::INFINITY, f64::NEG_INFINITY)
-                    }
-                } else {
-                    let (t1, t2) = ((lo - o[a]) / d[a], (hi - o[a]) / d[a]);
-                    (min(t1, t2), max(t1, t2))
-                };
-                enter = max(enter, near);
-                leave = min(leave, far);
-            }
-            if !(leave >= enter && leave >= 0.0 && enter <= reach) {
+            if !reached(&b.lo, &b.hi, o, d, reach) {
                 continue;
             }
             if b.left < 0 {
@@ -2955,20 +2994,24 @@ pub unsafe extern "C" fn fsol_places(
     let mut each: Vec<Vec<f64>> = vec![Vec::new(); n];
     shared(n, [&mut each[..]], |first, [each]| {
         let bd = bounds();
-        let (mut steps, mut room, mut found) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut waiting, mut steps) = (Vec::new(), Vec::new());
+        let (mut room, mut found) = (Vec::new(), Vec::new());
         for (k, out) in each.iter_mut().enumerate() {
             let (o, d, length) = (
                 &origins[first + k],
                 &directions[first + k],
                 lengths[first + k],
             );
-            part.along(o, d, length, &mut steps);
+            part.along(o, d, length, &mut waiting, &mut steps);
             found.clear();
             for &s in &steps {
-                for &l in &part.steps[s].leaves {
-                    part.leaves[l]
-                        .solid
-                        .crossings(o, d, &bd, &mut room, &mut found);
+                let step = &part.steps[s];
+                for (&l, (lo, hi)) in step.leaves.iter().zip(&step.within) {
+                    if reached(lo, hi, o, d, length + PAD) {
+                        part.leaves[l]
+                            .solid
+                            .crossings(o, d, &bd, &mut room, &mut found);
+                    }
                 }
             }
             found.retain(|&t| t >= 0.0 && t <= length);

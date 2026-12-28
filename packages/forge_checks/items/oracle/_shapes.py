@@ -787,8 +787,8 @@ def box_chains(
     chains: list[rounds.Chain] = []
     single: list[tuple[rounds.Chain, frozenset[str]]] = []
     prism = _prism_of(whole)
-    corners = making.corners.get(key, {})
     face = _whole_face(pairs)
+    corners = {} if face is None else making.corners_at(key, face)
     if face is not None:
         # All round one face: its corners as earlier roundings of the body's own edges left them.
         chains.append(_face_loop(prism.lo, prism.hi, face, corners, True))

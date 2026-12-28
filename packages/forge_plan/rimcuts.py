@@ -40,7 +40,7 @@ from .write import (
     unit,
 )
 
-__all__ = ["Mouth", "RimCut", "balls_rim", "floor_cut", "rim_cut"]
+__all__ = ["Mouth", "RimCut", "balls_rim", "floor_cut", "pushed_flare", "rim_cut", "turned_flare"]
 
 #: How far the section filling a floor's corner reaches past the wall and the floor (mm).
 _PAST = 0.05
@@ -264,14 +264,14 @@ def _in_all(chain: Chain, key: str, item: Item, centre: Vec, n: Vec, across: tup
     for k, (two, points) in enumerate((*found.turned, *found.pushed)):
         way = add(scale(e1, two.normal[0]), scale(e2, two.normal[1]), 1.0)
         if k < len(found.turned):
-            flare = _turned_flare(chain, f"{key}.{k}", centre, n, way, points, item.id)
+            flare = turned_flare(chain, f"{key}.{k}", centre, n, way, points, item.id)
         else:
-            flare = _pushed_flare(chain, f"{key}.{k}", centre, n, way, two.run, points, item.id)
+            flare = pushed_flare(chain, f"{key}.{k}", centre, n, way, two.run, points, item.id)
         made = chain.boolean(f"{key}.flared.{k}", "intersect", [made, flare], item=item.id) if made else flare
     return made
 
 
-def _turned_flare(chain: Chain, key: str, centre: Vec, out: Vec, way: Vec, points: Sequence[Sequence[float]],
+def turned_flare(chain: Chain, key: str, centre: Vec, out: Vec, way: Vec, points: Sequence[Sequence[float]],
                   item: str) -> str:  # fmt: skip
     """A section (each point how far from an axis, how far along it) turned about the line along ``way`` through
     ``centre``, its seam across from ``out`` (square to that): in the mouth, OpenCascade kept nothing of two such."""
@@ -291,7 +291,7 @@ def _turned_flare(chain: Chain, key: str, centre: Vec, out: Vec, way: Vec, point
     return chain.step(f"{key}.flare", "transform", transform_params(turn), item=item, inputs=(made,))
 
 
-def _pushed_flare(chain: Chain, key: str, centre: Vec, out: Vec, way: Vec, run: tuple[float, float],
+def pushed_flare(chain: Chain, key: str, centre: Vec, out: Vec, way: Vec, run: tuple[float, float],
                   points: Sequence[Sequence[float]], item: str) -> str:  # fmt: skip
     """A section (each point how far along ``out`` from ``centre``, how far along ``way``) pushed along the way square to
     both, from one end of ``run`` to the other."""

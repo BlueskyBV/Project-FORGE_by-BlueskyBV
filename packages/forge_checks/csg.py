@@ -15,7 +15,7 @@ from numpy.typing import NDArray
 
 from .shapes import Local, Solid
 
-__all__ = ["Inter", "Minus", "Node", "Union", "bound", "box", "leaves", "toward"]
+__all__ = ["Inter", "Minus", "Node", "Union", "bound", "box", "leaves", "leaves_within", "toward"]
 
 Array = NDArray[np.float64]
 Vec = tuple[float, float, float]
@@ -236,6 +236,21 @@ def _surface(node: Node) -> _Boxes:
     return _held(
         node, _surface(node.whole) + _cuts(_surface(node.less), _region(node.whole))
     )
+
+
+def leaves_within(node: Node, clip: tuple[Vec, Vec] | None = None) -> Iterator[tuple[Solid, Vec, Vec]]:
+    """The solids a node is made of, in order, each with the box outside which it changes nothing of the node: its own,
+    within those of the nodes it is in (an intersection's, a difference's whole's)."""
+    lo, hi = node.lo, node.hi
+    if clip is not None:
+        a, b = clip
+        lo = (max(a[0], lo[0]), max(a[1], lo[1]), max(a[2], lo[2]))
+        hi = (min(b[0], hi[0]), min(b[1], hi[1]), min(b[2], hi[2]))
+    if isinstance(node, Solid):
+        yield node, lo, hi
+        return
+    for p in node.parts if isinstance(node, (Union, Inter)) else (node.whole, node.less):
+        yield from leaves_within(p, (lo, hi))
 
 
 def leaves(node: Node) -> Iterator[Solid]:
