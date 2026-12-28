@@ -112,16 +112,18 @@ class Placed(unittest.TestCase):
                 self.assertEqual(compare_layouts(place(report.spec), solve(report.spec)), ())
 
     def test_the_material_under_it(self) -> None:
-        # Round the rod, the flared cone's top: its own 7 and the rod's 30 within its base (2 off its axis); a hole 1
-        # across 3 off its axis, its rim 3.5 off it, 7 * (4 - 3.5) / (4 - 2) = 1.75 under it (its own alone). The
-        # knob's: 6 and the rod's over its stem (2 off its axis), its disc's 3 under its overhang.
-        from forge_checks.place import Over, Taper, Turned, place
+        # Round the rod, the flared cone's top: its own 7 and the rod's within its base (2 off its axis), under a hole 1
+        # across along its axis to where the rod's far side is nearest it (its rim's lines); a hole 1 across 3 off its
+        # axis, its rim 3.5 off it, 7 * (4 - 3.5) / (4 - 2) = 1.75 under it (its own alone). The knob's: 6 and the rod's
+        # over its stem (2 off its axis), its disc's 3 under its overhang.
+        from forge_checks.place import Across, Over, Taper, Turned, place
         from forge_spec.geometry import Taper as SolvedTaper
         from forge_spec.geometry import Turned as SolvedTurned
         from forge_spec.geometry import material_at
         from forge_spec.placement import solve
 
-        for maker, inside, overhang in ((_flared, 37.0, 1.75), (_knob, 36.0, 3.0)):
+        rods = 15.0 + math.sqrt(225.0 - 0.25)
+        for maker, inside, overhang in ((_flared, 7.0 + rods, 1.75), (_knob, 6.0 + rods, 3.0)):
             with self.subTest(maker.__name__):
                 report = _report([ROD, maker()])
                 far = solve(report.spec).faces[("r", 0)]["+end"]
@@ -129,10 +131,10 @@ class Placed(unittest.TestCase):
                 self.assertAlmostEqual(material_at(far, 0.0, 0.0, 0.5), inside, places=6)
                 self.assertAlmostEqual(material_at(far, 3.0, 0.0, 0.5), overhang, places=6)
                 judged = place(report.spec).faces[("r", 0)]["+end"].material
-                self.assertIsInstance(judged, Over if maker is _flared else Turned)
-                if isinstance(judged, Over):
-                    self.assertIsInstance(judged.own, Taper)
-                    self.assertEqual(judged.host.depth, 30.0)
+                self.assertIsInstance(judged, Over)  # its own, and the rod's along its axis from where its rim is
+                self.assertIsInstance(judged.own, Taper if maker is _flared else Turned)
+                self.assertIsInstance(judged.host, Across)
+                self.assertEqual((judged.host.outer, judged.host.inner), (15.0, 0.0))
 
     def test_what_is_said(self) -> None:
         for items, words in (

@@ -887,6 +887,9 @@ def ends(items: Sequence[dict[str, Any]], *, files: bool = False, judged: bool =
         out["outcome"], out["said"], out["why"] = "said", ["room"], [cramped.message()]
         return out
     held = exit4._held(judgement)
+    if held and built.unproven is not None:  # as forge build ends it: UNABLE
+        out["outcome"], out["why"] = "refused", [f"{built.unproven.item}: {built.unproven.reason}", *held[:6]]
+        return out
     if held:
         out["outcome"], out["why"] = "held", held[:6]
         return out

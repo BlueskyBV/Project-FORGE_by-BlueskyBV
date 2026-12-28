@@ -79,7 +79,7 @@ from forge_spec.draft import (
 from forge_units import Interval
 from numpy.typing import NDArray
 
-from . import rounds
+from . import compiled, rounds
 from .convex import Side as OutlineSide
 from .convex import sides_in_turn
 from .csg import Inter, Minus, Node, Union, bound, box, leaves, toward, toward_all
@@ -99,7 +99,7 @@ from .items.oracle._shapes import (
     _vec,
     round_band,
 )
-from .letters import Letters2D
+from .letters import LetterPrism, Letters2D
 from .moved import moved_chain, moved_node, upright
 from .outlines import Arc as OutlineArc
 from .outlines import Outline
@@ -181,6 +181,7 @@ _INF = math.inf
 
 #: Which form of the part a step belongs to.
 BOTH, INNER, OUTER = "both", "inner", "outer"
+_FORMS = {BOTH: 0, INNER: 1, OUTER: 2}  # as the compiled library is told them
 
 
 # ----------------------------------------------------------------------
@@ -553,6 +554,19 @@ class Oracle:
         """
         return _fold(self, np.asarray(points, dtype=np.float64), form, reach)
 
+    @functools.cached_property
+    def _held(self) -> list[compiled.Steps | None]:
+        return []
+
+    @property
+    def _compiled(self) -> compiled.Steps | None:
+        """The steps in the compiled library (:mod:`.compiled`), handed over once; None where NumPy computes."""
+        if fv.library() is None:
+            return None
+        if not self._held:
+            self._held.append(compiled.steps_of(((s.node, s.adds, _FORMS[s.form]) for s in self.steps), self._tree))
+        return self._held[0]
+
     # ------------------------------------------------------------------
     def _replay(self, points: Array) -> tuple[NDArray[np.int8], NDArray[np.int8]]:
         """Each point's side of the inner form and the outer, :data:`AT_ONCE` points at a time (the models found alike shared between them)."""
@@ -573,6 +587,19 @@ class Oracle:
     def _replay_some(
         self, points: Array, known: dict[tuple[object, ...], int]
     ) -> tuple[NDArray[np.int8], NDArray[np.int8]]:
+        held_by = self._compiled
+        if held_by is not None:
+            inner, outer = held_by.sides(points)
+            rows = np.flatnonzero((inner == compiled.ASK) | (outer == compiled.ASK))
+            if len(rows):
+                inner[rows], outer[rows] = self._replay_models(points[rows], known)
+            return inner, outer
+        return self._replay_models(points, known)
+
+    def _replay_models(
+        self, points: Array, known: dict[tuple[object, ...], int]
+    ) -> tuple[NDArray[np.int8], NDArray[np.int8]]:
+        """:meth:`_replay_some` in NumPy: the steps' bounds folded, and each point still on a surface by its models."""
         n = len(points)
         pairs_point: list[NDArray[np.int64]] = []
         pairs_step: list[NDArray[np.int64]] = []
@@ -1662,11 +1689,23 @@ def _sides(
     part: Oracle, points: Array, normals: Array
 ) -> tuple[NDArray[np.bool_], Array]:
     """Whether the part's surface is at each point, facing along or against the normal, and its outward normal."""
+    held_by = part._compiled
+    if held_by is not None:
+        faces = held_by.faces(points, normals)
+        rows = np.flatnonzero(faces == 2)
+        out_along, out_back = faces == 1, faces == -1
+        if len(rows):
+            out_along[rows], out_back[rows] = _seen_from_both(part, points[rows], normals[rows])
+    else:
+        out_along, out_back = _seen_from_both(part, points, normals)
+    return out_along | out_back, np.where(out_back[:, None], -normals, normals)
+
+
+def _seen_from_both(part: Oracle, points: Array, normals: Array) -> tuple[NDArray[np.bool_], NDArray[np.bool_]]:
+    """Whether the part's surface is at each point facing along its normal, and against it."""
     plus = part.classify(points + OFF * normals)
     minus = part.classify(points - OFF * normals)
-    out_along = (plus == Side.OUT) & (minus == Side.IN)
-    out_back = (plus == Side.IN) & (minus == Side.OUT)
-    return out_along | out_back, np.where(out_back[:, None], -normals, normals)
+    return (plus == Side.OUT) & (minus == Side.IN), (plus == Side.IN) & (minus == Side.OUT)
 
 
 #: A way this near square to a facet's normal runs along the facet (cosine).
@@ -1702,6 +1741,8 @@ def _apart(
     solid = leaf.of if isinstance(leaf, Complement) else leaf
     if isinstance(solid, Revolved):
         return _apart_revolved(solid, centres, normals, reach, bend[:, 0])
+    if isinstance(solid, LetterPrism):
+        return _apart_letters(solid, centres, corners, reach, bend[:, 1])
     if not isinstance(solid, _CONVEX):
         return np.zeros(len(centres), dtype=bool)
     g = solid.signed_distance(centres)
@@ -1712,6 +1753,29 @@ def _apart(
     deepest = solid.signed_distance(corners.reshape(-1, 3)).reshape(-1, 4).max(axis=1)
     inside = (deepest + chord < -ON) & (g + chord < -ON)
     return np.asarray(outside | inside)
+
+
+def _apart_letters(solid: LetterPrism, centres: Array, corners: Array, reach: Array, bend: Array) -> NDArray[np.bool_]:
+    """Whether a line of letters' surface surely misses each cell: its walls, and its floor and top within them.
+
+    Letters aren't convex (a cell between an L's two strokes has its middle
+    and its corners out of them, or all in them round an e's gap), so
+    nothing follows from their distance at a few points. A cell's points
+    are within its reach of its middle, and so are their places in the
+    letters' plane: no wall comes within it where its middle's place is
+    farther than that from the letters' edge; then the cell is all out of
+    the letters, or all within them, where only the planes of their floor
+    and top could cut it: each lies to one side of it where it does of its
+    middle and corners, less its bend from the flat pieces between those.
+    """
+    a, b, c = solid.frame.local(centres)
+    across = solid.shape.sd(a, b)
+    heights = np.concatenate([c[:, None], solid.frame.local(corners.reshape(-1, 3))[2].reshape(-1, 4)], axis=1)
+    missed = np.ones(len(centres), dtype=bool)
+    for t in (solid.t0, solid.t1):
+        off = heights - t
+        missed &= (off.min(axis=1) - bend > ON) | (off.max(axis=1) + bend < -ON)
+    return np.asarray((across > reach + ON) | ((across < -reach - ON) & missed))
 
 
 def _apart_revolved(
@@ -1767,11 +1831,15 @@ def _near_other(part: Oracle, centres: Array, corners: Array, normals: Array, re
     ``corners`` are each cell's four corners (n, 4, 3); ``owners`` the
     ``id`` of the solid each cell is on. A surface on which the centre and
     all four corners lie, facing the same way or the other, lies on the whole
-    cell: it doesn't divide it. A cell whose ``bend`` (how far it strays from
+    cell (letters' floor or top, if none of their edge comes within the
+    cell's reach too): it doesn't divide it. A cell whose ``bend`` (how far it strays from
     flat, two ways: :func:`_bend`; NaN if not known) is known is also clear
     of a surface the solid's convexity shows it misses (:func:`_apart`).
     """
     near = np.zeros(len(centres), dtype=bool)
+    held_by = part._compiled
+    if held_by is not None:
+        return held_by.near_other(centres, corners, normals, reach, owners, bend)
     rows_all, steps_all = [], []
     for rows, steps in part._tree.within(centres, reach):
         rows_all.append(rows)
@@ -1814,6 +1882,10 @@ def _near_other(part: Oracle, centres: Array, corners: Array, normals: Array, re
             _, n = leaf.nearest(centres[r])
             parallel = np.abs(fv.dot(n, normals[r])) >= 1 - 1e-9
             on_it &= flat & parallel
+            plain = leaf.of if isinstance(leaf, Complement) else leaf
+            if isinstance(plain, LetterPrism):  # (not convex: a gap of theirs may lie between the corners)
+                a, b, _ = plain.frame.local(centres[r])
+                on_it &= plain.shape.sd(a, b) < -reach[r]
         near[r[~on_it]] = True
     return near
 
@@ -1896,28 +1968,11 @@ def _coverage(part: Oracle, resolution: Resolution, finest: float) -> OracleCove
             resolution.finer,
         )
     owner_of = np.array([id(s.leaf) for s in surfaces], dtype=np.int64)
-    starts: list[_Cells] = []
-    for index, surface in enumerate(surfaces):
-        nu = max(1, math.ceil(surface.patch.size[0] / radius))
-        nv = max(1, math.ceil(surface.patch.size[1] / radius))
-        du, dv = surface.patch.size[0] / nu, surface.patch.size[1] / nv
-        grid_u, grid_v = np.meshgrid(
-            (np.arange(nu) + 0.5) * du, (np.arange(nv) + 0.5) * dv, indexing="ij"
-        )
-        n = nu * nv
-        starts.append(
-            (
-                np.full(n, index, dtype=np.int64),
-                np.asarray(grid_u.ravel(), dtype=np.float64),
-                np.asarray(grid_v.ravel(), dtype=np.float64),
-                np.full(n, du),
-                np.full(n, dv),
-            )
-        )
+    pieces = None if part._compiled is None else compiled.patches_of([s.patch for s in surfaces])
     kept_points: list[Array] = []
     kept_normals: list[Array] = []
     kept_surface: list[NDArray[np.int64]] = []
-    cells: Iterator[_Cells] = iter([_joined(starts)])
+    cells: Iterator[_Cells] = _first_cells(part, surfaces, radius)
     while True:
         # A share of the round's cells at a time, in order of their surface: each
         # cell is settled on its own, so the cells kept and split, and their order,
@@ -1925,7 +1980,7 @@ def _coverage(part: Oracle, resolution: Resolution, finest: float) -> OracleCove
         # their quarters made a share at a time in the next round.
         split_parts: list[_Cells] = []
         for which, u, v, size_u, size_v in _in_shares(cells):
-            kept, split = _settle_cells(part, surfaces, owner_of, resolution, finest, which, u, v, size_u, size_v)
+            kept, split = _settle_cells(part, surfaces, pieces, owner_of, resolution, finest, which, u, v, size_u, size_v)
             kept_points.append(kept[0])
             kept_normals.append(kept[1])
             kept_surface.append(kept[2])
@@ -1956,6 +2011,53 @@ CELLS_AT_ONCE = 200_000
 
 #: Cells of :func:`_coverage`: each one's surface, middle (u, v) and size (u, v), in order of their surface.
 _Cells = tuple[NDArray[np.int64], Array, Array, Array, Array]
+
+
+#: A surface of more cells than this is looked at in blocks of so many each way first (:func:`_first_cells`).
+_MANY, _BLOCK = 4096, 16
+
+
+def _first_cells(part: Oracle, surfaces: Sequence[Surface], radius: float) -> Iterator[_Cells]:
+    """The cells every surface starts from, no wider than the radius, in order of their surface, a share at a time.
+
+    A hollow is cut out by solids far larger than it (a wall's reach goes on
+    past the body), so a tube 59 mm across had 44 million cells to start
+    from, 630,000 points in the end, and ran out of memory. So a large
+    surface's are looked at in blocks first: none of a block's cells is
+    given where the part's surface is farther from its middle than the block
+    reaches (:func:`_reached`), as none of them would be kept.
+    """
+    for index, surface in enumerate(surfaces):
+        nu = max(1, math.ceil(surface.patch.size[0] / radius))
+        nv = max(1, math.ceil(surface.patch.size[1] / radius))
+        du, dv = surface.patch.size[0] / nu, surface.patch.size[1] / nv
+        first, last = np.zeros(1, dtype=np.int64), np.full(1, nu * nv, dtype=np.int64)
+        if nu * nv > _MANY:
+            grid = np.meshgrid(np.arange(0, nu, _BLOCK), np.arange(0, nv, _BLOCK), indexing="ij")
+            i, j = grid[0].ravel(), grid[1].ravel()
+            wide, tall = np.minimum(_BLOCK, nu - i) * du, np.minimum(_BLOCK, nv - j) * dv
+            middles = surface.patch.at(i * du + wide / 2, j * dv + tall / 2)[0]
+            near = _reached(part, middles, fv.hypot(wide, tall) / 2)
+            held = np.zeros((-(-nu // _BLOCK), -(-nv // _BLOCK)), dtype=bool)
+            held[i // _BLOCK, j // _BLOCK] = near
+            # Runs of cells side by side in the surface's own order (each row of them along its second way).
+            rows = np.repeat(held, _BLOCK, axis=0)[:nu]
+            whole = np.repeat(rows, _BLOCK, axis=1)[:, :nv].ravel()
+            edges = np.flatnonzero(np.diff(np.concatenate([[False], whole, [False]])))
+            first, last = edges[0::2], edges[1::2]
+        for a, b in zip(first.tolist(), last.tolist(), strict=True):
+            for start in range(a, b, CELLS_AT_ONCE):
+                k = np.arange(start, min(b, start + CELLS_AT_ONCE), dtype=np.int64)
+                n = len(k)
+                u, v = (np.asarray((at + 0.5) * step, dtype=np.float64) for at, step in ((k // nv, du), (k % nv, dv)))
+                yield np.full(n, index, dtype=np.int64), u, v, np.full(n, du), np.full(n, dv)
+
+
+def _reached(part: Oracle, points: Array, reach: Array) -> NDArray[np.bool_]:
+    """Whether the part's surface may come within ``reach`` of each point: not where the steps' bounds folded, at most
+    the distance to it, are farther (V2-stage4.md, 13.12)."""
+    far = reach + OFF + ON
+    return np.asarray(np.abs(_fold(part, points, OUTER, far, float(far.max()))) <= far)
 
 
 def _joined(parts: Sequence[_Cells]) -> _Cells:
@@ -2009,37 +2111,9 @@ def _quarters(cells: _Cells) -> Iterator[_Cells]:
             )
 
 
-def _settle_cells(
-    part: Oracle,
-    surfaces: Sequence[Surface],
-    owner_of: NDArray[np.int64],
-    resolution: Resolution,
-    finest: float,
-    which: NDArray[np.int64],
-    u: Array,
-    v: Array,
-    size_u: Array,
-    size_v: Array,
-) -> tuple[tuple[Array, Array, NDArray[np.int64]], tuple[NDArray[np.int64], Array, Array, Array, Array]]:  # fmt: skip
-    """One share of a round of :func:`_coverage`, its cells in order of their surface: the points kept (their points, outward normals and surfaces), and the cells to split (their surfaces, middles and sizes, not yet split)."""
-    reach: Array = fv.hypot(size_u, size_v) / 2
-    where: NDArray[np.int8] = np.empty(len(u), dtype=np.int8)
-    for index, start, end in _groups(which):
-        where[start:end] = surfaces[index].patch.inside(
-            u[start:end], v[start:end], reach[start:end]
-        )
-    on_patch = where >= 0
-    which, u, v, size_u, size_v = (
-        which[on_patch],
-        u[on_patch],
-        v[on_patch],
-        size_u[on_patch],
-        size_v[on_patch],
-    )
-    reach, where = reach[on_patch], where[on_patch]
-    if not len(u):
-        nothing = np.zeros((0, 3))
-        return (nothing, nothing, which), (which, u, v, size_u, size_v)
+def _cells_at(surfaces: Sequence[Surface], which: NDArray[np.int64], u: Array, v: Array, size_u: Array, size_v: Array) -> tuple[
+        Array, Array, NDArray[np.bool_], Array, Array]:  # fmt: skip
+    """Each cell's middle (its point, outward normal, and whether it is on its piece), its four corners, and its bend."""
     points = np.empty((len(u), 3))
     normals = np.empty((len(u), 3))
     valid = np.empty(len(u), dtype=bool)
@@ -2071,6 +2145,50 @@ def _settle_cells(
             -1, 4, 3
         )
         bend[cell] = _bend(patch, size_u[cell], size_v[cell])
+    return points, normals, valid, corners, bend
+
+
+def _settle_cells(
+    part: Oracle,
+    surfaces: Sequence[Surface],
+    pieces: compiled.Patches | None,
+    owner_of: NDArray[np.int64],
+    resolution: Resolution,
+    finest: float,
+    which: NDArray[np.int64],
+    u: Array,
+    v: Array,
+    size_u: Array,
+    size_v: Array,
+) -> tuple[tuple[Array, Array, NDArray[np.int64]], tuple[NDArray[np.int64], Array, Array, Array, Array]]:  # fmt: skip
+    """One share of a round of :func:`_coverage`, its cells in order of their surface: the points kept (their points, outward normals and surfaces), and the cells to split (their surfaces, middles and sizes, not yet split)."""
+    where: NDArray[np.int8]
+    reach: Array
+    if pieces is not None:
+        reach, where = pieces.on(which, u, v, size_u, size_v)
+    else:
+        reach = fv.hypot(size_u, size_v) / 2
+        where = np.empty(len(u), dtype=np.int8)
+        for index, start, end in _groups(which):
+            where[start:end] = surfaces[index].patch.inside(
+                u[start:end], v[start:end], reach[start:end]
+            )
+    on_patch = where >= 0
+    which, u, v, size_u, size_v = (
+        which[on_patch],
+        u[on_patch],
+        v[on_patch],
+        size_u[on_patch],
+        size_v[on_patch],
+    )
+    reach, where = reach[on_patch], where[on_patch]
+    if not len(u):
+        nothing = np.zeros((0, 3))
+        return (nothing, nothing, which), (which, u, v, size_u, size_v)
+    if pieces is not None:
+        points, normals, valid, corners, bend = pieces.at(which, u, v, size_u, size_v)
+    else:
+        points, normals, valid, corners, bend = _cells_at(surfaces, which, u, v, size_u, size_v)
     # A cell as small as it may be is kept or not, whatever is near it; a
     # cell partly off its patch, or wider than the radius anywhere it may
     # reach (a finer box's), is split, whatever is near it.
@@ -2101,8 +2219,7 @@ def _settle_cells(
     # the finest beside one of those were for nothing (V2-stage4.md, 13.12).
     rows = np.flatnonzero(split)
     if len(rows):
-        far = reach[rows] + OFF + ON
-        split[rows] = np.abs(_fold(part, points[rows], OUTER, far, float(far.max()))) <= far
+        split[rows] = _reached(part, points[rows], reach[rows])
     return (points[keep], outward[on], which[keep]), (
         which[split],
         u[split],
@@ -2556,6 +2673,9 @@ def _places(
 
     Places nearer each other than twice :data:`~forge_checks.shapes.ON` are one.
     """
+    held_by = part._compiled
+    if held_by is not None:
+        return held_by.places(origins, directions, lengths)
     lines_of: list[NDArray[np.int64]] = []
     ts_of: list[Array] = []
     rays_all, steps_all = [], []
@@ -2681,6 +2801,9 @@ def _around(part: Oracle, centre: Array, u: Array, v: Array, radius: float) -> A
         raise ValueError(
             "a circle has a finite centre, square unit axes and a radius above 0"
         )
+    held_by = part._compiled
+    if held_by is not None:
+        return held_by.around(centre, u, v, radius)
     seen: set[int] = set()
     found: list[Array] = []
     # Every step whose box comes within the circle's radius of its centre (and a hair more).
@@ -2718,6 +2841,9 @@ def _fold(
     n = len(points)
     value = np.full(n, _INF)
     radius = np.broadcast_to(np.asarray(reach, dtype=float), (n,)).copy()
+    held_by = part._compiled
+    if held_by is not None:
+        return held_by.fold(points, form == OUTER, radius, enough)
     rows_all, steps_all = [], []
     for rows, steps in part._tree.within(points, radius):
         rows_all.append(rows)
@@ -3022,6 +3148,13 @@ def _clear(part: Oracle, starts: Array, ends: Array) -> NDArray[np.bool_]:
     return found
 
 
+def _open_hollows(part: Oracle) -> list[Node]:
+    """What is surely air of each hollow known only within bounds somewhere (:func:`_hollows`: by its body's corners
+    where roundings meet)."""
+    bounded = {(s.item, s.copy) for s in part.steps if s.form == INNER and not s.adds}
+    return [s.node for s in part.steps if s.form == BOTH and not s.adds and not s.finish and (s.item, s.copy) in bounded]
+
+
 class _NoFinerError(Exception):
     """The voids can't be counted, and no finer grid could."""
 
@@ -3084,6 +3217,14 @@ def _voids_on_grid(
         raise AssertionError(
             "the void count's grid reaches past the part on every side"
         )
+    for hollow in _open_hollows(part):
+        # All of it, on this grid, within what the roundings of its body leave open: whether it is a void isn't known.
+        lo, hi = (np.asarray(end, dtype=np.float64) for end in (hollow.lo, hollow.hi))
+        at = [np.flatnonzero((axes[k] >= lo[k]) & (axes[k] <= hi[k])) for k in range(3)]
+        where = np.stack(np.meshgrid(*at, indexing="ij"), axis=-1).reshape(-1, 3)
+        where = where[air[where[:, 0], where[:, 1], where[:, 2]]]
+        if not len(where) or not np.any(bound(hollow, start + where * size, ON) < -ON):
+            return 0, "a hollow lies, but for less than the grid sees, where its body's roundings meet, whose shape isn't given"
     # Runs along z of points joined through air are one node each; x and y join runs.
     joined[2] &= air[:, :, :-1] & air[:, :, 1:]
     begins = air.copy()

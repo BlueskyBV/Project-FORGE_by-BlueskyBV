@@ -265,7 +265,7 @@ kind modules on the same foundation, never as a rebuild of it.
   past 75 degrees (its item 11) is a bound for the owner to confirm, or
   build. 3b's later steps (revision 28) one to four done: the far face
   and the sides of what stands on a ball or a cone, and of what stands
-  round a side; and more kinds there, in seventy-eight parts (right through
+  round a side; and more kinds there, in seventy-nine parts (right through
   a ball, a dome, a cone and a tab's round end, on through what each
   stands on; a pocket, a slot round a side, a keyway or a pocket out of a
   bore, a hexagonal or outlined pocket round a side, a pocket's floor round
@@ -321,7 +321,8 @@ kind modules on the same foundation, never as a rebuild of it.
   tangent edge classes), on the compiled core (ADR-0024): first today's
   judge ported to it and proven to give identical answers on every test
   and stage 4's seeds, the Python core kept as its specification and
-  cross-checked in CI from then on, then the new solids written in it; the
+  cross-checked in CI from then on (its first step built:
+  [V2-stage4b-0d1.md](V2-stage4b-0d1.md)), then the new solids written in it; the
   speed gate (ADR-0027) measured before 4b.1's counted runs; d2 topology (items 7, 11, 12); d3 sketches and
   pinned algorithms (items 8, 13), then freeform hosts (item 3); d4 the
   cross-cutting rest (items 15 to 23), and revision 5's items 25 to 29 and

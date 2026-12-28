@@ -226,7 +226,7 @@ def _in_its_way(spec: PartSpec, item: Item, target: Item, radius: float, pitch: 
     """
     from forge_spec.placement import _inside_body
 
-    lo, hi = stretch[0] + 0.1 * pitch, stretch[1] - 0.1 * pitch
+    lo, hi = stretch[0] + _JUST, stretch[1] - _JUST
     if hi <= lo:
         return
     for copy in layout.instances.get(target.id) or []:
@@ -301,6 +301,9 @@ def _near_it(origin: tuple[float, float, float], w: tuple[float, float, float], 
 
 #: How many steps round and along the box round what is near a thread's groove it is tried in.
 _FINE = 24
+#: How far inside a threaded stretch's ends its groove is looked for what else is there: what only touches them isn't in
+#: it (mm; a fuzz's peg standing round an M3 rod, 0.02 mm of its foot over the thread's end, cut there and held).
+_JUST = 1e-3
 
 
 ENTRY = Thread()

@@ -123,6 +123,7 @@ Stages are as the plan names them: 4b.0c's and 4b.0d's items and 4b.1 to
 | Where | What Forge can't do yet | Closed in |
 |---|---|---|
 | `forge_occ/planned.py:run` (1) | A part where OpenCascade refuses every construction of an item (one that comes apart is a CAN'T, `forge_occ.apart`) | V2-stage4b.md 3.1 (Forge's own geometry where OpenCascade is weak), each case kept as a regression as found |
+| `forge_occ/planned.py:unproven` (1) | A part OpenCascade makes only by a construction whose proof doesn't hold there, and its judge holds (UNABLE, not HELD: no kernel misread it) | V2-stage4b.md 3.1, as the row above |
 | `forge_occ/planned.py:out_of_builds` (1) | A part not built within the builds a plan is given | the bound: section 9 |
 | `forge_occ/planned.py:build_plan` (1) | A spec that makes nothing (every item a region) | stage 5 (regions made by the construction agent) |
 | `forge_plan/planner.py:_plan` (1) | An item the planner meets a gap in (any of sections 1 to 6) | as each cause is closed |
@@ -158,7 +159,7 @@ its verdict; never VERIFIED.
 | `forge_checks/items/compile/shell.py:checks` (1) | A hollow's wall thickness where none of its walls is on the part's surface both sides | 4b.0d1 (a wall measured on the oracle's own shell) |
 | `forge_checks/items/compile/slot.py:checks` (2) | A keyway's width and length where its walls lie within its rim's rounding's zone | 4b.3 |
 | `forge_checks/items/compile/text.py:checks` (1) | Letters' depth where their tops, or the face round them, aren't on the part's surface | 4b.0d1 |
-| `forge_checks/oracle.py:_topology` (2) | Through-holes: not counted by the oracle (listed as not cross-checked; no ending changes) | 4b.0d2 (item 7: each body's through-holes counted by the oracle from its own shape, certified) |
+| `forge_checks/oracle.py:_topology` (3) | Through-holes: not counted by the oracle (listed as not cross-checked; no ending changes) | 4b.0d2 (item 7: each body's through-holes counted by the oracle from its own shape, certified) |
 
 ## 9. Design bounds
 

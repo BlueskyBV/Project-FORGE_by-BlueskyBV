@@ -353,7 +353,10 @@ def fitted_cone(target: Cone, width: float, probe: Probe) -> FittedCone | str:
     window = probe.turned(
         target.centre, target.axis, radii, ends, inside=target.inside, width=width
     )
-    if len(window) < FEWEST + 1:
+    w, e1, e2 = basis(target.axis)
+    # Too few, or all at one height (all but a sliver of it taken by a rounding of its rim: a fuzz's countersink, 0.2 mm
+    # of its 0.83 left): no cone is fixed by those.
+    if len(window) < FEWEST + 1 or float(np.ptp(fv.matmul(window.points, w))) < 1e-6:
         kept = _kept_stretch(probe, target.centre, target.axis, (r0, r1), (s0, s1))
         if kept is not None:
             short = _margin(width, kept[1] - kept[0])
@@ -362,7 +365,6 @@ def fitted_cone(target: Cone, width: float, probe: Probe) -> FittedCone | str:
                                   (a, b), inside=target.inside, width=width)  # fmt: skip
     if len(window) < FEWEST + 1:
         return f"no built cone within {width:.3g} mm of the spec's"
-    w, e1, e2 = basis(target.axis)
     d = window.points - np.asarray(target.centre, dtype=np.float64)
     # Fitted about the middle of its stretch, where its points are (ConeFit.at).
     middle = (s0 + s1) / 2

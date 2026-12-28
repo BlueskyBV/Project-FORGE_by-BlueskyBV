@@ -38,11 +38,11 @@ from forge_plan.planner import _plan
 from forge_plan.tools import CARRY
 from forge_spec.draft import Choice, Item, PartSpec, read_draft
 from forge_spec.ends import ThroughNext, end_of
-from forge_spec.geometry import FlatFace, SideFace
+from forge_spec.geometry import BallFace, ConeFace, FlatFace, SideFace
 from forge_spec.items.solve import SOLVE
 from forge_spec.orientation import upright
 from forge_spec.outline import Arc, Line, Shape
-from forge_spec.placement import Instance, Layout, solve, turned_outline
+from forge_spec.placement import Instance, Layout, curved_named, solve, turned_outline
 from OCP.Bnd import Bnd_Box
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
 from OCP.BRepBndLib import BRepBndLib
@@ -211,7 +211,12 @@ def _comes_out(made: Any, item: Item, instance: Instance, layout: Layout) -> flo
         if motion is not None:
             way1, way2 = motion.vector(way1), motion.vector(way2)
         e1, e2 = way1, way2
-        outline = _mouth(item, layout, instance.face_axes)
+        # What a slot runs along there, named by the part's axes (slot.md: the pole's along its meridian, any other
+        # round it), read as the solver and the judge read it (a fuzz's slot round a dome at 45 degrees, found to come
+        # out where one down its meridian would).
+        pole = face.up[1] if isinstance(face, BallFace) else face.axis if isinstance(face, ConeFace) else None
+        runs_so = item if pole is None else curved_named(item, instance.face_axes, pole)
+        outline = _mouth(runs_so, layout, instance.face_axes)
     else:  # round a side, on a ball's surface or a cone's side (item 2b's third step): a hole, its mouth a disc
         hole = layout.diameters.get(item.id)
         if hole is None:

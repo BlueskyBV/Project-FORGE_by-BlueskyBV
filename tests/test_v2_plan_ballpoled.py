@@ -61,14 +61,14 @@ def _names(items: list[dict[str, Any]]) -> list[str]:
 
 class Planned(unittest.TestCase):
     def test_offered_where_one_round_thing_is_on_it(self) -> None:
-        # Before its last, in a bore (5.11).
-        self.assertEqual(_names(_part([_hole()])), ["flush", "flush poled", "flush widened"])
+        # Before its last, in a bore (5.11), and any ball's, its poles elsewhere (5.8).
+        self.assertEqual(_names(_part([_hole()])), ["flush", "flush poled", "flush widened", "flush askew", "flush aside"])
 
     def test_not_otherwise(self) -> None:
         for name, on_it in (("two holes", [_hole(), _hole("g", 60.0, 150.0)]), ("a post", [_post()]),
                             ("a hole on its way out", [_hole(latitude=90.0)]), ("nothing", [])):  # fmt: skip
             with self.subTest(name):
-                self.assertEqual(_names(_part(on_it)), ["flush", "flush widened"])
+                self.assertEqual(_names(_part(on_it)), ["flush", "flush widened", "flush askew", "flush aside"])
 
 
 def _dome_on_a_boss_on_a_ball(latitude: float) -> list[dict[str, Any]]:
@@ -116,11 +116,15 @@ class BuiltAndJudged(unittest.TestCase):
         from test_v2_plan_build import judged_plan
 
         spec = _confirmed(_part([_hole()]))
-        built, accounting, failed = judged_plan(spec.spec, plan(spec))
-        self.assertIsNone(built.gap, built.refusals)
-        self.assertEqual(built.made_by["r"], "flush poled")
-        self.assertIs(accounting.verdict, Verdict.PASS, accounting.misses[:3])
-        self.assertEqual(failed, [])
+        planned = plan(spec)
+        poled = [c.name for c in planned.planned("r").constructions].index("flush poled")
+        # By the loop (its first way, since a union that warned is made again of its solids remade), and so.
+        for choice in (None, {"r": poled}):
+            with self.subTest(choice=choice):
+                built, accounting, failed = judged_plan(spec.spec, planned, choice)
+                self.assertIsNone(built.gap, built.refusals)
+                self.assertIs(accounting.verdict, Verdict.PASS, accounting.misses[:3])
+                self.assertEqual(failed, [])
 
 
 if __name__ == "__main__":

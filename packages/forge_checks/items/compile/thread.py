@@ -65,11 +65,12 @@ class Thread(CompileKind):
                 if isinstance(length_value, Value)
                 else general(length)
             )
-            foot = _rounded_foot(c, item, body) if length >= whole - 1e-9 else 0.0
-            if foot > 0:
-                # All along a rod whose foot an earlier rounding or bevel rounds, the thread runs on into it and
-                # stops where its teeth meet it: up to the rounding's size, and a pitch more for where on its
-                # turn a tooth is, short of the rod's end (a stud bevelled at both ends, threaded all along).
+            foot = _rounded_foot(c, item, body) - (whole - length)
+            if foot > 1e-9:
+                # Along a rod whose foot an earlier rounding or bevel rounds, and into that (all along it, or not quite:
+                # a fuzz's, V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-ninth part), the thread stops where its
+                # teeth meet it: up to as far as it runs into it, and a pitch more for where on its turn a tooth is,
+                # short of where it would (a stud bevelled at both ends, threaded all along).
                 tolerance = replace(tolerance, minus=tolerance.minus + foot + pitch)
             c.check(
                 item,

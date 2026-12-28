@@ -179,7 +179,8 @@ class EveryAlternativeMakesTheSameSolid(unittest.TestCase):
         for key in ("o", "p"):
             # and, cut by the ball made as before where turned is refused, unseamed (5.8; the fifty-eighth part)
             self.assertEqual([c.name for c in found.planned(key).constructions], ["flush", "sunk", "flush unseamed"])
-        self.assertEqual(self.check("a boss and a post on a ball", found), 3)  # the ball's own seam cleared too
+        # The ball's own too: its seam cleared, its poles askew and aside.
+        self.assertEqual(self.check("a boss and a post on a ball", found), 5)
 
     def test_vertical_edges_rounded_early(self) -> None:
         block = item("box", "block", length=a(40), width=a(10), height=a(8))
@@ -223,7 +224,8 @@ class EveryConstructionIsWritten(unittest.TestCase):
 
         spec = _spec(generate(312).items)
         found = _plan(spec, solve(spec), digest=None)
-        self.assertEqual([c.name for c in found.planned("round3").constructions], ["on_the_part", "on_its_tool"])
+        self.assertEqual([c.name for c in found.planned("round3").constructions], ["on_the_part", "on_its_tool",
+                                                                                              "sooner"])  # fmt: skip
         for planned in found.items:
             for index in found.applying({}, planned.key):
                 with self.subTest(item=planned.key, construction=planned.constructions[index].name):

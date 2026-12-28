@@ -25,7 +25,7 @@ from forge_ir.v2 import DocumentV2, Step
 from forge_kernel import compile_products, resolve_feature_parameters
 from forge_units import Quantity
 
-from .aftercheck import check_step, validate
+from .aftercheck import check_step, crowded_edges, validate
 from .cache import StepCache, step_key
 from .errors import (
     AfterCheckError,
@@ -223,6 +223,16 @@ class OccBackend:
                     break
             else:
                 raise error from None
+        if step.op in _BOOLEANS and isinstance(product, SolidProduct) \
+                and (crowded := crowded_edges(product.shape)) > sum(crowded_edges(i.shape) for i in context.solids()):  # fmt: skip
+            # Valid by OpenCascade's own check, faces crowding round an edge: the part meets itself there, or it was
+            # made wrong without a word (a keyway's rim's flare taken from a rod: 14 mm³ of 135 left behind).
+            for parts in REMADE:
+                with contextlib.suppress(OccError):
+                    other = made(replace(context, remade=parts))
+                    if isinstance(other, SolidProduct) and crowded_edges(other.shape) < crowded:
+                        product = other
+                        break
         if isinstance(product, SolidProduct):
             if product.names.shape is not product.shape:
                 product = replace(product, names=product.names.on(product.shape))

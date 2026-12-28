@@ -134,6 +134,7 @@ from .place import (
     _entry,
     _named_by,
     _one,
+    curved_named,
     direction_of,
     in_axes,
     section_of,
@@ -271,7 +272,7 @@ def _surfaces_of(target: object) -> list[Plane | Round | Ball | Cone]:
         return _surfaces_of(target.round)
     if isinstance(target, BallCentre):
         return [target.ball]
-    if isinstance(target, ConeRim):
+    if isinstance(target, (ConeRim, Across)):
         return [target.cone]
     return []
 
@@ -290,6 +291,8 @@ class _Compiler:
     )
     #: What :meth:`_on_surface` has found of round surfaces, balls and cones.
     _seen_curved: dict[Round | Ball | Cone, bool] = field(default_factory=dict)
+    #: How much of its length along its axis each round surface and cone asked about so has left on the part's surface.
+    _left_along: dict[Round | Cone, float] = field(default_factory=dict)
     #: By item, each leaf its place names along the face's axes as the frame names them, and its own name for it (an
     #: item placed along the face's own u and v, place.md): what checks and notes are named.
     _named: dict[str, dict[str, str]] = field(default_factory=dict)
@@ -335,6 +338,9 @@ class _Compiler:
             long = fs.hypot(r1 - r0, s1 - s0)
         elif isinstance(surface, Round):
             long = surface.end - surface.start
+        if isinstance(surface, (Cone, Round)):
+            # What is left of it: a countersink whose rim a rounding takes most of (a fuzz's, 0.2 mm of its 0.83 left).
+            long *= self._left_along.get(surface, 1.0)
         if long < LARGEST_RADIUS:
             self.size(item, long)
 
@@ -453,6 +459,7 @@ class _Compiler:
         radial = fv.cos(t).reshape(-1, 1) * e1 + fv.sin(t).reshape(-1, 1) * e2
         points = _v(surface.centre) + a.reshape(-1, 1) * w + surface.radius * radial
         on = self._parted(points, -radial if surface.inside else radial).reshape(t.shape)
+        self._left_along[surface] = (int(np.count_nonzero(on.any(axis=0))) + 1) / 10.0
         return int(np.count_nonzero(on.any(axis=1))) >= 3
 
     def _cone_left(self, surface: Cone) -> bool:
@@ -466,7 +473,9 @@ class _Compiler:
         radial = fv.cos(t).reshape(-1, 1) * e1 + fv.sin(t).reshape(-1, 1) * e2
         points = _v(surface.centre) + a.reshape(-1, 1) * w + (r0 + slope * (a - s0)).reshape(-1, 1) * radial
         out = (radial - slope * w) / math.sqrt(1.0 + slope * slope)
-        return bool(np.any(self._parted(points, -out if surface.inside else out)))
+        on = self._parted(points, -out if surface.inside else out).reshape(t.shape)
+        self._left_along[surface] = (int(np.count_nonzero(on.any(axis=0))) + 1) / 10.0
+        return bool(np.any(on))
 
     def _ball_left(self, ball: Ball) -> bool:
         """Whether any of the spec's ball is on the part's surface, as :meth:`seen_ball` tries it, the part behind it
@@ -2294,8 +2303,17 @@ class _Compiler:
         value = item.get(name)
         if not isinstance(value, Choice):
             return None
-        if value.value in ("u", "v") and copy.axes is not None:
+        if copy.axes is None:
+            return value.value
+        if value.value in ("u", "v"):
             return in_axes(value.value, copy.axes)
+        face = self.placed.face(copy.host) if copy.host is not None else None
+        if isinstance(face, (RoundBall, RoundCone)):
+            # What it runs along there, by its copy's own axes (:func:`~.place.curved_named`): a fuzz's rib along z on a
+            # ball standing on a block's +y face, round the ball's pole, its length and its thickness swapped.
+            named = curved_named(item, copy.axes, face.up[1] if isinstance(face, RoundBall) else face.axis).get(name)
+            assert isinstance(named, Choice)
+            return named.value
         return value.value
 
     def _choice_value(self, item: Item, name: str) -> str | None:
@@ -2304,9 +2322,7 @@ class _Compiler:
         if not isinstance(value, Choice):
             return None
         copies = self.copies(item)
-        if value.value in ("u", "v") and copies and copies[0].axes is not None:
-            return in_axes(value.value, copies[0].axes)
-        return value.value
+        return self._choice_for(item, name, copies[0]) if copies else value.value
 
     def _bands(self, item: Item) -> list[float]:
         bands = []

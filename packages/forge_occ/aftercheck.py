@@ -36,7 +36,7 @@ from OCP.collections import (
 )
 from OCP.gp import gp_Pnt, gp_Pnt2d
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_IN
-from OCP.TopExp import TopExp
+from OCP.TopExp import TopExp, TopExp_Explorer
 from OCP.TopoDS import TopoDS
 
 from .errors import AfterCheckError, InvalidResultError
@@ -131,6 +131,24 @@ def open_edges(shape: Any) -> int:
         ):
             count += 1
     return count
+
+
+def crowded_edges(shape: Any) -> int:
+    """Edges with three uses or more by the shape's faces, or two the same way round: where it meets itself, or
+    OpenCascade made it wrong (its own check finds nothing in either)."""
+    index = TopTools_IndexedMapOfShape()
+    ways: list[list[Any]] = []
+    for face in faces(shape):
+        explorer = TopExp_Explorer(face, TopAbs_EDGE)
+        while explorer.More():
+            edge = explorer.Current()
+            k = index.Add(edge)
+            if k > len(ways):
+                ways.append([])
+            ways[k - 1].append(edge.Orientation())
+            explorer.Next()
+    return sum(1 for k, way in enumerate(ways, 1) if (len(way) > 2 or (len(way) == 2 and way[0] == way[1]))
+               and not BRep_Tool.Degenerated_s(TopoDS.Edge(index.FindKey(k))))  # fmt: skip
 
 
 def check_volume(shape: Any, expected: tuple[float, float], why: str) -> None:

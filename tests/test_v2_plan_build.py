@@ -28,8 +28,9 @@ def judged(items: list[dict[str, Any]]) -> tuple[Any, Any, list[str]]:
     return judged_plan(spec.spec, plan(spec))
 
 
-def judged_plan(spec: Any, found: Any) -> tuple[Any, Any, list[str]]:
-    """A plan of a spec, built through the build loop and judged as a run judges it."""
+def judged_plan(spec: Any, found: Any, choice: dict[str, int] | None = None) -> tuple[Any, Any, list[str]]:
+    """A plan of a spec, built through the build loop (or, with a ``choice`` of constructions, by those) and judged as a
+    run judges it."""
     from forge_checks.accounting import account_faces
     from forge_checks.classes import Verdict
     from forge_checks.compiler import compile_checks
@@ -37,10 +38,15 @@ def judged_plan(spec: Any, found: Any) -> tuple[Any, Any, list[str]]:
     from forge_checks.oracle import oracle
     from forge_checks.place import part_turn, place
     from forge_checks.view import ViewProxy
-    from forge_occ.planned import build_plan
+    from forge_occ.backend import OccBackend
+    from forge_occ.planned import PlannedBuild, build_plan
     from forge_occ.view import BrepView
 
-    built = build_plan(found)
+    if choice is None:
+        built = build_plan(found)
+    else:
+        made = OccBackend().build(found.document(choice), "part")
+        built = PlannedBuild(made, choice, (), None, 1, dict(found.written(choice).made_by))
     if built.result is None:
         return built, None, []
     placed = place(spec)

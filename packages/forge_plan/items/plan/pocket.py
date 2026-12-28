@@ -22,6 +22,7 @@ from forge_spec.geometry import (
     rounded_rect,
 )
 from forge_spec.items.solve import SOLVE
+from forge_spec.outline import Shape
 from forge_spec.placement import Instance, Layout, cut_depth
 from forge_spec.schema import DIRECTIONS
 
@@ -37,6 +38,7 @@ from forge_plan.items.plan._tools import (
     _span_box,
     curved_cut,
     curved_plane,
+    turned_on,
 )
 from forge_plan.write import (
     DATUMS,
@@ -195,11 +197,15 @@ class Pocket(CutPlan):
             return None
         depth = cut_depth(item, copy, ctx.layout)
         return _mm(item, "diameter") / 2, (0.0, -1.0), depth if depth is not None else math.inf
-    def square_mouth(self, ctx: Context, item: Item, copy: Instance) -> tuple[float, float, float] | None:
-        if _choice(item, "shape") != "rectangle" or _mm_or(item, "corner_radius", 0.0) > 0.0:
+    def sharp_mouth(self, ctx: Context, item: Item, copy: Instance) -> tuple[Shape, float] | None:
+        face = ctx.face(copy)
+        if not isinstance(face, FlatFace) or _choice(item, "shape") == "circle" or _mm_or(item, "corner_radius", 0.0) > 0.0:
             return None
         depth = cut_depth(item, copy, ctx.layout)
-        return _mm(item, "length") / 2, _mm(item, "width") / 2, depth if depth is not None else math.inf
+        mouth = turned_on(ctx.layout, item, face)
+        if mouth is None:
+            mouth = Shape.rect((0.0, 0.0), (_mm(item, "length") / 2, _mm(item, "width") / 2))
+        return mouth, depth if depth is not None else math.inf
 
     floor_name = "bottom"
     flat_round = True

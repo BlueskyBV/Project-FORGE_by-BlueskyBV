@@ -919,6 +919,11 @@ def roots(coeffs: Any) -> NDArray[np.complex128]:
     return out
 
 
+def library() -> Any | None:
+    """The compiled library where it is used (it reproduces the NumPy twin's bits); None where NumPy computes."""
+    return _use
+
+
 @contextmanager
 def numpy_twin() -> Iterator[None]:
     """NumPy computes everything while this is held, and Python every number (the compiled twin set aside): the tests hold the two to each other."""

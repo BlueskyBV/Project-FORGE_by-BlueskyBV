@@ -794,6 +794,14 @@ of none turned an eighth, nor of any turned an eighth into a cone's side.
 2231's hole, from a post's far face, builds turned a quarter alone, and a
 quarter it stays from a flat face or a ball's surface.
 
+A hole leaning right through goes on until all of its circle is past the far
+face, to a square end of its own; its tool is run a millimetre on and kept
+to that face's plane, so that its end's rim touches nothing there. Where
+something else of the part is past the far face where it comes out (a block
+on a plate's side, the hole down through it out beside the plate and on into
+that), the end is in material, and it is made square, where it is
+(V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-ninth part).
+
 ### 5.8 A round body with its seam cleared, a ball with its poles out
 
 A rod, a boss or a tube turned about its own axis is the same set of points
@@ -868,6 +876,12 @@ seventy-fourth part). A round body with nothing near its seam has a last
 construction with it an eighth of a turn round all the same: the same
 solid, its side parted elsewhere, where a later fillet or union was refused.
 
+Last of all, any ball and any dome is made with its poles out of every way
+anything is likely to lie along (`askew`, `aside`: `planner._ASKEW`), however
+little is known of what goes wrong: a ball at a block's corner turned 12
+degrees, whose union warned and who had no other way; a hole up through a
+dome 0.04 mm off its pole, every cut held loosely (its seventy-ninth part).
+
 ### 5.9 A ball's bevel turned round its axis
 
 A bevel's legs lie its size back from the edge, measured along each face
@@ -888,8 +902,11 @@ its way out (5.8; the face's plane through its poles, the ring joined there
 warned of the union). Where what is on the ball comes within the bevel's
 band round it (or, a rim, what is on its flat face within its band there:
 `_clear_of_band`, held as the circle round each one's outline), or it is
-moved with what it stands on, or hollowed, the ring would run into it, and
-the bevel is made as before (4.7). A joint's ring is the bevel's triangle
+moved with what it stands on (a rim; a joint is turned about its own axis
+where it is), or hollowed, the ring would run into it, and
+the bevel is made as before (4.7). A rim's ring goes out from the ball no
+further up than the line from its centre through the bevel's end: what
+stands clear of the band goes out along such lines, above it. A joint's ring is the bevel's triangle
 alone, its side from the corner to the ball a chord within it. A dome
 hollowed open at its flat face has its rim bevelled after the hollow, its
 outside and inside edges alike: a ring each, the inside one's carried into
@@ -961,15 +978,22 @@ shown: made early on the item's own tool where a later tool's box comes by;
 as a ring where something stands beside the rim (5.14); on the item right
 after the last body it is of, before what was made since (`sooner`: a boss
 on a dome, their joint rounded, a tube since standing round most of it:
-OpenCascade makes no fillet of the short arc left). Each says so
-(`Construction.last`), and:
+OpenCascade makes no fillet of the short arc left; what else is rounded of
+those bodies goes before it only where all of it is made by then); as the
+regions of its edges (5.6) where a tool comes by one (a tube round a bevelled
+block, its corners alone out of it). Each says so (`Construction.last`), and:
 
 - none is tried before every proven way is refused
   (`forge_occ.planned.last_resort`), each once; where one is refused at an
   earlier item, that one is made by its last such way too;
 - what it makes is the judge's to pass, on every check, as any part is. One
   that changed the part would be held and nothing released: a last way can
-  cost time, never correctness.
+  cost time, never correctness;
+- where every proven way is refused and the judge holds what the last ones
+  make, the run ends UNABLE, by the item OpenCascade refused, not HELD: what
+  is wrong is a way tried on trust, not the part (`PlannedBuild.unproven`);
+- one that can't be written there (an edge it names not made by then) is a
+  way refused.
 
 ### 5.14 A rim rounded by what it takes
 
@@ -988,12 +1012,30 @@ OpenCascade's chamfer straight across (0.0004 mm less of 1 mm on a ball
 20 mm across; the judge has the rim itself exactly there now).
 
 A mouth with sharp corners (a pocket's without a corner radius, a
-square-ended slot's) is rounded along each wall, two rounds running on past
-the corner until they meet, on the line halving it. That is where two prisms
-meet: the section across the mouth one way, flaring at both ends, pushed
-along the other walls and their rounds, and the section across it the other
-way (`flared_section`, `rim_flared`). It is one cut of the part, where
-OpenCascade's fillet of four such edges in a rod's end was no valid solid.
+hexagon's, a square-ended slot's; turned in its face or not) is rounded along
+each wall, two rounds running on past the corner until they meet, on the line
+halving it. That is where prisms meet, one for each two walls across from
+each other (`rims.mouth_walls`): the section across them, flaring at both
+ends, pushed along them (`flared_section`, `rim_flared`). It is one cut of
+the part, where OpenCascade's fillet of four such edges in a rod's end, and
+its bevel of a hexagon's running out of a rod's side, were no valid solid.
+The prisms are taken two at a time: OpenCascade's intersection of several
+keeps what is in the first and any other.
+
+On a ball and on a rod's side the same holds of other sections
+(`forge_plan.curvedrims`). Where a wall's plane meets a ball, the round is
+the same all round the line through the ball's centre square to the wall;
+between a rod's side and a wall across it, all round the rod's axis; and a
+wall along the rod has one section all along it. So each two walls' mouth is
+turned about that line, or pushed along the rod, and the rim is what is in
+all of them. OpenCascade's own fillet of a slot's rim right through a ball
+crossed itself at its four corners without a word; three of the fuzz's
+slots on balls had their rims refused every way. Each mouth goes straight up
+past the ball, not along its radius (two cones with one point, of whose
+crossing lines OpenCascade found half), its seam turned out of the mouth. Two
+rounds on a ball meet tangent to each other where both meet it; where that is
+wide (2.5 mm on a ball 37 across; a hexagon's), OpenCascade holds the corner's
+curve 2e-4 mm loosely, and the way is refused.
 
 ## 6. Extrusions and revolutions
 
@@ -1595,8 +1637,16 @@ and the first the judge passes whole is the part. Where none is, the first
 build's findings stand. So too a part whose STEP, read back, is another.
 
 **A boolean that warned is made again** of the same solids remade: copied;
-their closed faces parted in halves, in thirds; and last trimmed, each cut by
-the other first (`forge_occ.make.REMADE`). Its after-checks are the same.
+copied and OpenCascade let change the copies (`FREELY`: it moves corners it
+finds nearly on each other onto each other in the solids themselves); their
+closed faces parted in halves, in thirds; and last trimmed, each cut by
+the other first (`forge_occ.make.REMADE`). Its after-checks are the same. So
+is one whose result is valid by OpenCascade's check with three faces round
+an edge, or two the same way round, that its solids hadn't
+(`aftercheck.crowded_edges`): a keyway's rim's flare taken from its rod left
+14 mm³ of it behind so, without a word; let change its copies, it does it
+right. Where none is better it stands: a part may meet itself at an edge, and
+that is said of the draft (below).
 Faces on one surface are merged only where the merge leaves a sound solid
 (`make.unify`): the faces and their edges, the faces alone, or neither.
 
@@ -1696,7 +1746,8 @@ the production form of stage 2's detection harness (`tests/v2_detection.py`).
 
 - **CAN'T:** the shape can't be made (9.2.1, or the solver's own CAN'T,
   settled at confirmation).
-- **UNABLE:** a gap, by name (4.9, 8).
+- **UNABLE:** a gap, by name (4.9, 8); one OpenCascade refused every
+  proven way of, what an unproven one made held by the judge (5.13).
 - **HELD:** any check, face accounting, topology, volume, probes, agreement
   or file check that fails, or is inconclusive where the capability table
   says the view must answer; or an `OracleError`; each with the item, the
@@ -2664,7 +2715,29 @@ A hollow box 13.4 x 14 x 6.7 mm, every edge rounded 2 mm: its judge made and
 its B-rep judged in 11 minutes before (and failed: two coaxial faces 0.6 mm
 apart, whose distance OpenCascade couldn't find asked one way round, asked
 the other way now), in 2.5 after. What is left is work the compiled core
-(4b.0d1) does.
+(4b.0d1) does: 20 to 30 seconds with its first step
+([V2-stage4b-0d1.md](V2-stage4b-0d1.md)).
+
+A large surface is looked at in blocks of 16 by 16 cells first
+(`oracle._first_cells`): none of a block's is made where the part's surface
+is farther from its middle than the block reaches. A hollow is cut out by
+solids far larger than it, so a tube 59 mm across had 44 million cells to
+start from, 630,000 points in the end, and ran out of memory (3.5 GB; 0.8
+after, in a quarter of the time). The same points are kept, in the same
+order.
+
+A sealed hollow can lie whole within the zones the definitions leave open (a
+block 30 mm across, every edge rounded 11, its wall 5.3): whether it is a
+void isn't known, and the count is left unchecked, saying so
+(`oracle._open_hollows`).
+
+### 13.13 Letters aren't convex
+
+Whether a cell's surface comes near another solid's is told of a convex
+solid by the half-spaces round it. Letters were taken for one: a cell in the
+bowl of a letter was told clear of its walls, and some of the surface there
+was never asked about. They are told by their own outline now
+(`oracle._apart_letters`), as the point's side always was.
 
 ## 14. The exit test
 

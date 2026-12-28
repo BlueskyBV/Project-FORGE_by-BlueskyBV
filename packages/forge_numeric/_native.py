@@ -16,9 +16,9 @@ from typing import Any
 
 import numpy as np
 
-from ._core import ABI, HERE, SOURCE, fnv1a, library_path
+from ._core import ABI, HERE, SOURCE, fnv1a, library_path, source_digest
 
-__all__ = ["ABI", "HERE", "LIB", "SOURCE", "WHY_NOT", "fnv1a", "library_path"]
+__all__ = ["ABI", "HERE", "LIB", "SOURCE", "WHY_NOT", "fnv1a", "library_path", "source_digest"]
 
 _P = ctypes.c_void_p
 _N = ctypes.c_size_t

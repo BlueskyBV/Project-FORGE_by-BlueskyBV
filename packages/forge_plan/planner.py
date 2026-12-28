@@ -10,19 +10,23 @@ spec and the choice.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
 from forge_ir.v2 import DocumentV2
+from forge_numeric import scalar as fs
 from forge_spec.checks import SpecReport
 from forge_spec.draft import Choice, EdgeSet, Item, On, Orientation, PartSpec, UpTo
 from forge_spec.ends import ThroughNext, end_of
 from forge_spec.geometry import BallFace, ConeFace, FlatFace, SideFace, rect
 from forge_spec.lock import ConfirmedSpec
+from forge_spec.outline import Point, Shape
 from forge_spec.placement import Instance, Layout, placed_spec
 from forge_spec.values import Value
 
+from .curvedrims import CurvedFlares, curved_flares
 from .edges import edge_reference, rounded_early
 from .errors import GapError, PlanError
 from .items.plan import PLAN
@@ -39,7 +43,7 @@ from .regions import (
     own_stretches,
     region_applies,
 )
-from .rims import flared_section, rim_section
+from .rims import Walls, flared_section, mouth_walls, rim_section
 from .shells import hollow_tool
 from .threads import thread_step
 from .tools import (
@@ -57,11 +61,13 @@ from .write import (
     Early,
     Vec,
     add,
+    box_round,
     direction,
     length,
     num,
     point,
     ring_box,
+    scale,
     turned_ring,
     unit,
 )
@@ -395,7 +401,21 @@ def _item_constructions(ctx: Context, item: Item) -> tuple[Construction, ...]:
         # two solids by their union with the ball turned, every way.
         definition = found[0] if found[0].name == "flush" else found[1]
         found.append(_unseamed(item.id, definition, hosts))
+    if PLAN[item.kind].any_pole:
+        # A ball or a dome with its poles somewhere else altogether (5.8), last of all: a hole through a dome 0.04 mm
+        # off its pole, a ball at a block's corner turned 12 degrees, whose union warned (a fuzz's: V2-stage4b-0c.md
+        # 3.5, revision 28, step 4's seventy-ninth part).
+        definition = found[0] if found[0].name == "flush" else found[1]
+        copies = [(item.id, c.index) for c in ctx.layout.instances.get(item.id, [])]
+        for name, way in _ASKEW.items():
+            elsewhere = _poled(item.id, dict.fromkeys(copies, way), definition)
+            found.append(Construction(f"{definition.name} {name}", elsewhere.proof, elsewhere.write, elsewhere.applies))
     return tuple(found)
+
+
+#: Where a ball's poles go when nothing better is known of (5.8): out of every way anything is likely to lie along.
+_ASKEW: dict[str, Vec] = {name: scale(way, 1.0 / fs.hypot(*way))
+                          for name, way in (("askew", (2.0, 3.0, 4.123)), ("aside", (1.5, -1.0, 0.507)))}  # fmt: skip
 
 
 def _unseamed(item: str, made: Construction, hosts: set[tuple[str, int]]) -> Construction:
@@ -541,10 +561,13 @@ def _sooner(ctx: Context, item: Item, part: str | None) -> Construction | None:
         return None
     of = {edges.of} | ({edges.where_meets} if edges.where_meets else set())
     order = ctx.layout.order
-    here = order.index(item.id)
+    here, last = order.index(item.id), max(order.index(i) for i in of)
+    # Not one also of something made later (a boss's joint with a pocket's floor, where the floor's edges are bevelled).
+    made_by_then = {None, *order[:last + 1]}
     along = {other.id for other in ctx.spec.items if other.id in order[:here]
-             and isinstance(edges_ := other.get("edges"), EdgeSet) and {edges_.of, edges_.where_meets} & of}  # fmt: skip
-    if set(order[1 + max(order.index(i) for i in of):here]) <= along:
+             and isinstance(edges_ := other.get("edges"), EdgeSet)
+             and {edges_.of, edges_.where_meets} & of and {edges_.of, edges_.where_meets} <= made_by_then}  # fmt: skip
+    if set(order[1 + last:here]) <= along:
         return None  # nothing was made since
     made = _rounding(ctx, item, part)
     return Construction("sooner", "5.13", made.write, lambda chain: False, last=lambda chain: True,
@@ -715,71 +738,222 @@ def _rim_turned(ctx: Context, item: Item, part: str | None) -> Construction | No
                                     for copy, points in sections], item=item.id)  # fmt: skip
 
     def clear(chain: Chain) -> bool:
-        return not any(ring_box(copy, points, item.id).meets(b) for copy, points in sections for b in chain.added
-                       if copy.host is None or (b.item, b.copy) != copy.host[:2])  # fmt: skip
+        # A bevel on a ball is made no other way that is the definition's (:func:`_balls_rim`): first, even where some
+        # other item's box comes by the ring's (its own round it, leaning, is far wider than it): its judge says.
+        return _balls_rim(ctx, item) or not any(
+            ring_box(copy, points, item.id).meets(b) for copy, points in sections for b in chain.added
+            if copy.host is None or (b.item, b.copy) != copy.host[:2])  # fmt: skip
 
     return Construction("rim_turned", "5.14", write, clear, last=lambda chain: True) if sections else None
 
 
 def _rim_flared(ctx: Context, item: Item, part: str | None) -> Construction | None:
-    """A rounding (a bevel) of the rim of a cut whose corners are sharp, on a flat face, taken from the part in one: the
-    two sections across its mouth, each pushed along the other's walls and rounds, where both are (5.14); None where
-    not offered: any other cut's, one turned in its face, leaning or moved, or it doesn't fit there. A last way
-    where something added comes by it, as :func:`_rim_turned`."""
+    """A rounding (a bevel) of the rim of a cut whose corners are sharp, on a flat face, taken from the part in one: its
+    mouth's walls by twos (one by itself where none is across from it), each two's section pushed along them, where all
+    are (5.14); None where not offered: any other cut's, one leaning or moved, one whose mouth isn't convex, or it
+    doesn't fit there. A last way where something added comes by it, as :func:`_rim_turned`."""
     edges, bevel = item.get("edges"), PLAN[item.kind].bevel
     value = item.get("size" if bevel else "radius")
     if not isinstance(edges, EdgeSet) or edges.which != "top" or not isinstance(value, Value):
         return None
     target, size = ctx.items.get(edges.of), value.made_in("mm")
-    if target is None or not PLAN[target.kind].rimmed_cut or target.get("start") is not None or turn_of(target) is not None:
+    if target is None or not PLAN[target.kind].rimmed_cut or target.get("start") is not None:
         return None
     mouths = []
     for copy in ctx.layout.instances.get(target.id, []):
-        face, mouth = ctx.face(copy), PLAN[target.kind].square_mouth(ctx, target, copy)
-        if mouth is None or not isinstance(face, FlatFace) or face.turn != 0.0 or mouth[2] <= size or any(
+        face, mouth = ctx.face(copy), PLAN[target.kind].sharp_mouth(ctx, target, copy)
+        if mouth is None or not isinstance(face, FlatFace) or face.turn != 0.0 or mouth[1] <= size or any(
                 x is not None for x in (copy.direction, copy.frame, copy.local)):  # fmt: skip
             return None
-        mouths.append((copy, face, mouth))
+        walls = mouth_walls(mouth[0], size)
+        if walls is None:
+            return None
+        mouths.append((copy, face, mouth[0].box(), walls))
 
-    def box(copy: Instance, face: FlatFace, halves: tuple[float, float, float]) -> Box:
-        up, out = unit(face.normal), {a: h + size for a, h in zip(face.axes, halves, strict=False)}
-        ends = [add(copy.origin, up, h) for h in (-size, 0.05)]
-        reach = tuple(out.get("xyz"[k], 0.0) for k in range(3))
-        lo = tuple(min(e[k] for e in ends) - reach[k] for k in range(3))
-        hi = tuple(max(e[k] for e in ends) + reach[k] for k in range(3))
-        return Box((lo[0], lo[1], lo[2]), (hi[0], hi[1], hi[2]), item.id, -1)
+    def box(copy: Instance, face: FlatFace, round_it: tuple[Point, Point]) -> Box:
+        up = unit(face.normal)
+        lo, hi = [min(-size * c, 0.05 * c) for c in up], [max(-size * c, 0.05 * c) for c in up]
+        for n, a in enumerate(face.axes):
+            k = "xyz".index(a)
+            lo[k], hi[k] = round_it[0][n] - size, round_it[1][n] + size
+        o = copy.origin
+        return Box((o[0] + lo[0], o[1] + lo[1], o[2] + lo[2]), (o[0] + hi[0], o[1] + hi[1], o[2] + hi[2]), item.id, -1)
 
     def write(chain: Chain) -> None:
         tools = []
-        for copy, face, halves in mouths:
-            o, up = copy.origin, unit(face.normal)
-            flares = []
-            for n, along in enumerate(reversed(face.axes)):
-                across, k, i = face.axes[n], "xyz".index(along), "xyz".index(face.axes[n])
-                far, key = halves[1 - n] + size, f"{chain.planning}.{copy.index}.{n}"
-                base, sign = DATUMS[along]
-                plane = chain.datum(f"{key}.plane", along, o[k] - far, item=item.id)
-                rows = []
-                for p in flared_section(halves[n], size, bevel):
-                    row = []
-                    for a, h in zip(p[::2], p[1::2], strict=True):
-                        q = tuple(o[m] + h * up[m] + (a if m == i else 0.0) for m in range(3))
-                        row += [num(q["xyz".index(x)]) for x in PLANE_AXES[base]]
-                    rows.append(row)
-                outline = chain.profile(f"{key}.outline", "profile_outline", plane,
-                                        {"points": {"points": [*rows, rows[0][:2]], "unit": "mm"}}, item=item.id)  # fmt: skip
-                flares.append(chain.extrude(f"{key}.flare", outline, 2 * far, "normal" if sign > 0 else "reverse",
-                                            item=item.id))  # fmt: skip
-                assert across != along
-            tools.append(chain.boolean(f"{chain.planning}.{copy.index}.flared", "intersect", flares, item=item.id))
-            chain.note(box(copy, face, halves))
+        for copy, face, round_it, walls in mouths:
+            flares = [_flare(chain, item, copy, face, two, size, bevel, f"{chain.planning}.{copy.index}.{n}")
+                      for n, two in enumerate(walls)]  # fmt: skip
+            made = flares[0]  # one after another: OpenCascade's own of several keeps what is in the first and any other
+            for n, flare in enumerate(flares[1:]):
+                key = f"{chain.planning}.{copy.index}.flared" + (f".{n}" if n < len(flares) - 2 else "")
+                made = chain.boolean(key, "intersect", [made, flare], item=item.id)
+            tools.append(made)
+            chain.note(box(copy, face, round_it))
         chain.take(chain.planning, tools, item=item.id)
 
     def clear(chain: Chain) -> bool:
-        return not any(box(*mouth).meets(b) for mouth in mouths for b in chain.added
-                       if mouth[0].host is None or (b.item, b.copy) != mouth[0].host[:2])  # fmt: skip
+        return not any(box(copy, face, round_it).meets(b) for copy, face, round_it, _ in mouths for b in chain.added
+                       if copy.host is None or (b.item, b.copy) != copy.host[:2])  # fmt: skip
 
     return Construction("rim_flared", "5.14", write, clear, last=lambda chain: True) if mouths else None
+
+
+def _curved_rim_flared(ctx: Context, item: Item, part: str | None) -> Construction | None:
+    """As :func:`_rim_flared`, of the rim of a cut whose corners are sharp on a ball's surface or a rod's side
+    (:mod:`forge_plan.curvedrims`): its walls' mouths, two by two, each turned about the ball's centre or the rod's axis,
+    or pushed along the rod, taken from the part where all are; None where not offered."""
+    from forge_spec.items.solve import SOLVE
+    from forge_spec.placement import curved_named, cut_depth, turned_outline
+
+    edges, bevel = item.get("edges"), PLAN[item.kind].bevel
+    value = item.get("size" if bevel else "radius")
+    if not isinstance(edges, EdgeSet) or edges.which != "top" or not isinstance(value, Value):
+        return None
+    target, size = ctx.items.get(edges.of), value.made_in("mm")
+    if target is None or not PLAN[target.kind].rimmed_cut or target.get("start") is not None \
+            or target.id in ctx.layout.diameters:  # fmt: skip
+        return None
+    mouths = []
+    for copy in ctx.layout.instances.get(target.id, []):
+        face, n = ctx.face(copy), copy.normal
+        if copy.direction is not None:
+            return None
+        if isinstance(face, SideFace) and face.outward and face.half is None:
+            e2 = face.frame.n  # its axis, where it is
+            e1 = (e2[1] * n[2] - e2[2] * n[1], e2[2] * n[0] - e2[0] * n[2], e2[0] * n[1] - e2[1] * n[0])
+            runs = target.get("along")
+            axes = (runs.value if isinstance(runs, Choice) and runs.value != face.axis else face.reference[0], face.axis)
+            named = target
+        elif isinstance(face, BallFace) and copy.face_axes is not None and copy.face_axes[0] != copy.face_axes[1]:
+            axes = copy.face_axes
+            e1, e2 = unit(f"+{axes[0]}"), unit(f"+{axes[1]}")
+            if copy.frame is not None:
+                e1, e2 = copy.frame.vector(e1), copy.frame.vector(e2)
+            named = curved_named(target, axes, face.up[1])
+        else:
+            return None
+        mouth = turned_outline(named, ctx.layout, axes)
+        if mouth is None:
+            sizes = SOLVE[target.kind].turnable(named, ctx.layout, axes)
+            if sizes is None or sizes[2] > 0.0:
+                return None
+            mouth = Shape.rect((0.0, 0.0), (sizes[0], sizes[1]))
+        walls, depth = mouth_walls(mouth, size), cut_depth(target, copy, ctx.layout)
+        found = None if walls is None else curved_flares(
+            walls, size, bevel, face.radius, isinstance(face, SideFace), depth if depth is not None else math.inf)  # fmt: skip
+        if found is None:
+            return None
+        wide = max(max(abs(r) for r in two.run) for two, _ in (*found.turned, *found.pushed))
+        mouths.append((copy, add(copy.origin, n, -face.radius), e1, e2, wide, found))
+
+    def box(copy: Instance, centre: Vec, wide: float, found: CurvedFlares) -> Box:
+        spread = [wide * math.sqrt(max(1.0 - c * c, 0.0)) for c in copy.normal]
+        lo, hi = box_round([add(centre, copy.normal, found.begin), add(centre, copy.normal, found.end)])
+        return Box((lo[0] - spread[0], lo[1] - spread[1], lo[2] - spread[2]),
+                   (hi[0] + spread[0], hi[1] + spread[1], hi[2] + spread[2]), item.id, -1)  # fmt: skip
+
+    def write(chain: Chain) -> None:
+        tools = []
+        for copy, centre, e1, e2, wide, found in mouths:
+            key = f"{chain.planning}.{copy.index}"
+            made = ""
+            if not found.pushed:  # on a ball: the side its mouth is on, over the lowest of its rounds
+                made = chain.cylinder(f"{key}.over", add(centre, copy.normal, found.begin), copy.normal,
+                                      4.0 * (wide + size), found.end - found.begin, item=item.id)  # fmt: skip
+            for k, (two, points) in enumerate((*found.turned, *found.pushed)):
+                way = add(scale(e1, two.normal[0]), scale(e2, two.normal[1]), 1.0)
+                if k < len(found.turned):
+                    flare = _turned_flare(chain, f"{key}.{k}", centre, copy.normal, way, points, item.id)
+                else:
+                    flare = _pushed_flare(chain, f"{key}.{k}", centre, copy.normal, way, two.run, points, item.id)
+                if made:
+                    flare = chain.boolean(f"{key}.flared.{k}", "intersect", [made, flare], item=item.id)
+                made = flare
+            tools.append(made)
+            chain.note(box(copy, centre, wide, found))
+        chain.take(chain.planning, tools, item=item.id)
+
+    def clear(chain: Chain) -> bool:
+        return not any(box(copy, centre, wide, found).meets(b) for copy, centre, _, _, wide, found in mouths
+                       for b in chain.added if copy.host is None or (b.item, b.copy) != copy.host[:2])  # fmt: skip
+
+    return Construction("rim_flared", "5.14", write, clear, last=lambda chain: True) if mouths else None
+
+
+def _turned_flare(chain: Chain, key: str, centre: Vec, out: Vec, way: Vec, points: Sequence[Sequence[float]],
+                  item: str) -> str:  # fmt: skip
+    """A section (each point how far from an axis, how far along it) turned about the line along ``way`` through
+    ``centre``, its seam across from ``out`` (square to that): in the mouth, OpenCascade kept nothing of two such."""
+    from forge_spec.frames import Rigid
+
+    from .moved import transform_params
+    from .seams import occ_first_axis
+
+    plane = chain.datum(f"{key}.plane", "z", 0.0, item=item)
+    rows = [[num(x) for x in p] for p in points]
+    outline = chain.profile(f"{key}.outline", "profile_outline", plane,
+                            {"points": {"points": [*rows, rows[0][:2]], "unit": "mm"}}, item=item)  # fmt: skip
+    made = chain.revolve(f"{key}.turned", outline, chain.axis(f"{key}.axis", centre, way, item=item), item=item)
+    a, b = occ_first_axis(way), scale(out, -1.0)
+    s = (way[0] * (a[1] * b[2] - a[2] * b[1]) + way[1] * (a[2] * b[0] - a[0] * b[2]) + way[2] * (a[0] * b[1] - a[1] * b[0]))
+    turn = Rigid.turn_about(centre, way, a[0] * b[0] + a[1] * b[1] + a[2] * b[2], s)
+    return chain.step(f"{key}.flare", "transform", transform_params(turn), item=item, inputs=(made,))
+
+
+def _pushed_flare(chain: Chain, key: str, centre: Vec, out: Vec, way: Vec, run: tuple[float, float],
+                  points: Sequence[Sequence[float]], item: str) -> str:  # fmt: skip
+    """A section (each point how far along ``out`` from ``centre``, how far along ``way``) pushed along the way square to
+    both, from one end of ``run`` to the other."""
+    from forge_spec.frames import Frame, Rigid
+
+    from .moved import transform_params
+
+    plane = chain.datum(f"{key}.plane", "z", run[0], item=item)
+    rows = [[num(x) for x in p] for p in points]
+    outline = chain.profile(f"{key}.outline", "profile_outline", plane,
+                            {"points": {"points": [*rows, rows[0][:2]], "unit": "mm"}}, item=item)  # fmt: skip
+    made = chain.extrude(f"{key}.pushed", outline, run[1] - run[0], "normal", item=item)
+    along = (out[1] * way[2] - out[2] * way[1], out[2] * way[0] - out[0] * way[2], out[0] * way[1] - out[1] * way[0])
+    onto = Rigid.between(Frame((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+                         Frame(centre, out, way, along))  # fmt: skip
+    return chain.step(f"{key}.flare", "transform", transform_params(onto), item=item, inputs=(made,))
+
+
+def _flare(chain: Chain, item: Item, copy: Instance, face: FlatFace, two: Walls, size: float, bevel: bool, key: str) -> str:
+    """Two walls' section (:func:`flared_section`), drawn across the face's first axis (across its second, where they are
+    square to that) and pushed along them; walls square to neither turned round from there, about the way out of the
+    face through the cut's point."""
+    from forge_spec.frames import Rigid
+
+    from .moved import transform_params
+
+    o, up, n = copy.origin, unit(face.normal), two.normal
+    square = next((k for k in (0, 1) if abs(abs(n[k]) - 1.0) < 1e-12), None)
+    # Across, along, and which way each goes: a wall's normal is its across's own way, its run from the normal round.
+    first = 0 if square is None else square
+    i, k = "xyz".index(face.axes[first]), "xyz".index(face.axes[1 - first])
+    ways = (1.0, 1.0) if square is None else (n[first], n[0] if first == 0 else -n[1])
+    ends = sorted(ways[1] * r for r in two.run)
+    axis = face.axes[1 - first]
+    base, sign = DATUMS[axis]
+    plane = chain.datum(f"{key}.plane", axis, o[k] + ends[0], item=item.id)
+    rows = []
+    for p in flared_section(two.half, size, bevel, two.one):
+        row = []
+        for a, h in zip(p[::2], p[1::2], strict=True):
+            q = tuple(o[m] + h * up[m] + (ways[0] * (two.middle + a) if m == i else 0.0) for m in range(3))
+            row += [num(q["xyz".index(x)]) for x in PLANE_AXES[base]]
+        rows.append(row)
+    outline = chain.profile(f"{key}.outline", "profile_outline", plane,
+                            {"points": {"points": [*rows, rows[0][:2]], "unit": "mm"}}, item=item.id)  # fmt: skip
+    made = chain.extrude(f"{key}.flare", outline, ends[1] - ends[0], "normal" if sign > 0 else "reverse", item=item.id)
+    if square is not None:
+        return made
+    e, f = unit(f"+{face.axes[0]}"), unit(f"+{face.axes[1]}")
+    about = (e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0])
+    turn = Rigid.turn_about(o, about, n[0], n[1])
+    return chain.step(f"{key}.turned", "transform", transform_params(turn), item=item.id, inputs=(made,))
 
 
 def _balls_rim(ctx: Context, item: Item) -> bool:
@@ -941,13 +1115,18 @@ def _regions(ctx: Context, item: Item, part: str | None) -> Construction | None:
     def write(chain: Chain) -> None:
         made_as_regions(chain, item, chain.planning, stretches(chain), size, bevel)
 
-    return Construction("regions", "5.6", write, applies)
+    def last(chain: Chain) -> bool:
+        # Where another tool comes by a region (a tube standing round a bevelled block's corners, inside all its edges),
+        # it is the definition's all the same if each edge is there all along it, which only its judge can say (5.13).
+        return not any(face is None and follows_a_rounding(chain, owner, copy, which) for copy, face in pairs)
+
+    return Construction("regions", "5.6", write, applies, last=last)
 
 
 def _turned_bevel(ctx: Context, item: Item, part: str | None) -> Construction | None:
     """A bevel of a ball's joint with the flat face it stands on, or of a dome's rim, made as its section turned round
-    the ball's axis, joined to the part or taken from it (5.9); None where not offered: a ball moved with what it
-    stands on, or made after its hollow but a dome's rim open at its flat face (``part``), or where what is on it
+    the ball's axis, joined to the part or taken from it (5.9); None where not offered: a dome moved with what it
+    stands on (its rim; a joint is turned where it is), or made after its hollow but a dome's rim open at its flat face (``part``), or where what is on it
     comes within the bevel's band (the kind's ``bevel_section``), which the ring would run into. Made before its
     hollow, as on one not hollowed."""
     edges, value = item.get("edges"), item.get("size")
@@ -976,7 +1155,10 @@ def _turned_bevel(ctx: Context, item: Item, part: str | None) -> Construction | 
         return None
     sections = []
     for copy in copies:
-        if copy.direction is not None or copy.frame is not None or copy.local is not None:
+        # A joint moved with what its ball stands on is turned about its own axis there (OpenCascade's own bevel, its
+        # leg round the ball a chord, isn't the definition's: a fuzz's ball on the end of a turned outline standing on
+        # a ball); a rim moved so isn't made so.
+        if copy.direction is not None or (not joint and (copy.frame is not None or copy.local is not None)):
             return None
         if joint and not isinstance(ctx.face(copy), FlatFace):
             return None
@@ -1131,7 +1313,7 @@ def _constructions(
         if turned is None and rim is not None and _balls_rim(ctx, item):
             turned, rim = rim, None
         others = (_early(ctx, item, part) or _on_its_tool(ctx, item, part), _regions(ctx, item, part),
-                  _in_two(ctx, item, part), rim, _rim_flared(ctx, item, part), _sooner(ctx, item, part))  # fmt: skip
+                  _in_two(ctx, item, part), rim, _rim_flared(ctx, item, part), _curved_rim_flared(ctx, item, part), _sooner(ctx, item, part))  # fmt: skip
         edges = item.get("edges")
         target = ctx.items.get(edges.of) if isinstance(edges, EdgeSet) and edges.which == "vertical" else None
         if target is not None and others[0] is not None and PLAN[target.kind].round_corners(target):

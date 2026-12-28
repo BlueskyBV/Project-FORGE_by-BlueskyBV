@@ -24,9 +24,10 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from forge_numeric import scalar as fs
-from forge_spec.outline import Arc, Line, Piece, setbacks
+from forge_spec.outline import Arc, Line, Piece, Shape, setbacks
 
 __all__ = ["flared_section", "rim_section"]
 
@@ -36,15 +37,71 @@ Point = tuple[float, float]
 _AIR = 0.05
 
 
-def flared_section(half: float, size: float, bevel: bool) -> list[Sequence[float]]:
-    """The section, across it, of a square-cornered cut's mouth ``half`` either side of its middle, its rim rounded
+def flared_section(half: float, size: float, bevel: bool, one: bool = False) -> list[Sequence[float]]:
+    """The section, across it, of a sharp-cornered cut's mouth ``half`` either side of its middle, its rim rounded
     (``bevel``: bevelled) ``size``: from ``size`` down its walls, out along the round to the face, and a little up past
-    it (each point how far across, how far up from the face; where the piece to it is an arc, that arc's middle too)."""
+    it (each point how far across, how far up from the face; where the piece to it is an arc, that arc's middle too).
+    ``one``: a wall on its + side alone, the section straight on its other."""
     out, s = half + size, size
     c = s * (1.0 - math.sqrt(0.5))
     right: Sequence[float] = (out, 0.0) if bevel else (out, 0.0, half + c, -c)
+    if one:
+        return [(-half, -s), (half, -s), right, (out, _AIR), (-half, _AIR), (-half, -s)]
     left: Sequence[float] = (-half, -s) if bevel else (-half, -s, -half - c, -c)
     return [(-half, -s), (half, -s), right, (out, _AIR), (-out, _AIR), (-out, 0.0), left]
+
+
+@dataclass(frozen=True)
+class Walls:
+    """Two walls across from each other of a sharp-cornered cut's mouth, or one (``one``) with none across from it, in
+    its face's two coordinates: the way square to them, ``middle`` far from its point the middle between them (a single
+    one's section goes as far back from it as the mouth does), ``half`` either side of that, along ``run`` (from, to)."""
+
+    normal: Point
+    middle: float
+    half: float
+    run: tuple[float, float]
+    one: bool = False
+
+
+def mouth_walls(mouth: Shape, size: float) -> list[Walls] | None:
+    """The walls of a convex mouth of lines alone, by twos where two are across from each other, each as long as the
+    mouth with its rim rounded ``size`` reaches along it; None for any other mouth."""
+    corners = [p.ends()[0] for p in mouth.pieces if isinstance(p, Line)]
+    if len(corners) != len(mouth.pieces) or len(corners) < 3:
+        return None
+    if mouth.signed_area() < 0.0:
+        corners.reverse()
+    sides: list[tuple[Point, float]] = []  # each wall's way out, and how far out it is
+    for a, b in zip(corners, [*corners[1:], corners[0]], strict=True):
+        long = fs.hypot(b[0] - a[0], b[1] - a[1])
+        n = ((b[1] - a[1]) / long, -(b[0] - a[0]) / long)
+        far = max(n[0] * p[0] + n[1] * p[1] for p in corners)
+        if far > n[0] * a[0] + n[1] * a[1] + 1e-9:
+            return None  # not convex: some of it past this wall
+        if not (sides and abs(sides[-1][0][0] - n[0]) + abs(sides[-1][0][1] - n[1]) < 1e-9):  # one wall, cut in two
+            sides.append((n, far))
+    found: list[Walls] = []
+    left = list(sides)
+    # How far the rim runs on past a corner: its rounding's edge there is its mouth's, every wall moved out.
+    spread = max(_spread(sides[k - 1][0], sides[k][0]) for k in range(len(sides))) * size
+    while left:
+        n, far = left.pop(0)
+        across = next((x for x in left if abs(x[0][0] + n[0]) + abs(x[0][1] + n[1]) < 1e-9), None)
+        along = [-n[1] * p[0] + n[0] * p[1] for p in corners]
+        run = (min(along) - spread, max(along) + spread)
+        if across is not None:
+            left.remove(across)
+            back = across[1]
+        else:
+            back = -min(n[0] * p[0] + n[1] * p[1] for p in corners) + spread
+        found.append(Walls(n, (far - back) / 2.0, (far + back) / 2.0, run, across is None))
+    return found
+
+
+def _spread(a: Point, b: Point) -> float:
+    """How far from a corner between two walls (their ways out) the two lines one mm out from them meet."""
+    return 1.0 / max(math.sqrt(max((1.0 + a[0] * b[0] + a[1] * b[1]) / 2.0, 0.0)), 1e-3)
 
 
 def rim_section(radius: float, wall: Point, long: float, size: float, bevel: bool,

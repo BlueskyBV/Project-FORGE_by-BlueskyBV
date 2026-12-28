@@ -109,7 +109,9 @@ CASES: dict[str, Any] = {
 
 
 class ALeaningBoxsLongEdgesAreRoundedOnThePart(unittest.TestCase):
-    def test_no_other_construction_is_offered(self) -> None:
+    def test_what_is_offered(self) -> None:
+        """On the part, and early on its own tool by a fillet's own step; never on its outline or by its regions, which
+        are along its box."""
         for name, make in (
             ("a leaning post's", lambda b: [_leaning(b, "post"), _rounding(b, "leaning", "vertical")]),
             ("a leaning, turned block's, bevelled", lambda b: [_leaning(b, "block", 12.0, "-y", turn=60.0),
@@ -118,7 +120,7 @@ class ALeaningBoxsLongEdgesAreRoundedOnThePart(unittest.TestCase):
             with self.subTest(name):
                 _, planned = _planned(make)
                 (rounding,) = [p for p in planned.items if p.item == "round"]
-                self.assertEqual([c.name for c in rounding.constructions], ["on_the_part"])
+                self.assertEqual([c.name for c in rounding.constructions], ["on_the_part", "on_its_tool"])
 
 
 @needs_occ

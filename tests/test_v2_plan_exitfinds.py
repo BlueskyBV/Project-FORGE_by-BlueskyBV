@@ -54,12 +54,12 @@ class BuiltAndJudged(unittest.TestCase):
             with self.subTest(seed=seed):
                 spec = _spec(seed)
                 found = _plan(spec, solve(spec), digest=None)
-                self.assertIn("flush unseamed", [c.name for c in found.planned(item).constructions])
-                built, accounting, failed = judged_plan(spec, found)
-                self.assertIsNone(built.gap, built.refusals)
-                self.assertEqual(built.made_by[item], "flush unseamed")
-                self.assertIs(accounting.verdict, Verdict.PASS, accounting.misses[:3])
-                self.assertEqual(failed, [])
+                unseamed = [c.name for c in found.planned(item).constructions].index("flush unseamed")
+                for choice in (None, {item: unseamed}):  # (by the loop, where its first way may be made remade)
+                    built, accounting, failed = judged_plan(spec, found, choice)
+                    self.assertIsNone(built.gap, built.refusals)
+                    self.assertIs(accounting.verdict, Verdict.PASS, accounting.misses[:3])
+                    self.assertEqual(failed, [])
 
 
 if __name__ == "__main__":

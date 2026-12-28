@@ -90,9 +90,9 @@ class PlanKind:
         None for any other (:mod:`forge_plan.rims`)."""
         return None
 
-    def square_mouth(self, ctx: Context, item: Item, copy: Instance) -> tuple[float, float, float] | None:
-        """A cut's mouth whose corners are sharp, on a flat face and along its axes: half its size along each, and how
-        deep its walls go; None for any other (:mod:`forge_plan.rims`)."""
+    def sharp_mouth(self, ctx: Context, item: Item, copy: Instance) -> tuple[Shape, float] | None:
+        """A cut's mouth whose corners are sharp, on a flat face: its outline there about its point, in the face's
+        axes, turned as it is, and how deep its walls go; None for any other (:mod:`forge_plan.rims`)."""
         return None
 
     def bevel_section(self, ctx: Context, item: Item, copy: Instance, size: float, joint: bool,
@@ -209,6 +209,9 @@ class PlanKind:
         """Whether its last construction makes it as OpenCascade makes it where its definition turns its seam and
         poles clear of what is on it (a ball's or a dome's: V2-stage4.md, 5.8)."""
         return False
+
+    #: Whether it may be made with its poles anywhere (V2-stage4.md, 5.8): a ball, a dome.
+    any_pole = False
 
     def poles_on(self, ctx: Context, item: Item) -> dict[tuple[str, int], Vec]:
         """Where its last construction makes a copy of it, a ball or a dome, with its poles on the one round thing on its

@@ -38,8 +38,10 @@
 
 use std::slice;
 
+mod solids;
+
 /// The interface's version: the loader refuses any other.
-const ABI: u64 = 6;
+const ABI: u64 = 7;
 
 #[inline(always)]
 fn from_high(h: u32) -> f64 {

@@ -33,6 +33,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from forge_plan import Gap, Plan
+from forge_plan.errors import PlanError
 from forge_plan.items.plan import PLAN
 
 from .backend import BuildResult, OccBackend
@@ -70,6 +71,9 @@ class PlannedBuild:
     builds: int
     #: Each planned item's chosen construction, by name.
     made_by: Mapping[str, str] = field(default_factory=dict)
+    #: The gap this is but for the judge: the first item made by a way whose proof doesn't hold (5.13), every way whose
+    #: proof does refused. Its judge passing it, there is none; holding it, that is what the run ends with.
+    unproven: Gap | None = None
 
 
 def _one_solid(result: BuildResult, parts: list[str]) -> None:
@@ -122,6 +126,8 @@ class _Search:
         self.builds = 0
         self.refusals: list[Refusal] = []
         self.backend = OccBackend()
+        #: The last resorts tried already, each once.
+        self.resorted: set[tuple[str, int]] = set()
 
     def build(self, choice: Mapping[str, int]) -> tuple[BuildResult | None, str | None]:
         """The part with ``choice``, or None and the planned item refused."""
@@ -144,8 +150,6 @@ class _Search:
 
     def run(self) -> PlannedBuild:
         choice: dict[str, int] = {}
-        #: The last resorts tried already, each once.
-        resorted: set[tuple[str, int]] = set()
         result, refused = self.build(choice)
         while result is None:
             assert refused is not None
@@ -160,7 +164,7 @@ class _Search:
             if found is None:
                 if self.builds >= self.most:
                     return self.out_of_builds(choice)
-                found = self.last_resort(choice, refused, resorted)
+                found = self.last_resort(choice, refused)
             if found is None:
                 if self.builds >= self.most:
                     return self.out_of_builds(choice)
@@ -174,7 +178,7 @@ class _Search:
         return self.done(result, choice, None)
 
     def last_resort(
-        self, choice: Mapping[str, int], refused: str, resorted: set[tuple[str, int]]
+        self, choice: Mapping[str, int], refused: str
     ) -> tuple[BuildResult | None, dict[str, int], str | None] | None:
         """The refused item by a construction whose proof doesn't hold here (5.13), every way whose proof does refused:
         built, or refused at a later item, it is handed back; what it makes is the judge's alone to pass. Each is tried
@@ -182,13 +186,16 @@ class _Search:
         tool), with that one by its last such way too."""
         keys = [planned.key for planned in self.plan.items]
         for index in self.plan.last_ways(choice, refused):
-            if (refused, index) in resorted:
+            if (refused, index) in self.resorted:
                 continue
-            resorted.add((refused, index))
+            self.resorted.add((refused, index))
             attempt = {**choice, refused: index}
             again = {refused}
             while self.builds < self.most:
-                result, failed = self.build(attempt)
+                try:
+                    result, failed = self.build(attempt)
+                except PlanError:  # nothing says it can be written here (an edge it names not made by then)
+                    break
                 if result is not None:
                     return result, attempt, None
                 if failed is None or failed in again:
@@ -252,9 +259,24 @@ class _Search:
         self, result: BuildResult | None, choice: Mapping[str, int], gap: Gap | None
     ) -> PlannedBuild:
         made_by = dict(self.plan.written(choice).made_by)
+        unproven = None if result is None or not self.resorted else self.unproven(choice)
         return PlannedBuild(
-            result, dict(choice), tuple(self.refusals), gap, self.builds, made_by
+            result, dict(choice), tuple(self.refusals), gap, self.builds, made_by, unproven
         )
+
+    def unproven(self, choice: Mapping[str, int]) -> Gap | None:
+        """The first item made by a way whose proof doesn't hold, every way whose proof does refused; None if none is."""
+        before: dict[str, int] = {}
+        for planned in self.plan.items:
+            index = choice.get(planned.key)
+            if index is None:
+                continue
+            if (planned.key, index) in self.resorted and index in self.plan.last_ways(before, planned.key):
+                why = next((r.error.get("message", "") for r in self.refusals if r.item == planned.key), "")
+                return Gap(planned.item, "OpenCascade refused every way to make it that is surely the definition's "
+                                         f"({why or 'refused'}), and the judge holds what it makes another way")  # fmt: skip
+            before[planned.key] = index
+        return None
 
 
 def build_plan(
@@ -285,6 +307,7 @@ def build_plan(
             plan.gaps[0],
             found.builds,
             found.made_by,
+            found.unproven,
         )
     return found
 

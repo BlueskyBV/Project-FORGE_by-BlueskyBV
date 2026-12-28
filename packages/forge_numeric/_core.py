@@ -18,11 +18,11 @@ import sys
 from pathlib import Path
 from typing import Any
 
-__all__ = ["ABI", "LIB", "SOURCE", "WHY_NOT", "fnv1a", "library_path"]
+__all__ = ["ABI", "LIB", "SOURCE", "WHY_NOT", "fnv1a", "library_path", "source_digest"]
 
-ABI = 6
+ABI = 7
 HERE = Path(__file__).resolve().parent
-SOURCE = HERE.parent.parent / "native" / "forge_numeric_native" / "src" / "lib.rs"
+SOURCE = HERE.parent.parent / "native" / "forge_numeric_native" / "src"
 
 #: The library's file for this platform, under _native/.
 _NAMES = {
@@ -43,6 +43,13 @@ def fnv1a(data: bytes) -> str:
         h ^= b
         h = (h * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
     return f"{h:016x}"
+
+
+def source_digest() -> str | None:
+    """The digest build.rs compiles in, of the source beside this package (its files in the order of their names); None
+    where it isn't there."""
+    files = sorted(SOURCE.glob("*.rs"), key=lambda p: p.name)
+    return fnv1a(b"".join(p.read_bytes() for p in files)) if files else None
 
 
 def library_path() -> Path | None:
@@ -67,10 +74,9 @@ def _open() -> tuple[Any | None, str]:
     digest = ctypes.create_string_buffer(16)
     lib.fnum_source(digest)
     built = digest.raw.decode("ascii")
-    if SOURCE.exists():
-        source = fnv1a(SOURCE.read_bytes())
-        if source != built:
-            return None, f"built from other source ({built}, the source is {source})"
+    source = source_digest()
+    if source is not None and source != built:
+        return None, f"built from other source ({built}, the source is {source})"
     for name, arity in (("fnum_hypot2_one", 2), ("fnum_hypot3_one", 3)):
         f = getattr(lib, name)
         f.argtypes = [_D] * arity

@@ -40,7 +40,13 @@ from forge_checks.kinds.position import Centre, Hub, Middle, Position, RoundEdge
 from forge_checks.kinds.size import Between
 from forge_checks.kinds.surfaces import Cone, Plane, Round
 from forge_checks.kinds.told import Tells, Told
-from forge_checks.measure import MOST_POINTS, Probe, fit_circle, fit_cone, fit_sphere
+from forge_checks.measure import (
+    MOST_POINTS,
+    Probe,
+    fit_circle,
+    fit_cone,
+    fit_sphere,
+)
 from forge_checks.mesh import Mesh, MeshView
 from forge_checks.oracle import Oracle, oracle
 from forge_checks.place import place
@@ -551,7 +557,7 @@ class TakenAgainFiner(unittest.TestCase):
             len(finer.points), len(Probe(view, holes_part(), finer.radius).points) / 4
         )
 
-    def test_no_finer_than_the_finest_nor_over_too_much(self) -> None:
+    def test_no_finer_than_the_finest_and_as_fine_as_may_be_over_much(self) -> None:
         view = holes_probe(holes()).view
         sunk = Box((10.0, -13.0, 3.0), (20.0, -3.0, 7.0))  # round the countersunk hole
         fine = Probe(view, holes_part(), 0.015, [sunk])
@@ -560,8 +566,14 @@ class TakenAgainFiner(unittest.TestCase):
         self.assertTrue(looked)
         self.assertIsNone(fine.finer(looked))  # four times finer is past the finest
         self.assertIsNone(fine.finer([]))
+        # Over all of the part, forty times finer would be too many points: as many times as aren't.
         whole = Box((-30.0, -20.0, 0.0), (30.0, 20.0, 6.0))
-        self.assertIsNone(Probe(view, holes_part(), 1.0, [sunk]).finer([whole], 40.0))
+        coarse = Probe(view, holes_part(), 1.0, [sunk])
+        finer = coarse.finer([whole], 40.0)
+        assert finer is not None
+        self.assertLess(finer.resolution.finest, coarse.radius / 4)
+        self.assertGreater(finer.resolution.finest, coarse.radius / 40)
+        self.assertLess(len(finer.points), 1.5 * MOST_POINTS)
 
     def test_no_finer_where_the_faces_a_box_meets_would_be_too_many_points(
         self,
@@ -579,11 +591,13 @@ class TakenAgainFiner(unittest.TestCase):
         near = np.all(np.abs(coarse.points - np.array(at)) <= coarse.radius, axis=1)
         met = int(np.isin(coarse.patch, np.unique(coarse.patch[near])).sum())
         self.assertGreater(len(finer.points), met)
-        # So finer by a factor that would make those faces' points too many, it isn't.
-        factor = math.sqrt(MOST_POINTS / met) * 1.01
+        # So finer by a factor that would make those faces' points too many, it is by one that doesn't.
+        factor = math.sqrt(MOST_POINTS / met)
         self.assertGreater(coarse.radius / factor, 0.005)
-        self.assertIsNone(coarse.finer([speck], factor))
-        self.assertIsNotNone(coarse.finer([speck], factor / 1.03))
+        for asked in (factor / 1.03, factor, 1.5 * factor):
+            finer = coarse.finer([speck], asked)
+            assert finer is not None
+            self.assertAlmostEqual(finer.resolution.finest, coarse.resolution.finest / min(asked, factor))
 
     def test_an_empty_window_notes_where_it_searched(self) -> None:
         """A window that finds no point notes the box it searched, so a measurement taken again finer looks there: a sliver the coverage passed over is found (generated part 2010, its outer face all but 0.16 mm under a block, where the radius is 0.5 mm)."""

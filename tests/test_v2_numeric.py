@@ -649,13 +649,13 @@ class TheCompiledTwinIsNumPysBitForBit(unittest.TestCase):
     def test_the_library_is_built_from_the_source_beside_it(self) -> None:
         from forge_numeric import _native
 
-        if _native.SOURCE.exists():
+        if _native.source_digest() is not None:
             import ctypes
 
             digest = ctypes.create_string_buffer(16)
             _native.LIB.fnum_source(digest)
             self.assertEqual(
-                digest.raw.decode("ascii"), _native.fnv1a(_native.SOURCE.read_bytes())
+                digest.raw.decode("ascii"), _native.source_digest()
             )
 
 

@@ -90,6 +90,7 @@ class Placed(unittest.TestCase):
     def test_the_material(self) -> None:
         # Under its floor its wall alone; under its rim its own 7 and what it stands on's, as under its far end
         # unhollowed (the dome's 25, its radius: 32; the rod's 30 across: 37).
+        from forge_spec.geometry import material_at
         from forge_spec.placement import FlatFace, solve
 
         for name, floor, rim in (("a hole into its floor on a dome", 1.0, 32.0),
@@ -101,7 +102,7 @@ class Placed(unittest.TestCase):
                 inner, far = faces["inner -end"], faces["+end"]
                 assert isinstance(inner, FlatFace) and isinstance(far, FlatFace)
                 self.assertEqual(inner.depth_below, floor)
-                self.assertEqual(far.depth_below, rim)
+                self.assertAlmostEqual(material_at(far, 0.0, 0.0, 0.0), rim)
 
     def test_what_is_said(self) -> None:
         from forge_checks.place import PlaceError, place

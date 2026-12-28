@@ -6348,6 +6348,44 @@ each designed when it is reached:
    `test_v2_spec_threadwall.py` (new, with `tests/v2_short.py`, which
    writes a draft in a line or two), and those of the commits before.
 
+79. *The next 2,400 drafts' faults, and the judge's core compiled
+   (designed and built 28 December 2026).* Of seeds 5600 to 7999, 32 ended
+   held, refused or in an error (1.3%, after 2.2%). By cause:
+
+   - *OpenCascade refused, or misread, every way offered.* A ball and a dome
+     made with their poles somewhere else altogether, last of all
+     (V2-stage4.md 5.8); a sharp-cornered mouth's rim at any slant, and on a
+     ball or a rod, rounded in one by flares (5.14); a moved ball's joint
+     bevelled by its ring (5.9); a block's edges as their regions, as a last
+     way (5.13); a boolean made again where faces crowd round an edge, and
+     of copies OpenCascade may change (8).
+   - *The plan was wrong, and the judge said so.* A leaning hole's end past
+     the far face, in what else is there (5.7); a dome's rim's ring, cutting
+     the side of a boss leaning out over it (5.9); a rounding made sooner,
+     with another of what wasn't made yet before it, which crashed.
+   - *The judge was wrong.* What a rib, a tab or a slot runs along on a ball
+     or a cone whose pole isn't z, its length and its thickness swapped in
+     the checks; a cone all inside a tube's wall, looked for; a countersink a
+     rounding leaves 0.2 mm of, measured from points at one height; letters
+     taken for convex (13.13).
+   - *The preview was wrong.* A slot through the next face on a dome, long
+     round it, found as deep as one down it.
+   - *Not asked about.* A peg 0.02 mm over a thread's end, which the thread
+     cuts into.
+   - *Too large, or too slow.* A hollow's cells in blocks (13.12); and the
+     judge's own work compiled, nine to ten times as fast, the same numbers
+     (4b.0d1's first step, begun here because the fuzz waits on nothing
+     else: [V2-stage4b-0d1.md](V2-stage4b-0d1.md)).
+
+   What still ends UNABLE: a fillet round a dome's rim through what stands
+   by it, a bevel of a countersunk hole's rim on a rod's side, all of a
+   block's edges bevelled 5 mm with a corner inside a cylinder: OpenCascade
+   makes none of them, and Forge says so. 4b.3 makes its own rounds.
+
+   Tests: `tests/test_v2_found_again.py`, `test_v2_checks_compiled.py`,
+   `test_v2_checks_letterscells.py`, `test_v2_checks_turnednext.py`, and
+   more in `test_v2_plan_rims.py` and `test_v2_found.py`.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

@@ -64,6 +64,16 @@ class FoundTests(unittest.TestCase):
         self.passes(barrel, tube)
 
 
+    def test_a_last_way_the_judge_holds(self) -> None:
+        # Bottom edges a tube, flush with them, buries but for 0.065 mm: OpenCascade makes no fillet there, and what the
+        # ways whose proof fails make isn't the spec's. The gap is told, not a part held as if a kernel had misread it.
+        block = item("b", "block", length=3.5, width=5.333, height=5.333)
+        tube = item("t", "tube", outer_diameter=6.97, inner_diameter=2.17, length=9.77, at=(-1.8, 0.0, 0.0))
+        outcome, why = ending([block, tube, item("f", "fillet", radius=0.7, edges=("b", "bottom"))])
+        self.assertEqual(outcome, "refused")
+        self.assertIn("f: OpenCascade refused every way to make it that is surely the definition's", why)
+
+
 class TurnedCutTests(unittest.TestCase):
     def cut(self, turn: float) -> list[str]:
         """A square cut 7 x 7 right through a block, its corners 0.5 mm clear of the bevel on the far face's edges, or

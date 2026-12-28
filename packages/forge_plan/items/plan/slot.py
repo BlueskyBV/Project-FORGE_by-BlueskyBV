@@ -38,6 +38,7 @@ from forge_plan.items.plan._tools import (
     _footprint_box,
     _id,
     curved_cut,
+    turned_on,
 )
 from forge_plan.write import (
     DATUMS,
@@ -235,14 +236,15 @@ def _ball_slot(chain: Chain, item: Item, copy: Instance, face: BallFace | ConeFa
 class Slot(CutPlan):
     key = "slot"
 
-    def square_mouth(self, ctx: Context, item: Item, copy: Instance) -> tuple[float, float, float] | None:
+    def sharp_mouth(self, ctx: Context, item: Item, copy: Instance) -> tuple[Shape, float] | None:
         face = ctx.face(copy)
         if _choice(item, "ends") == "round" or not isinstance(face, FlatFace):
             return None
         depth = cut_depth(item, copy, ctx.layout)
         halves = (_mm(item, "length") / 2, _mm(item, "width") / 2)
-        first, second = halves if _runs(item, "along", face.axes) == face.axes[0] else halves[::-1]
-        return first, second, depth if depth is not None else math.inf
+        mouth = turned_on(ctx.layout, item, face) or Shape.rect(
+            (0.0, 0.0), halves if _runs(item, "along", face.axes) == face.axes[0] else halves[::-1])  # fmt: skip
+        return mouth, depth if depth is not None else math.inf
 
     flat_round = True
 

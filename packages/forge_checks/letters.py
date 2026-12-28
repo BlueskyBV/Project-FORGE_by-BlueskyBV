@@ -460,6 +460,12 @@ class Ink:
             0.25 * q[:, 0:2] + 0.5 * q[:, 2:4] + 0.25 * q[:, 4:6],
         )
 
+    def outline(self) -> tuple[Array, Array]:
+        """What the compiled judge is handed (:mod:`.compiled`): the pieces, each running one way along y, their three
+        points (n, 6); and the edge's stretches, their three points, the letters' side and their boxes (n, 11)."""
+        p0, p1, p2, side, hull, _ = self._edges
+        return np.concatenate(self._parts, axis=1), np.concatenate([p0, p1, p2, side[:, None], hull], axis=1)
+
     @cached_property
     def _grid(self) -> _Grid:
         """The edge's grid (:class:`_Grid`): over its stretches' boxes, its cells about as many as the stretches."""

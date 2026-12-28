@@ -2195,11 +2195,19 @@ def _on_hosts(item: Item, on: On, layout: _Layout) -> tuple[Copy, ...]:
                 moved = _with_depth(moved, _next_moved(item, upright, copy.point, motion, layout))
             elif isinstance(end_of(item), ThroughNext) and _entry(item.kind).taken and item.id not in layout.diameters:
                 # A keyway or a pocket round the side of what stands on one (revision 28, step 4): so, its side's axis
-                # moved too.
-                assert isinstance(upright, RoundSide)
-                moved = _with_depth(moved, _next_floored(item, _round_mouth(item, layout, upright.axis),
-                                                         motion.vector(upright.frame.n), moved.point, moved.direction,
-                                                         layout))  # fmt: skip
+                # moved too; on a turned ball or cone, its outline as it is moved there (a fuzz's pocket on a turned ball
+                # stopped the judge here: step 4's seventy-ninth part).
+                if isinstance(upright, RoundSide):
+                    depth = _next_floored(item, _round_mouth(item, layout, upright.axis), motion.vector(upright.frame.n),
+                                          moved.point, moved.direction, layout)  # fmt: skip
+                else:
+                    assert moved.axes is not None and moved.frame is not None and not isinstance(upright, FlatFace)
+                    pole = direction_of(upright.frame.n)
+                    assert pole is not None
+                    mouth = _footprint(curved_named(item, moved.axes, pole[1]), layout.diameters, moved.axes)
+                    first_way, second_way = (moved.frame.vector(unit("+" + axis)) for axis in moved.axes)
+                    depth = _next_outlined(item, mouth, first_way, second_way, moved.point, moved.direction, layout)
+                moved = _with_depth(moved, depth)
             elif isinstance(end_of(item), ThroughNext) and _entry(item.kind).taken:
                 # Round the side of what stands on one: from where it is moved to, round its mouth.
                 moved = _with_depth(moved, _next_round(item, moved.point, moved.direction,

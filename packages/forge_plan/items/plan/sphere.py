@@ -458,9 +458,13 @@ class Sphere(BodyPlan):
             return [[(r, 0.0), (r + size, 0.0), t2]]
         if _choice(item, "portion") != "upper_half":
             return None
-        out = 1.0 + size / r
-        rings = [[(r - size, 0.0), (r - size, -size), (r + size, -size), (r + size, t2[1] + size),
-                  (t2[0] * out, t2[1] * out), t2]]  # fmt: skip
+        # Out round the ball no further up than the line from its centre through the bevel's end: what stands on it clear
+        # of the band goes out along such lines, above it (a fuzz's boss at 30 degrees on a dome, its side cut by the
+        # ring where that went up past its end: V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-ninth part).
+        air = min(size, 0.5)
+        out, corner = 1.0 + air / r, (r + air) / fs.cos(a / 2.0)
+        rings = [[(r - size, 0.0), (r - size, -air), (r + air, -air), (r + air, 0.0),
+                  (corner * fs.cos(a / 2.0), corner * fs.sin(a / 2.0)), (t2[0] * out, t2[1] * out), t2]]  # fmt: skip
         shell = ctx.layout.shells.get(item.id) if hollowed else None
         if shell is not None:
             opened = shell.get("open")
@@ -476,6 +480,8 @@ class Sphere(BodyPlan):
         if clear and any(not ring_clear(ctx, item, copy, ring, standing=False) for ring in rings):
             return None
         return rings
+
+    any_pole = True
 
     def poles_on(self, ctx: Context, item: Item) -> dict[tuple[str, int], Vec]:
         """Each copy with one round thing alone on its surface (a hole, a boss, a round pocket: square to it there, so

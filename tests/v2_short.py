@@ -18,7 +18,7 @@ THROUGH: dict[str, Any] = {"through": True, "from": SO}
 THROUGH_ALL: dict[str, Any] = {"through_all": True, "from": SO}
 THROUGH_NEXT: dict[str, Any] = {"through_next": True, "from": SO}
 #: Fields that choose one of a few words.
-_CHOSEN = frozenset({"shape", "along", "ends", "end", "thickness_along", "axis", "portion", "mode", "hand"})
+_CHOSEN = frozenset({"shape", "along", "ends", "end", "thickness_along", "axis", "portion", "mode", "hand", "tilt_towards"})
 #: Fields whose numbers are angles.
 _ANGLES = frozenset({"angle", "latitude", "tilt", "turn"})
 
@@ -73,7 +73,7 @@ def item(name: str, kind: str, **fields: Any) -> dict[str, Any]:
         elif field in ("designation", "text"):
             out[field] = {"text": x, "from": SO}
         elif field == "turns":
-            out["orientation"] = {"turns": [{"about": a, "angle": value(d, "deg")} for a, d in x]}
+            out["orientation"] = {"turns": [{"about": {"choose": a, "from": SO}, "angle": value(d, "deg")} for a, d in x]}
         elif field in _CHOSEN and isinstance(x, str):
             out[field] = {"choose": x, "from": SO}
         elif isinstance(x, (int, float)) and not isinstance(x, bool):
@@ -117,6 +117,7 @@ def ways(items: list[dict[str, Any]], key: str) -> dict[str, bool]:
     from forge_occ.errors import OccError
     from forge_occ.view import BrepView
     from forge_plan import plan
+    from forge_plan.errors import PlanError
 
     spec = confirmed(items)
     made, judge = plan(spec), Judge.of(spec.spec)
@@ -124,7 +125,7 @@ def ways(items: list[dict[str, Any]], key: str) -> dict[str, bool]:
     for n, way in enumerate(made.planned(key).constructions):
         try:
             built = OccBackend().build(made.document({key: n}), "part")
-        except OccError:
+        except (OccError, PlanError):  # refused, or not offered here
             continue
         out[way.name] = judge.view(ViewProxy(BrepView(built.shape)), "B-rep", 1).passed
     return out

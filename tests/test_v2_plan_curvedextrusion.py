@@ -153,7 +153,8 @@ class Placed(unittest.TestCase):
         # solver's rho the farthest its outline's box reaches from its point (3.5 ahead, 2.5 aside), the judge's its
         # outline's own farthest point (its corners 3 behind, 2.5 aside); on the cone its own alone; round the rod the
         # rod's 30 too.
-        from forge_checks.place import Solid, place
+        from forge_checks.place import Over, Solid, material_at, place
+        from forge_spec.geometry import material_at as solved_at
         from forge_spec.placement import solve
 
         cot = 1.0 / math.tan(math.radians(50.0))
@@ -164,8 +165,14 @@ class Placed(unittest.TestCase):
         ):  # fmt: skip
             with self.subTest(host["kind"]):
                 spec = _report([host, _pushed(on, angle)]).spec
-                self.assertAlmostEqual(solve(spec).faces[("r", 0)]["+end"].depth_below, solved, places=9)
-                material = place(spec).faces[("r", 0)]["+end"].material
+                far, material = solve(spec).faces[("r", 0)]["+end"], place(spec).faces[("r", 0)]["+end"].material
+                if host is ROD:  # as much as the rod has there: least by its outline's edges, all of it over the axis
+                    assert isinstance(material, Over)
+                    self.assertEqual((far.depth_below, material.own), (5.0, Solid(5.0)))
+                    self.assertAlmostEqual(solved_at(far, -0.25, 0.0, 0.0), solved, places=9)
+                    self.assertAlmostEqual(material_at(material, (0.0, 30.0)), judged, places=9)
+                    continue
+                self.assertAlmostEqual(far.depth_below, solved, places=9)
                 assert isinstance(material, Solid)
                 self.assertAlmostEqual(material.depth, judged, places=9)
 

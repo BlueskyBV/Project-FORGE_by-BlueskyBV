@@ -152,9 +152,17 @@ class BuiltAndJudged(unittest.TestCase):
         for name, (make, _) in CASES.items():
             with self.subTest(name):
                 spec, planned = _planned(make)
+                # By the loop, and, where that needs no cleared seam now (a union that warned is made again of its
+                # solids remade), with one all the same.
                 built, accounting, failed = judged_plan(spec.spec, planned)
                 self.assertIsNone(built.gap, built.refusals)
-                self.assertTrue(any(v.endswith(" cleared") for v in built.made_by.values()), built.made_by)
+                self.assertIs(accounting.verdict, Verdict.PASS, accounting.misses[:3])
+                self.assertEqual(failed, [])
+                if any(v.endswith(" cleared") for v in built.made_by.values()):
+                    continue
+                item, cleared = next((p.key, n) for p in planned.items for n, c in enumerate(p.constructions)
+                                     if c.name.endswith(" cleared"))  # fmt: skip
+                _, accounting, failed = judged_plan(spec.spec, planned, {item: cleared})
                 self.assertIs(accounting.verdict, Verdict.PASS, accounting.misses[:3])
                 self.assertEqual(failed, [])
 

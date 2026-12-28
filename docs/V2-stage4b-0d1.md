@@ -1,0 +1,88 @@
+# Forge V2, stage 4b.0d1: the judge on a compiled core
+
+Status (28 December 2026): **step 1 built** (today's judge's hot paths ported
+to Rust, the same numbers), begun early, inside 4b.0c, because the broad
+fuzz that closes 4b.0c waits on the judge's own arithmetic and on little
+else. Steps 2 to 6 are not begun. Companion to
+[V2-stage4b.md](V2-stage4b.md), 2.1 (4b.0d) and 2.2 items 4, 5, 9 and 24; the
+decisions are [ADR-0024](adr/0024-compiled-trust-core.md) and
+[ADR-0037](adr/0037-the-same-numbers-on-every-machine.md).
+
+---
+
+## 1. What d1 does, and in what order
+
+1. **Today's judge ported**, proven to give identical answers on every test
+   and on stage 4's seeds, the Python kept as its specification and held to
+   the compiled code in CI from then on.
+2. **The built side's queries**: nearest points on OpenCascade's analytic
+   faces (`forge_occ.uvclass`, `view._feet`), the mesh judge's
+   (`forge_checks.mesh`, `convex`), face accounting's matching.
+3. **The speed gate** measured (ADR-0027), before 4b.1's counted runs.
+4. **The certified interval type** and robust predicates (ADR-0024), and
+   the new solids written in the core, each with its Python twin.
+5. **Certified face-face intersections**, with convex, concave and tangent
+   edge classes (item 9): 3b's torus, a leaning hole's rim, a leaning item's
+   joint, and the rows V2-gaps.md gives d1.
+6. **The reader** of STEP files (items 5 and 24), and the continuity check.
+
+## 2. Step 1: where, and why there
+
+ADR-0024 plans a crate of its own, `forge_core`, with PyO3. ADR-0037 then
+shipped a library with a C interface for kernels over arrays of floats, kept
+PyO3's crate "for what needs Python objects", and gave the library what this
+step needs already: every platform's build committed with the project, no
+install step on the laptop, one file for every Python, its source digest and
+self-test read at load, and NumPy computing the same bits wherever it can't be
+used. The judge's hot paths are kernels over arrays of floats. So they are a
+second module of it (`native/forge_numeric_native/src/solids.rs`), with no
+crate added: nothing new to vendor, audit or trust. The threads are the
+standard library's (`std::thread::scope`), not rayon's. `forge_core` keeps its
+place for steps 4 to 6 if they need Python objects; whether they do is
+decided there.
+
+## 3. What is compiled
+
+`forge_checks.compiled` writes a part's steps once into two flat arrays (each
+solid's kind and sizes, each union's, intersection's and difference's parts,
+their boxes, the tree over them), and the library reads them into its own.
+Then, for many points at once:
+
+| Asked | The Python it stands for |
+|---|---|
+| Which side of the part each point is on, and how it is told | `oracle._replay`, `csg`'s bounds and sides, the first-order models at a surface |
+| At most how far the part's surface is from each point | `oracle._fold` |
+| Where lines and circles cross each step's surface | `oracle._places`, `_around` (the circle's polynomial roots by Aberth's iteration, as `forge_numeric.roots`) |
+| Points on the steps' surfaces, and whether another surface comes near a cell | `shapes`' patches, `oracle._near_other`, `_settle_cells` |
+| The coverage radius at each point | `view.Resolution.at` |
+
+A point the compiled code can't settle (one on a surface whose first-order
+models must say more than it does) is handed back, and the Python settles it.
+A solid it has no form for hands the whole part back.
+
+**The same numbers.** Every operation is the Python's, in its order, on
+ADR-0037's elementary functions; Rust fuses and reorders none. So the answers
+are equal, not near (but for the sign of a nought, which nothing reads):
+`tests/test_v2_checks_compiled.py` holds them to each other on every solid the
+judge has, on random points, on points on every surface, a millionth of a
+millimetre off it and a third of a nanometre inside it, on lines along the
+axes and any way, on circles, and on a whole coverage; and `native.yml` runs
+it on every platform the library is built for. 101 of the fuzz's kept drafts
+were held so too, whole.
+
+**Threads.** One question can be shared among threads; each point's answer is
+its own, so it is the same however they are shared. `forge build` takes every
+core for one part's judging; counted runs, a worker a core already, take one.
+
+## 4. What it gives
+
+Measured on the build machine (2 cores, one thread), 28 December 2026:
+
+| Part | Before | After |
+|---|---|---|
+| The oracle's coverage, 40 drafts drawn from the kept fuzz | 9 to 10 times | 1 |
+| A hollow box, every edge rounded 2 mm (seed 2501): its judge made and its B-rep judged | 2.5 min | 20 to 30 s |
+| Letters and a thread (seed 1227): its judge made | 67 s | 9 s |
+
+What is left of a part's time is OpenCascade's own building, the mesh judge
+and the nearest points on its faces: steps 2 and 3.

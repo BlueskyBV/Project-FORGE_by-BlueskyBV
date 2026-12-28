@@ -94,7 +94,11 @@ class Boolean:
 #: copied whole); and (:data:`TRIMMED`) each solid joined to the first trimmed to what of it is outside that, each taken
 #: from it to what is within it.
 TRIMMED = -1
-REMADE = (0, 2, 3, TRIMMED)
+#: Of copies OpenCascade may change as it goes (its ``NonDestructive`` off): it then moves the corners and edges it finds
+#: nearly on each other onto each other in the solids themselves, and may do right what it does wrong on solids kept as
+#: they are (a keyway's rim's flare, tangent to the rod all along its feet, taken from it).
+FREELY = -2
+REMADE = (0, FREELY, 2, 3, TRIMMED)
 
 
 def boolean(
@@ -113,7 +117,8 @@ def boolean(
     building, which takes only the warnings shown to leave a result right.
 
     One OpenCascade warns of, or can't do, is tried again on the same solids
-    remade (:data:`REMADE`): copied afresh, then with each face that closes
+    remade (:data:`REMADE`): copied afresh, the copies then free to be changed
+    (:data:`FREELY`), then with each face that closes
     on itself (a rod's side, a ball's face, round its seam) in two, then in
     three; the first it does without a warning is taken, its faces' history
     from the solids given. A fuzz's union of a tube and a block right round
@@ -147,11 +152,11 @@ def _on_remade(kind: str, arguments: Sequence[Any], tools: Sequence[Any], also_a
         remade = [_as_it_is(arguments[0]), *(_trimmed(how, tool, arguments[0], also_allowed) for tool in tools)]
         remade = [made for made in remade if solids(made.shape)]
     else:
-        remade = [_remade(shape, parts) for shape in (*arguments, *tools)]
+        remade = [_remade(shape, max(parts, 0)) for shape in (*arguments, *tools)]
     if parts > 0 and all(made.whole for made in remade):
         raise BooleanFlagError("no face of the solids closes on itself: none to part")
     shapes = [made.shape for made in remade]
-    done = _boolean(kind, shapes[: len(arguments)], shapes[len(arguments):], also_allowed)
+    done = _boolean(kind, shapes[: len(arguments)], shapes[len(arguments):], also_allowed, freely=parts == FREELY)
     return Boolean(done.shape, History(_Remade(remade, done.history)), done.warnings)
 
 
@@ -237,14 +242,15 @@ class _Remade:
         return [made for piece in self._pieces(shape) for made in self._history.generated(piece)]
 
 
-def _boolean(kind: str, arguments: Sequence[Any], tools: Sequence[Any], also_allowed: frozenset[str]) -> Boolean:
-    """One try of a boolean."""
+def _boolean(kind: str, arguments: Sequence[Any], tools: Sequence[Any], also_allowed: frozenset[str],
+             freely: bool = False) -> Boolean:  # fmt: skip
+    """One try of a boolean; ``freely``, of solids it may change (:data:`FREELY`: copies of the caller's)."""
     with boundary(f"a {kind}"):
         filler = BOPAlgo_PaveFiller()
         filler.SetArguments(shape_list([*arguments, *tools]))
         filler.SetRunParallel(False)
         filler.SetFuzzyValue(FUZZY)
-        filler.SetNonDestructive(True)
+        filler.SetNonDestructive(not freely)
         filler.Perform()
         if filler.HasErrors():
             raise BooleanFlagError(
@@ -258,7 +264,7 @@ def _boolean(kind: str, arguments: Sequence[Any], tools: Sequence[Any], also_all
             op.AddTool(shape)
         op.SetOperation(_OPERATIONS[kind])
         op.SetRunParallel(False)
-        op.SetNonDestructive(True)
+        op.SetNonDestructive(not freely)
         op.PerformWithFiller(filler)
         if op.HasErrors():
             raise BooleanFlagError(

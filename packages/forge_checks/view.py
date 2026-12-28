@@ -38,6 +38,7 @@ from forge_numeric import vector as fv
 from forge_units import Interval
 from numpy.typing import NDArray
 
+from . import compiled
 from .predicates import LARGEST
 
 __all__ = [
@@ -388,6 +389,9 @@ class Resolution:
         near = np.broadcast_to(np.asarray(reach, dtype=np.float64), (len(points),))[
             :, None
         ]
+        told = compiled.radii(points, near[:, 0], self._boxes, self.radius)
+        if told is not None:
+            return told
         lo, hi, radii = self._boxes
         # Only the boxes that come near the points at all are asked about each point.
         finite = np.isfinite(points).all(axis=1)

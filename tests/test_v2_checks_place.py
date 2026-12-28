@@ -438,10 +438,12 @@ class RoundSides(unittest.TestCase):
         self.assertEqual((across.centre, across.axes, across.half, across.material),
                          ((12.5, 3.0, 20.0), ("x", "z"), (2.5, 2.0), Solid(6.0)))  # fmt: skip
         top = flat(p, "p", "+x")
-        self.assertEqual(
-            (top.centre, top.axes, top.half, top.material),
-            ((15.0, 0.0, 20.0), ("y", "z"), (3.0, 2.0), Solid(25.0)),
-        )
+        self.assertEqual((top.centre, top.axes, top.half), ((15.0, 0.0, 20.0), ("y", "z"), (3.0, 2.0)))
+        # Its own 5, and the rod's under it along each line: 20 through its axis, less off it.
+        assert isinstance(top.material, Over)
+        self.assertEqual(top.material.own, Solid(5.0))
+        self.assertEqual(material_at(top.material, (0.0, 20.0)), 25.0)
+        self.assertAlmostEqual(material_at(top.material, (3.0, 20.0)), 15.0 + math.sqrt(91.0))
 
     def test_a_boss_in_a_bore_stands_towards_the_axis(self) -> None:
         tube = item(
@@ -461,10 +463,11 @@ class RoundSides(unittest.TestCase):
             ((0.0, 20.0, 10.0), (0.0, 0.0, -1.0), 0.0),
         )
         top = flat(p, "b", "+end")
-        self.assertEqual(
-            (top.centre, top.normal, top.axes, top.material),
-            ((0.0, 20.0, 7.0), "-z", ("x", "y"), Solid(8.0)),
-        )
+        self.assertEqual((top.centre, top.normal, top.axes), ((0.0, 20.0, 7.0), "-z", ("x", "y")))
+        # Its own 3, and the wall's under it along each line: 5 through the axis, less off it (out to the outside).
+        assert isinstance(top.material, Over)
+        self.assertEqual((top.material.own, material_at(top.material, (0.0, 20.0))), (Solid(3.0), 8.0))
+        self.assertAlmostEqual(material_at(top.material, (2.0, 20.0)), 3.0 + math.sqrt(225.0 - 4.0) - 10.0)
 
     def test_a_circle_of_copies_round_a_side(self) -> None:
         p = placed(

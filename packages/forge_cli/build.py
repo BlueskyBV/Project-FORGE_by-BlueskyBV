@@ -325,6 +325,10 @@ def _build(run: _Run) -> str:
             run.cant = cramped
             run.held.clear()
             return _finish(run, "CAN'T")
+        if built.unproven is not None:  # not misread: made as a last way, which its judge was to say is the spec's
+            run.gap = {"item": built.unproven.item, "why": built.unproven.reason}
+            run.held.clear()
+            return _finish(run, "UNABLE")
     assert built.result is not None
     if planned.turns:  # the whole part turned (schema 1.12): the two kernels held together on it as drafted
         _agreement(run, planned.upright().document(built.choice), None)
@@ -820,8 +824,11 @@ def _formats(text: str) -> tuple[str, ...]:
 
 
 def command_build(args: argparse.Namespace) -> int:
+    from forge_checks import compiled
+
     from .seal import Sealer, SealError
 
+    compiled.threads(os.process_cpu_count() or 1)  # one part's judging, alone: every core (the same answers)
     try:
         sealer = Sealer.of_install(create=False)
     except SealError as error:
