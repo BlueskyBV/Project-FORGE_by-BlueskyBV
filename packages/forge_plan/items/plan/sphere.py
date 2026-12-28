@@ -425,8 +425,8 @@ class Sphere(BodyPlan):
         centre = scale(add(copy.lo, copy.hi), 0.5)
         turn = ((ball_motion(ctx, item.id, k, centre, r, u if copy.host is not None else None) if mine else None)
                 if pole is None else _poles_out(centre, pole))  # fmt: skip
-        if turn is None and copy.host is not None and (chain.clearing == item.id
-                                                       or (u[2] < 1.0 - 1e-12 and _bevelled(ctx, item))):  # fmt: skip
+        if turn is None and (chain.clearing == item.id
+                             or (copy.host is not None and u[2] < 1.0 - 1e-12 and _bevelled(ctx, item))):  # fmt: skip
             turn = _poles_out(centre, u)
         if turn is not None:
             chain.seams[(item.id, k)] = turn
@@ -538,11 +538,11 @@ class Sphere(BodyPlan):
         return False
 
     def clears(self, ctx: Context, item: Item) -> bool:
-        """A ball standing on a face, or a dome, its way out not +z (OpenCascade makes a ball about z): made with its
-        poles along it last (5.8)."""
-        dome = _choice(item, "portion") == "upper_half"
-        return any((dome or copy.host is not None) and copy.frame is None and copy.normal[2] < 1.0 - 1e-12
-                   for copy in ctx.layout.instances.get(item.id, []))  # fmt: skip
+        """A ball or a dome, where it isn't moved with what it stands on: made with its poles along its way out, its
+        seam an eighth round, last (5.8). OpenCascade makes a ball about z, its seam towards x: a fuzz's slot down
+        through a dome, its wall's circle over the dome highest right on the seam, no way to make it built
+        (V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth part)."""
+        return any(copy.frame is None for copy in ctx.layout.instances.get(item.id, []))
 
     def other_construction(
         self, ctx: Context, item: Item

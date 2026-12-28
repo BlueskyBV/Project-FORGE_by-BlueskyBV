@@ -190,6 +190,12 @@ def ball_motion(ctx: Any, ball: str, index: int, centre: Vec, radius: float, up:
                          Frame(centre, seam, _cross(pole, seam), pole))  # fmt: skip
 
 
+def eighth_turn(base: Vec, axis: Vec) -> Rigid:
+    """An eighth of a turn about the line along ``axis`` through ``base``: a round body's seam elsewhere."""
+    s, c = fs.sincos(math.pi / 4.0)
+    return Rigid.turn_about(base, axis, c, s)
+
+
 def cone_motion(ctx: Any, cone: str, index: int, base: Vec, axis: Vec, radius: float,
                 faces: Sequence[str] = ("side",)) -> Rigid | None:  # fmt: skip
     """The turn about a cone's axis it is made with (see the module): None where what is on its side keeps

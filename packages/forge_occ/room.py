@@ -54,7 +54,7 @@ from .errors import OccError
 from .occt import edges, plane_of, vertices
 from .refs import resolve_reference
 
-__all__ = ["NoRoom", "no_room"]
+__all__ = ["NoEdge", "NoRoom", "no_room"]
 
 Array = NDArray[np.float64]
 
@@ -91,13 +91,27 @@ class NoRoom:
                 f"{what} {self.near:.3g} mm from the edge it {does}s{fits}")  # fmt: skip
 
 
-def no_room(planned: Any, built: Any, *, backend: Any = None) -> NoRoom | None:
+@dataclass(frozen=True)
+class NoEdge:
+    """A rounding none of whose edges is on the part it is made on: the item, and what it rounds."""
+
+    item: str
+    bevel: bool
+
+    def message(self) -> str:
+        """The CAN'T, in the person's terms."""
+        return (f"{self.item} has no edge to {'bevel' if self.bevel else 'round'}: none of the edges it names is left on "
+                "the part, each within another body or cut away")  # fmt: skip
+
+
+def no_room(planned: Any, built: Any, judge: Any = None, *, backend: Any = None) -> NoRoom | NoEdge | None:
     """Why a refused rounding has no room (see the module), its tightest place: ``planned`` the plan, ``built`` what
     building it came to (a :class:`~forge_occ.planned.PlannedBuild` with a gap); None where every way it was refused
     isn't a rounding's, or it has room everywhere, or that can't be told.
 
     One with no gap, built but held by its judge: the first of its
-    roundings with no room, where one has none: made anyway, what it made
+    roundings with no room, where one has none (or no edge to round, where
+    ``judge``, the spec's, is sure of none): made anyway, what it made
     isn't the definitions' (a fuzz's rod's end bevelled up to a ball's
     joint, rounded there before it: V2-stage4b-0c.md 3.5, revision 28, step
     4's seventy-eighth part)."""
@@ -126,12 +140,20 @@ def no_room(planned: Any, built: Any, *, backend: Any = None) -> NoRoom | None:
         part = products[step.inputs[0]]
         try:
             chosen = resolve_reference(part, step.references["edges"], tangent=True).edges
-        except OccError:
+        except OccError as error:
+            sure = judge is not None and any(r.item == items[step.id] for r in judge.part.rounded)
+            if refused is not None and judge is not None and not sure and _none_found(error):
+                return NoEdge(items[step.id], bevel)
             continue
         found = _tightest(part, chosen, size, bevel, items[step.id], items)
         if found is not None:
             return found
     return None
+
+
+def _none_found(error: OccError) -> bool:
+    """Whether a reference found none of what it names (not too many, or another)."""
+    return "found 0 edges" in str(error.message)
 
 
 def _size(step: Any, name: str) -> float | None:
@@ -152,9 +174,10 @@ class _Taken:
     into: Array
     closed: bool
 
-    def from_(self, points: Array) -> tuple[Array, Array, NDArray[np.bool_]]:
-        """How far each point is from the line, the reach where it is nearest, and whether that is on it (not past an
-        end of it)."""
+    def from_(self, points: Array, on_at: tuple[bool, bool] = (False, False)) -> tuple[Array, Array, NDArray[np.bool_]]:
+        """How far each point is from the line, the reach where it is nearest, and whether that is on it: not past an
+        end of it, but where the round goes on from that end round a corner (``on_at``: its start, its end), as far
+        round it."""
         a, b = self.line[:-1], self.line[1:]
         ab = b - a
         long = np.maximum(fv.dot(ab, ab), 1e-300)
@@ -166,7 +189,7 @@ class _Taken:
             i = int(np.argmin(square))
             far.append(math.sqrt(float(square[i])))
             reach.append(float(self.reach[i] + t[i] * (self.reach[i + 1] - self.reach[i])))
-            past = (i == 0 and t[i] <= 0.0) or (i == len(t) - 1 and t[i] >= 1.0)
+            past = (i == 0 and t[i] <= 0.0 and not on_at[0]) or (i == len(t) - 1 and t[i] >= 1.0 and not on_at[1])
             on.append(self.closed or not past)
         return np.array(far), np.array(reach), np.array(on, dtype=bool)
 
@@ -189,6 +212,10 @@ def _tightest(part: Any, chosen: Sequence[Any], size: float, bevel: bool, item: 
 
     for t in taken:
         mine = [o for o in taken if o.face.IsSame(t.face)]
+        ends = vertices(t.edge)
+        corner = tuple(any(_at(v, p) and any(v.IsSame(w) for o in mine if not o.edge.IsSame(t.edge)
+                                             for w in vertices(o.edge)) for v in ends)
+                       for p in (t.line[0], t.line[-1]))  # fmt: skip
         for other in edges(t.face):
             if BRep_Tool.Degenerated_s(TopoDS.Edge(other)) or other.IsSame(t.edge):
                 continue
@@ -196,9 +223,11 @@ def _tightest(part: Any, chosen: Sequence[Any], size: float, bevel: bool, item: 
             if t.meets(other) and (too is not None or not _another(part, other, t, beside, items)):
                 continue  # a corner of the face: the rounds, or the round and the face beside, meet there
             points = _points(other)
-            far, reach, on = t.from_(points)
-            theirs = np.zeros(len(far)) if too is None else too.reach[
-                np.arange(len(far)) * (len(too.reach) - 1) // (len(far) - 1)]  # fmt: skip
+            near, _, _ = t.from_(points, (corner[0], corner[1]))
+            i = int(np.argmin(near))  # looked at closer where it comes nearest: its places are far apart on a long edge
+            points = np.concatenate([points, _points(other, max(i - 1, 0), min(i + 1, len(points) - 1))])
+            far, reach, on = t.from_(points, (corner[0], corner[1]))
+            theirs = np.zeros(len(far)) if too is None else _along(too, points)
             if t.meets(other):  # what cuts the edge itself: where they part from each other
                 on &= far > 0.25 * reach
             short = np.where(on, (far - _LEFT) / np.maximum(reach + theirs, 1e-300), math.inf)
@@ -215,6 +244,15 @@ def _tightest(part: Any, chosen: Sequence[Any], size: float, bevel: bool, item: 
                 across = float(back[i] + reach[i])
                 say(t, None, across, float(reach[i]), size * (across / 2 - _LEFT) / float(reach[i]))
     return min(found, key=lambda n: n.fits if n.fits is not None else math.inf) if found else None
+
+
+def _along(taken: _Taken, points: Array) -> Array:
+    """The reach of an edge rounded at places of it."""
+    return np.array([taken.reach[int(np.argmin(fv.dot(taken.line - p, taken.line - p)))] for p in points])
+
+
+def _at(vertex: Any, p: Array) -> bool:
+    return bool(BRep_Tool.Pnt_s(TopoDS.Vertex(vertex)).Distance(gp_Pnt(*(float(c) for c in p))) < 1e-6)
 
 
 def _another(part: Any, other: Any, t: _Taken, beside: Any, items: Mapping[str, str]) -> bool:
@@ -295,9 +333,11 @@ def _faces_of(edge: Any, beside: Any) -> list[Any]:
     return [] if k < 1 else list(beside.FindFromIndex(k))
 
 
-def _points(edge: Any) -> Array:
+def _points(edge: Any, first: int = 0, last: int = _ASKED - 1) -> Array:
+    """Places along an edge, :data:`_ASKED` of them, all along it, or from its ``first`` of those to its ``last``."""
     curve = BRepAdaptor_Curve(TopoDS.Edge(edge))
-    t0, t1 = curve.FirstParameter(), curve.LastParameter()
+    whole = curve.FirstParameter(), curve.LastParameter()
+    t0, t1 = (whole[0] + (whole[1] - whole[0]) * k / (_ASKED - 1) for k in (first, last))
     found = [curve.Value(t0 + (t1 - t0) * i / (_ASKED - 1)) for i in range(_ASKED)]
     return np.array([[p.X(), p.Y(), p.Z()] for p in found])
 

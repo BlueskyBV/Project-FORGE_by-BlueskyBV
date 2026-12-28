@@ -346,13 +346,15 @@ def _apart(run: _Run, planned: Any, built: Any) -> str | None:
 
 
 def _no_room(run: _Run, planned: Any, built: Any) -> str | None:
-    """Why a refused rounding or bevel has no room on the part it is made on (:mod:`forge_occ.room`); None otherwise,
-    and where that can't be told (said): the gap then stands."""
+    """Why a refused rounding or bevel has no room on the part it is made on (:mod:`forge_occ.room`), or a refused cut
+    nothing to take (:mod:`forge_occ.spent`); None otherwise, and where that can't be told (said): the gap then
+    stands."""
     from forge_occ.room import no_room
+    from forge_occ.spent import nothing_to_cut
 
     started = time.perf_counter()
     try:
-        found = no_room(planned, built)
+        found = no_room(planned, built, run.judge) or nothing_to_cut(planned, built)
     except Exception as error:  # telling it is past the gap: the gap stands, and why it wasn't told is said
         run.say(f"Room?    : couldn't tell whether it has room ({type(error).__name__}: {error})")
         return None

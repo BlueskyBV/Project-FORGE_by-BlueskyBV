@@ -12,7 +12,8 @@ held is Forge's promise itself (docs/V2-plan.md, 1.1): every draft either
 - is **said**: a fault, a question, a CAN'T or an UNABLE, before it is
   built (its judge's CAN'T among them; and, once a build is refused, a part's
   that comes apart, :mod:`forge_occ.apart`, and a rounding's that has no room,
-  :mod:`forge_occ.room`); or
+  :mod:`forge_occ.room`, and a cut's that has nothing left to take,
+  :mod:`forge_occ.spent`); or
 - is **passed**: built, and held by nothing of its spec's own judge
   (:class:`forge_checks.judge.Judge`).
 
@@ -807,6 +808,7 @@ def ends(items: Sequence[dict[str, Any]], *, files: bool = False, judged: bool =
     from forge_occ.planned import build_plan
     from forge_occ.resolve import resolve_draft
     from forge_occ.room import no_room
+    from forge_occ.spent import nothing_to_cut
     from forge_occ.view import BrepView
     from forge_plan import plan
     from forge_spec.checks import check_draft
@@ -853,10 +855,10 @@ def ends(items: Sequence[dict[str, Any]], *, files: bool = False, judged: bool =
         if apart is not None:
             out["outcome"], out["said"], out["why"] = "said", ["apart"], [apart.message()]
             return out
-        cramped = no_room(planned, built)
+        why = no_room(planned, built, judge) or nothing_to_cut(planned, built)
         timed("room")
-        if cramped is not None:
-            out["outcome"], out["said"], out["why"] = "said", ["room"], [cramped.message()]
+        if why is not None:
+            out["outcome"], out["said"], out["why"] = "said", ["room"], [why.message()]
             return out
         out["outcome"] = "refused"
         out["why"] = [f"{built.gap.item}: {built.gap.reason}" if built.gap else "no part",
@@ -871,7 +873,7 @@ def ends(items: Sequence[dict[str, Any]], *, files: bool = False, judged: bool =
     if tried:
         out["again"], out["made_by"] = tried, dict(built.made_by)
     timed("again")
-    cramped = None if judgement.passed else no_room(planned, built)
+    cramped = None if judgement.passed else no_room(planned, built, judge)
     if cramped is not None:
         out["outcome"], out["said"], out["why"] = "said", ["room"], [cramped.message()]
         return out

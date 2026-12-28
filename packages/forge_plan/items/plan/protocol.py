@@ -208,14 +208,16 @@ class PlanKind:
 
     def seam_turn(self, ctx: Context, item: Item, copy: Instance) -> Any:
         """The turn about its axis a copy of it is made with, its seam cleared of what is on its faces round it
-        (:attr:`seam_faces`; ``forge_plan.seams.cone_motion``), or None: where nothing there comes near it, for a
-        kind with none, or one moved with what it stands on, or leaning."""
+        (:attr:`seam_faces`; ``forge_plan.seams.cone_motion``); an eighth round where nothing there comes near it (what
+        another item's plane or edge meets it by may: a slot's wall through a dome's own seam); or None: for a kind with
+        none, or one moved with what it stands on, or leaning."""
         if not self.seam_faces or copy.frame is not None or copy.direction is not None:
             return None
-        from forge_plan.seams import cone_motion
+        from forge_plan.seams import cone_motion, eighth_turn
 
-        return cone_motion(ctx, item.id, copy.index, copy.origin, copy.normal, self.seam_radius(item),
-                           self.seam_faces)  # fmt: skip
+        found = cone_motion(ctx, item.id, copy.index, copy.origin, copy.normal, self.seam_radius(item),
+                            self.seam_faces)  # fmt: skip
+        return found if found is not None else eighth_turn(copy.origin, copy.normal)
 
     def seam_radius(self, item: Item) -> float:
         """The least radius of its faces round its axis (:attr:`seam_faces`), which an angle round them is measured

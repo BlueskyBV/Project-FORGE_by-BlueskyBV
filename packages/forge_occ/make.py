@@ -102,9 +102,105 @@ def boolean(
     because it checks the result another way (a test's exact model of a
     generated part, held to that part's own membership): never Forge's own
     building, which takes only the warnings shown to leave a result right.
+
+    One OpenCascade warns of, or can't do, is tried again on the same solids
+    remade (:data:`_REMADE`): copied afresh, then with each face that closes
+    on itself (a rod's side, a ball's face, round its seam) in two, then in
+    three; the first it does without a warning is taken, its faces' history
+    from the solids given. A fuzz's union of a tube and a block right round
+    it, and its slot down through a dome across the dome's seam, were each
+    made so (V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth
+    part).
     """
     if kind not in _OPERATIONS:
         raise OperationError("not a boolean", kind=kind)
+    try:
+        return _boolean(kind, arguments, tools, also_allowed)
+    except BooleanFlagError as error:
+        for parts in _REMADE:
+            remade = [_remade(shape, parts) for shape in (*arguments, *tools)]
+            if parts and all(made.whole for made in remade):
+                break  # no face closes on itself: nothing to part
+            shapes = [made.shape for made in remade]
+            try:
+                done = _boolean(kind, shapes[: len(arguments)], shapes[len(arguments):], also_allowed)
+            except BooleanFlagError:
+                continue
+            return Boolean(done.shape, History(_Remade(remade, done.history)), done.warnings)
+        raise error from None
+
+
+#: The pieces each face that closes on itself is parted in where a boolean is tried again (0: copied whole).
+_REMADE = (0, 2, 3)
+
+
+@dataclass(frozen=True)
+class _Again:
+    """A solid remade for another try of a boolean: its shape, each of its faces' pieces in it (by the face's index in
+    ``index``), and whether none of them was parted."""
+
+    shape: Any
+    index: Any
+    pieces: tuple[tuple[Any, ...], ...]
+    whole: bool
+
+
+def _remade(shape: Any, parts: int) -> _Again:
+    """A solid copied, each face of it that closes on itself split in ``parts`` (0: none)."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
+    from OCP.BRepLib import BRepLib
+    from OCP.ShapeUpgrade import ShapeUpgrade_ShapeDivideClosed
+
+    found = faces(shape)
+    index = IndexedMap()
+    for face in found:
+        index.Add(face)
+    with boundary("remaking a solid for a boolean"):
+        copier = BRepBuilderAPI_Copy(shape, True, False)
+        made = copier.Shape()
+        pieces = [[copier.ModifiedShape(face)] for face in found]
+        whole = True
+        if parts:
+            divider = ShapeUpgrade_ShapeDivideClosed(made)
+            divider.SetNbSplitPoints(parts - 1)
+            if divider.Perform():
+                context = divider.GetContext()
+                made = divider.Result()
+                BRepLib.SameParameter_s(made, 1e-7, True)
+                pieces = [faces(context.Apply(face)) for (face,) in pieces]
+                whole = False
+    return _Again(made, index, tuple(tuple(p) for p in pieces), whole)
+
+
+class _Remade:
+    """What a boolean on remade solids did to the faces of the solids given (``BRepTools_History``'s interface)."""
+
+    def __init__(self, remade: Sequence[_Again], history: History) -> None:
+        self._remade, self._history = remade, history
+
+    def _pieces(self, face: Any) -> list[Any]:
+        for made in self._remade:
+            k = made.index.FindIndex(face)
+            if k >= 1:
+                return list(made.pieces[k - 1])
+        return []
+
+    def _became(self, piece: Any) -> list[Any]:
+        found = self._history.modified(piece)
+        return found if found or self._history.removed(piece) else [piece]
+
+    def Modified(self, face: Any) -> list[Any]:  # noqa: N802 - OpenCascade's interface
+        return [became for piece in self._pieces(face) for became in self._became(piece)]
+
+    def IsRemoved(self, face: Any) -> bool:  # noqa: N802
+        return not self.Modified(face)
+
+    def Generated(self, shape: Any) -> list[Any]:  # noqa: N802
+        return [made for piece in self._pieces(shape) for made in self._history.generated(piece)]
+
+
+def _boolean(kind: str, arguments: Sequence[Any], tools: Sequence[Any], also_allowed: frozenset[str]) -> Boolean:
+    """One try of a boolean."""
     with boundary(f"a {kind}"):
         filler = BOPAlgo_PaveFiller()
         filler.SetArguments(shape_list([*arguments, *tools]))

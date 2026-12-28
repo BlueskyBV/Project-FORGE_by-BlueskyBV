@@ -31,7 +31,7 @@ from typing import Any
 
 from forge_numeric import scalar as fs
 from forge_spec.draft import EdgeSet, Faces, Item
-from forge_spec.geometry import Face, FlatFace
+from forge_spec.geometry import BallFace, Face, FlatFace, SideFace
 from forge_spec.placement import Instance, Layout
 from forge_spec.schema import DIRECTIONS
 
@@ -326,8 +326,21 @@ def _flat_at(box: Box, copy: Instance, face: Face | None, cut: Item | None = Non
             from forge_spec.items.solve import SOLVE
 
             parts = SOLVE[cut.kind].outline(cut, layout, copy.face_axes or ("x", "y"))
+            o, n = copy.origin, copy.normal
+            far = max((fs.hypot(*p.centre) + (p.half[0] if p.disc else fs.hypot(*p.half)) for p in parts), default=math.inf)
+            if isinstance(face, (BallFace, SideFace)) and copy.direction is None and far < face.radius * (1 - 1e-6):
+                # The rim is on the surface, over the cut's outline: no farther across the way in than that reaches,
+                # and no farther along it than the surface falls away there (rises, in a bore). A hole 20 mm across
+                # right through a ball 35 across, 43 degrees down it: its far rim is within a box twice as wide about
+                # its near one (a fuzz's: step 4's seventy-eighth part).
+                sag = face.radius - math.sqrt(face.radius * face.radius - far * far)
+                sag = -sag if isinstance(face, SideFace) and not face.outward else sag
+                spread = [far * math.sqrt(max(1.0 - n[k] * n[k], 0.0)) + 1e-3 for k in range(3)]
+                ends = [(o[k], o[k] - sag * n[k]) for k in range(3)]
+                lo = [max(lo[k], min(ends[k]) - spread[k]) for k in range(3)]
+                hi = [min(hi[k], max(ends[k]) + spread[k]) for k in range(3)]
+                return lo, hi
             reach = 2.0 * max((fs.hypot(*p.centre) + max(p.half) for p in parts), default=math.inf)
-            o = copy.origin
             lo = [max(lo[k], o[k] - reach) for k in range(3)]
             hi = [min(hi[k], o[k] + reach) for k in range(3)]
         return lo, hi
@@ -383,6 +396,8 @@ def _joint(chain: Chain, queries: Queries, target: Item, meets: Item, copies: Ma
             Ref(d.step, "bevel" if d.bevel else "round")
             for d in chain.rounded.get(key, [])
         ]
+        if not flush:  # one made early, on its own tool: its corners among that's sides (5.5)
+            earlier += [ref for d in chain.rounded.get(key, []) for ref in d.refs if ref not in earlier]
         foot_lo, foot_hi = _flat_at(box, at, host_face)
         where = {"within": _within(foot_lo, foot_hi)}
         side_refs = tuple(r for refs in sides for r in refs) + tuple(earlier)

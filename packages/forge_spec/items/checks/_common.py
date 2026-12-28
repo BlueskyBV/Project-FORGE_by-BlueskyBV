@@ -807,7 +807,7 @@ def reached_into(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, size:
             if name.startswith("inner ") and isinstance(face, FlatFace):  # a hollow's face, rounded as the hollow follows
                 inner = name.removeprefix("inner ")
                 band = _hollow_band(target, inner, pairs, size, bevel, layout)
-                bare = face if band is None else _rounded_face(face, inner, pairs, band, bevel)
+                bare = None if band is None else _rounded_face(face, inner, pairs, band, bevel)
                 if band is not None and bare is not None:
                     left, middle = bare
                     for other in spec.items:
@@ -941,6 +941,16 @@ def _over_rounded_side(face: FlatFace, rounded: FlatFace, middle: tuple[float, f
     part)."""
     if face.shape in ("disc", "annulus"):
         return rounded.half[0] < face.half[0] - EPS or rounded.inner_radius > face.inner_radius + EPS
+    if face.shape == "profile" and face.profile is not None and rounded.profile is not None:
+        # An outline's end: its edges rounded all round it, over one of them; its corners alone, over one.
+        (a, b), (c, d) = face.profile.box(), rounded.profile.box()
+        if max(abs(a[k] - c[k]) + abs(b[k] - d[k]) for k in (0, 1)) > EPS:
+            return True
+        over = ([footprint.moved(*at)] if isinstance(footprint, Shape) else
+                [(Shape.disc((q.centre[0] + at[0], q.centre[1] + at[1]), q.half[0]) if q.disc else
+                  Shape.rect((q.centre[0] + at[0], q.centre[1] + at[1]), q.half)) for q in footprint])  # fmt: skip
+        return any(shape.inside(p) for shape in over for p in corners(face.profile)
+                   if rounded.profile.distance((p[0] - middle[0], p[1] - middle[1])) > EPS)  # fmt: skip
     if face.shape != "rect":
         return False
     shapes = ([footprint.moved(*at)] if isinstance(footprint, Shape) else

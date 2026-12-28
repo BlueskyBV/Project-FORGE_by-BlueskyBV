@@ -567,10 +567,13 @@ def _in_two(ctx: Context, item: Item, part: str | None) -> Construction | None:
 def _early(ctx: Context, item: Item, part: str | None) -> Construction | None:
     """A rounding of a box-like item's vertical edges made early, on its own tool before it is joined (5.5); None where not offered."""
     edges = item.get("edges")
-    if not isinstance(edges, EdgeSet) or edges.which != "vertical" or part is not None:
+    if not isinstance(edges, EdgeSet) or edges.which != "vertical" or part == "after":
         return None
     target = ctx.items.get(edges.of)
-    if target is None or target.id in ctx.layout.shells:
+    # A hollowed body's, where they are made before its hollow, which follows them (a fuzz's sealed box, its bottom
+    # edges rounded 2 mm and then its vertical ones 6.33: V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth
+    # part).
+    if target is None or (target.id in ctx.layout.shells and part != "before"):
         return None
     if not PLAN[target.kind].box_like(target):
         return None
