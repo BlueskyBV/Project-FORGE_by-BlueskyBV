@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import sys
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -62,12 +63,18 @@ class BuiltAndJudged(unittest.TestCase):
         from forge_plan import plan
         from test_v2_plan_build import judged_plan
 
+        # Whichever way it is made first, and with its other ways than the widened kept from it.
         spec = _confirmed(_part())
-        built, accounting, failed = judged_plan(spec.spec, plan(spec))
-        self.assertIsNone(built.gap, built.refusals)
-        self.assertEqual(built.made_by["r"], "flush widened")
-        self.assertIs(accounting.verdict, Verdict.PASS, accounting.misses[:3])
-        self.assertEqual(failed, [])
+        whole = plan(spec)
+        planned = whole.planned("r")
+        only = replace(planned, constructions=tuple(c for c in planned.constructions if c.name == "flush widened"))
+        widened = replace(whole, items=tuple(only if p.key == "r" else p for p in whole.items))
+        for ways, made in ((whole, ("flush", "flush widened")), (widened, ("flush widened",))):
+            built, accounting, failed = judged_plan(spec.spec, ways)
+            self.assertIsNone(built.gap, built.refusals)
+            self.assertIn(built.made_by["r"], made)
+            self.assertIs(accounting.verdict, Verdict.PASS, accounting.misses[:3])
+            self.assertEqual(failed, [])
 
 
 if __name__ == "__main__":

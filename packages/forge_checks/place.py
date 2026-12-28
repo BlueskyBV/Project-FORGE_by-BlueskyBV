@@ -705,17 +705,19 @@ def _turned_outline(outline: Outline, by: Point) -> Outline:
 
 def same_under(face: FlatFace) -> float | None:
     """The material under a flat face where it is the same under all of it (frame.md): its own, or a standing item's
-    own height and its host's, wholly over a host with the same under all of it; None where it isn't."""
-    material = face.material
+    own height and its host's, wholly over a host with the same under all of it (that standing on another so, too: a
+    hole leaning in a boss on a rib on a tube's end); None where it isn't."""
+    return _same(face.material, face.outline)
+
+
+def _same(material: Material, outline: Outline) -> float | None:
+    """:func:`same_under` of a face of that outline."""
     if isinstance(material, Solid):
         return material.depth
-    if (
-        isinstance(material, Over)
-        and isinstance(material.own, Solid)
-        and isinstance(material.host, Solid)
-        and any(face.outline.within(over) for over in material.over)
-    ):
-        return material.own.depth + material.past(material.host.depth)
+    if isinstance(material, Over) and isinstance(material.own, Solid) and any(outline.within(o) for o in material.over):
+        # Its host's face is the last of what it is over (:func:`_far`), in this face's coordinates.
+        host = _same(material.host, _host_outline(material, material.over[-1]))
+        return None if host is None else material.own.depth + material.past(host)
     return None
 
 
@@ -2871,8 +2873,12 @@ def _placed_corners(layout: _Layout) -> Iterator[Vec]:
 
 
 #: How far apart the judge asks along a cut through the next face whether its mouth is out of the part all across
-#: (mm), and how close it then finds where it first is (by halving).
-_NEXT_STEP, _NEXT_CLOSE = 0.05, 1e-6
+#: (mm), how close it then finds where it first is (by halving), and how little material under it is some.
+_NEXT_STEP, _NEXT_CLOSE, _NEXT_LEAST = 0.05, 1e-6, 1e-4
+#: How far within a mouth's edge it is asked there (mm): on the edge itself it is on whatever goes on flush with the cut's
+#: wall, which the cut takes nothing of (a fuzz's pocket as high as its post, its wall flush with what that stands on:
+#: V2-stage4b-0c.md 3.5, revision 28, step 4's eightieth part).
+_WITHIN = 1e-5
 #: How many points round a hole's rim the judge asks where it comes out, through the next face from a curved face.
 _RIM = 128
 
@@ -2886,10 +2892,9 @@ def _next_depth(item: Item, face: FlatFace, point: Vec, mouth: Outline, layout: 
     import numpy as np
 
     from forge_checks.oracle import oracle
-    from forge_checks.outlines import _at
 
     made = _made_so_far(layout)
-    across = [_at(side, k / 8) for side in mouth.pieces() for k in range(8)]
+    across = _rim_of(mouth, 8)
     (c1, c2), (h1, h2) = mouth.centre, mouth.half
     across += [(c1 + h1 * a, c2 + h2 * b) for a in (-0.6, -0.3, 0.0, 0.3, 0.6) for b in (-0.6, -0.3, 0.0, 0.3, 0.6)
                if mouth.contains((c1 + h1 * a, c2 + h2 * b))]  # fmt: skip
@@ -2905,6 +2910,15 @@ def _next_depth(item: Item, face: FlatFace, point: Vec, mouth: Outline, layout: 
                       lambda: placed(_all_over(mouth)))  # fmt: skip
 
 
+def _rim_of(mouth: Outline, each: int) -> list[tuple[float, float]]:
+    """Points round a mouth, ``each`` along each side of it, just within it (:data:`_WITHIN`)."""
+    from forge_checks.outlines import _at
+
+    ways = [(_WITHIN * a, _WITHIN * b) for a in (-1, 0, 1) for b in (-1, 0, 1) if a or b]
+    return [min(((p[0] + a, p[1] + b) for a, b in ways), key=mouth.signed_distance)
+            for side in mouth.pieces() for p in (_at(side, k / each) for k in range(each))]  # fmt: skip
+
+
 def _next_moved(item: Item, face: FlatFace, point: Vec, motion: Motion, layout: _Layout) -> float:
     """How deep a cut through the next face goes from its point on a turned or leaning item's face (item 2b's third
     step), as :func:`_next_depth` finds it: its mouth as on the face upright (``face``, ``point``), moved as the face
@@ -2912,11 +2926,10 @@ def _next_moved(item: Item, face: FlatFace, point: Vec, motion: Motion, layout: 
     import numpy as np
 
     from forge_checks.oracle import oracle
-    from forge_checks.outlines import _at
 
     made = _made_so_far(layout)
     mouth = _mouth(item, layout, face, face.frame.plane(point))
-    across = [_at(side, k / 32) for side in mouth.pieces() for k in range(32)]
+    across = _rim_of(mouth, 32)
     (c1, c2), (h1, h2) = mouth.centre, mouth.half
     across += [(c1 + h1 * a, c2 + h2 * b) for a in (-0.6, -0.3, 0.0, 0.3, 0.6) for b in (-0.6, -0.3, 0.0, 0.3, 0.6)
                if mouth.contains((c1 + h1 * a, c2 + h2 * b))]  # fmt: skip
@@ -2962,9 +2975,8 @@ def _next_outlined(item: Item, mouth: Outline, first: Vec, second: Vec, point: V
     import numpy as np
 
     from forge_checks.oracle import oracle
-    from forge_checks.outlines import _at
 
-    across = [_at(side, k / 32) for side in mouth.pieces() for k in range(32)]
+    across = _rim_of(mouth, 32)
     (h1, h2) = mouth.half
     across += [(h1 * a, h2 * b) for a in (-0.6, -0.3, 0.0, 0.3, 0.6) for b in (-0.6, -0.3, 0.0, 0.3, 0.6)
                if mouth.contains((h1 * a, h2 * b))]  # fmt: skip
@@ -3002,7 +3014,8 @@ def _next_round(item: Item, point: Vec, direction: Vec, radius: float, layout: _
     # Round its rim every 2.8 degrees: where it comes out of a face at a slant (a dome's flat face, 16.5 degrees off
     # square, generated part 4599), the point of its rim out last lies between two asked, and sixteen of them found it
     # 4 micrometres short, its mouth 13 off where it leaves the face.
-    across = [(radius * c, radius * s) for c, s in (fs.sincos(2.0 * math.pi * (k + 0.5) / _RIM)[::-1] for k in range(_RIM))]
+    rim = radius - _WITHIN
+    across = [(rim * c, rim * s) for c, s in (fs.sincos(2.0 * math.pi * (k + 0.5) / _RIM)[::-1] for k in range(_RIM))]
     across += [(radius * a, radius * b) for a in (-0.6, -0.3, 0.0, 0.3, 0.6) for b in (-0.6, -0.3, 0.0, 0.3, 0.6)
                if a * a + b * b < 1.0]  # fmt: skip
     p = np.asarray(point, dtype=np.float64)
@@ -3021,9 +3034,7 @@ _FINELY, _RINGS, _RING = 512, 24, 0.0125
 
 def _all_over(mouth: Outline) -> list[tuple[float, float]]:
     """Points all over a mouth near its rim: along it and in rings in from it, closely."""
-    from forge_checks.outlines import _at
-
-    rim = [_at(side, k / _FINELY) for side in mouth.pieces() for k in range(_FINELY)]
+    rim = _rim_of(mouth, _FINELY)
     c1, c2 = mouth.centre
     return [(u, v) for ring in range(_RINGS) for a, b in rim
             if mouth.contains((u := c1 + (a - c1) * (1 - ring * _RING), v := c2 + (b - c2) * (1 - ring * _RING)))]  # fmt: skip
@@ -3056,12 +3067,13 @@ def _comes_out(item: Item, base: Any, n: Any, shape: Any, layout: _Layout, all_o
 
     ts = _NEXT_STEP * np.arange(1, int(reach / _NEXT_STEP) + 2)
     clear = out(ts)
-    if clear[0]:
-        raise PlaceError(item.id, "there is no material under its mouth to cut through")
     if not clear.any():
         raise PlaceError(item.id, "it doesn't come out of the part")
     k = int(np.argmax(clear))
-    low, high = float(ts[k - 1]), float(ts[k])
+    if k == 0 and out(np.array([_NEXT_LEAST]))[0]:
+        raise PlaceError(item.id, "there is no material under its mouth to cut through")
+    # A wall thinner than a step (a fuzz's slot in a rib's end, 0.049 mm of it before another slot): out by the first.
+    low, high = float(ts[k - 1]) if k > 0 else _NEXT_LEAST, float(ts[k])
     while high - low > _NEXT_CLOSE:
         middle = (low + high) / 2
         low, high = (low, middle) if out(np.array([middle]))[0] else (middle, high)
@@ -3138,6 +3150,8 @@ def _out_of_face(item: Item, face: FlatFace, point: Vec, depth: float, layout: _
         return depth + 2 * off  # half its depth each way from its mouth, ``depth`` from the face in
     if isinstance(second, Through):
         n = face.frame.n
+        if layout.upright and layout.motion is not None:  # on a turned item's face: where it is moved to
+            point, n = layout.motion.point(point), layout.motion.vector(n)
         return _everything_at(point, (-n[0], -n[1], -n[2]), layout)
     return off
 

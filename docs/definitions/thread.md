@@ -24,7 +24,9 @@ thread (ISO 68-1, 60 degrees):
 - an end it reaches that is chamfered or rounded is so before the thread is
   cut (the rounding listed before the thread: made in the spec's order,
   frame.md); listed after it, it would bevel the thread's own end, which
-  isn't made, and the spec is sent back to be put in order;
+  isn't made, and the spec is sent back to be put in order; so too the rim
+  of what is cut into the rod's side where it is threaded (a hole across
+  it), rounded or bevelled;
 - on a rod leaning on its face (place.md, "Leaning on the face"), along its
   lean, and clear of its foot: where its side meets the face's plane, up to
   its radius times the tangent of its lean from its point, is no thread's;

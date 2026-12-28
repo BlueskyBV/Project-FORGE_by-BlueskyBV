@@ -55,10 +55,13 @@ __all__ = [
 
 Vec = tuple[float, float, float]
 
-#: Decimal places every literal is rounded to (1e-12 mm, 1e-12 degrees). At nine, a tool moved round a ball had its axis
-#: 1e-8 mm off the ball's centre: OpenCascade, which meets the two along circles where the axis goes through it, searched
-#: for where they touch instead, a hundred times as long, and missed (four holes' rims rounded in a ball).
-DIGITS = 12
+#: Decimal places every literal is rounded to: as closely as a number is held, but for the last bits of one under a
+#: millimetre (0.1 + 0.2 is written 0.3). OpenCascade meets two round surfaces along their circles only where their axes
+#: go through one another's centres to a part in 1e15, and searches for where they touch otherwise. At nine places, a
+#: tool moved round a ball had its axis 1e-8 mm off the ball's centre: a hundred times as long, and wrong (four holes'
+#: rims rounded in a ball). At twelve, one axis written from two places (a turned tube's, and the foot of a tab on its
+#: side) could be 1e-12 off itself: two cylinders that cross, to OpenCascade, which couldn't say where.
+DIGITS = 15
 
 _AXES: Mapping[str, Vec] = {
     "x": (1.0, 0.0, 0.0),
@@ -240,6 +243,8 @@ class Early:
     #: What a rounding of a cut's rim takes (5.14), by the cut's copy, written with its steps named from a key: joined to
     #: the cut's own tool.
     rim: Mapping[int, Callable[[Chain, str], str]] | None = None
+    #: What it leaves in a cut's floor's corner (5.14), written so: taken from the cut's own tool.
+    floor: Mapping[int, Callable[[Chain, str], str]] | None = None
 
 
 @dataclass(frozen=True)

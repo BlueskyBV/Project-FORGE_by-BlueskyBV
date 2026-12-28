@@ -211,7 +211,6 @@ class _Search:
         built, or refused at a later item, it is handed back; what it makes is the judge's alone to pass. Each is tried
         once; one refused so at an item before it (a block's bottom edges, its upright ones rounded early on its own
         tool), with that one by its last such way too."""
-        keys = [planned.key for planned in self.plan.items]
         for index in self.plan.last_ways(choice, refused):
             if (refused, index) in self.resorted:
                 continue
@@ -227,7 +226,9 @@ class _Search:
                     return result, attempt, None
                 if failed is None or failed in again:
                     break
-                if keys.index(failed) > keys.index(refused):
+                # Made after it, in the order they are made this way (one made sooner goes before items planned first).
+                order = list(self.plan.written(attempt).made)
+                if order.index(failed) > order.index(refused):
                     return None, attempt, failed
                 ways = self.plan.last_ways(attempt, failed)
                 if not ways:

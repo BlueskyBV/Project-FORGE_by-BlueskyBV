@@ -138,7 +138,7 @@ class BuiltAndJudged(unittest.TestCase):
                 self.assertEqual(failed, [])
 
     def test_how_each_is_made(self) -> None:
-        # The vertical edges rounded early on the cone; the rest on the part.
+        # On the part; or, where OpenCascade refuses that, the vertical edges early on the item's own tool.
         from forge_occ.planned import build_plan
         from forge_plan import plan
         from forge_spec.lock import lock
@@ -146,7 +146,7 @@ class BuiltAndJudged(unittest.TestCase):
         for name, items in CASES.items():
             with self.subTest(name):
                 made = build_plan(plan(lock(_report(items), BRIEF, by="draft", strict=False)))
-                self.assertEqual(made.made_by["f"], "early" if "vertical" in name else "on_the_part")
+                self.assertIn(made.made_by["f"], ("on_the_part", "early") if "vertical" in name else ("on_the_part",))
 
 
 if __name__ == "__main__":

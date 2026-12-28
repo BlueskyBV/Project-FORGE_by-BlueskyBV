@@ -14,7 +14,7 @@ from forge_checks.kinds.position import BallCentre
 from forge_checks.kinds.size import Between
 from forge_checks.kinds.surfaces import Ball, Cone, Plane, Round
 from forge_checks.kinds.wall import Annulus
-from forge_checks.place import FlatFace, RoundSide, unit
+from forge_checks.place import FlatFace, RoundSide
 from forge_checks.telling import Alternative
 
 if TYPE_CHECKING:
@@ -64,13 +64,9 @@ class Shell(CompileKind):
                 walls.append((thickness, own))
             side, inside = faces.get("side"), faces.get("inner side")
             if isinstance(side, RoundSide) and isinstance(inside, RoundSide):
-                axis = unit("+" + side.axis)
-                outer_round = Round(
-                    side.start, axis, side.radius, 0.0, side.length, False
-                )
-                inner_round = Round(
-                    inside.start, axis, inside.radius, 0.0, inside.length, True
-                )
+                at, within = side.placed_frame, inside.placed_frame  # on the part: a turned body's moved (step 5.1)
+                outer_round = Round(at.origin, at.n, side.radius, 0.0, side.length, False)
+                inner_round = Round(within.origin, within.n, inside.radius, 0.0, inside.length, True)
                 if c.seen_round(outer_round) and c.seen_round(inner_round):
                     walls.append((thickness, Annulus(outer_round, inner_round)))
             for wall, target in walls:

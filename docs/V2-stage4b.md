@@ -265,7 +265,7 @@ kind modules on the same foundation, never as a rebuild of it.
   past 75 degrees (its item 11) is a bound for the owner to confirm, or
   build. 3b's later steps (revision 28) one to four done: the far face
   and the sides of what stands on a ball or a cone, and of what stands
-  round a side; and more kinds there, in seventy-nine parts (right through
+  round a side; and more kinds there, in eighty parts (right through
   a ball, a dome, a cone and a tab's round end, on through what each
   stands on; a pocket, a slot round a side, a keyway or a pocket out of a
   bore, a hexagonal or outlined pocket round a side, a pocket's floor round

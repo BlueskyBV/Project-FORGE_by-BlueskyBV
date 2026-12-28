@@ -623,8 +623,10 @@ class ViewProxy:
         """Whether each point is within its tolerance of the surface: ``distance(points) <= tolerances``.
 
         A view may answer it faster than measuring every distance (the B-rep
-        certifies most points with a foot on a face); a view with no faster
-        answer is asked the distances.
+        certifies most points with a foot on a face, and once thousands are
+        surely farther says so of the rest it would have to measure: one
+        such point of the spec's surface holds the part); a view with no
+        faster answer is asked the distances.
         """
         asked = _points(points, "points")
         t = np.ascontiguousarray(

@@ -34,6 +34,7 @@ surface but an offset of a B-spline, whose speed is measured (and doubled).
 from __future__ import annotations
 
 import math
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
 from functools import cached_property
 from typing import Any
@@ -148,6 +149,11 @@ Array = NDArray[np.float64]
 ON = 1e-6
 #: The self-interference checker's level: vertices, edges and faces against each other, all but face against face.
 _CHECKED_LEVEL = 4
+#: More points than this left without a sure foot are asked of a mesh of the part first (:meth:`BrepView.near`).
+_ASKED_OF_A_MESH = 256
+#: How many points are measured at a time, and how many of a part's surface nowhere on what was built are enough: a
+#: rounding built a thousandth of a millimetre off has a hundred thousand, half a millisecond each (:meth:`BrepView.near`).
+_MEASURED_AT_ONCE, _LOST = 1000, 4000
 _ANALYTIC = (
     GeomAbs_Plane,
     GeomAbs_Cylinder,
@@ -532,10 +538,14 @@ class BrepView:
         would count a foot past a loose edge) and the foot is within the
         tolerance, the point is near: the foot is a point of the part's
         surface (:meth:`_sure_feet`). A point in no face's box grown by its
-        tolerance is far (every point of a face is in its box). Any other
+        tolerance is far (every point of a face is in its box), and one
+        farther from each such face's whole surface, untrimmed. Many others
+        are first asked of a mesh (:meth:`_far_by_mesh`). Any other
         point is asked OpenCascade's distance: no sure foot is within its
         tolerance, so :meth:`distance` is OpenCascade's for it. So the answer
-        is :meth:`distance`'s, and a part as built (each point of its spec's
+        is :meth:`distance`'s (but that, once more than :data:`_LOST` are
+        measured and farther, the rest that need it are said to be too: any
+        one holds the part), and a part as built (each point of its spec's
         surface at a foot on some face) is answered without one OpenCascade
         distance per point: 2.9 ms a point by a thread's helical edges
         (generated part 171: 50,489 of them, 62% of its judging, before its
@@ -559,16 +569,43 @@ class BrepView:
                     (points[todo] >= lo - reach) & (points[todo] <= hi + reach), axis=1
                 )
                 ask = todo[inside]
-                seen[ask] = True
                 if len(ask):
-                    out[ask] = self._sure_feet(k, points[ask], t[ask]) <= t[ask]
+                    off: list[Array] = []
+                    out[ask] = self._sure_feet(k, points[ask], t[ask], off) <= t[ask]
+                    seen[ask] |= off[0] <= t[ask] + 1e-9
         rest = np.flatnonzero(~out & seen)
-        if len(rest):
-            out[rest] = self._measured(points[rest]) <= t[rest]
+        if len(rest) > _ASKED_OF_A_MESH:
+            rest = rest[~self._far_by_mesh(points[rest], t[rest])]
+        lost = 0
+        for start in range(0, len(rest), _MEASURED_AT_ONCE):
+            some = rest[start : start + _MEASURED_AT_ONCE]
+            out[some] = self._measured(points[some]) <= t[some]
+            lost += int(np.count_nonzero(~out[some]))
+            if lost > _LOST:  # the part is held for these: the others are taken for far too, unmeasured
+                break
         return out
 
-    def _sure_feet(self, k: int, points: Array, within: Array) -> Array:
+    def _far_by_mesh(self, points: Array, tolerances: Array) -> NDArray[np.bool_]:
+        """Which points are farther from the surface than their tolerance by a sound mesh of the part, ten times its
+        deflection to spare; none where it has no such mesh. A part held for a face it hasn't has tens of thousands of
+        points nowhere near it, each a millisecond and more of OpenCascade's own distance: 72 seconds a judging, of eight."""
+        if self._rough is None:
+            return np.zeros(len(points), dtype=bool)
+        mesh, deflection = self._rough
+        return np.asarray(mesh.distance(points) > tolerances + 10.0 * deflection)
+
+    @cached_property
+    def _rough(self) -> tuple[MeshView, float] | None:
+        from .export import _triangulate
+
+        deflection = min(max(float(max(self.bounds().size)) * 2e-4, 1e-3), 2e-2)
+        view = MeshView(_triangulate(self.shape, deflection, 0.1)[0], source="mesh-file", deflection=0.0)
+        return (view, deflection) if view.topology().sound else None
+
+    def _sure_feet(self, k: int, points: Array, within: Array, off: list[Array] | None = None) -> Array:
         """Each point's distance to its foot on the k-th face's surface, where the foot is within ``within`` and surely on the face; inf elsewhere.
+        How far each is off the whole surface, untrimmed, is put in ``off`` (0 where the foot was walked to, which may
+        not be the nearest).
 
         The foot is worked out in closed form (planes, cylinders, cones,
         spheres, tori, and some more), or walked to on any other surface
@@ -588,10 +625,13 @@ class BrepView:
         """
         out = np.full(len(points), np.inf)
         found = _feet(self._surfaces[k], points)
+        closed = found is not None and self._surfaces[k].GetType() in _ANALYTIC
         if found is None:
             found = self._walk(k).feet(points)
         feet, u, v = found
         d = fv.norm(points - feet, axis=1)
+        if off is not None:
+            off.append(d if closed else np.zeros(len(points)))
         close = np.flatnonzero(d <= within)
         if not len(close):
             return out
@@ -1690,6 +1730,14 @@ def _self_intersections(shape: Any, shape_faces: list[Any]) -> int:
             for k in range(table.Size())
             if not _at_a_point_edge(store, table.Value(k), points)
         )
+    return int(found) + sum(1 for _ in touching(shape, shape_faces))
+
+
+def touching(shape: Any, shape_faces: Sequence[Any]) -> Iterator[tuple[int, int, Array | None]]:
+    """The pairs of a shape's faces that share no corner and come within the tolerances they are held to of each other,
+    each by its places among ``shape_faces``, and where (None where OpenCascade can't say)."""
+    corners = TopTools_IndexedMapOfShape()
+    TopExp.MapShapes_s(shape, TopAbs_VERTEX, corners)
     own = [frozenset(corners.FindIndex(v) for v in vertices(f)) for f in shape_faces]
     boxes = []
     for face in shape_faces:
@@ -1709,17 +1757,16 @@ def _self_intersections(shape: Any, shape_faces: list[Any]) -> int:
         for j in meets:
             if own[i] & own[j]:
                 continue
-            gap = _gap(shape_faces[i], shape_faces[int(j)])
+            gap, at = _gap(shape_faces[i], shape_faces[int(j)])
             reach = BRep_Tool.Tolerance_s(shape_faces[i]) + BRep_Tool.Tolerance_s(
                 shape_faces[int(j)]
             )
             if gap is None or gap <= reach:
-                found += 1
-    return int(found)
+                yield i, int(j), at
 
 
-def _gap(a: Any, b: Any) -> float | None:
-    """How far apart two faces are; None where OpenCascade can't say.
+def _gap(a: Any, b: Any) -> tuple[float | None, Array | None]:
+    """How far apart two faces are, and where, on the first; None where OpenCascade can't say.
 
     Two faces about one axis or one middle (a hollow rounded box's rounded
     edge and corner, 0.6 mm apart all over) have no one nearest pair of
@@ -1733,8 +1780,9 @@ def _gap(a: Any, b: Any) -> float | None:
         except StdFail_NotDone:
             continue
         if found.IsDone():
-            return float(found.Value())
-    return None
+            at = found.PointOnShape1(1) if found.NbSolution() else None
+            return float(found.Value()), None if at is None else np.array([at.X(), at.Y(), at.Z()])
+    return None, None
 
 
 def _point_edges(shape: Any) -> list[tuple[Array, float]]:

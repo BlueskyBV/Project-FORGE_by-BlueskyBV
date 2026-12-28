@@ -64,6 +64,9 @@ class Cone(CompileKind):
                     if copy.host is None and (item.id, copy.index) in c.placed.hollows
                     else None
                 )
+                if bottom is not None and not c.seen(bottom):
+                    c.skip(item, "length", Buried("its base is nowhere on the part's surface"))
+                    continue
                 c._height(
                     item,
                     "length",

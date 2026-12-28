@@ -234,7 +234,7 @@ Its id is the spec digest's first sixteen characters; its one component is
 the part; every step lists, in `for_items`, the spec item it builds.
 
 Every number is the layout's or the spec's, in millimetres and degrees,
-written as a literal with its unit and rounded to 1e-12 mm and degrees
+written as a literal with its unit and rounded to 1e-15 mm and degrees
 (so the same spec gives byte-identical JSON on every platform; `sin` and
 `cos` are Forge's own, the same everywhere: ADR-0037). It was 1e-9: a tool
 moved round a ball then had its axis 1e-8 mm off the ball's centre, and
@@ -753,7 +753,9 @@ the face's edges, between its underside and the host's side. The proof:
 - taking away: as 5.5, no other tool added so far meets `K`'s box and none
   covers the edge; the prism reaches 0.05 mm past each face into air shown
   clear by the boxes (its margins), and as far past each end of its
-  stretch where that air is clear (else it stops at the end);
+  stretch where that air is clear (else it stops at the end). As a last way
+  (5.13), it stops at a face something comes out of there: what is outside
+  the corner is none of the rounding's;
 - filling: no tool but the two it fills between meets `F`'s box, no cut
   made so far meets it with its margins, and its margins, 0.05 mm behind
   each face, lie within those two tools' boxes.
@@ -986,7 +988,12 @@ as a ring where something stands beside the rim (5.14); on the item right
 after the last body it is of, before what was made since (`sooner`: a boss
 on a dome, their joint rounded, a tube since standing round most of it:
 OpenCascade makes no fillet of the short arc left; what else is rounded of
-those bodies goes before it only where all of it is made by then); as the
+those bodies goes before it only where all of it is made by then); so, and
+before the roundings of its item's ends too, where it is of its upright
+edges (`before its ends`: rounded first, each end leaves a mitre running
+smoothly on into the upright edge); on nothing but its items and what they
+stand on, all else made after it (`first of all`: a rod's joint with a dome,
+where a second dome made before it covers some of the joint); as the
 regions of its edges (5.6) where a tool comes by one (a tube round a bevelled
 block, its corners alone out of it). Each says so (`Construction.last`), and:
 
@@ -1000,7 +1007,9 @@ block, its corners alone out of it). Each says so (`Construction.last`), and:
   make, the run ends UNABLE, by the item OpenCascade refused, not HELD: what
   is wrong is a way tried on trust, not the part (`PlannedBuild.unproven`);
 - one that can't be written there (an edge it names not made by then) is a
-  way refused.
+  way refused;
+- one refused at an item made after it, in the order that way makes them, has
+  got past what it is of: that item is what is refused then.
 
 ### 5.14 A rim rounded by what it takes
 
@@ -1046,6 +1055,12 @@ the cut) is taken from the part, all at once; or joined to the cut's own
 tool, before that is taken (`early`): the same where nothing made since the
 cut, and no other copy of it, comes by there (`RimCut.alone`), else a last
 way; or one copy's after another.
+
+The edge round a round cut's floor rounded (bevelled) leaves the corner
+between wall and floor filled: that section, turned round the cut's axis,
+taken from the cut's own tool before it is taken (`rimcuts.floor_cut`,
+`floor_turned`; a last way). OpenCascade's own bevel of such an edge as big
+as the floor, to a point on the axis, is no valid solid.
 
 ## 6. Extrusions and revolutions
 
@@ -1663,6 +1678,9 @@ an edge, or two the same way round, that its solids hadn't
 14 mm³ of it behind so, without a word; let change its copies, it does it
 right. Where none is better it stands: a part may meet itself at an edge, and
 that is said of the draft (below).
+A step's solid OpenCascade's check calls invalid has its tolerances worked out
+again, once, before it is refused (a sound part, turned, was a hair looser
+than it said).
 Faces on one surface are merged only where the merge leaves a sound solid
 (`make.unify`): the faces and their edges, the faces alone, or neither.
 

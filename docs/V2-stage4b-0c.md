@@ -6393,6 +6393,49 @@ each designed when it is reached:
    `test_v2_checks_letterscells.py`, `test_v2_checks_turnednext.py`, and
    more in `test_v2_plan_rims.py` and `test_v2_found.py`.
 
+80. *The next 2,000 drafts' faults (designed and built 28 December 2026).*
+   Of seeds 8000 to 9999, 26 ended held, refused or in an error (1.3%).
+   By cause:
+
+   - *Forge's own numbers misled it, again.* At twelve decimal places a
+     turned axis written from two places could be 1e-12 off itself, just
+     what OpenCascade takes for two cylinders that cross and can't say
+     where: three unions of a turned tube and what is on its side refused.
+     To fifteen now, as closely as a number is held (V2-stage4.md 4.1).
+   - *A way was there, and not tried.* A dome's rim's ring that would run
+     into a block beside it, a last way since the part before, hid the one
+     made on the dome's own tool before the block is joined: eight minutes
+     to nothing, where that one takes ten seconds (V2-stage4.md 5.13).
+   - *OpenCascade refused every way offered.* A joint that another body
+     covers some of, rounded on nothing but what it is of; a box's upright
+     edges rounded before its ends'; a region's margin left out where a body
+     comes out of the face; a round floor rounded, or bevelled to a point, by
+     what it leaves in the corner (5.6, 5.13, 5.14); a solid a hair looser
+     than it says once turned (8).
+   - *The judge was wrong.* The material under a boss on a rib on a tube, not
+     the same under all of it; a cut's wall flush with what goes on, taken
+     for its way still blocked; a hollow's walls in a body turned at its own
+     place, measured where it stands upright; a cone's end the hollow of
+     another takes, looked for; a hole out through everything from a turned
+     body's face, going out as far as from its face upright; a hole's rounded
+     rims on a thread, taken for the thread (a plain part, held whichever
+     way it was made).
+   - *Not said, or not the same each time.* Two holes crossing that touch at
+     one point (`pinched`); a cone and a hollow that part it, where a check
+     of what the hollow took said no first; why a rounding has no room, told
+     by one of a merged face's items or the other as Python's hashes fell;
+     a rim rounded after its thread, which the spec is sent back to put
+     before it (thread.md).
+   - *Too slow.* A part built a thousandth of a millimetre off, each of a
+     hundred thousand points measured to it, each time it was judged.
+
+   What still ends UNABLE or held (3 of 2,000): a post's upright edges
+   rounded over its bevelled joint with a ball; a tube's rims rounded where
+   a rod's end crosses the bore's at 29 degrees; a dome's rim rounded under
+   a rod that comes down into the round.
+
+   Tests: `tests/test_v2_found_later.py`.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

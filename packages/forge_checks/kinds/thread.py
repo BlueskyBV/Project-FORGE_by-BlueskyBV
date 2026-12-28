@@ -44,6 +44,7 @@ from numpy.typing import NDArray
 from ..classes import Tolerance, Verdict, bracket_mutants
 from ..csg import bound
 from ..measure import FEWEST, Measurement, Probe, basis
+from ..oracle import BOTH
 from ..view import Crossings
 
 __all__ = [
@@ -154,7 +155,11 @@ def _on_others(helix: Helix, probe: Probe, points: Array, reach: float, cuts: bo
     keyway) or stands there is cut into the thread too: its walls stand
     among the flanks, built points on no thread's profile. They are its
     own, not the thread's (a part fuzzed: an M5 rod a hole 0.97 mm across
-    runs through, the hole's wall 0.47 mm off the profile).
+    runs through, the hole's wall 0.47 mm off the profile). Where the oracle
+    bounds what such a step makes by a zone (a hole's rim rounded on the
+    rod's side: in one form of the part alone), all of the zone is its own,
+    its surface there being nowhere known (an M8 rod, a hole 2.4 mm across
+    through it, its rims rounded 0.4: the rounds 0.29 mm off the profile).
     """
     near = np.zeros(len(points), dtype=bool)
     if not len(points):
@@ -165,7 +170,8 @@ def _on_others(helix: Helix, probe: Probe, points: Array, reach: float, cuts: bo
             continue
         if any(step.lo[i] > hi[i] or step.hi[i] < lo[i] for i in range(3)):
             continue
-        near |= np.abs(bound(step.node, points, reach)) <= reach
+        gap = bound(step.node, points, reach)
+        near |= (gap if step.form != BOTH else np.abs(gap)) <= reach
     return near
 
 

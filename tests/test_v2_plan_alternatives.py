@@ -645,21 +645,21 @@ class AHolesRoundToolsTurned(unittest.TestCase):
         carried, of every other way); turned, it builds (2231's with the hole across the rod it comes out into made
         by its definition too). Carried past its end (5.2), it builds first. (Held to one try of each boolean: tried
         again on its solids remade, 2231's definition's builds too: V2-stage4b-0c.md 3.5, revision 28, step 4's
-        seventy-eighth part.)"""
+        seventy-eighth part; written to twelve decimal places, not nine, it builds at once.)"""
         from unittest import mock
 
         from forge_occ import make
         from forge_occ.cache import StepCache
         from forge_occ.planned import _Search
 
-        for seed, key, others in ((2231, "i5", {"i0": 1}), (4599, "i1", {})):
+        for seed, key, others, warned in ((2231, "i5", {"i0": 1}, False), (4599, "i1", {}, True)):
             with self.subTest(seed=seed):
                 found = _kept_plan(seed, resolved=True)
                 names = [c.name for c in found.planned(key).constructions]
                 self.assertEqual(names, ["carried", "flush", "flush turned"])
                 with mock.patch.object(make, "REMADE", ()):
                     _, refused = _Search(found, StepCache(), 64).build({**others, key: names.index("flush")})
-                self.assertEqual(refused, key)
+                self.assertEqual(refused, key if warned else None)
                 result, refused = _Search(found, StepCache(), 64).build({**others, key: names.index("flush turned")})
                 self.assertIsNone(refused)
                 self.assertIsNotNone(result)

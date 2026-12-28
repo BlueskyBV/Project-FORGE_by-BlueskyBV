@@ -121,7 +121,9 @@ class Planned(unittest.TestCase):
         for latitude, turned in ((60.0, True), (18.0, False)):  # the band 13.3 degrees round, the hole 6.6 across it
             with self.subTest(latitude):
                 _, planned = _planned(lambda b, at=latitude: [_block(b), _ball(b, "+z"), hole(at), _joint(b)])
-                self.assertEqual("turned" in [c.name for c in _bevel(planned).constructions], turned)
+                names = [c.name for c in _bevel(planned).constructions]
+                self.assertEqual(names[0] == "turned", turned, names)
+                self.assertEqual(names.index("turned"), 0 if turned else len(names) - 1)  # else a last way (5.13)
 
 
 @needs_occ

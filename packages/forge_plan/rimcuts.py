@@ -3,6 +3,9 @@
 
 Each is taken from the part, all at once or one copy's after another (5.1); or joined to the cut's own tool, before
 either is taken (5.5): the same where nothing else comes by it.
+
+A round cut's floor's edge rounded (bevelled) leaves the corner between its wall and its floor filled: that section
+turned round its axis, taken from the cut's own tool (:func:`floor_cut`).
 """
 
 from __future__ import annotations
@@ -37,7 +40,10 @@ from .write import (
     unit,
 )
 
-__all__ = ["Mouth", "RimCut", "balls_rim", "rim_cut"]
+__all__ = ["Mouth", "RimCut", "balls_rim", "floor_cut", "rim_cut"]
+
+#: How far the section filling a floor's corner reaches past the wall and the floor (mm).
+_PAST = 0.05
 
 
 @dataclass(frozen=True)
@@ -112,6 +118,40 @@ def rim_cut(ctx: Context, item: Item) -> RimCut | None:
         if len(mouths) == len(copies):
             return RimCut(name, target.id, mouths)
     return None
+
+
+def floor_cut(ctx: Context, item: Item) -> RimCut | None:
+    """What a rounding of a round cut's floor's edge leaves in its corner, turned round the cut's axis; None where it is
+    of anything else. OpenCascade's own bevel of a floor as far as fits, to a point on the axis, is no valid solid (a
+    fuzz's pocket 1 mm across, its floor bevelled 0.5: V2-stage4b-0c.md 3.5, revision 28, step 4's eightieth part)."""
+    edges, bevel = item.get("edges"), PLAN[item.kind].bevel
+    value = item.get("size" if bevel else "radius")
+    if not isinstance(edges, EdgeSet) or edges.which != "bottom" or not isinstance(value, Value):
+        return None
+    target, size = ctx.items.get(edges.of), value.made_in("mm")
+    if target is None or not PLAN[target.kind].floored or target.get("start") is not None:
+        return None
+    found = []
+    for copy in ctx.layout.instances.get(target.id, []):
+        mouth = PLAN[target.kind].round_mouth(ctx, target, copy)
+        if mouth is None or copy.direction is not None or not math.isfinite(mouth[2]) or size > mouth[0] + 1e-9:
+            return None
+        radius, _, deep = mouth
+        inner = max(radius - size, 0.0)
+        points: list[tuple[float, ...]] = [(inner, -deep)]
+        if bevel:
+            points += [(radius, size - deep), (radius + _PAST, size + _PAST - deep)]
+        else:  # its arc from the floor to the wall, about its centre, by its middle
+            s, c = fs.sincos(math.radians(45.0))
+            points += [(radius, size - deep, inner + size * c, size - deep - size * s), (radius + _PAST, size - deep)]
+        points += [(radius + _PAST, -deep - _PAST), (inner, -deep - _PAST)]
+        found.append(_left(copy, tuple(points), item.id, radius))
+    return RimCut("floor_turned", target.id, tuple(found)) if found else None
+
+
+def _left(copy: Instance, points: tuple[tuple[float, ...], ...], item: str, radius: float) -> Mouth:
+    return Mouth(copy, ring_box(copy, points, item), lambda chain, key: turned_ring(chain, key, copy, points, item),
+                 max(fs.hypot(p[0], p[1]) for p in points), radius)  # fmt: skip
 
 
 def balls_rim(ctx: Context, item: Item) -> bool:

@@ -62,6 +62,9 @@ Array = NDArray[np.float64]
 _PIECES = 512
 #: Places along each other edge of a face how near it comes is measured at.
 _ASKED = 129
+#: What cuts the edge rounded is in the round's way where it leans over the edge, as far from it as this much of the way
+#: gone along it at the most (45°): one more upright only ends the round.
+_LEANS = 0.7072
 #: How little of a face left beside a round is as good as none (mm): what the spec's checks leave (``SLIVER``).
 _LEFT = 0.01
 
@@ -212,9 +215,12 @@ def _tightest(part: Any, chosen: Sequence[Any], size: float, bevel: bool, item: 
     found: list[NoRoom] = []
 
     def say(t: _Taken, by: Any, near: float, reach: float, fits: float, both: bool = False) -> None:
-        of = _item_of(part, t.face, items)
-        found.append(NoRoom(item, bevel, size, of, None if by is None else _item_across(part, by, t.face, beside, items),
-                            reach, near, max(fits, 0.0), both))  # fmt: skip
+        mine = _items_of(part, t.face, items)
+        past = _items_across(part, t.edge, t.face, beside, items)
+        of = next((i for i in mine if i in past), next(iter(mine), None))
+        theirs = () if by is None else _items_across(part, by, t.face, beside, items)
+        whose = next((i for i in theirs if i not in mine), next(iter(theirs), None))
+        found.append(NoRoom(item, bevel, size, of, whose, reach, near, max(fits, 0.0), both))
 
     for t in taken:
         mine = [o for o in taken if o.face.IsSame(t.face)]
@@ -234,8 +240,8 @@ def _tightest(part: Any, chosen: Sequence[Any], size: float, bevel: bool, item: 
             points = np.concatenate([points, _points(other, max(i - 1, 0), min(i + 1, len(points) - 1))])
             far, reach, on = t.from_(points, (corner[0], corner[1]))
             theirs = np.zeros(len(far)) if too is None else _along(too, points)
-            if t.meets(other):  # what cuts the edge itself: where they part from each other
-                on &= far > 0.25 * reach
+            if t.meets(other):  # what cuts the edge itself: where they part from each other, and it leans over the edge
+                on &= (far > 0.25 * reach) & (far < _LEANS * _off(t, other, points))
             short = np.where(on, (far - _LEFT) / np.maximum(reach + theirs, 1e-300), math.inf)
             i = int(np.argmin(short))
             if short[i] < 1.0:
@@ -261,12 +267,22 @@ def _at(vertex: Any, p: Array) -> bool:
     return bool(BRep_Tool.Pnt_s(TopoDS.Vertex(vertex)).Distance(gp_Pnt(*(float(c) for c in p))) < 1e-6)
 
 
+def _off(t: _Taken, other: Any, points: Array) -> Array:
+    """How far each point is from the nearest corner another edge shares with the edge rounded (mm)."""
+    shared = [BRep_Tool.Pnt_s(TopoDS.Vertex(v)) for v in vertices(other) if any(v.IsSame(w) for w in vertices(t.edge))]
+    away = [points - np.array([p.X(), p.Y(), p.Z()]) for p in shared]
+    return np.min([np.sqrt(fv.dot(d, d)) for d in away], axis=0) if away else np.full(len(points), math.inf)
+
+
 def _another(part: Any, other: Any, t: _Taken, beside: Any, items: Mapping[str, str]) -> bool:
     """Whether an edge of a face is another item's (a hole's mouth that cuts the edge rounded): not the face's own
-    item's, nor that of the face past the edge rounded."""
-    by = _item_across(part, other, t.face, beside, items)
-    return by is not None and by not in (
-        _item_of(part, t.face, items), _item_across(part, t.edge, t.face, beside, items))  # fmt: skip
+    item's, nor that of the face past the edge rounded, but where that is several items' as one, and the edge rounded
+    one's of them alone (a dome's rim on a flat face its block's bottom goes on)."""
+    mine = _items_of(part, t.face, items)
+    past = _items_across(part, t.edge, t.face, beside, items)
+    own = {*mine} if {*mine} & {*past} else {*mine, *past}
+    by = _items_across(part, other, t.face, beside, items)
+    return bool(by) and not own & {*by}
 
 
 def _taken(edge: Any, beside: Any, size: float, bevel: bool) -> list[_Taken]:
@@ -348,17 +364,18 @@ def _points(edge: Any, first: int = 0, last: int = _ASKED - 1) -> Array:
     return np.array([[p.X(), p.Y(), p.Z()] for p in found])
 
 
-def _item_of(part: Any, face: Any, items: Mapping[str, str]) -> str | None:
+def _items_of(part: Any, face: Any, items: Mapping[str, str]) -> tuple[str, ...]:
+    """The items a face is of, in the order they are made: two flush faces made one are of both."""
     try:
-        held = part.names.of(face)
+        held = {items[n.step] for n in part.names.of(face) if n.step in items}
     except KeyError:
-        return None
-    return next((items[n.step] for n in held if n.step in items), None)
+        return ()
+    return tuple(i for i in dict.fromkeys(items.values()) if i in held)
 
 
-def _item_across(part: Any, edge: Any, face: Any, beside: Any, items: Mapping[str, str]) -> str | None:
-    """The item whose face meets ``face`` along ``edge``."""
+def _items_across(part: Any, edge: Any, face: Any, beside: Any, items: Mapping[str, str]) -> tuple[str, ...]:
+    """The items whose face meets ``face`` along ``edge``."""
     for other in _faces_of(edge, beside):
         if not TopoDS.Face(other).IsSame(face):
-            return _item_of(part, TopoDS.Face(other), items)
-    return None
+            return _items_of(part, TopoDS.Face(other), items)
+    return ()

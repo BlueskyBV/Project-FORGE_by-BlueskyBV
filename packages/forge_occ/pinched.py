@@ -2,7 +2,8 @@
 point, the part meeting itself there with no thickness.
 
 Two holes just side by side, one cut from each end of a rod; a hole tangent to the hollow it comes out in; a letter's
-foot standing on the very edge of a bore: each is a line (a point) where the material on one side joins the other by
+foot standing on the very edge of a bore; a hole along the bottom of another that crosses it, the two touching at one
+point: each is a line (a point) where the material on one side joins the other by
 nothing. No kernel makes such a part a solid whose faces join two by two, no file format carries it and no machine
 makes it, so the judge holds every build of it, rightly, for its topology. The spec's checks ask about the touching
 outlines they know on one face (:func:`~forge_spec.placement._check_pinched`); a part drawn wildly enough gets past
@@ -10,7 +11,7 @@ them (a fuzz's: V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth part)
 CAN'T that says what touches, and where), as a part that comes apart is (:mod:`forge_occ.apart`), and not Forge's.
 
 Never guessed: the exact part built says where (an edge more than two faces meet at, a corner whose faces make more
-than one fan), and the spec's own shape (the judge's oracle) whether it is so there too. Round such a line, on a small
+than one fan, two faces touching elsewhere than at their edges), and the spec's own shape (the judge's oracle) whether it is so there too. Round such a line, on a small
 circle square to it, the spec's part must be in and out by turns twice or more; round such a point, on a small sphere,
 its material or its air in two pieces or more. Where the oracle has it otherwise, OpenCascade misread a step, nothing
 is said, and the part is held. Two round walls that touch from within one another (a turned foot 3.32 mm across over a
@@ -31,16 +32,19 @@ from forge_checks.view import Side
 from forge_numeric import vector as fv
 from numpy.typing import NDArray
 from OCP.BRep import BRep_Tool
-from OCP.BRepAdaptor import BRepAdaptor_Curve
+from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
+from OCP.BRepLProp import BRepLProp_SLProps
 from OCP.collections import (
     IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher as TopTools_IndexedDataMapOfShapeListOfShape,
 )
+from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
 from OCP.gp import gp_Pnt, gp_Vec
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
 from OCP.TopExp import TopExp
 from OCP.TopoDS import TopoDS
 
-from .view import _distinct, _is_bad, _root, _uses
+from .occt import faces
+from .view import _distinct, _is_bad, _root, _uses, touching
 
 __all__ = ["Pinched", "meets_itself"]
 
@@ -51,6 +55,8 @@ Array = NDArray[np.float64]
 _ROUND = (0.03, 0.1, 0.01, 0.3)
 #: Points on the circle round a line, and on the sphere round a point.
 _ON_CIRCLE, _ON_SPHERE = 720, 3000
+#: How far past a point where two faces touch, on either side, the spec's part is asked (mm).
+_PAST = (0.003, 0.01, 0.03)
 #: Fewer points of the sphere than this in a piece of it say nothing.
 _PIECE = 3
 
@@ -116,6 +122,11 @@ def meets_itself(planned: Any, built: Any, judge: Any, *, tried: bool = False) -
         at = np.array([q.X(), q.Y(), q.Z()])
         if _in_pieces(asked, at) or (tried and _the_specs(asked, at, edges_at.FindFromKey(vertex))):
             return Pinched((q.X(), q.Y(), q.Z()), False, _items_of(built.result.names, items, uses))
+    every = faces(shape)
+    for i, j, where in touching(shape, every):
+        if where is not None and (_in_pieces(asked, where) or _only_there(asked, where, every[i])):
+            return Pinched((float(where[0]), float(where[1]), float(where[2])), False,
+                           _items_of(built.result.names, items, (every[i], every[j])))  # fmt: skip
     return None
 
 
@@ -168,6 +179,33 @@ def _in_pieces(asked: Any, at: Array) -> bool:
             if _pieces(ball[sides == side], near) >= 2:
                 return True
     return False
+
+
+def _only_there(asked: Any, at: Array, face: Any) -> bool:
+    """Whether the spec's part has no thickness (or the air in it no width) at a point of a face where another touches
+    it: the same on both sides of it along the face's normal, near by, and the other beside it. Two round walls crossing
+    part from each other so slowly there that no small sphere shows it in two pieces (a hole 11.25 mm across along the
+    top of one of 20)."""
+    foot = GeomAPI_ProjectPointOnSurf(gp_Pnt(*(float(c) for c in at)), BRep_Tool.Surface_s(TopoDS.Face(face)))
+    if foot.NbPoints() < 1:
+        return False
+    u, v = foot.LowerDistanceParameters()
+    local = BRepLProp_SLProps(BRepAdaptor_Surface(TopoDS.Face(face)), u, v, 1, 1e-9)
+    if not local.IsNormalDefined():
+        return False
+    d = local.Normal()
+    way = np.array([d.X(), d.Y(), d.Z()])
+    other = np.eye(3)[int(np.argmin(np.abs(way)))]
+    e1 = np.asarray(np.cross(way, other), dtype=np.float64)
+    e1 /= float(fv.norm(e1))
+    e2 = np.asarray(np.cross(way, e1), dtype=np.float64)
+    turns = 2 * math.pi * (np.arange(_ON_CIRCLE) + 0.5) / _ON_CIRCLE
+    ring = fv.cos(turns)[:, None] * e1 + fv.sin(turns)[:, None] * e2
+    past = {int(s) for s in asked(np.array([at + sign * by * way for by in _PAST for sign in (-1.0, 1.0)]))}
+    if past not in ({int(Side.IN)}, {int(Side.OUT)}):
+        return False
+    beside = int(Side.OUT) if past == {int(Side.IN)} else int(Side.IN)
+    return any(bool((asked(at + radius * ring) == beside).any()) for radius in _ROUND)
 
 
 def _the_specs(asked: Any, at: Array, edges: Any) -> bool:

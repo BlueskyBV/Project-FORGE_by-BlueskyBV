@@ -28,6 +28,7 @@ from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
 from OCP.BRepClass import BRepClass_FaceClassifier
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+from OCP.BRepLib import BRepLib
 from OCP.collections import (
     IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher as TopTools_IndexedDataMapOfShapeListOfShape,
 )
@@ -88,6 +89,11 @@ def validate(shape: Any) -> float:
     found = solids(shape)
     if not found:
         raise InvalidResultError("the operation made no solid")
+    if not is_valid(shape):
+        # Held a hair closer than it is: its edges and corners' tolerances worked out again, on the shape itself (a
+        # threaded part, valid, and turned: V2-stage4b-0c.md 3.5, revision 28, step 4's eightieth part).
+        with boundary("working out tolerances again"):
+            BRepLib.UpdateTolerances_s(shape, True)
     if not is_valid(shape):
         raise InvalidResultError(
             "the operation made an invalid solid (BRepCheck_Analyzer rejects it)"

@@ -1729,10 +1729,16 @@ def after_thread(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, layou
     (frame.md): made after the thread, it would round or bevel the thread's
     end, which OpenCascade can't (an M8 rod, its thread then its ends'
     chamfers, was accepted and not built). A thread is cut into a bevelled
-    end: listed before the thread, it is made so.
+    end: listed before the thread, it is made so. So too the rim of what is
+    cut into the rod's side where it is threaded (an M8 rod, a hole across
+    it, its rim rounded after the thread: V2-stage4b-0c.md 3.5, revision 28,
+    step 4's eightieth part).
     """
     copies = layout.instances.get(target.id) or []
     if not copies:
+        return
+    if edges.which == "top" and _cut(target):
+        _rim_after_thread(spec, item, target, layout, at, c)
         return
     k = max(range(3), key=lambda i: abs(copies[0].normal[i]))
     ends = {e for pair in edges_of(target.kind, edges.which, ("+" if copies[0].normal[k] > 0 else "-") + "xyz"[k])
@@ -1749,6 +1755,40 @@ def after_thread(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, layou
                     f"{item.id} {'bevels' if item.get('size') is not None else 'rounds'} the end of {target.id} its "
                     f"thread {thread.id} reaches, but comes after the thread in the spec: list it before {thread.id} "
                     "(a thread is cut into a bevelled or rounded end; the thread's own end can't be bevelled after)")  # fmt: skip
+            return
+
+
+def _rim_after_thread(spec: PartSpec, item: Item, target: Item, layout: Layout, at: str, c: Collect) -> None:
+    """:func:`after_thread` of the rim of a cut into a rod's side: any of it on the threaded stretch, the cut's reach
+    along the rod and the rounding's past it."""
+    from forge_spec.placement import _round_outline_axes
+
+    size = item.get("size") if item.get("size") is not None else item.get("radius")
+    for thread in spec.items[: spec.items.index(item)]:
+        if "designation" not in KINDS[thread.kind].field_names:
+            continue
+        rod = spec.item(str(thread.get("of")))
+        whole = height_of(rod) if rod is not None else None
+        length = thread.get("length")
+        for copy in layout.instances.get(target.id) or []:
+            if rod is None or copy.host is None or copy.host[0] != rod.id or copy.host[2] != "side":
+                continue
+            stands = (layout.instances.get(rod.id) or [])[copy.host[1]]
+            way = stands.direction or stands.normal
+            along = sum((copy.origin[k] - stands.origin[k]) * way[k] for k in range(3))
+            face = layout.faces.get((copy.host[0], copy.host[1]), {}).get("side")
+            hole = layout.diameters.get(target.id)
+            wide = [mm(m.diameter) for m in (target.get("counterbore"), target.get("countersink"))
+                    if isinstance(m, (Counterbore, Countersink))]  # fmt: skip
+            reach = (max([hole, *wide]) / 2 if hole is not None else
+                     bbox(_outline(target, layout, _round_outline_axes(target, face)))[1] if isinstance(face, SideFace)
+                     else 0.0) + (mm(size) if isinstance(size, Value) else 0.0)  # fmt: skip
+            if isinstance(length, Value) and whole is not None and along + reach <= whole[0] - mm(length) + EPS:
+                continue  # below where it is threaded
+            c.fault(at + pointer("edges"),
+                    f"{item.id} {'bevels' if item.get('size') is not None else 'rounds'} the rim of {target.id} in "
+                    f"{rod.id}'s side where {thread.id} threads it, but comes after the thread in the spec: list it before "
+                    f"{thread.id} (a thread is cut into what is rounded or bevelled there; its own cut edges can't be)")  # fmt: skip
             return
 
 

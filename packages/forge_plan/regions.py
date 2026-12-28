@@ -17,7 +17,9 @@ The reference parts the oracle is tested against are made the same way.
 Each prism reaches :data:`MARGIN` past the faces it rounds into what it
 leaves as it is (``K`` into the air beyond them, ``F`` into the material
 behind them), and ``K`` as far past each end of its stretch where the air
-there is shown clear, so no face of a tool lies in one of the part's.
+there is shown clear, so no face of a tool lies in one of the part's; but
+none past a face something else comes out of there (a body crossing it):
+it would take from that what the definition leaves.
 """
 
 from __future__ import annotations
@@ -80,18 +82,20 @@ def region_box(
     stretch: Stretch,
     size: float,
     *,
-    margin: float = 0.0,
+    margin: float | tuple[float, float] = 0.0,
     ends: tuple[float, float] = (0.0, 0.0),
 ) -> tuple[Vec, Vec]:
-    """The box of a stretch's region: its corner's square, ``margin`` past its faces, ``ends`` past its ends."""
+    """The box of a stretch's region: its corner's square, ``margin`` past its faces (or past each), ``ends`` past its
+    ends."""
     lo, hi = list(stretch.p0), list(stretch.p0)
     sign = (
         1.0 if stretch.fill else -1.0
     )  # the region lies along +n (the air's side) or -n (the material's)
-    for name in (stretch.n1, stretch.n2):
+    past = margin if isinstance(margin, tuple) else (margin, margin)
+    for name, m in zip((stretch.n1, stretch.n2), past, strict=True):
         i = "xyz".index(name[1])
         v = unit(name)[i]
-        a, b = stretch.p0[i] + sign * v * size, stretch.p0[i] - sign * v * margin
+        a, b = stretch.p0[i] + sign * v * size, stretch.p0[i] - sign * v * m
         lo[i], hi[i] = min(a, b), max(a, b)
     k = "xyz".index(stretch.axis)
     lo[k] = min(stretch.p0[k], stretch.p1[k]) - ends[0]
@@ -300,14 +304,25 @@ def _carried_ends(chain: Chain, stretch: Stretch, size: float) -> tuple[float, f
     )  # type: ignore[return-value]
 
 
-def region_tools(chain: Chain, rounding: Item, key: str, stretches: Sequence[Stretch], size: float,
-                 bevel: bool) -> tuple[list[str], list[Ref]]:  # fmt: skip
-    """Each stretch's region as a tool, and the faces of the round or bevel they leave."""
+def _margins(chain: Chain, stretch: Stretch, size: float, own: tuple[str, int]) -> tuple[float, float]:
+    """How far a region's prism reaches past each of its two faces: none where something else added comes out of an
+    outside corner's (:data:`MARGIN` otherwise)."""
+    others = [] if stretch.fill else [b for b in chain.added if (b.item, b.copy) != own]
+    first, second = (0.0 if _meets(_slab(stretch, size, name, MARGIN), others) else MARGIN
+                     for name in (stretch.n1, stretch.n2))  # fmt: skip
+    return first, second
+
+
+def region_tools(chain: Chain, rounding: Item, key: str, stretches: Sequence[tuple[tuple[str, int], Stretch]],
+                 size: float, bevel: bool) -> tuple[list[str], list[Ref]]:  # fmt: skip
+    """Each stretch's region as a tool (each with the item copy whose edge it is), and the faces of the round or bevel
+    they leave."""
     tools: list[str] = []
     faces: list[Ref] = []
-    for n, stretch in enumerate(stretches):
+    for n, (own, stretch) in enumerate(stretches):
         ends = _carried_ends(chain, stretch, size)
-        lo, hi = region_box(stretch, size, margin=MARGIN, ends=ends)
+        past = _margins(chain, stretch, size, own)
+        lo, hi = region_box(stretch, size, margin=past, ends=ends)
         k = "xyz".index(stretch.axis)
         name = f"{key}.{n}"
         if not bevel:
@@ -327,22 +342,23 @@ def region_tools(chain: Chain, rounding: Item, key: str, stretches: Sequence[Str
             )
             faces.append(Ref(round_, "lateral"))
             continue
-        tools.append(_triangle(chain, rounding, name, stretch, size, lo[k], hi[k]))
+        tools.append(_triangle(chain, rounding, name, stretch, size, past, lo[k], hi[k]))
         faces.append(Ref(tools[-1], "side"))
     return tools, faces
 
 
-def _triangle(chain: Chain, rounding: Item, name: str, stretch: Stretch, size: float, start: float,
-              stop: float) -> str:  # fmt: skip
-    """A chamfer's region: its triangle, with its margins, pushed along the stretch from ``start`` to ``stop``."""
+def _triangle(chain: Chain, rounding: Item, name: str, stretch: Stretch, size: float, past: tuple[float, float],
+              start: float, stop: float) -> str:  # fmt: skip
+    """A chamfer's region: its triangle, with its margins ``past`` its two faces, pushed along the stretch from ``start``
+    to ``stop``."""
     axis = stretch.axis
     base, datum_sign = DATUMS[axis]
     a1, a2 = PLANE_AXES[base]
     sign = 1.0 if stretch.fill else -1.0
     t1, t2 = (tuple(sign * c for c in unit(n)) for n in (stretch.n1, stretch.n2))
-    m = MARGIN
+    m1, m2 = past
     corners = []
-    for s1, s2 in ((-m, -m), (size + m, -m), (-m, size + m)):
+    for s1, s2 in ((-m1, -m2), (size + m2, -m2), (-m1, size + m1)):
         p = [stretch.p0[i] + s1 * t1[i] + s2 * t2[i] for i in range(3)]
         corners.append([p["xyz".index(a1)], p["xyz".index(a2)]])
     plane = chain.datum(f"{name}.plane", axis, start, item=rounding.id)
@@ -358,12 +374,12 @@ def _triangle(chain: Chain, rounding: Item, name: str, stretch: Stretch, size: f
 def made_as_regions(chain: Chain, rounding: Item, key: str, stretches_of: dict[tuple[str, int], list[Stretch]],
                     size: float, bevel: bool) -> None:  # fmt: skip
     """Write the rounding: the part less (or with) each region in turn, and on each copy of an item whose own edges it rounds, the rounding noted as made."""
-    every = [stretch for stretches in stretches_of.values() for stretch in stretches]
+    every = [(own, stretch) for own, stretches in stretches_of.items() for stretch in stretches]
     tools, faces = region_tools(chain, rounding, key, every, size, bevel)
     # One region at a time: neighbouring regions overlap round a corner, and OpenCascade settles
     # two tools that overlap each other less surely in one boolean than one tool in each.
     for n, tool in enumerate(tools):
-        (chain.join if every[0].fill else chain.take)(
+        (chain.join if every[0][1].fill else chain.take)(
             key, [tool], item=rounding.id, copy=n
         )
     assert chain.head is not None
