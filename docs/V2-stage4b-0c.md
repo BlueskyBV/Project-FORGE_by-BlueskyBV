@@ -6359,6 +6359,10 @@ each designed when it is reached:
      bevelled by its ring (5.9); a block's edges as their regions, as a last
      way (5.13); a boolean made again where faces crowd round an edge, and
      of copies OpenCascade may change (8).
+   - *Forge's own numbers misled it.* The plan wrote each coordinate to 1e-9
+     mm, so a tool moved round a ball had its axis 1e-8 mm off the ball's
+     centre, and OpenCascade missed what touches there, or took an hour over
+     it. To 1e-12 now (V2-stage4.md 4.1).
    - *The plan was wrong, and the judge said so.* A leaning hole's end past
      the far face, in what else is there (5.7); a dome's rim's ring, cutting
      the side of a boss leaning out over it (5.9); a rounding made sooner,
@@ -6370,6 +6374,9 @@ each designed when it is reached:
      taken for convex (13.13).
    - *The preview was wrong.* A slot through the next face on a dome, long
      round it, found as deep as one down it.
+   - *It passed, and shouldn't have.* A ball only touching a plate at a point,
+     made one solid with it by OpenCascade through a ring of edges 3e-5 mm
+     long (a new way to make the ball found it; refused now: V2-stage4.md 8).
    - *Not asked about.* A peg 0.02 mm over a thread's end, which the thread
      cuts into.
    - *Too large, or too slow.* A hollow's cells in blocks (13.12); and the

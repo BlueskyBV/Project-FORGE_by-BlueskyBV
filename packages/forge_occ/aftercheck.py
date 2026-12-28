@@ -34,6 +34,7 @@ from OCP.collections import (
 from OCP.collections import (
     IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher as TopTools_IndexedMapOfShape,
 )
+from OCP.GCPnts import GCPnts_AbscissaPoint
 from OCP.gp import gp_Pnt, gp_Pnt2d
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_IN
 from OCP.TopExp import TopExp, TopExp_Explorer
@@ -151,6 +152,21 @@ def crowded_edges(shape: Any) -> int:
                and not BRep_Tool.Degenerated_s(TopoDS.Edge(index.FindKey(k))))  # fmt: skip
 
 
+#: An edge shorter than this is a hair (mm): two solids only touching at a point may come out of a union as one, joined by
+#: a ring of them.
+HAIR = 1e-3
+
+
+def hairs(shape: Any) -> int:
+    """How many of a shape's edges are shorter than :data:`HAIR` (a ball's pole, no edge at all, left out)."""
+    found = 0
+    for edge in edges(shape):
+        if not BRep_Tool.Degenerated_s(edge):
+            curve = BRepAdaptor_Curve(edge)
+            found += GCPnts_AbscissaPoint.Length_s(curve, 1e-6) < HAIR
+    return found
+
+
 def check_volume(shape: Any, expected: tuple[float, float], why: str) -> None:
     """The shape's volume is within ``expected`` (lo, hi), widened by :data:`VOLUME` relative."""
     v = volume(shape)
@@ -257,7 +273,6 @@ def blend_bounds(
     from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Curve2d
     from OCP.BRepClass3d import BRepClass3d_SolidClassifier
     from OCP.BRepLProp import BRepLProp_CLProps, BRepLProp_SLProps
-    from OCP.GCPnts import GCPnts_AbscissaPoint
     from OCP.TopAbs import TopAbs_OUT, TopAbs_REVERSED
 
     around = TopTools_IndexedDataMapOfShapeListOfShape()

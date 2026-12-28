@@ -52,12 +52,13 @@ from OCP.gp import gp_Pnt
 from OCP.TopAbs import TopAbs_IN
 from OCP.TopoDS import TopoDS_Compound
 
+from .aftercheck import hairs
 from .backend import OccBackend
 from .errors import OccError
 from .occt import faces, shells, solids, volume
 from .view import BrepView, _box_of
 
-__all__ = ["Apart", "Unmet", "comes_apart", "meets_nothing", "split_refusal"]
+__all__ = ["Apart", "Unmet", "clear_of", "comes_apart", "meets_nothing", "split_refusal"]
 
 #: Points a side of the grid in a piece's box asked for one well inside it.
 _GRID = 7
@@ -121,18 +122,19 @@ def meets_nothing(planned: Any, built: Any, *, backend: Any = None) -> Unmet | N
     for step in written.document.steps("part"):
         if step.op != "union" or step.id not in products or written.owners.get(step.id) != gap.item:
             continue
-        if not all(i in products for i in step.inputs) or len(solids(products[step.id].shape)) < 2:
+        if not all(i in products for i in step.inputs) or not (
+                len(solids(products[step.id].shape)) > 1 or hairs(products[step.id].shape)):  # fmt: skip
             continue
         part, *tools = (products[i].shape for i in step.inputs)
         if len(solids(part)) != 1:
             return None
-        clear = [_clear_of(part, tool) for tool in tools]
+        clear = [clear_of(part, tool) for tool in tools]
         found = [c for c in clear if c is not None]
         return Unmet(gap.item, max(found)) if found else None
     return None
 
 
-def _clear_of(part: Any, tool: Any) -> float | None:
+def clear_of(part: Any, tool: Any) -> float | None:
     """How far clear of the part a tool is (0: they only touch); None where some of it is in it."""
     meter = BRepExtrema_DistShapeShape(part, tool)
     if not meter.IsDone() or meter.InnerSolution():

@@ -440,6 +440,7 @@ class Booleans(unittest.TestCase):
         if done.warnings:
             with (
                 mock.patch.dict(make.ALLOWED_WARNINGS, clear=True),
+                mock.patch.object(make, "REMADE", ()),  # nor tried again of its solids remade
                 self.assertRaises(BooleanFlagError),
             ):
                 make.boolean("union", [ball], [lid])

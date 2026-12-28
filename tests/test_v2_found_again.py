@@ -114,6 +114,26 @@ class FoundAgainTests(unittest.TestCase):
             item("f", "chamfer", size=1, edges=("a", "vertical")),
             item("t", "tube", outer_diameter=13, inner_diameter=9, length=4, at=(0.0, 0.0, 4.0))])  # fmt: skip
 
+    def test_a_ring_joined_by_a_hole(self) -> None:
+        # A hole by the foot of a dome whose joint is bevelled: the ring fills of it what the bevel does.
+        self.assertPasses([
+            item("a", "block", length=40, width=40, height=10),
+            item("b", "sphere", diameter=20, portion="upper_half", on=("a", "+z")),
+            item("h", "hole", on=("b", "surface"), diameter=2, depth=3, place={"latitude": 15.0, "angle": 30.0}),
+            item("f", "chamfer", size=2, edges=("b", "joint", "a"))])  # fmt: skip
+
+    def test_a_hollow_nothing_tells(self) -> None:
+        # Its body's edges all rounded so far that the hollow lies where the definitions leave the round's corners open.
+        from forge_checks.judge import Judge
+        from v2_short import confirmed
+
+        judge = Judge.of(confirmed([
+            item("a", "block", length=30.7, width=25, height=30),
+            item("f", "fillet", radius=11, edges=("a", "all")),
+            item("s", "shell", of="a", thickness=5.4, open=())]).spec)  # fmt: skip
+        self.assertIsNone(judge.expected.voids)
+        self.assertTrue(any("a hollow lies" in why for why in judge.expected.unchecked), judge.expected)
+
     def test_made_sooner_in_order(self) -> None:
         # The floor's edges made sooner, the boss's joint with the floor in its own place: no box of it is made by then.
         items = [item("a", "block", length=30, width=30, height=20),

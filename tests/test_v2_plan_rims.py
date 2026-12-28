@@ -23,7 +23,7 @@ from forge_plan.curvedrims import curved_flares
 from forge_plan.rims import flared_section, mouth_walls, rim_section
 from forge_spec.outline import Shape
 from v2_occ import needs_occ
-from v2_short import THROUGH, ending, item, ways
+from v2_short import SO, THROUGH, ending, item, ways
 
 
 class SectionTests(unittest.TestCase):
@@ -100,7 +100,7 @@ class RimTests(unittest.TestCase):
         items = (item("e", "sphere", diameter=20, portion="whole"),
                  item("h", "hole", on=("e", "surface"), diameter=6, depth=THROUGH, place={"latitude": 90.0, "angle": 0.0}),
                  item("f", "chamfer", size=1, edges=("h", "top")))  # fmt: skip
-        self.assertEqual(self.made(*items), {"rim_turned": True, "on_the_part": False})
+        self.assertEqual(self.made(*items), {"rim_turned": True, "on_the_part": False, "rim_turned early": True})
         self.assertEqual(ending(list(items)), ("passed", ""))
 
     def test_sharp_corners(self) -> None:
@@ -143,10 +143,18 @@ class RimTests(unittest.TestCase):
                                        place={"angle": 0.0})),
         }.items():  # fmt: skip
             for rounding in (item("f", "fillet", radius=1, edges=("h", "top")), item("f", "chamfer", size=0.8, edges=("h", "top"))):
-                if name == "a hexagon on a ball" and rounding["kind"] == "fillet":
-                    continue  # two rounds meeting at 60 degrees there: held too loosely by OpenCascade
                 with self.subTest(name, kind=rounding["kind"]):
                     self.assertTrue(self.made(*items, rounding)["rim_flared"])
+
+    def test_four_rims_round_a_ball(self) -> None:
+        # Tools moved round the ball, their axes through its centre to 1e-11 mm: at 1e-8, OpenCascade took four minutes to
+        # make this wrong. And each hole's rim taken with the hole, by its own tool.
+        items = [item("e", "sphere", diameter=30, portion="whole"),
+                 item("h", "hole", on=("e", "surface"), diameter=7, depth=5,
+                      place={"latitude": -56.0, "angle": 7.4, "pattern": {"circle": {"count": {"count": 4, "from": SO}}}}),
+                 item("f", "fillet", radius=1.76, edges=("h", "top"))]  # fmt: skip
+        found = self.made(*items)
+        self.assertTrue(found["rim_turned"] and found["rim_turned early"] and found["rim_turned one by one"], found)
 
     def test_curved_flares_that_do_not_fit(self) -> None:
         walls = mouth_walls(Shape.rect((0.0, 0.0), (7.0, 3.0)), 1.0)

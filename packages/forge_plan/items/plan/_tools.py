@@ -190,7 +190,7 @@ def _box_tool(chain: Chain, item: Item, k: int, lo: Vec, hi: Vec, up: str) -> st
 def _into_the_tool(chain: Chain, item: Item) -> list[Early]:
     """The roundings of an item its tool is made with (its section's corners rounded, rings taken from it), not those a
     fillet's own step makes on it once it is made (5.5)."""
-    return [early for early in chain.early.get(item.id, []) if not early.own]
+    return [early for early in chain.early.get(item.id, []) if not early.own and early.rim is None]
 
 
 def _vertical(kind: str, up: str) -> list[tuple[str, str]]:

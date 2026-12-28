@@ -20,8 +20,27 @@ from ._core import ABI, HERE, SOURCE, fnv1a, library_path, source_digest
 
 __all__ = ["ABI", "HERE", "LIB", "SOURCE", "WHY_NOT", "fnv1a", "library_path", "source_digest"]
 
-_P = ctypes.c_void_p
-_N = ctypes.c_size_t
+_P, _N, _I, _D = ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int64, ctypes.c_double
+#: The judge's solids' (``src/solids.rs``), which :mod:`forge_checks.compiled` calls: what each takes and gives.
+_SOLIDS: dict[str, tuple[list[Any], Any]] = {
+    "fsol_make": ([_P, _N, _P, _N], _P),
+    "fsol_free": ([_P], None),
+    "fsol_bound": ([_P, _N, _P, _N, _D, _P], None),
+    "fsol_fold": ([_P, _P, _N, _I, _P, _D, _P], None),
+    "fsol_sides": ([_P, _P, _N, _P, _P], None),
+    "fsol_faces": ([_P, _P, _P, _N, _P], None),
+    "fsol_near_other": ([_P, _P, _P, _P, _P, _P, _P, _N, _P], None),
+    "fsol_patches": ([_P, _N, _P, _N], _P),
+    "fsol_patches_free": ([_P], None),
+    "fsol_cells_on": ([_P, _P, _P, _P, _P, _P, _N, _P, _P], None),
+    "fsol_cells_at": ([_P, _P, _P, _P, _P, _P, _N, _P, _P, _P, _P, _P], None),
+    "fsol_radii": ([_P, _P, _N, _P, _P, _P, _N, _D, _P], None),
+    "fsol_threads": ([_N], _N),
+    "fsol_places": ([_P, _P, _P, _P, _N], _P),
+    "fsol_places_many": ([_P], _N),
+    "fsol_places_take": ([_P, _P, _P], None),
+    "fsol_around": ([_P, _P, _P, _P, _D, _P, _N], _N),
+}
 
 
 def _array_entries(lib: Any) -> Any:
@@ -47,6 +66,9 @@ def _array_entries(lib: Any) -> Any:
         f.restype = _N
     lib.fnum_matmul.argtypes = [_P, _P, _P, _N, _N, _N]
     lib.fnum_matmul.restype = None
+    for name, (argtypes, restype) in _SOLIDS.items():
+        f = getattr(lib, name)
+        f.argtypes, f.restype = argtypes, restype
     return lib
 
 

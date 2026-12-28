@@ -234,9 +234,14 @@ Its id is the spec digest's first sixteen characters; its one component is
 the part; every step lists, in `for_items`, the spec item it builds.
 
 Every number is the layout's or the spec's, in millimetres and degrees,
-written as a literal with its unit and rounded to 1e-9 mm and 1e-12 rad
-(so the same spec gives byte-identical JSON on every platform, whatever its
-`sin` and `cos` round to: tested on the laptop's Linux and here). Step ids
+written as a literal with its unit and rounded to 1e-12 mm and degrees
+(so the same spec gives byte-identical JSON on every platform; `sin` and
+`cos` are Forge's own, the same everywhere: ADR-0037). It was 1e-9: a tool
+moved round a ball then had its axis 1e-8 mm off the ball's centre, and
+OpenCascade, which knows how a ball and a round about its own centre meet
+only where the one's axis goes through the other's, searched for where they
+touch instead: minutes, and wrong (four plain holes in a ball, their rims
+rounded; a third of what the fuzz still found refused went with it). Step ids
 are `<item>.<copy>.<part>` (`holes.3.bore`) and the chain's own
 `<item>.join`, `<item>.cut`, within ForgeIR's identifier rule.
 
@@ -904,7 +909,9 @@ band round it (or, a rim, what is on its flat face within its band there:
 `_clear_of_band`, held as the circle round each one's outline), or it is
 moved with what it stands on (a rim; a joint is turned about its own axis
 where it is), or hollowed, the ring would run into it, and
-the bevel is made as before (4.7). A rim's ring goes out from the ball no
+the bevel is made as before (4.7), or by the ring all the same as a last way
+(5.13): a joint's, joined after a hole by a dome's foot, fills of that what
+the bevel does. A rim's ring goes out from the ball no
 further up than the line from its centre through the bevel's end: what
 stands clear of the band goes out along such lines, above it. A joint's ring is the bevel's triangle
 alone, its side from the corner to the ball a chord within it. A dome
@@ -1032,10 +1039,13 @@ all of them. OpenCascade's own fillet of a slot's rim right through a ball
 crossed itself at its four corners without a word; three of the fuzz's
 slots on balls had their rims refused every way. Each mouth goes straight up
 past the ball, not along its radius (two cones with one point, of whose
-crossing lines OpenCascade found half), its seam turned out of the mouth. Two
-rounds on a ball meet tangent to each other where both meet it; where that is
-wide (2.5 mm on a ball 37 across; a hexagon's), OpenCascade holds the corner's
-curve 2e-4 mm loosely, and the way is refused.
+crossing lines OpenCascade found half), its seam turned out of the mouth.
+
+What a rim's rounding takes (`forge_plan.rimcuts`: a solid for each copy of
+the cut) is taken from the part, all at once; or joined to the cut's own
+tool, before that is taken (`early`): the same where nothing made since the
+cut, and no other copy of it, comes by there (`RimCut.alone`), else a last
+way; or one copy's after another.
 
 ## 6. Extrusions and revolutions
 
@@ -1605,13 +1615,19 @@ class PlannedBuild:
    step. Held-out seed 10,517: a hole's plug kept beside the part, touching
    it along six edges, with no flag raised. That stays a stage 4 rule, not
    a stage 3 after-check, because stage 3's `subtract` may leave lumps
-   where its document asks.
+   where its document asks. Nor one solid by a hair alone: a ball only
+   touching a plate at a point came out of a union as one solid with it, a
+   ring of edges 3e-5 mm long between the two and every check passing; where
+   a join leaves edges so short (`aftercheck.hairs`), its tool must be in the
+   part it joins, not touch it (`planned._joined`).
 3. When it has none left, the earlier items whose tools' boxes meet the
    refused step's box are tried, latest first, each through its own
    constructions, with the refused item's tried again after each (a
    refusal can be caused by how an earlier item was made: a union whose
    faces a later fillet can't run over). The search is bounded (each
-   earlier item's constructions once; at most 64 builds), and deterministic.
+   earlier item's constructions once; at most 64 builds), and deterministic,
+   but for its time: after 15 minutes no further way is tried (a boolean can
+   take a minute; one of the fuzz's plans took more than an hour).
 4. When it runs out, the refused item is the gap, with every refusal it
    met, and the run ends UNABLE for it (in stage 5 the construction agent
    gets it).

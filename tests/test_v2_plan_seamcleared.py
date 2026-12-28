@@ -140,7 +140,9 @@ class Planned(unittest.TestCase):
             with self.subTest(name):
                 _, planned = _planned(make)
                 names = [c.name for c in planned.planned(item).constructions]
-                self.assertTrue(names[-1].endswith(" cleared"), names)
+                # Last, but for a ball's or a dome's with its poles somewhere else altogether (5.8).
+                named = [n for n in names if not n.endswith((" askew", " aside"))]
+                self.assertTrue(named[-1].endswith(" cleared"), names)
 
 
 @needs_occ

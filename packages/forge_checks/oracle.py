@@ -282,6 +282,8 @@ class Step:
     form: str = BOTH
     #: A rounding's or a chamfer's: made at the part's surface, never a passage or a hollow.
     finish: bool = False
+    #: A shell's: a hollow, a sealed void where nothing opens it.
+    hollow: bool = False
     lo: Vec = field(init=False)
     hi: Vec = field(init=False)
 
@@ -1170,12 +1172,12 @@ def _hollows(shell: Item, making: _Making) -> list[Step]:
         cut: Node = Minus(whole, reach)
         if zones:
             zone = _union(zones)
-            found.append(Step(shell.id, copy.index, False, _placed_by(Minus(cut, zone), motion)))
+            found.append(Step(shell.id, copy.index, False, _placed_by(Minus(cut, zone), motion), hollow=True))
             found.append(
                 Step(shell.id, copy.index, False, _placed_by(Inter((whole, zone)), motion), INNER, True)
             )
         else:
-            found.append(Step(shell.id, copy.index, False, _placed_by(cut, motion)))
+            found.append(Step(shell.id, copy.index, False, _placed_by(cut, motion), hollow=True))
         making.made[key] = _placed_by(Inter((whole, reach)), motion)
         making.hollowed.add(key)
     return found
@@ -3148,11 +3150,11 @@ def _clear(part: Oracle, starts: Array, ends: Array) -> NDArray[np.bool_]:
     return found
 
 
-def _open_hollows(part: Oracle) -> list[Node]:
-    """What is surely air of each hollow known only within bounds somewhere (:func:`_hollows`: by its body's corners
-    where roundings meet)."""
+def _open_hollows(part: Oracle) -> list[tuple[Node, bool]]:
+    """What is surely cut out of each hollow, and whether the rest of it is known only within bounds (:func:`_hollows`:
+    by its body's corners where roundings meet)."""
     bounded = {(s.item, s.copy) for s in part.steps if s.form == INNER and not s.adds}
-    return [s.node for s in part.steps if s.form == BOTH and not s.adds and not s.finish and (s.item, s.copy) in bounded]
+    return [(s.node, (s.item, s.copy) in bounded) for s in part.steps if s.hollow and s.form == BOTH]
 
 
 class _NoFinerError(Exception):
@@ -3217,14 +3219,21 @@ def _voids_on_grid(
         raise AssertionError(
             "the void count's grid reaches past the part on every side"
         )
-    for hollow in _open_hollows(part):
-        # All of it, on this grid, within what the roundings of its body leave open: whether it is a void isn't known.
+    for hollow, bounded in _open_hollows(part):
+        # All of it, on this grid, within what the roundings of its body leave open, or where what is made after it may
+        # fill it (a bevel round a ball's joint run into by what stands on the ball: its zone may be far wider than
+        # it): whether it is a void isn't known.
         lo, hi = (np.asarray(end, dtype=np.float64) for end in (hollow.lo, hollow.hi))
         at = [np.flatnonzero((axes[k] >= lo[k]) & (axes[k] <= hi[k])) for k in range(3)]
         where = np.stack(np.meshgrid(*at, indexing="ij"), axis=-1).reshape(-1, 3)
-        where = where[air[where[:, 0], where[:, 1], where[:, 2]]]
-        if not len(where) or not np.any(bound(hollow, start + where * size, ON) < -ON):
-            return 0, "a hollow lies, but for less than the grid sees, where its body's roundings meet, whose shape isn't given"
+        inside = []  # whether any of it is air for sure, and whether any isn't known
+        for seen in (air, unknown):
+            some = where[seen[where[:, 0], where[:, 1], where[:, 2]]]
+            inside.append(len(some) > 0 and bool(np.any(bound(hollow, start + some * size, ON) < -ON)))
+        if not inside[0] and (bounded or inside[1]):
+            # A grid is a quarter of the narrowest hollow or finer: another would see little more, and cost minutes.
+            raise _NoFinerError("a hollow lies, but for less than the grid sees, where roundings of its body meet, or "
+                                "where a rounding made after it may reach, whose shape isn't given")  # fmt: skip
     # Runs along z of points joined through air are one node each; x and y join runs.
     joined[2] &= air[:, :, :-1] & air[:, :, 1:]
     begins = air.copy()

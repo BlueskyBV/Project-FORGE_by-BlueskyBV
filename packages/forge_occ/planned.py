@@ -28,6 +28,7 @@ shape.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -36,6 +37,8 @@ from forge_plan import Gap, Plan
 from forge_plan.errors import PlanError
 from forge_plan.items.plan import PLAN
 
+from .aftercheck import hairs
+from .apart import clear_of
 from .backend import BuildResult, OccBackend
 from .cache import StepCache
 from .errors import AfterCheckError, OccError
@@ -44,8 +47,9 @@ from .products import SolidProduct
 
 __all__ = ["MOST", "OTHERS", "PlannedBuild", "Refusal", "build_plan", "other_builds"]
 
-#: The most builds one plan is given.
-MOST = 64
+#: The most builds one plan is given, and the longest it is tried for (s): a boolean can take a minute a try (a fuzz's
+#: four holes crossing at a ball's middle, their rims rounded: an hour and more, and no end).
+MOST, LONGEST = 64, 900.0
 #: The most builds made other ways of a part its judge held.
 OTHERS = 8
 
@@ -74,6 +78,22 @@ class PlannedBuild:
     #: The gap this is but for the judge: the first item made by a way whose proof doesn't hold (5.13), every way whose
     #: proof does refused. Its judge passing it, there is none; holding it, that is what the run ends with.
     unproven: Gap | None = None
+
+
+def _joined(result: BuildResult, joins: Mapping[str, Sequence[str]]) -> None:
+    """Each planned join leaves the part one solid by what it shares with its tools, not by a hair: a ball only touching
+    a plate at a point came out of OpenCascade's union as one solid with it, a ring of two edges 3e-5 mm long between
+    them, every check passing. Asked where the union has edges so short and what went into it hadn't."""
+    for step, inputs in joins.items():
+        made = [result.products.get(i) for i in (step, *inputs)]
+        if not all(isinstance(product, SolidProduct) for product in made):
+            continue
+        whole, part, *tools = (product.shape for product in made if isinstance(product, SolidProduct))
+        if hairs(whole) <= sum(hairs(shape) for shape in (part, *tools)):
+            continue
+        if any(clear_of(part, tool) is not None for tool in tools):
+            raise AfterCheckError("the part made so far is one solid after it by a hair alone: what it joins only touches",
+                                  step=step, solids=2)  # fmt: skip
 
 
 def _one_solid(result: BuildResult, parts: list[str]) -> None:
@@ -128,6 +148,11 @@ class _Search:
         self.backend = OccBackend()
         #: The last resorts tried already, each once.
         self.resorted: set[tuple[str, int]] = set()
+        self.until = time.monotonic() + LONGEST
+
+    def spent(self) -> bool:
+        """Whether it has been given its builds, or its time."""
+        return self.builds >= self.most or time.monotonic() > self.until
 
     def build(self, choice: Mapping[str, int]) -> tuple[BuildResult | None, str | None]:
         """The part with ``choice``, or None and the planned item refused."""
@@ -136,6 +161,8 @@ class _Search:
         try:
             result = self.backend.build(written.document, "part", cache=self.cache)
             _one_solid(result, written.chain.parts)
+            _joined(result, {step.id: step.inputs for step in written.document.steps("part")
+                             if step.op == "union" and step.id in written.chain.parts})  # fmt: skip
             cuts = {step: key for step, key in written.owners.items() if PLAN[self.plan.planned(key).kind].taken}
             _cuts_removed(result, written.chain.parts, cuts)
             return result, None
@@ -155,18 +182,18 @@ class _Search:
             assert refused is not None
             following = self.plan.next_choice(choice, refused)
             if following is not None:
-                if self.builds >= self.most:
+                if self.spent():
                     return self.out_of_builds(choice)
                 choice = {**choice, refused: following}
                 result, refused = self.build(choice)
                 continue
             found = self.search(choice, refused)
             if found is None:
-                if self.builds >= self.most:
+                if self.spent():
                     return self.out_of_builds(choice)
                 found = self.last_resort(choice, refused)
             if found is None:
-                if self.builds >= self.most:
+                if self.spent():
                     return self.out_of_builds(choice)
                 why = self.refusals[-1].error.get("message", "OpenCascade refused it")
                 gap = Gap(
@@ -191,7 +218,7 @@ class _Search:
             self.resorted.add((refused, index))
             attempt = {**choice, refused: index}
             again = {refused}
-            while self.builds < self.most:
+            while not self.spent():
                 try:
                     result, failed = self.build(attempt)
                 except PlanError:  # nothing says it can be written here (an edge it names not made by then)
@@ -213,7 +240,8 @@ class _Search:
         last = self.refusals[-1]
         gap = Gap(
             self.plan.planned(last.item).item,
-            f"no construction built within {self.most} builds",
+            f"no construction built within {self.most} builds" if self.builds >= self.most
+            else f"no construction built within {LONGEST:g} s",
         )
         return self.done(None, choice, gap)
 
@@ -245,7 +273,7 @@ class _Search:
                     continue
                 tried = {**base, earlier: alternative}
                 for again in self.plan.applying(tried, refused):
-                    if self.builds >= self.most:
+                    if self.spent():
                         return None
                     attempt = {**tried, refused: again}
                     result, failed = self.build(attempt)

@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
@@ -55,8 +55,10 @@ __all__ = [
 
 Vec = tuple[float, float, float]
 
-#: Decimal places every literal is rounded to (1e-9 mm, 1e-9 degrees).
-DIGITS = 9
+#: Decimal places every literal is rounded to (1e-12 mm, 1e-12 degrees). At nine, a tool moved round a ball had its axis
+#: 1e-8 mm off the ball's centre: OpenCascade, which meets the two along circles where the axis goes through it, searched
+#: for where they touch instead, a hundred times as long, and missed (four holes' rims rounded in a ball).
+DIGITS = 12
 
 _AXES: Mapping[str, Vec] = {
     "x": (1.0, 0.0, 0.0),
@@ -235,6 +237,9 @@ class Early:
     rings: tuple[tuple[tuple[float, ...], ...], ...] = ()
     #: A fillet's (a chamfer's) own step on the item's finished tool (5.5): any kind's edges, wherever it stands.
     own: bool = False
+    #: What a rounding of a cut's rim takes (5.14), by the cut's copy, written with its steps named from a key: joined to
+    #: the cut's own tool.
+    rim: Mapping[int, Callable[[Chain, str], str]] | None = None
 
 
 @dataclass(frozen=True)

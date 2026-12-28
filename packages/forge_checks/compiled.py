@@ -14,7 +14,6 @@ must say). ``tests/test_v2_checks_compiled.py`` holds the two to each other.
 
 from __future__ import annotations
 
-import ctypes
 import math
 import weakref
 from collections.abc import Callable, Iterable, Sequence
@@ -194,39 +193,9 @@ class _Writer:
             raise _UnwrittenError(type(patch).__name__)
 
 
-_P, _N, _I, _D = ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int64, ctypes.c_double
-_ENTRIES: dict[str, tuple[list[Any], Any]] = {
-    "fsol_make": ([_P, _N, _P, _N], _P),
-    "fsol_free": ([_P], None),
-    "fsol_bound": ([_P, _N, _P, _N, _D, _P], None),
-    "fsol_fold": ([_P, _P, _N, _I, _P, _D, _P], None),
-    "fsol_sides": ([_P, _P, _N, _P, _P], None),
-    "fsol_faces": ([_P, _P, _P, _N, _P], None),
-    "fsol_near_other": ([_P, _P, _P, _P, _P, _P, _P, _N, _P], None),
-    "fsol_patches": ([_P, _N, _P, _N], _P),
-    "fsol_patches_free": ([_P], None),
-    "fsol_cells_on": ([_P, _P, _P, _P, _P, _P, _N, _P, _P], None),
-    "fsol_cells_at": ([_P, _P, _P, _P, _P, _P, _N, _P, _P, _P, _P, _P], None),
-    "fsol_radii": ([_P, _P, _N, _P, _P, _P, _N, _D, _P], None),
-    "fsol_threads": ([_N], _N),
-    "fsol_places": ([_P, _P, _P, _P, _N], _P),
-    "fsol_places_many": ([_P], _N),
-    "fsol_places_take": ([_P, _P, _P], None),
-    "fsol_around": ([_P, _P, _P, _P, _D, _P, _N], _N),
-}
-#: The library whose entry points are declared, once they are.
-_declared: list[Any] = []
-
-
 def _library() -> Any | None:
-    """The library in use now, its entry points declared; None where NumPy computes."""
-    lib = fv.library()
-    if lib is not None and not any(lib is known for known in _declared):
-        for name, (argtypes, restype) in _ENTRIES.items():
-            entry = getattr(lib, name)
-            entry.argtypes, entry.restype = argtypes, restype
-        _declared.append(lib)
-    return lib
+    """The library in use now; None where NumPy computes."""
+    return fv.library()
 
 
 def _f(a: Any) -> Array:
