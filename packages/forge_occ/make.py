@@ -17,7 +17,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from OCP.BOPAlgo import BOPAlgo_BOP, BOPAlgo_Operation, BOPAlgo_PaveFiller
-from OCP.BRep import BRep_Builder
+from OCP.BRep import BRep_Builder, BRep_Tool
+from OCP.BRepAdaptor import BRepAdaptor_Curve
 from OCP.BRepFilletAPI import BRepFilletAPI_MakeChamfer, BRepFilletAPI_MakeFillet
 from OCP.BRepPrimAPI import BRepPrimAPI_MakePrism
 from OCP.BRepTools import BRepTools
@@ -89,6 +90,8 @@ class Boolean:
     shape: Any
     history: History
     warnings: tuple[str, ...]
+    #: What the solids share, where a cut was asked for that too; None where it wasn't, or can't be told by it.
+    shared: Any = None
 
 
 #: How a boolean's solids are remade where it is tried again: the pieces each face that closes on itself is parted in (0:
@@ -109,6 +112,7 @@ def boolean(
     *,
     remade: int | None = None,
     also_allowed: frozenset[str] = frozenset(),
+    shared: bool = False,
 ) -> Boolean:
     """``union``, ``subtract`` or ``intersect`` of the arguments with the tools; flags read.
 
@@ -116,6 +120,10 @@ def boolean(
     because it checks the result another way (a test's exact model of a
     generated part, held to that part's own membership): never Forge's own
     building, which takes only the warnings shown to leave a result right.
+
+    ``shared``: what the solids share is made as well (:attr:`Boolean.shared`),
+    of the same intersections: a thread's groove's of a rod take seven
+    seconds, and what a cut takes was measured by intersecting the two again.
 
     One OpenCascade warns of, or can't do, is tried again on the same solids
     remade (:data:`REMADE`): copied afresh, the copies then free to be changed
@@ -135,7 +143,7 @@ def boolean(
     if remade is not None:
         return _on_remade(kind, arguments, tools, also_allowed, remade)
     try:
-        return _boolean(kind, arguments, tools, also_allowed)
+        return _boolean(kind, arguments, tools, also_allowed, shared=shared)
     except BooleanFlagError as error:
         for parts in REMADE:
             with contextlib.suppress(BooleanFlagError):
@@ -244,7 +252,7 @@ class _Remade:
 
 
 def _boolean(kind: str, arguments: Sequence[Any], tools: Sequence[Any], also_allowed: frozenset[str],
-             freely: bool = False) -> Boolean:  # fmt: skip
+             freely: bool = False, shared: bool = False) -> Boolean:  # fmt: skip
     """One try of a boolean; ``freely``, of solids it may change (:data:`FREELY`: copies of the caller's)."""
     with boundary(f"a {kind}"):
         filler = BOPAlgo_PaveFiller()
@@ -258,15 +266,20 @@ def _boolean(kind: str, arguments: Sequence[Any], tools: Sequence[Any], also_all
                 f"OpenCascade could not intersect the {kind}'s solids",
                 errors=_alerts(filler, Message_Gravity.Message_Fail),
             )
-        op = BOPAlgo_BOP()
-        for shape in arguments:
-            op.AddArgument(shape)
-        for shape in tools:
-            op.AddTool(shape)
-        op.SetOperation(_OPERATIONS[kind])
-        op.SetRunParallel(False)
-        op.SetNonDestructive(not freely)
-        op.PerformWithFiller(filler)
+
+        def performed(which: str) -> Any:
+            op = BOPAlgo_BOP()
+            for shape in arguments:
+                op.AddArgument(shape)
+            for shape in tools:
+                op.AddTool(shape)
+            op.SetOperation(_OPERATIONS[which])
+            op.SetRunParallel(False)
+            op.SetNonDestructive(not freely)
+            op.PerformWithFiller(filler)
+            return op
+
+        op = performed(kind)
         if op.HasErrors():
             raise BooleanFlagError(
                 f"OpenCascade's {kind} failed",
@@ -282,10 +295,58 @@ def _boolean(kind: str, arguments: Sequence[Any], tools: Sequence[Any], also_all
         if refused:
             raise BooleanFlagError(f"OpenCascade's {kind} warned", warnings=refused)
         made = op.Shape()
-        # What a solid touching another from within leaves on its face, an edge of nothing (a rod in a block as wide as
-        # it: a line down each of the block's two sides, and a shell open there by every check), goes: the faces stay.
-        BRepTools.RemoveInternals_s(made)
-        return Boolean(tightened(made), History(op.History()), warnings)
+        # What a solid joined to another it touches from within leaves on its face, an edge of nothing (a rod in a block
+        # as wide as it: a line down each of the block's two sides, and a shell open there by every check), goes: the
+        # faces stay. Of a cut the line is where the part meets itself (two holes side by side: forge_occ.pinched).
+        if kind == "union":
+            BRepTools.RemoveInternals_s(made)
+        history = History(op.History())
+        clean = _specks_gone(made)
+        if clean is not None:
+            made, history = clean[0], History(_Twice(history, clean[1]))
+        common = None
+        if shared:
+            also = performed("intersect")
+            if not also.HasErrors() and not (
+                    set(_alerts(also, Message_Gravity.Message_Warning)) - ALLOWED_WARNINGS.keys()):  # fmt: skip
+                common = also.Shape()
+        return Boolean(tightened(made), history, warnings, common)
+
+
+#: A ring round a speck is no longer than this (mm): :func:`_specks_gone`.
+_SPECK = 1e-4
+
+
+def _specks_gone(made: Any) -> tuple[Any, History] | None:
+    """A result less the specks OpenCascade left on it, each a face of nothing in a ring of nothing on another: where one
+    solid only touches another's side from within, at a point (a ball in a block exactly as wide: 2e-13 mm² of the
+    ball on the block's side, round which no mesh of the part is sound). The face goes, and the ring from the other;
+    None where there is none."""
+    from OCP.BRepTools import BRepTools_ReShape
+    from OCP.GCPnts import GCPnts_AbscissaPoint
+
+    from .occt import edges, is_valid, vertices, wires
+
+    rings = [e for e in edges(made) if len(vertices(e)) == 1 and not BRep_Tool.Degenerated_s(TopoDS.Edge(e))
+             and GCPnts_AbscissaPoint.Length_s(BRepAdaptor_Curve(TopoDS.Edge(e))) < _SPECK]  # fmt: skip
+    if not rings:
+        return None
+    reshape = BRepTools_ReShape()
+    for ring in rings:
+        beside = [f for f in faces(made) if any(ring.IsSame(e) for e in edges(f))]
+        specks = [f for f in beside if len(edges(f)) == 1]
+        if len(beside) != 2 or len(specks) != 1:
+            continue
+        other = next(f for f in beside if not f.IsSame(specks[0]))
+        round_ = [w for w in wires(other) if len(edges(w)) == 1 and edges(w)[0].IsSame(ring)]
+        if len(round_) != 1 or len(wires(other)) < 2:
+            continue
+        reshape.Remove(specks[0])
+        reshape.Remove(round_[0])
+    clean = reshape.Apply(made)
+    if clean.IsNull() or clean.IsSame(made) or not is_valid(clean):
+        return None
+    return clean, History(reshape.History())
 
 
 @dataclass(frozen=True)

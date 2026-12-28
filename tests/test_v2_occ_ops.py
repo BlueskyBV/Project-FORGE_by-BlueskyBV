@@ -924,12 +924,12 @@ class Threads(unittest.TestCase):
         wrong: list[int] = []
 
         def silent(times: int) -> Any:
-            def fake(kind: str, shapes: Any, tools: Any) -> Any:
+            def fake(kind: str, shapes: Any, tools: Any, **asked: Any) -> Any:
                 if kind == "subtract" and len(wrong) < times:
                     wrong.append(1)
                     # The part as it was, as OpenCascade sometimes leaves it.
                     return make.Boolean(shapes[0], History(make._Unchanged()), ())
-                return real(kind, shapes, tools)
+                return real(kind, shapes, tools, **asked)
 
             return fake
 

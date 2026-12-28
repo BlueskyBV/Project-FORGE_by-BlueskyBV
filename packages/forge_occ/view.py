@@ -82,6 +82,8 @@ from OCP.collections import List_TopoDS_Shape as TopTools_ListOfShape
 from OCP.GCPnts import GCPnts_AbscissaPoint, GCPnts_UniformAbscissa
 from OCP.GeomAbs import (
     GeomAbs_BezierCurve,
+    GeomAbs_BezierSurface,
+    GeomAbs_BSplineSurface,
     GeomAbs_Circle,
     GeomAbs_Cone,
     GeomAbs_Cylinder,
@@ -1447,8 +1449,8 @@ def _pieces_near(surface: Any, pieces: Pieces, box: Box, enough: float) -> Array
     for _ in range(_HALVINGS):
         if not len(left):
             break
-        lu = np.array([_fastest(pieces.u, pieces.lu, a, b) for a, b in left[:, :2]])
-        lv = np.array([_fastest(pieces.v, pieces.lv, a, b) for a, b in left[:, 2:]])
+        lu = _fastest_each(pieces.u, pieces.lu, left[:, 0], left[:, 1])
+        lv = _fastest_each(pieces.v, pieces.lv, left[:, 2], left[:, 3])
         run_u, run_v = lu * (left[:, 1] - left[:, 0]), lv * (left[:, 3] - left[:, 2])
         reach = (run_u + run_v) / 2.0
         middle = _points_at(
@@ -1496,6 +1498,16 @@ def _fastest(breaks: Array, bounds: Array, a: float, b: float) -> float:
     first = min(max(int(np.searchsorted(breaks, a, "right")) - 1, 0), len(bounds) - 1)
     last = min(max(int(np.searchsorted(breaks, b, "left")) - 1, first), len(bounds) - 1)
     return float(bounds[first : last + 1].max())
+
+
+def _fastest_each(breaks: Array, bounds: Array, a: Array, b: Array) -> Array:
+    """:func:`_fastest` of many spans at once."""
+    if len(bounds) == 1:
+        return np.full(len(a), float(bounds[0]))
+    first = np.clip(np.searchsorted(breaks, a, "right") - 1, 0, len(bounds) - 1)
+    last = np.clip(np.searchsorted(breaks, b, "left") - 1, first, len(bounds) - 1)
+    ends = np.stack([first, last + 1], axis=1).reshape(-1)
+    return np.asarray(np.maximum.reduceat(np.append(bounds, 0.0), ends)[::2])
 
 
 def _runs(spans: Array) -> list[tuple[float, float]]:
@@ -1745,6 +1757,7 @@ def touching(shape: Any, shape_faces: Sequence[Any]) -> Iterator[tuple[int, int,
         BRepBndLib.Add_s(face, box, False)
         boxes.append(box_limits(box))
     lo, hi = np.array(boxes)[:, :3], np.array(boxes)[:, 3:]
+    pieces: dict[int, _Halves] = {}
     for i in range(len(shape_faces)):
         meets = (
             np.flatnonzero(
@@ -1757,12 +1770,94 @@ def touching(shape: Any, shape_faces: Sequence[Any]) -> Iterator[tuple[int, int,
         for j in meets:
             if own[i] & own[j]:
                 continue
-            gap, at = _gap(shape_faces[i], shape_faces[int(j)])
             reach = BRep_Tool.Tolerance_s(shape_faces[i]) + BRep_Tool.Tolerance_s(
                 shape_faces[int(j)]
             )
+            for k in (i, int(j)):
+                if k not in pieces:
+                    pieces[k] = _Halves(shape_faces[k])
+            if (pieces[i].fitted or pieces[int(j)].fitted) and pieces[i].apart_from(pieces[int(j)], reach):
+                continue
+            gap, at = _gap(shape_faces[i], shape_faces[int(j)])
             if gap is None or gap <= reach:
                 yield i, int(j), at
+
+
+class _Halves:
+    """A face's parameters halved, level by level: each piece's middle, and how far from it any of its points may be."""
+
+    #: The most pieces of a face held against another's, and how many times it is halved.
+    MOST, LEVELS = 1500, 24
+
+    def __init__(self, face: Any) -> None:
+        self.face = face
+        self.surface = BRepAdaptor_Surface(face, False)
+        #: A B-spline, from which OpenCascade measures in seconds; from any other, in milliseconds.
+        self.fitted = self.surface.GetType() in (GeomAbs_BSplineSurface, GeomAbs_BezierSurface)
+
+    @cached_property
+    def whole(self) -> Array:
+        return np.array([list(BRepTools.UVBounds_s(self.face))])
+
+    @cached_property
+    def speeds(self) -> Pieces:
+        u0, u1, v0, v1 = self.whole[0].tolist()
+        return speeds(self.face, self.surface, (u0, u1, v0, v1), max(_box_of_size(self.face) / 16.0, 1e-3))
+
+    @property
+    def bounded(self) -> bool:
+        return bool(np.all(np.isfinite(self.speeds.lu)) and np.all(np.isfinite(self.speeds.lv)))
+
+    def balls(self, pieces: Array) -> tuple[Array, Array, NDArray[np.bool_]]:
+        """Each piece's middle, how far its points may be from it, and whether it runs farther along u."""
+        run_u, run_v = (
+            _fastest_each(breaks, bounds, pieces[:, at], pieces[:, at + 1]) * (pieces[:, at + 1] - pieces[:, at])
+            for breaks, bounds, at in ((self.speeds.u, self.speeds.lu, 0), (self.speeds.v, self.speeds.lv, 2)))  # fmt: skip
+        middle = _points_at(self.surface, (pieces[:, 0] + pieces[:, 1]) / 2.0, (pieces[:, 2] + pieces[:, 3]) / 2.0)
+        return middle, (run_u + run_v) / 2.0, run_u >= run_v
+
+    def apart_from(self, other: _Halves, reach: float) -> bool:
+        """Whether the two faces are surely further apart than ``reach``: each halved where the other may be so near,
+        until neither has such a piece left. False too where that isn't settled within :data:`MOST` pieces (OpenCascade
+        measures it: two seconds for a thread's groove and a plane 17 mm from it, forty of them in a fuzz's part)."""
+        if not (self.bounded and other.bounded):
+            return False
+        sides = [(self, self.whole), (other, other.whole)]
+        for _ in range(self.LEVELS):
+            (a, mine), (b, theirs) = sides
+            (p, r, by_u), (q, s, by_v) = a.balls(mine), b.balls(theirs)
+            gap = fv.norm(p[:, None, :] - q[None, :, :], axis=2) - (r[:, None] + s[None, :]) * (1.0 + 1e-9)
+            near = gap <= reach + 1e-9
+            keep, held = near.any(axis=1), near.any(axis=0)
+            if not keep.any():
+                return True
+            mine, theirs = mine[keep], theirs[held]
+            # The side whose pieces reach the farther is halved, or both where they reach alike.
+            far, near_ = float(r[keep].max()), float(s[held].max())
+            if far >= near_ / 2.0:
+                mine = _halved(mine, by_u[keep])
+            if near_ >= far / 2.0:
+                theirs = _halved(theirs, by_v[held])
+            if max(len(mine), len(theirs)) > self.MOST:
+                return False
+            sides = [(a, mine), (b, theirs)]
+        return False
+
+
+def _box_of_size(face: Any) -> float:
+    box = Bnd_Box()
+    BRepBndLib.Add_s(face, box, False)
+    lo_x, lo_y, lo_z, hi_x, hi_y, hi_z = box_limits(box)
+    return max(hi_x - lo_x, hi_y - lo_y, hi_z - lo_z)
+
+
+def _halved(pieces: Array, by_u: NDArray[np.bool_]) -> Array:
+    """Each piece in halves, along u or along v."""
+    first, second = pieces.copy(), pieces.copy()
+    u, v = (pieces[:, 0] + pieces[:, 1]) / 2.0, (pieces[:, 2] + pieces[:, 3]) / 2.0
+    first[by_u, 1] = second[by_u, 0] = u[by_u]
+    first[~by_u, 3] = second[~by_u, 2] = v[~by_u]
+    return np.concatenate([first, second])
 
 
 def _gap(a: Any, b: Any) -> tuple[float | None, Array | None]:

@@ -52,14 +52,12 @@ from OCP.BRepBuilderAPI import (
     BRepBuilderAPI_MakePolygon,
     BRepBuilderAPI_MakeWire,
 )
-from OCP.BRepClass3d import BRepClass3d_SolidClassifier
 from OCP.BRepLib import BRepLib
 from OCP.BRepOffsetAPI import BRepOffsetAPI_MakePipeShell
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder
 from OCP.GC import GC_MakeSegment2d
 from OCP.Geom import Geom_CylindricalSurface
 from OCP.gp import gp_Ax2, gp_Ax3, gp_Dir, gp_Pnt, gp_Pnt2d
-from OCP.TopAbs import TopAbs_IN
 from OCP.TopoDS import TopoDS
 
 from ..errors import AfterCheckError, BooleanFlagError, DesignError, OperationError
@@ -328,7 +326,7 @@ def _cut(ctx: Context, part: SolidProduct, helix: _Helix, per: float) -> SolidPr
         return (Name(step, "flank"),)
 
     with boundary("the thread's subtract"):
-        done = boolean("subtract", [part.shape], pieces)
+        done = boolean("subtract", [part.shape], pieces, shared=True)
     before = volume(part.shape)
     most = length * groove_area(helix.minor, helix.radius, helix.pitch)
     if _plain(part.shape, helix):
@@ -340,7 +338,7 @@ def _cut(ctx: Context, part: SolidProduct, helix: _Helix, per: float) -> SolidPr
             )
     else:
         try:
-            taken = volume(boolean("intersect", [part.shape], pieces).shape)
+            taken = volume(done.shared if done.shared is not None else boolean("intersect", [part.shape], pieces).shape)
         except BooleanFlagError:
             # The measure alone warned, not the cut (a fuzz's rod hollowed, a hole along its wall: V2-stage4b-0c.md
             # 3.5, revision 28, step 4's seventy-eighth part): what the cut took is held at its points below, by no
@@ -429,22 +427,22 @@ def _held(before: Any, after: Any, helix: _Helix) -> None:
         return points[(s > helix.first + margin) & (s < helix.end - margin)]
 
     in_groove, in_thread = kept(in_groove), kept(in_thread)
-    if not np.array_equal(_inside(after, in_thread), _inside(before, in_thread)):
+    now = _inside(after, np.concatenate([in_thread, in_groove]))
+    if not np.array_equal(now[: len(in_thread)], _inside(before, in_thread)):
         raise _MissedError("the thread's own material isn't what it was")
-    if np.any(_inside(after, in_groove)):
+    if np.any(now[len(in_thread) :]):
         raise _MissedError("material is left in the groove")
 
 
 def _inside(shape: Any, points: Any) -> Any:
-    """Whether each point is inside the shape (any of its solids), by OpenCascade's classifier."""
-    found = np.zeros(len(points), dtype=bool)
-    for solid in solids(shape):
-        classifier = BRepClass3d_SolidClassifier(solid)
-        for k, p in enumerate(points):
-            if not found[k]:
-                classifier.Perform(gp_Pnt(float(p[0]), float(p[1]), float(p[2])), 1e-7)
-                found[k] = classifier.State() == TopAbs_IN
-    return found
+    """Whether each point is inside the shape, as a view of it tells: most of a groove's by a mesh of the part, a point
+    well clear of it (OpenCascade's classifier takes 85 ms a point beside a groove's fitted flanks: a twelfth of all
+    the time a run of the fuzz took)."""
+    from forge_checks.view import Side
+
+    from ..view import BrepView
+
+    return BrepView(shape).classify(np.asarray(points, dtype=np.float64)) == Side.IN
 
 
 def _samples(face: Any) -> Any:

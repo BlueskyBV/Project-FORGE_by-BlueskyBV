@@ -101,6 +101,21 @@ class SectionTests(unittest.TestCase):
         # Round a foot's corner the ball goes on round it: left to OpenCascade.
         self.assertIsNone(made([PLATE, post, rounding(2, False, "a", "joint", "p")])[2])
 
+    def test_an_upright_edge_down_to_what_is_no_flat_square_across_it(self) -> None:
+        """What a post's upright edges lose stops at the ball, the rod or the slope it stands on, and takes nothing of
+        it: as much as the same post loses alone, down to there."""
+        ball = item("p", "sphere", diameter=26, portion="whole")
+        rod = item("p", "cylinder", diameter=26, length=40)
+        cone = item("p", "cone", base_diameter=34, top_diameter=20, length=30)
+        for host, on in ((ball, {"on": ("p", "surface"), "place": {"latitude": 45.0, "angle": 30.0}}),
+                         (rod, {"on": ("p", "side"), "place": {"angle": 30.0}}),
+                         (cone, {"on": ("p", "side"), "place": {"angle": 30.0}}),
+                         (PLATE, {"on": ("p", "+z"), "tilt": 20.0, "tilt_towards": "+u"})):  # fmt: skip
+            post = item("a", "post", length=8, width=6, height=9, **on)
+            for bevel in (True, False):
+                with self.subTest(host=host["kind"], bevel=bevel):
+                    self.alike([host, post, rounding(1, bevel, "a", "vertical")])
+
     def test_a_foot_worked_out(self) -> None:
         """A bevel round a 20 x 12 mm foot, mitred at its corners: 2 mm legs, along it, and a pyramid's part at each."""
         from forge_occ.occt import volume

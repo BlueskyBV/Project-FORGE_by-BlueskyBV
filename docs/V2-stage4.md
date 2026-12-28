@@ -1768,7 +1768,10 @@ a part held on its exact model is built again, one item at a time made
 another way, what the judge found wrong first
 (`forge_occ.planned.other_builds`, `forge_cli.again`; at most 8 builds),
 and the first the judge passes whole is the part. Where none is, the first
-build's findings stand. So too a part whose STEP, read back, is another.
+build's findings stand. So too a part whose STEP, read back, is another:
+there the bodies whose seam (a rod's side's) or poles (a ball's) may lie
+elsewhere are made another way first (5.8), as a cut's other ways move
+neither.
 
 **A boolean that warned is made again** of the same solids remade: copied;
 copied and OpenCascade let change the copies (`FREELY`: it moves corners it
@@ -1779,8 +1782,13 @@ is one whose result is valid by OpenCascade's check with three faces round
 an edge, or two the same way round, that its solids hadn't
 (`aftercheck.crowded_edges`): a keyway's rim's flare taken from its rod left
 14 mm³ of it behind so, without a word; let change its copies, it does it
-right. Where none is better it stands: a part may meet itself at an edge, and
-that is said of the draft (below).
+right. Or with an edge no longer than a hair (`aftercheck.hairs`) that its
+solids hadn't. Where none is better it stands: a part may meet itself at an
+edge, and that is said of the draft (below).
+Where one solid only touches another's side from within, at a point, a speck of
+it stays on that side in a ring 3e-7 mm across, which no other way takes off:
+Forge does (`make._specks_gone`), and no mesh of the part is unsound for it. So
+the line a rod leaves down a block's side, exactly as wide, joined to it.
 A step's solid OpenCascade's check calls invalid has its tolerances worked out
 again, once, before it is refused (a sound part, turned, was a hair looser
 than it said).

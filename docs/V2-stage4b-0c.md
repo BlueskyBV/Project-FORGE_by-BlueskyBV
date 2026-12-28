@@ -6482,10 +6482,26 @@ each designed when it is reached:
      earlier item that meets nothing, told as the later one it was refused
      at. And "no room" said where there was: a ball's own seam, or a hole
      behind the edge, taken for the face's end.
+   - *Only in their files.* The kept drafts, each run with its files again: a
+     ball in a block exactly as wide left a speck of itself on the block's
+     side (8); letters over the mouth of a slanted hole were held by the
+     second kernel, which leaves letters out as far as their own faces reach,
+     and they had no floor there; three ribs in a circle 0.75 mm across had
+     their angles told too coarsely by a mesh; a ball five cuts cross read
+     back from STEP another part, but for where its seam lies (8). A hole
+     whose wall just touches a hollow's is asked about: its rim narrows to
+     nothing there.
    - *Too slow.* A sealed box rounded all over took four minutes to judge,
      25 seconds now: the compiled core reads each solid only where its box
      is met, and shares what it works out between its threads. A
-     countersink's own tolerance meshed a dome's round all over (13.10).
+     countersink's own tolerance meshed a dome's round all over (13.10). A
+     threaded rod with a cross hole took 32 s to build, and takes 11: what its
+     thread takes is measured from the cut's own intersections, not worked out
+     again, and the points it is checked at are told by the part's view, not
+     by OpenCascade's classifier. How near two faces come, asked of every
+     pair whose boxes meet, took OpenCascade two seconds for a groove and a
+     plane 17 mm from it; most are shown apart by halving them now
+     (`view._Halves`).
 
    What still ends UNABLE: a bevel of a countersunk hole's rim on a rod's
    side where a slot crosses it, and a cone's joint on a sliver a bore leaves

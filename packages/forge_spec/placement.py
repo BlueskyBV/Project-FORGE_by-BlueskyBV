@@ -5600,8 +5600,8 @@ def _check_wall_touching(spec: PartSpec, layout: Layout, position: Mapping[str, 
     side (a block's, a post's, a rib's, a square-ended tab's, upright and unturned): the part meets itself along a line
     there (a fuzz's hole 2.2 mm across through everything, its wall touching the underside of a post 1.48 mm thick it
     went through, its edge's end held by neither the build nor the judge: V2-stage4b-0c.md 3.5, revision 28, step 4's
-    seventy-fifth part), as copies just touching do (:func:`_check_touching_apart`). Asked how far clear of it, or
-    into it."""
+    seventy-fifth part), as copies just touching do (:func:`_check_touching_apart`). So a round side whose axis runs
+    the same way (:func:`_touches_round`). Asked how far clear of it, or into it."""
     boxes: list[tuple[Item, Instance]] = []
     for other in spec.items:
         entry = SOLVE[other.kind]
@@ -5625,6 +5625,20 @@ def _check_wall_touching(spec: PartSpec, layout: Layout, position: Mapping[str, 
             k = "xyz".index(up[1])
             way = -1.0 if up[0] == "+" else 1.0  # into the part, along k
             ends = sorted((inst.origin[k], inst.origin[k] + way * min(depth, 1e6)))
+            for (owner, index), faces in layout.faces.items():
+                for name, face in faces.items():
+                    if owner == item.id or not isinstance(face, SideFace) or not _touches_round(inst, across / 2, k, ends, face):
+                        continue
+                    if inst.host is not None and inst.host[:2] == (owner, index) and not name.startswith("inner"):
+                        continue  # its own face's edge: touching it is asked about there
+                    other = layout.items[owner]
+                    values = [*_item_values(item, *_outline_fields(item)), *_place_values(item),
+                              *_item_values(other, *_outline_fields(other)), *_place_values(other)]  # fmt: skip
+                    layout.problem("question", pointer("items", position[item.id]),
+                                   f"{item.id} copy {inst.index + 1}'s wall just touches the {name} of {owner} copy "
+                                   f"{index + 1}, where the part would meet itself: should it stand clear of it, or cut "
+                                   "into it?", values)  # fmt: skip
+                    return
             for other, there in boxes:
                 if inst.host is not None and inst.host[:2] == (other.id, there.index):
                     continue  # its own face's sides bound its mouth: touching one is touching the face's edge, asked
@@ -5646,6 +5660,26 @@ def _check_wall_touching(spec: PartSpec, layout: Layout, position: Mapping[str, 
                                        f"of {other.id} copy {there.index + 1} along a line, where the part would meet "
                                        "itself: should it stand clear of it, or cut into it?", values)  # fmt: skip
                         return
+
+
+def _touches_round(inst: Instance, radius: float, k: int, ends: Sequence[float], face: SideFace) -> bool:
+    """Whether a round cut's wall (from ``ends[0]`` to ``ends[1]`` along the axis ``k``) just touches a round side about
+    an axis the same way, along a line where the part would meet itself: a rod's from within it; a bore's (a hollow's)
+    from outside it, or from within where the cut goes on past the bore's end, through its floor, whose rim there
+    narrows to nothing (a fuzz's hole through the bottom of a hollow rod, its edge just at the hollow's wall: V2-
+    stage4b-0c.md 3.5, revision 28, step 4's eighty-first part)."""
+    if face.local is not None or face.half is not None or "xyz".index(face.axis) != k:
+        return False
+    low, high = face.start[k], face.start[k] + face.length
+    if ends[1] <= low + EPS or ends[0] >= high - EPS:
+        return False
+    d = fs.hypot(*(inst.origin[j] - face.start[j] for j in range(3) if j != k))
+    if d <= EPS:
+        return False  # about one axis: one wall as wide as the other goes on from it
+    if face.outward:
+        return abs(d + radius - face.radius) <= EPS
+    past = ends[0] < low - EPS or ends[1] > high + EPS
+    return abs(d - radius - face.radius) <= EPS or (past and abs(d + radius - face.radius) <= EPS)
 
 
 def _check_pinched(spec: PartSpec, layout: Layout, position: Mapping[str, int]) -> None:

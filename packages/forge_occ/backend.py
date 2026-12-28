@@ -25,7 +25,7 @@ from forge_ir.v2 import DocumentV2, Step
 from forge_kernel import compile_products, resolve_feature_parameters
 from forge_units import Quantity
 
-from .aftercheck import check_step, crowded_edges, validate
+from .aftercheck import check_step, crowded_edges, hairs, validate
 from .cache import StepCache, step_key
 from .errors import (
     AfterCheckError,
@@ -224,13 +224,15 @@ class OccBackend:
             else:
                 raise error from None
         if step.op in _BOOLEANS and isinstance(product, SolidProduct) \
-                and (crowded := crowded_edges(product.shape)) > sum(crowded_edges(i.shape) for i in context.solids()):  # fmt: skip
+                and (odd := _odd_edges(product.shape)) > sum(_odd_edges(i.shape) for i in context.solids()):  # fmt: skip
             # Valid by OpenCascade's own check, faces crowding round an edge: the part meets itself there, or it was
-            # made wrong without a word (a keyway's rim's flare taken from a rod: 14 mm³ of 135 left behind).
+            # made wrong without a word (a keyway's rim's flare taken from a rod: 14 mm³ of 135 left behind). Or an edge
+            # no longer than a hair: a speck of a face, where one solid only touches another's side from within (a ball
+            # in a block exactly as wide: 2e-13 mm² of the ball, round which no mesh of the part is sound).
             for parts in REMADE:
                 with contextlib.suppress(OccError):
                     other = made(replace(context, remade=parts))
-                    if isinstance(other, SolidProduct) and crowded_edges(other.shape) < crowded:
+                    if isinstance(other, SolidProduct) and _odd_edges(other.shape) < odd:
                         product = other
                         break
         if isinstance(product, SolidProduct):
@@ -239,6 +241,11 @@ class OccBackend:
             if cache is not None:
                 cache.put(key, product)
         return product, key, False
+
+
+def _odd_edges(shape: Any) -> int:
+    """How many of a shape's edges say it may have been made wrong: crowded by faces, or no longer than a hair."""
+    return crowded_edges(shape) + hairs(shape)
 
 
 def _buried(error: RefError, traces: list[Trace]) -> RefError:

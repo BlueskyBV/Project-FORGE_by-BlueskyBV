@@ -39,6 +39,8 @@ class SolidProduct:
     #: For a bend's result: the chain of bends (forge_occ.ops.bend.BendSpec) and the flat part they bend.
     chain: tuple[Any, ...] = ()
     flat: Any = None
+    #: What letters take or add, whole: the part lacks some of its faces where something else was cut there first.
+    tool: Any = None
 
     kind = "solid"
 

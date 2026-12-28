@@ -106,6 +106,7 @@ from OCP.TopAbs import (  # noqa: E402
     TopAbs_SHELL,
     TopAbs_SOLID,
     TopAbs_VERTEX,
+    TopAbs_WIRE,
 )
 from OCP.TopExp import TopExp, TopExp_Explorer  # noqa: E402
 from OCP.TopoDS import TopoDS, TopoDS_Shape  # noqa: E402
@@ -199,6 +200,10 @@ def edges(shape: TopoDS_Shape) -> list[Any]:
 
 def vertices(shape: TopoDS_Shape) -> list[Any]:
     return _listed(shape, TopAbs_VERTEX, TopoDS.Vertex)
+
+
+def wires(shape: TopoDS_Shape) -> list[Any]:
+    return _listed(shape, TopAbs_WIRE, TopoDS.Wire)
 
 
 def shells(shape: TopoDS_Shape) -> list[Any]:

@@ -13,6 +13,14 @@
   length.
 - What is cut into a face turned in its plane, or letters turned on one, within
   a rounding's reach of its edge.
+- Upright and far edges bevelled at once, on a ball: OpenCascade made none of
+  it; Forge's own stops at the ball.
+- A ball in a block exactly as wide: a speck of it left on the block's side.
+- Letters over the mouth of a slanted hole, held by the second kernel.
+- A hole whose wall just touches a round one's: asked about.
+- Three ribs in a circle 0.75 mm across, whose angles a mesh told too coarsely.
+- A ball five cuts cross, whose STEP reads back another part but where its seam
+  lies elsewhere.
 """
 
 from __future__ import annotations
@@ -25,7 +33,18 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from v2_occ import needs_occ
-from v2_short import THROUGH, THROUGH_ALL, ending, item, said, ways
+from v2_short import (
+    SO,
+    THROUGH,
+    THROUGH_ALL,
+    confirmed,
+    ending,
+    item,
+    outline,
+    said,
+    value,
+    ways,
+)
 
 BOX = item("a", "block", length=20, width=16, height=24)
 UPRIGHT = item("u", "fillet", radius=4, edges=("a", "vertical"))
@@ -147,6 +166,48 @@ class ToldTests(unittest.TestCase):
         self.assertIn("is within 2 mm of an edge that f rounds", said(part(90))[0])
 
 
+    def test_a_hole_that_just_touches_a_round_wall(self) -> None:
+        cup = [item("a", "cylinder", diameter=16, length=12), item("s", "shell", of="a", thickness=1, open=("+end",))]
+        boss = [PLATE, item("b", "boss", diameter=20, height=10, on=("p", "+z"))]
+        for part, name, on, face, axis, just in ((cup, "a", 1.0, "-end", "v", 6.5), (boss, "b", 4.0, "-z", "u", 8.0)):
+            for off in (-0.1, 0.0, 0.1):
+                with self.subTest(name=name, off=off):
+                    found = said([*part, item("h", "hole", on=(part[0]["id"], face), diameter=on, depth=THROUGH_ALL,
+                                              place={axis: just + off})])  # fmt: skip
+                    self.assertEqual([f"wall just touches the {'inner ' * (name == 'a')}side of {name} copy 1" in x for x in found],
+                                     [True] * (off == 0.0))  # fmt: skip
+        # As wide as the bore it goes on from, about one axis: one wall.
+        tube = item("t", "tube", outer_diameter=30, inner_diameter=20, length=20, on=("p", "+z"))
+        self.assertEqual(said([PLATE, tube, item("h", "hole", on=("p", "-z"), diameter=20, depth=THROUGH_ALL)]), [])
+
+    def test_ribs_in_a_small_circle(self) -> None:
+        """A mesh as fine as their angle needs of what is so near their circle's middle; round a wide one, no finer."""
+        from forge_checks.judge import Judge
+        from forge_cli.meshes import COARSEST, export_tolerance
+
+        def tolerance(across: float) -> Any:
+            judge = Judge.of(confirmed([PLATE, item("r", "rib", length=0.13, thickness=0.056, height=0.13, along="u",
+                                                    on=("p", "+z"), place={"pattern": {"arc": {
+                                                        "diameter": value(across), "count": {"count": 3, "from": SO},
+                                                        "step": value(60, "deg")}}})]).spec)  # fmt: skip
+            return export_tolerance(judge.suite, judge.as_turned)
+
+        small, wide = tolerance(0.747), tolerance(40.0)
+        self.assertLess(small.finest, 0.001)
+        self.assertLessEqual(wide.finest, COARSEST)
+        self.assertGreater(wide.finest, small.finest)
+
+    def test_whose_seam_is_moved_first(self) -> None:
+        from forge_cli.again import _seamed
+        from forge_plan import plan
+
+        ball = item("d", "sphere", diameter=30, portion="whole")
+        cuts = [item(f"h{k}", "hole", on=("d", "surface"), diameter=3, depth=5, place={"latitude": 40.0, "angle": 60.0 * k})
+                for k in range(3)]  # fmt: skip
+        self.assertEqual(_seamed(plan(confirmed([ball, *cuts])))[0], "d")
+        self.assertNotIn("h1", _seamed(plan(confirmed([ball, *cuts]))))
+
+
 @needs_occ
 class BuiltTests(unittest.TestCase):
     def passed(self, items: list[dict[str, Any]]) -> None:
@@ -205,6 +266,37 @@ class BuiltTests(unittest.TestCase):
         made = _rounder(box, edges_of(box), [2.0] * 12, False, None).Shape()
         self.assertEqual(fitted_faces(box, made), [])
         self.assertFalse(patches_cross([], made))
+
+    def test_edges_bevelled_down_to_a_ball(self) -> None:
+        """OpenCascade makes no bevel of a tapered foot's upright and far edges at once."""
+        foot = item("b", "extrusion", profile=outline((-1, -0.62), (1, -0.62), (0.34, 0.62), (-0.34, 0.62)), length=2,
+                    on=("d", "surface"), place={"latitude": 45.0, "angle": 297.0})  # fmt: skip
+        self.passed([item("d", "sphere", diameter=13, portion="whole"), foot, edges("c", 0.05, True, "b", "all")])
+
+    def test_a_ball_in_a_block_as_wide(self) -> None:
+        from forge_occ.aftercheck import hairs
+        from forge_occ.planned import build_plan
+        from forge_plan import plan
+
+        items = [item("d", "sphere", diameter=20, portion="whole"),
+                 item("s", "boss", diameter=7, height=1.4, on=("d", "surface"), place={"latitude": 90.0}),
+                 item("a", "block", length=26.667, width=20, height=19.03, at=(0.0, 0.0, 0.0))]  # fmt: skip
+        built = build_plan(plan(confirmed(items)))
+        assert built.result is not None
+        self.assertEqual(hairs(built.result.shape), 0)
+        self.passed(items)
+
+    def test_letters_over_a_slanted_holes_mouth(self) -> None:
+        from forge_occ.agreement import agree
+        from forge_occ.planned import build_plan
+        from forge_plan import plan
+
+        planned = plan(confirmed([
+            item("d", "sphere", diameter=17.51, portion="upper_half"),
+            item("h", "hole", on=("d", "surface"), diameter=3.5, depth=THROUGH, place={"latitude": 49.5, "angle": 30.0}),
+            item("x", "text", text="M", height=5, depth=0.5, mode="engrave", on=("d", "-end"))]))  # fmt: skip
+        built = build_plan(planned)
+        self.assertEqual(agree(planned.document(built.choice), "part", exact=built.result).disagreements, 0)
 
     def test_a_joint_past_a_domes_rim(self) -> None:
         self.passed(on_dome(36, 1))

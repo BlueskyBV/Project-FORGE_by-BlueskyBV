@@ -5,7 +5,8 @@ A fuzz found a dome 9.83 mm across, its rim rounded 0.99 mm, failed by the
 judge: OpenCascade makes the rounding a B-spline, and its optimal box fell
 3.6e-3 mm short of it at its seam, so the points of the spec's surface there
 were taken for far from all the part (a point in no face's box is far,
-exactly). Where a face's surface or an edge of it has no closed form, its
+exactly). (Forge makes that rounding itself since, the torus it is: here
+OpenCascade's own is asked for.) Where a face's surface or an edge of it has no closed form, its
 poles' box is added too, which holds a B-spline surely.
 """
 
@@ -15,6 +16,7 @@ import sys
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -58,7 +60,8 @@ class SplineBoxes(unittest.TestCase):
 
         for name, (across, radius) in CASES.items():
             with self.subTest(name):
-                built = build_plan(plan(_spec(across, radius)))
+                with mock.patch("forge_occ.make._by_sections", lambda *args: None):
+                    built = build_plan(plan(_spec(across, radius)))
                 assert built.result is not None
                 view = BrepView(built.result.shape)
                 splines = 0

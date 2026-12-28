@@ -132,10 +132,11 @@ def tools_along(shape: Any, chosen: Sequence[Any], sizes: Sequence[float], bevel
         rows = _section(along, size, bevel, out)
         if rows is None:
             return None
-        ends, walls = [0.0, 0.0], []
+        ends = [0.0, 0.0]
+        walls: list[tuple[Any, bool]] = []
         if along.axis is None or along.t1 - along.t0 < 2 * math.pi - 1e-9:
             for k in (0, 1):
-                past = _past(classifier, beside, along, size, k, rows)
+                past = _past(classifier, beside, along, size, k, rows, [a.edge for a, _ in found if a is not along])
                 if past is None:
                     return None
                 ends[k] = past[0]
@@ -156,9 +157,11 @@ _LOOKS = 7
 
 
 def _apart(found: Sequence[tuple[_Along, float]], bevel: bool, beside: Any) -> bool:
-    """Whether each edge's round (bevel) keeps some line of its own on both its faces, on the face and clear of what the
-    others take of it: two that together are wider than the face between them have none (a 9.9 mm round of a 10 mm
-    box's edges, which would leave a ridge neither of them makes)."""
+    """Whether each edge's round (bevel) keeps some line of its own on both its faces, clear of what the others take of
+    them: two that together are wider than the face between them have none (a 9.9 mm round of a 10 mm box's edges,
+    which would leave a ridge neither of them makes). Where something else stands on the face there, or cuts it, is no
+    matter: it lies over the round, or takes it too. Nor is the edge it meets at a corner, for a stub whose other end
+    something covers: it may be shorter than what the other takes of the face there."""
     legs: list[list[tuple[Any, float, list[Array]]]] = []
     for along, size in found:
         rows = _section(along, size, bevel, 0.0)
@@ -168,10 +171,13 @@ def _apart(found: Sequence[tuple[_Along, float]], bevel: bool, beside: Any) -> b
         legs.append([(face, fs.hypot(p[0] - along.corner[0], p[1] - along.corner[1]), [along.at(t, (p[0], p[1])) for t in ts])
                      for face, p in zip(_faces_of(along.edge, beside), rows, strict=False)])  # fmt: skip
     for i, mine in enumerate(legs):
+        ends = _vertices(found[i][0].edge)
+        at_end = [{j for j, (a, _) in enumerate(found) if j != i and any(v.IsSame(w) for w in _vertices(a.edge))} for v in ends]
+        beyond = set() if all(at_end) else set().union(*at_end)
         for face, _, points in mine:
-            others = [(found[j][0].edge, back) for j, theirs in enumerate(legs) if j != i
+            others = [(found[j][0].edge, back) for j, theirs in enumerate(legs) if j != i and j not in beyond
                       for other, back, _ in theirs if other.IsSame(face)]  # fmt: skip
-            if not any(_gap(p, face) < 1e-6 and all(_gap(p, edge) > back - 1e-9 for edge, back in others) for p in points):
+            if not any(all(_gap(p, edge) > back - 1e-9 for edge, back in others) for p in points):
                 return False
     return True
 
@@ -425,11 +431,15 @@ def _balls_at(found: Sequence[tuple[_Along, float]]) -> list[Any] | None:
 
 
 def _past(classifier: Any, beside: Any, along: _Along, size: float, end: int,
-          rows: Sequence[Sequence[float]]) -> tuple[float, list[Any]] | None:  # fmt: skip
-    """How far past an end of an edge its section goes on, and the faces there that what is filled stays behind. What is
-    taken: far enough past where the edge ends in the air to be out of the face it ends on; not at all where something
-    covers the rest of it. What is filled: a hair into what covers the rest of it; up to the face it ends on in the air
-    (None on one neither flat nor a rod's or a hole's side)."""
+          rows: Sequence[Sequence[float]], others: Sequence[Any]) -> tuple[float, list[tuple[Any, bool]]] | None:  # fmt: skip
+    """How far past an end of an edge its section goes on, and the faces there it stops at, each with whether what it is
+    kept to is that face's own material's side. None on a face it can't be cut to (:func:`_reach`).
+
+    What is taken: far enough past where the edge ends in the air to be out of the face it ends on; where something
+    covers the rest of it, up to that thing's face and no further (a post's upright edge, bevelled down to the ball it
+    stands on: the ball is higher where the bevel meets the post's sides than at their corner). What is filled: up to
+    the face it ends on in the air; a hair past the face of what covers the rest of it. Where one of the ``others`` goes
+    on from a corner that turns in, what both take there is :func:`_turned_in`'s."""
     t, sign = (along.t0, -1.0) if end == 0 else (along.t1, 1.0)
     way = sign * along.way(t)
     step = min(0.02 * size, 0.01)
@@ -437,25 +447,27 @@ def _past(classifier: Any, beside: Any, along: _Along, size: float, end: int,
     p = along.at(t, _add(along.corner, inward, step)) + step * way
     classifier.Perform(_pnt(p), 1e-9)
     covered = classifier.State() == TopAbs_IN
-    if covered:
-        return (_OUT * size if along.inside else 0.0), []
     corner = along.at(t, along.corner)
     ends = [v for v in _vertices(along.edge) if float(fv.norm(_xyz(BRep_Tool.Pnt_s(v)) - corner)) < 1e-6]
-    others = _faces_at(ends, beside, along.edge)
+    if covered and any(v.IsSame(w) for edge in others for w in _vertices(edge) for v in ends):
+        return (_OUT * size if along.inside else 0.0), []
     from_ = [along.at(t, (r[0], r[1])) for r in rows]
-    past, walls = 0.0 if along.inside else 2 * _OUT * size, []
-    for other in others:
+    past = _OUT * size if along.inside == covered else 0.0 if covered or along.inside else 2 * _OUT * size
+    walls: list[tuple[Any, bool]] = []
+    for other in _faces_at(ends, beside, along.edge):
         reach = _reach(other, from_, way)
-        if along.inside:
-            if reach is None:
+        if reach is None:
+            if along.inside or covered:
                 return None
-            if max(abs(x) for x in reach) > 1e-9 or not _flat(other):
-                past = max(past, min(max(reach), 10 * size) + _OUT * size)
-                walls.append(other)
-        elif reach is None:
             past = max(past, 0.5 * size)  # across a little of its air
-        else:
-            past = max(past, min(max(reach), 10 * size) + _OUT * size)
+            continue
+        if max(abs(x) for x in reach) < 1e-9 and _flat(other):
+            continue  # square across the edge
+        past = max(past, min(max(reach), 10 * size) + _OUT * size)
+        if along.inside != covered:
+            walls.append((other, along.inside))
+    if covered and len(walls) > 1:
+        return None  # over an edge of what covers it
     return past, walls
 
 
@@ -464,69 +476,99 @@ def _flat(face: Any) -> bool:
 
 
 def _reach(face: Any, points: Sequence[Array], way: Array) -> list[float] | None:
-    """How far each of the points is from a face's surface along ``way``, out of the material there; None where it is
-    neither flat nor a rod's or a hole's side, or one of them doesn't meet it."""
+    """How far each of the points is from a face's surface along ``way``, where it is nearest; None where that is
+    neither flat, a rod's or a hole's side, a cone's nor a ball's, or one of the points doesn't meet it."""
     surface = BRepAdaptor_Surface(face)
     if surface.GetType() == GeomAbs_Plane:
         n, at = _xyz(surface.Plane().Axis().Direction()), _xyz(surface.Plane().Location())
         lean = float(fv.dot(n, way))
         return None if abs(lean) < 1e-3 else [float(fv.dot(n, at - p)) / lean for p in points]
-    if surface.GetType() != GeomAbs_Cylinder:
+    slope = 0.0  # how fast its radius grows along its axis
+    if surface.GetType() == GeomAbs_Cylinder:
+        axis, radius = surface.Cylinder().Axis(), float(surface.Cylinder().Radius())
+        along, at = _xyz(axis.Direction()), _xyz(axis.Location())
+    elif surface.GetType() == GeomAbs_Cone:
+        axis, radius = surface.Cone().Axis(), float(surface.Cone().RefRadius())
+        along, at, slope = _xyz(axis.Direction()), _xyz(axis.Location()), fs.tan(float(surface.Cone().SemiAngle()))
+    elif surface.GetType() == GeomAbs_Sphere:
+        along, at, radius = np.zeros(3), _xyz(surface.Sphere().Location()), float(surface.Sphere().Radius())
+    else:
         return None
-    axis, radius = surface.Cylinder().Axis(), float(surface.Cylinder().Radius())
-    along, at = _xyz(axis.Direction()), _xyz(axis.Location())
-    e = way - float(fv.dot(way, along)) * along
-    a = float(fv.dot(e, e))
-    if a < 1e-6:
-        return None
+    rises = float(fv.dot(way, along))
+    e = way - rises * along
+    grows = rises * slope
+    a = float(fv.dot(e, e)) - grows * grows
+    if abs(a) < 1e-6:
+        return None  # along it, or as a cone's side runs
     found = []
     for p in points:
         q = p - at
-        q = q - float(fv.dot(q, along)) * along
-        b, c = float(fv.dot(q, e)), float(fv.dot(q, q)) - radius * radius
+        high = float(fv.dot(q, along))
+        q = q - high * along
+        here = radius + high * slope
+        b, c = float(fv.dot(q, e)) - here * grows, float(fv.dot(q, q)) - here * here
         if b * b < a * c:
             return None
         root = math.sqrt(b * b - a * c)
-        found.append((-b - root if _hollow(face) else -b + root) / a)
+        steps = [s for s in ((-b - root) / a, (-b + root) / a) if here + s * grows >= 0.0]  # not past a cone's tip
+        if not steps:
+            return None
+        found.append(min(steps, key=abs))
     return found
 
 
-def _hollow(face: Any) -> bool:
-    """Whether a rod's or a hole's side is a hole's: its material outside it."""
-    surface = BRepAdaptor_Surface(face)
-    return bool(surface.Cylinder().Position().Direct() == (face.Orientation() == TopAbs_REVERSED))
-
-
-def _within(tool: Any, walls: Sequence[Any]) -> Any | None:
-    """What is filled, no further than the faces it ends on: behind a flat one, in a rod, out of a hole."""
-    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
+def _within(tool: Any, walls: Sequence[tuple[Any, bool]]) -> Any | None:
+    """What is filled or taken, no further than the faces it ends on: on the side of each its material is (what is
+    filled), or its air (what is taken)."""
+    from OCP.BRepPrimAPI import (
+        BRepPrimAPI_MakeBox,
+        BRepPrimAPI_MakeCone,
+        BRepPrimAPI_MakeCylinder,
+        BRepPrimAPI_MakeSphere,
+    )
     from OCP.gp import gp_Ax2, gp_Dir
 
     from .boxes import sure_box
     from .make import boolean
     from .occt import box_limits
 
-    for wall in walls:
+    for wall, material in walls:
         box = box_limits(sure_box(tool))
         lo, hi = np.asarray(box[:3]), np.asarray(box[3:])
         middle, far = (lo + hi) / 2, float(fv.norm(hi - lo))
         surface = BRepAdaptor_Surface(wall)
+        direct, turned = True, wall.Orientation() == TopAbs_REVERSED
         if surface.GetType() == GeomAbs_Plane:
             n = _xyz(surface.Plane().Axis().Direction())
-            out = -n if (wall.Orientation() == TopAbs_REVERSED) == bool(surface.Plane().Position().Direct()) else n
-            near = middle + float(fv.dot(_xyz(surface.Plane().Location()) - middle, out)) * out
-            frame = gp_Ax2(_pnt(near), gp_Dir(*(float(c) for c in out)))
+            into = n if turned == bool(surface.Plane().Position().Direct()) else -n  # behind it, its material
+            near = middle + float(fv.dot(_xyz(surface.Plane().Location()) - middle, into)) * into
+            frame = gp_Ax2(_pnt(near), gp_Dir(*(float(c) for c in into)))
             side = _xyz(frame.XDirection()) + _xyz(frame.YDirection())
             frame.SetLocation(_pnt(near - far * side))
-            keep, by = "subtract", BRepPrimAPI_MakeBox(frame, 2 * far, 2 * far, 2 * far).Solid()
+            by, turned = BRepPrimAPI_MakeBox(frame, 2 * far, 2 * far, 2 * far).Solid(), False
+        elif surface.GetType() == GeomAbs_Sphere:
+            ball = surface.Sphere()
+            by, direct = BRepPrimAPI_MakeSphere(ball.Location(), float(ball.Radius())).Solid(), bool(ball.Position().Direct())
+        elif surface.GetType() == GeomAbs_Cone:
+            cone = surface.Cone()
+            axis, slope = cone.Axis(), fs.tan(float(cone.SemiAngle()))
+            along, at = _xyz(axis.Direction()), _xyz(axis.Location())
+            h = float(fv.dot(middle - at, along))
+            tip = -float(cone.RefRadius()) / slope
+            h0, h1 = (max(h - far, tip), h + far) if slope > 0.0 else (h - far, min(h + far, tip))
+            r0, r1 = (max(float(cone.RefRadius()) + x * slope, 0.0) for x in (h0, h1))
+            frame = gp_Ax2(_pnt(at + h0 * along), axis.Direction(), cone.XAxis().Direction())
+            by, direct = BRepPrimAPI_MakeCone(frame, r0, r1, h1 - h0).Solid(), bool(cone.Position().Direct())
         else:
             axis = surface.Cylinder().Axis()
             along, at = _xyz(axis.Direction()), _xyz(axis.Location())
             foot = at + (float(fv.dot(middle - at, along)) - far) * along
             frame = gp_Ax2(_pnt(foot), axis.Direction(), surface.Cylinder().XAxis().Direction())
             by = BRepPrimAPI_MakeCylinder(frame, float(surface.Cylinder().Radius()), 2 * far).Solid()
-            keep = "subtract" if _hollow(wall) else "intersect"
-        tool = boolean(keep, [tool], [by]).shape
+            direct = bool(surface.Cylinder().Position().Direct())
+        # In a rod or a ball its material is within, round a hole outside.
+        hollow = direct == turned
+        tool = boolean("subtract" if hollow == material else "intersect", [tool], [by]).shape
     return tool
 
 

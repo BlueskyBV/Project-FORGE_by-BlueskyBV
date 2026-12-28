@@ -49,9 +49,10 @@ def export_tolerance(suite: Any, as_turned: Any = None) -> Any:
     A check measured on its own surface alone (a diameter, a cone's angle)
     asks it there: in the box round that surface, grown by :data:`AROUND`,
     where finer than the rest ask everywhere (docs/V2-stage4.md, 13.10).
-    So does the angle round a side of what is so near its axis that the
-    exact part couldn't tell it for the file (:func:`told`: a pocket's in a
-    rod 1.14 mm across, its walls seen 0.29 mm out: a fuzz's).
+    So does the angle round a side, or round the middle of a circle of
+    copies, of what is so near it that the exact part couldn't tell it for
+    the file (:func:`told`: a pocket's in a rod 1.14 mm across, its walls
+    seen 0.29 mm out; three ribs in a circle 0.75 mm across: a fuzz's).
     The suite's boxes are of the part as drafted; the part as it is made is
     turned where its first body says so (schema 1.12), and ``as_turned``
     (the judge's :meth:`~forge_checks.judge.Judge.as_turned`) gives each box
@@ -119,16 +120,16 @@ def _across(target: Any, half: float) -> float:
 
 
 def _round_a_side(target: Any) -> Any:
-    """The box round the copies whose angle round a side a check holds, their walls' (a round one's side) grown by
-    :data:`AROUND`; None for any other."""
-    from forge_checks.kinds.position import Centre, Middle
+    """The box round the copies whose angle round a side a check holds, or round the middle of a face's circle of them,
+    their walls' (a round one's side) grown by :data:`AROUND`; None for any other."""
+    from forge_checks.kinds.position import Centre, Middle, Spot
     from forge_checks.kinds.surfaces import Plane, Round
     from forge_checks.view import Box
 
-    if getattr(target, "hub", None) is None:
-        return None
     lo, hi = [math.inf] * 3, [-math.inf] * 3
-    for ref in (r for copy in target.copies for r in ((copy.a, copy.b) if isinstance(copy, Middle) else (copy,))):
+    places = [r for copy in getattr(target, "copies", ())
+              for r in ((copy.first, copy.second) if isinstance(copy, Spot) else (copy,))]  # fmt: skip
+    for ref in (r for place in places for r in ((place.a, place.b) if isinstance(place, Middle) else (place,))):
         surface = ref.round if isinstance(ref, Centre) else ref
         if isinstance(surface, Plane):
             corners = [[c + sign * AROUND for c in surface.point] for sign in (-1.0, 1.0)]
@@ -140,7 +141,7 @@ def _round_a_side(target: Any) -> Any:
         for corner in corners:
             lo = [min(a, b) for a, b in zip(lo, corner, strict=True)]
             hi = [max(a, b) for a, b in zip(hi, corner, strict=True)]
-    return Box((lo[0], lo[1], lo[2]), (hi[0], hi[1], hi[2])) if target.copies else None
+    return Box((lo[0], lo[1], lo[2]), (hi[0], hi[1], hi[2])) if places else None
 
 
 def _own_surface(target: Any, tolerance: Any) -> Any:

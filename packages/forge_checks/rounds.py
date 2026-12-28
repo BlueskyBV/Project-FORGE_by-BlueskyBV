@@ -876,15 +876,16 @@ def make(
                 turned = _turned_out(_leaving(last, last.span, False), _leaving(chain.edges[after], 0.0, True),
                                      max(sections[j].reach, sections[after].reach))  # fmt: skip
                 zones.append(_ball(last, last.span, max(zone, turned + size / 10)))
-        # Where it isn't known whether the edge is there: the whole stretch.
+        # Where it isn't known whether the edge is there: the whole stretch, and on past its ends as past a run's (a
+        # fuzz's block standing out of a cone, 4 mm of its edge bare below where the cone's side goes over it: its bevel
+        # ran on beside the cone 12 mm).
         for e_index, a, b, k in stretches:
             if k == UNSURE:
                 edge = chain.edges[e_index]
-                zones += [
-                    _envelope(edge, sections[e_index], a, b),
-                    _ball(edge, a, zone),
-                    _ball(edge, b, zone),
-                ]
+                meets = touches(edge, size, fillet)
+                zones.append(_envelope(edge, sections[e_index], a, b))
+                zones += [_ball(edge, s_, max(zone, _runs_on(edge, s_, at_start, held, places, turns, fill, meets, zone) + size / 10))
+                          for s_, at_start in ((a, True), (b, False))]  # fmt: skip
     # Each stop that isn't clean, or that another run stops at too (two rounded edges meeting at a corner).
     for at, (point, radius, clean) in enumerate(ends):
         sharing = [j for j, (other, _, _) in enumerate(ends) if j != at and float(fv.norm(point - other)) <= 1e-9]

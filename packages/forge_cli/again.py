@@ -37,9 +37,10 @@ def judged_again(planned: Any, built: Any, judge: Any, found: Any, seed: int, *,
 
     if found.passed and (not carried or step_holds(built.result.shape)):
         return built, found, 0
+    first = _seamed(planned) if found.passed else suspects(planned, built, found)
     tried = 0
     parted: list[Any] = []
-    for other in other_builds(planned, built, suspects(planned, built, found), parted=parted):
+    for other in other_builds(planned, built, first, parted=parted):
         assert other.result is not None  # those refused are passed over
         tried += 1
         if carried and not step_holds(other.result.shape):
@@ -66,6 +67,13 @@ def suspects(planned: Any, built: Any, held: Any) -> list[str]:
         ]  # fmt: skip
         found += [item for _, item in sorted(near)]
     return list(dict.fromkeys(found))
+
+
+def _seamed(planned: Any) -> list[str]:
+    """The items of a part STEP doesn't hold that may be made with their faces parted elsewhere: a round body's seam, a
+    ball's poles (V2-stage4.md, 5.8), the first body first. Made another way, a cut of it moves neither: a fuzz's ball
+    with five cuts had its eight builds spent on them, and two of its own five ways are held."""
+    return [p.item for p in planned.items if any("5.8" in way.proof.split(", ") for way in p.constructions)]
 
 
 def _size(box: Any) -> float:

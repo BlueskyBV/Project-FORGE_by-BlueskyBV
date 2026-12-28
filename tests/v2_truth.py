@@ -443,6 +443,45 @@ def _trimmed(step: Step, zones: Sequence[tuple[Any, Any]]) -> Step | None:
     )
 
 
+def _balls(steps: Sequence[Step], sag: float) -> list[Any]:
+    """What the ball of one rounding takes from each corner of a box all three of whose edges it rounds (fillet.md): the
+    truth leaves a zone there, whose straight runs :func:`_trimmed` stops short, and the judge knows the ball. The
+    corner out to where the runs stop, less the hull of the ball's own points and of each run's section, as the run
+    has it, so that the two meet edge to edge."""
+    found = []
+    runs = [s for s in steps if isinstance(s.solid, Corner) and s.solid.round_ and not s.add]
+    ends = [(tuple(np.round(np.asarray(s.solid.start) + t * s.solid.length * np.asarray(s.solid.along), 9) + 0.0), 1 - 2 * t, s)
+            for s in runs for t in (0, 1)]  # fmt: skip
+    for at in dict.fromkeys(p for p, _, _ in ends):
+        meeting = [(way, s) for p, way, s in ends if p == at]
+        if len(meeting) != 3 or len({(s.item, s.index, s.solid.size) for _, s in meeting}) != 1:
+            continue
+        size, far = meeting[0][1].solid.size, TRIM * meeting[0][1].solid.size
+        past = far + 4 * BEHIND  # further than the corner taken goes: its end there is no wall of what is kept
+        ways = [way * np.asarray(s.solid.along, dtype=float) for way, s in meeting]
+        p = np.asarray(at, dtype=float)
+        points = []
+        for w, (_, s) in zip(ways, meeting, strict=True):
+            a, b = np.asarray(s.solid.a, dtype=float), np.asarray(s.solid.b, dtype=float)
+            if float(np.dot(np.cross(a, b), np.asarray(s.solid.along, dtype=float))) < 0:
+                a, b = b, a
+            section = _corner_section(size, True, sag, _phase(s.solid.along))[1:]
+            points += [p + u * a + v * b + d * w for u, v in section for d in (size, past)]
+        count = max(4, sides(size, sag) // 4)
+        turns = [(i / count * math.pi / 2, j / count * math.pi / 2) for i in range(1, count) for j in range(1, count)]
+        middle = p + size * sum(ways)
+        points += [middle - size * (math.sin(i) * math.cos(j) * ways[0] + math.sin(i) * math.sin(j) * ways[1]
+                                    + math.cos(i) * ways[2]) for i, j in turns]  # fmt: skip
+        points += [p + x * ways[0] + y * ways[1] + z * ways[2] for x in (-BEHIND, past) for y in (-BEHIND, past)
+                   for z in (-BEHIND, past) if (x, y, z).count(-BEHIND) < 2]  # fmt: skip
+        points += [middle - (size + BEHIND) * w for w in ways]
+        kept = m3().Manifold.hull_points(np.asarray(points))
+        whole = _placed(m3().Manifold.cube([far + 2 * BEHIND] * 3), p - BEHIND * sum(ways), *(
+            ways if float(np.dot(np.cross(ways[0], ways[1]), ways[2])) > 0 else (ways[1], ways[0], ways[2])))  # fmt: skip
+        found.append(whole - kept)
+    return found
+
+
 def _loops(steps: Sequence[Step]) -> dict[tuple[str, int, bool], list[Step]]:
     """A rounding's pieces round a loop of straight runs and rounded corners (a quarter of a ring at each): by item, copy and whether they fill, each loop's pieces (a leaning item's kept on its face's open side: :func:`_kept_plane`)."""
     found: dict[tuple[str, int, bool], list[Step]] = {}
@@ -566,6 +605,8 @@ def build(truth: Truth, sag: float = SAG, threads: set[int] | None = None) -> An
         else:
             part = part - solid
     assert part is not None
+    for ball in _balls(truth.steps, sag):
+        part = part - ball
     return part
 
 

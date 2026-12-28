@@ -52,7 +52,7 @@ from OCP.GProp import GProp_GProps
 from OCP.TopoDS import TopoDS_Compound
 
 from ..errors import DesignError
-from ..make import FUZZY, boolean, prism, unify
+from ..make import FUZZY, boolean, compound, prism, unify
 from ..names import Name, carry, named_by
 from ..occt import INTEGRATION, boundary, faces, plane_of, volume
 from ..products import Context, Product, SolidProduct
@@ -226,7 +226,7 @@ def _text(ctx: Context) -> Product:
 
     kind = "subtract" if mode == "engrave" else "union"
     with boundary(f"the letters' {kind}"):
-        done = boolean(kind, [part.shape], tools)
+        done = boolean(kind, [part.shape], tools, shared=True)
     named = [named_by(tool, role) for tool in tools]
     carried = carry(
         [part.names, *named], done.shape, done.history, fallback=(Name(step, "other"),)
@@ -236,9 +236,8 @@ def _text(ctx: Context) -> Product:
         [carried.names], merged.shape, merged.history, fallback=(Name(step, "other"),)
     )
     letters = sum(_area(face) for face in region)
-    common = sum(
-        volume(boolean("intersect", [part.shape], [tool]).shape) for tool in tools
-    )
+    common = volume(done.shared) if done.shared is not None else sum(
+        volume(boolean("intersect", [part.shape], [tool]).shape) for tool in tools)  # fmt: skip
     whole = sum(volume(tool) for tool in tools)
     before = volume(part.shape)
     slack = 1e-6 * max(1.0, whole)
@@ -261,6 +260,7 @@ def _text(ctx: Context) -> Product:
         notes=(note,),
         lost=frozenset(carried.lost | final.lost),
         expect=(*expect, why),
+        tool=compound(tools),
     )
 
 

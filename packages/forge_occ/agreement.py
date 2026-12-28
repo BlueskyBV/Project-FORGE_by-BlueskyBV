@@ -891,7 +891,9 @@ _MOVES = frozenset({"transform", "mirror", "pattern_linear", "pattern_circular",
 
 def _in_zones_as_made(document: DocumentV2, component: str, exact: BuildResult, zones: Sequence[Entry],
                       points: Array) -> NDArray[np.bool_]:  # fmt: skip
-    """Which points lie in a zone by its step's faces as that step left them, where nothing since has moved them."""
+    """Which points lie in a zone by its step's faces as that step left them, where nothing since has moved them; or by
+    the letters' own prisms' (engraved over a hole's mouth, they have no floor beside it, and what they take there is
+    more than their depth from any wall they left: a fuzz's M beside a slanted hole)."""
     out = np.zeros(len(points), dtype=bool)
     if not len(points):
         return out
@@ -916,6 +918,7 @@ def _in_zones_as_made(document: DocumentV2, component: str, exact: BuildResult, 
                 continue
             own = faces(product.shape)
             held = [own[k] for k in _faces_named(product.names, e.faces)]
+            held += faces(product.tool) if product.tool is not None else []
             if held:
                 out |= distances_to(points, compound(held)) <= e.zone
     return out
