@@ -23,7 +23,7 @@ from forge_spec.lock import ConfirmedSpec
 from forge_spec.placement import Instance, Layout, placed_spec
 from forge_spec.values import Value
 
-from .edges import edge_reference
+from .edges import edge_reference, rounded_early
 from .errors import GapError, PlanError
 from .items.plan import PLAN
 from .items.plan._tools import turn_of, turned_on
@@ -43,7 +43,9 @@ from .shells import hollow_tool
 from .threads import thread_step
 from .tools import (
     Context,
+    clear_early,
     early_applies,
+    unrounded,
 )
 from .write import (
     Box,
@@ -81,6 +83,9 @@ class Construction:
     applies: Callable[[Chain], bool] = field(default=lambda chain: True)
     #: What it asks of the chain before any item is written, when chosen (a rounding made early, 5.5).
     prepare: Callable[[Chain], None] | None = None
+    #: Whether, its proof not holding on the chain written so far, it may be tried all the same once OpenCascade has
+    #: refused every way whose proof does (5.13): what it makes is then the judge's alone to say.
+    last: Callable[[Chain], bool] = field(default=lambda chain: False)
 
 
 @dataclass(frozen=True)
@@ -171,7 +176,7 @@ class Plan:
             if planned.key in choice:
                 index = choice[planned.key]
                 construction = self.chosen(choice, planned.key)
-                if not construction.applies(chain):
+                if not (construction.applies(chain) or construction.last(chain)):
                     raise PlanError(f"its construction {construction.name!r} doesn't apply here",
                                     item=planned.item)  # fmt: skip
             else:
@@ -220,6 +225,14 @@ class Plan:
             if construction.applies(chain)
         ]
 
+    def last_ways(self, choice: Mapping[str, int], key: str) -> list[int]:
+        """The constructions of a planned item whose proof doesn't hold on the part made so far with ``choice``, and that
+        may be tried all the same as a last resort (5.13), in order."""
+        planned = self.planned(key)
+        chain, _ = self._replay({k: v for k, v in choice.items() if k != key}, until=key)
+        return [index for index, construction in enumerate(planned.constructions)
+                if not construction.applies(chain) and construction.last(chain)]  # fmt: skip
+
     def next_choice(self, choice: Mapping[str, int], key: str) -> int | None:
         """The next construction of a planned item, after the one it is made by with ``choice``, whose proof holds, or None."""
         holding = self.applying(choice, key)
@@ -254,7 +267,15 @@ def _tools(
                 pieces = [chain.seamed(piece, (item.id, copy.index), item=item.id) for piece in pieces]
         return pieces
 
-    return made
+    def rounded(chain: Chain, copy: Instance) -> list[str]:
+        pieces = made(chain, copy)
+        if any(early.own for early in chain.early.get(item.id, [])):
+            if len(pieces) != 1:
+                raise PlanError("its tool is several pieces, none of them its own to round", item=item.id)
+            return [rounded_early(chain, item, copy, pieces[0])]
+        return pieces
+
+    return rounded
 
 
 def _made(ctx: Context, item: Item, how: str, *, one_by_one: bool, proof: str,
@@ -628,7 +649,55 @@ def _early(ctx: Context, item: Item, part: str | None) -> Construction | None:
         write,
         lambda chain: early_applies(chain, target, copies, mm, item.id, beside),
         prepare,
+        lambda chain: unrounded(chain, target, copies, edges.which, item.id),
     )
+
+
+def _on_its_tool(ctx: Context, item: Item, part: str | None) -> Construction | None:
+    """A rounding of an item's own edges made early by a fillet's own step on its finished tool, before it is joined
+    (5.5): any kind's, turned, leaning or standing on a curved face; its far end's edges and those along it, or, a body
+    at its own place, any of its edge sets. None where not offered."""
+    edges = item.get("edges")
+    if not isinstance(edges, EdgeSet) or edges.which == "joint" or part is not None:
+        return None
+    target = ctx.items.get(edges.of)
+    if target is None or target.id in ctx.layout.shells:
+        return None
+    copies = ctx.layout.instances.get(target.id, [])
+    # A cut's floor's edge: its tool's own, rounded, leaves its corner filled; the same where the corner is material
+    # before the cut and no other cut reaches it, which isn't worked out: a last resort (5.13).
+    floor = PLAN[target.kind].rimmed_cut
+    if floor and (edges.which != "bottom" or not PLAN[target.kind].floored):
+        return None
+    if not floor and edges.which not in ("vertical", "top") and any(copy.host is not None for copy in copies):
+        return None  # its base is joined: only where it overhangs does it have an edge
+    beside: dict[int, tuple[str, int]] = {}
+    for copy in copies:
+        face = ctx.face(copy) if copy.host is not None else None
+        if isinstance(face, (SideFace, BallFace, ConeFace)) and copy.host is not None:
+            beside[copy.index] = (copy.host[0], copy.host[1])
+    bevel = PLAN[item.kind].bevel
+    value = item.get("size" if bevel else "radius")
+    if not isinstance(value, Value):
+        return None
+    mm = value.made_in("mm")
+    # An outline's edges along it are its corners: rounded in its outline, not by a fillet's step.
+    outline = edges.which == "vertical" and PLAN[target.kind].outline_corners
+
+    def prepare(chain: Chain) -> None:
+        chain.early.setdefault(target.id, []).append(Early(item.id, edges.which, bevel, mm, own=not outline))
+
+    def write(chain: Chain) -> None:
+        for copy in copies:
+            if (item.id, copy.index) not in chain.made_early:
+                raise PlanError(f"its rounding of {target.id}#{copy.index} wasn't made early", item=item.id)
+            boxes = chain.cut if floor else chain.added
+            chain.note(next(b for b in boxes if (b.item, b.copy) == (target.id, copy.index)))
+
+    return Construction("in_its_outline" if outline else "on_its_tool", "5.5", write,
+                        lambda chain: not floor and clear_early(chain, target, copies, edges.which, item.id, beside,
+                                                                (mm, bevel) if outline else None), prepare,
+                        lambda chain: unrounded(chain, target, copies, edges.which, item.id))  # fmt: skip
 
 
 def _regions(ctx: Context, item: Item, part: str | None) -> Construction | None:
@@ -830,12 +899,13 @@ def _turned_early(ctx: Context, item: Item, part: str | None) -> Construction | 
         return None
     rings: set[tuple[tuple[tuple[float, ...], ...], ...]] = set()
     for copy in copies:
-        if copy.host is not None or copy.direction is not None or copy.frame is not None or copy.local is not None:
+        if copy.host is not None or copy.direction is not None:
             return None
         entry = PLAN[target.kind]
+        here = copy.local or copy  # a turned body's tool is made upright, its rings taken from it so, then turned
         found: Sequence[Sequence[Sequence[float]]] | None = (
-            entry.bevel_section(ctx, target, copy, size, False, clear=False) if bevel else None)  # fmt: skip
-        found = found or entry.rim_sections(ctx, target, copy, edges.which, size, bevel, clear=False)
+            entry.bevel_section(ctx, target, here, size, False, clear=False) if bevel else None)  # fmt: skip
+        found = found or entry.rim_sections(ctx, target, here, edges.which, size, bevel, clear=False)
         if found is None:
             return None
         rings.add(tuple(tuple(tuple(p) for p in points) for points in found))
@@ -907,7 +977,13 @@ def _constructions(
     if entry.rounding:
         turned = (_turned_bevel(ctx, item, part) or _turned_rim(ctx, item, part)
                   or _turned_early(ctx, item, part))  # fmt: skip
-        others = (_early(ctx, item, part), _regions(ctx, item, part), _in_two(ctx, item, part))
+        others = (_early(ctx, item, part) or _on_its_tool(ctx, item, part), _regions(ctx, item, part),
+                  _in_two(ctx, item, part))  # fmt: skip
+        edges = item.get("edges")
+        target = ctx.items.get(edges.of) if isinstance(edges, EdgeSet) and edges.which == "vertical" else None
+        if target is not None and others[0] is not None and PLAN[target.kind].round_corners(target):
+            # An arc runs into a corner of its outline: in its outline first, exactly (5.5).
+            return (others[0], _rounding(ctx, item, part), *(c for c in others[1:] if c is not None))
         return (*([turned] if turned is not None else []), _rounding(ctx, item, part),
                 *(c for c in others if c is not None))  # fmt: skip
     if entry.hollows:

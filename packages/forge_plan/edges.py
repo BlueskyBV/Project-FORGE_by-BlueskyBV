@@ -51,8 +51,10 @@ from .items.plan._edges import (
 from .write import (
     Box,
     Chain,
+    Done,
     Ref,
     axis_of,
+    length,
     ordered,
 )
 
@@ -65,6 +67,7 @@ __all__ = [
     "followed",
     "opposite",
     "pairs_for",
+    "rounded_early",
 ]
 
 #: The faces that are round: a cut's rim on one, or a joint on one, is a curve, not in one plane.
@@ -152,6 +155,32 @@ def _open_faces(shell: Item | None) -> set[str]:
         return set()
     opened = shell.get("open")
     return set(opened.faces) if isinstance(opened, Faces) else set()
+
+
+def rounded_early(chain: Chain, item: Item, copy: Instance, tool: str) -> str:
+    """One copy's finished tool, each rounding of its own edges that is made early (5.5) made on it by a fillet's (a
+    chamfer's) own step, before it is joined: the edges as they are named on the part, on the tool alone."""
+    for early in chain.early.get(item.id, []):
+        if not early.own:
+            continue
+        queries = Queries()
+        pairs: frozenset[frozenset[str]] = frozenset()
+        if PLAN[item.kind].rimmed_cut:  # a pocket's floor's edge: its tool's own, which leaves the corner filled
+            _cut_rims(chain, queries, item, early.which, [copy], {})
+        else:
+            pairs = _own(chain, queries, item, copy, early.which, None, None)
+        if not queries.found:
+            raise PlanError("it names no edge the item has", item=early.rounding)
+        op, name = ("chamfer", "distance") if early.bevel else ("fillet", "radius")
+        planning, chain.planning = chain.planning, early.rounding  # refused, it is the rounding's to make another way
+        tool = chain.step(f"{early.rounding}.{copy.index}.early", op,
+                          {name: length(early.size), "edges": {"queries": queries.found, "at_least": 1}},
+                          item=early.rounding, inputs=(tool,))  # fmt: skip
+        chain.planning = planning
+        chain.rounded.setdefault((item.id, copy.index), []).append(
+            Done(tool, early.bevel, early.size, pairs, rounding=early.rounding))  # fmt: skip
+        chain.made_early.add((early.rounding, copy.index))
+    return tool
 
 
 class _Moved(Queries):

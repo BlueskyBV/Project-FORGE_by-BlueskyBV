@@ -236,9 +236,22 @@ def _ball_centre(k: Point, b1: Boundary, b2: Boundary, r: float) -> Point:
         roots = (-half_b - math.sqrt(disc), -half_b + math.sqrt(disc))
         s = min(roots, key=abs)
         return (p0[0] + s * f[0], p0[1] + s * f[1])
-    raise CannotMakeError(
-        "an edge between two balls' surfaces isn't made by the oracle"
-    )
+    # Between two circles (an outline's two arcs meeting at a corner): where the circles its size inside each cross,
+    # nearest the corner.
+    one, other = circles
+    r1, r2 = (c.radius - r if c.inside else c.radius + r for c in circles)
+    if min(r1, r2) <= 0:
+        raise CannotMakeError(f"a {r:g} mm rounding is as big as a {min(one.radius, other.radius):g} mm round beside it")
+    dx, dy = other.centre[0] - one.centre[0], other.centre[1] - one.centre[1]
+    far = fs.hypot(dx, dy)
+    along = (far * far + r1 * r1 - r2 * r2) / (2 * far)
+    high2 = r1 * r1 - along * along
+    if high2 < 0:
+        raise CannotMakeError(f"a {r:g} mm rounding doesn't fit between the two rounds beside it")
+    high = math.sqrt(high2)
+    x, y = one.centre[0] + along * dx / far, one.centre[1] + along * dy / far
+    found = [(x - high * dy / far, y + high * dx / far), (x + high * dy / far, y - high * dx / far)]
+    return min(found, key=lambda c: fs.dist(c, k))
 
 
 def _touch(b: Boundary, centre: Point, r: float) -> Point:
@@ -891,6 +904,15 @@ def touches(edge: Edge, size: float, fillet: bool) -> tuple[Point, Point]:
         centre = _ball_centre(k, edge.b1, edge.b2, size)
         return _touch(edge.b1, centre, size), _touch(edge.b2, centre, size)
     return _step(edge.b1, edge.b2, k, size), _step(edge.b2, edge.b1, k, size)
+
+
+def corner(k: Point, b1: Boundary, b2: Boundary, size: float, fillet: bool) -> tuple[Point, Point, Point | None]:
+    """What a rounding (a bevel) leaves of a corner at ``k`` of a section: where it meets each side, and its round's
+    centre (None: a bevel's)."""
+    if fillet:
+        centre = _ball_centre(k, b1, b2, size)
+        return _touch(b1, centre, size), _touch(b2, centre, size), centre
+    return _step(b1, b2, k, size), _step(b2, b1, k, size), None
 
 
 def face_end(

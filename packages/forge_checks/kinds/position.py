@@ -350,10 +350,11 @@ def measure(
     # where it looked looks at both (as size's two planes, generated part 2010).
     reference = locate(target.reference, along, width, probe)
     item = locate(target.item, along, width, probe)
+    # Points there that fix no circle (a slot's end 0.1 mm in radius, on a mesh's few facets) are no missing surface.
     if isinstance(reference, str):
-        return Measurement(None, 0, reference)
+        return Measurement(None, 0, reference, missing="don't fix" not in reference)
     if isinstance(item, str):
-        return Measurement(None, reference[2], item)
+        return Measurement(None, reference[2], item, missing="don't fix" not in item)
     return Measurement.of(
         item[0] - reference[0] - target.less,
         item[1] + reference[1],

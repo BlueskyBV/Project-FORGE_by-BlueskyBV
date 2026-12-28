@@ -259,7 +259,7 @@ class FilesNamesAndTolerances(unittest.TestCase):
         self.assertEqual(export_tolerance(suite(("size", 0.003))).linear, 0.0005)
         self.assertEqual(export_tolerance(suite()).angular, 0.1)
         # A cone's angle as fine as its fit on the mesh's points needs: finer for a shorter cone.
-        from forge_checks.kinds.angle import mesh_deflection
+        from forge_checks.kinds.angle import cone_reach, mesh_deflection
         from forge_checks.kinds.surfaces import Cone
 
         def countersink(depth: float) -> Any:
@@ -277,12 +277,15 @@ class FilesNamesAndTolerances(unittest.TestCase):
             mesh_deflection(countersink(2.0).target, Tolerance(1.0, 1.0)),
         )
         self.assertLess(short, long)
-        # Asked round the cone alone (docs/V2-stage4.md, 13.10): its box grown by a millimetre.
+        # Asked round the cone alone (docs/V2-stage4.md, 13.10): its box grown by as far as its built points are looked for.
         found = export_tolerance(SimpleNamespace(checks=[countersink(2.0)]))
         self.assertEqual(found.linear, 0.01)
         ((box, need),) = found.finer
         self.assertAlmostEqual(need, max(min(long, 0.01), 0.0005))
-        self.assertEqual((box.lo, box.hi), ((-6.0, -6.0, 2.0), (6.0, 6.0, 6.0)))
+        reach = cone_reach(countersink(2.0).target, Tolerance(1.0, 1.0))
+        self.assertTrue(0.05 < reach < 1.0, reach)
+        for got, want in zip((*box.lo, *box.hi), (-5.0, -5.0, 3.0, 5.0, 5.0, 5.0), strict=True):
+            self.assertAlmostEqual(abs(got - want), min(2 * reach, 1.0), places=9)
         # A size between two faces asks everywhere; a finer one asked round a cone's own surface is moot there.
         both = export_tolerance(
             SimpleNamespace(checks=[countersink(2.0), *suite(("size", 0.003)).checks])

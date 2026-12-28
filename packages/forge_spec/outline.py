@@ -601,6 +601,89 @@ def apart(p: Piece, q: Piece) -> float:
     return min(found)
 
 
+def _inward(q: Piece, p: Point) -> Point:
+    """The way into what is on a piece's left (its outline's inside, anticlockwise), at a point of it."""
+    if isinstance(q, Line):
+        dx, dy = _direction(q, False)
+        return -dy, dx
+    far = max(fs.dist(p, q.centre), 1e-300)
+    turn = 1.0 if q.sweep > 0 else -1.0
+    return turn * (q.centre[0] - p[0]) / far, turn * (q.centre[1] - p[1]) / far
+
+
+def grazes(p: Piece, q: Piece, tol: float = 1e-6) -> tuple[Point, bool, bool] | None:
+    """Where two pieces of outlines (each anticlockwise) touch without crossing, away from their ends: a point there,
+    whether their insides are on the same side there, and whether they run along each other (a stretch, not a point);
+    None where they don't.
+
+    >>> grazes(Line((0.0, 0.0), (4.0, 0.0)), Line((3.0, 0.0), (1.0, 0.0)))
+    ((2.0, 0.0), False, True)
+    >>> grazes(Line((0.0, 0.0), (4.0, 0.0)), Arc((2.0, 1.0), 1.0, 0.0, 6.2))
+    ((2.0, 0.0), True, False)
+    """
+    at: Point | None = None
+    along = False
+    if isinstance(p, Line) and isinstance(q, Line):
+        (dx, dy), (ex, ey) = _direction(p, False), _direction(q, False)
+        if abs(dx * ey - dy * ex) > 1e-9 or abs((q.a[0] - p.a[0]) * dy - (q.a[1] - p.a[1]) * dx) > tol:
+            return None
+        ends = sorted((c[0] - p.a[0]) * dx + (c[1] - p.a[1]) * dy for c in (q.a, q.b))
+        low, high = max(ends[0], 0.0), min(ends[1], _long(p))
+        if high - low <= tol:
+            return None
+        t = (low + high) / 2
+        at, along = (p.a[0] + t * dx, p.a[1] + t * dy), True
+    elif isinstance(p, Arc) and isinstance(q, Arc):
+        dx, dy = q.centre[0] - p.centre[0], q.centre[1] - p.centre[1]
+        far = fs.hypot(dx, dy)
+        if far <= tol and abs(p.radius - q.radius) <= tol:
+            mids = [c for one, other in ((p, q), (q, p)) for c in (one.at(k / 16) for k in range(1, 16))
+                    if (f := other.param(c)) is not None and 1e-9 < f < 1.0 - 1e-9 and other.distance(c) <= 2 * tol]  # fmt: skip
+            if not mids:
+                return None
+            at, along = mids[len(mids) // 2], True
+        elif abs(far - p.radius - q.radius) <= tol:
+            at = (p.centre[0] + p.radius * dx / far, p.centre[1] + p.radius * dy / far)
+        elif far > tol and abs(far - abs(p.radius - q.radius)) <= tol:
+            sign = 1.0 if p.radius > q.radius else -1.0
+            at = (p.centre[0] + sign * p.radius * dx / far, p.centre[1] + sign * p.radius * dy / far)
+    else:
+        line, arc = (p, q) if isinstance(p, Line) else (q, p)
+        assert isinstance(line, Line) and isinstance(arc, Arc)
+        dx, dy = _direction(line, False)
+        t = (arc.centre[0] - line.a[0]) * dx + (arc.centre[1] - line.a[1]) * dy
+        foot = (line.a[0] + t * dx, line.a[1] + t * dy)
+        if abs(fs.dist(foot, arc.centre) - arc.radius) <= tol:
+            at = foot
+    if at is None:
+        return None
+    if not along:
+        for piece in (p, q):
+            ends_ = piece.ends()
+            whole = isinstance(piece, Arc) and piece.whole
+            if piece.distance(at) > 2 * tol or (not whole and min(fs.dist(at, e) for e in ends_) <= 10 * tol):
+                return None
+    a, b = _inward(p, at), _inward(q, at)
+    return at, a[0] * b[0] + a[1] * b[1] > 0.0, along
+
+
+def corner_against(before: Piece, after: Piece, q: Piece, tol: float = 1e-6) -> bool | None:
+    """Where an outline's corner that turns outward (``before`` then ``after``, anticlockwise) touches another's side
+    ``q`` away from its ends with all of the corner on one side of it: whether that is ``q``'s inside; None where it
+    doesn't, or crosses it, or runs along it."""
+    corner = before.ends()[1]
+    t_in, t_out = _direction(before, True), _direction(after, False)
+    if t_in[0] * t_out[1] - t_in[1] * t_out[0] <= 1e-9 or q.distance(corner) > tol:
+        return None
+    if min(fs.dist(corner, e) for e in q.ends()) <= 10 * tol and not (isinstance(q, Arc) and q.whole):
+        return None
+    n = _inward(q, corner)
+    back, on = -(t_in[0] * n[0] + t_in[1] * n[1]), t_out[0] * n[0] + t_out[1] * n[1]
+    if min(back, on) > 1e-6:
+        return True
+    return False if max(back, on) < -1e-6 else None
+
+
 def farthest(shape: Shape, p: Point) -> float:
     """How far a shape reaches from a point.
 
@@ -950,6 +1033,12 @@ def _shortened(q: Piece, first: float, last: float) -> Piece:
     if isinstance(q, Line):
         return Line(q.at(a) if first else q.a, q.at(b) if last else q.b)
     return replace(q, start=q.start + a * q.sweep, sweep=(b - a) * q.sweep)
+
+
+def cut_short(q: Piece, long: float, from_end: bool) -> Piece:
+    """The last ``long`` of a piece (``from_end``), or its first, by arc length: what a rounding of a corner there takes."""
+    rest = max(_long(q) - long, 0.0)
+    return _shortened(q, rest, 0.0) if from_end else _shortened(q, 0.0, rest)
 
 
 def rounded(shape: Shape, size: float, bevel: bool) -> Shape | None:

@@ -106,6 +106,8 @@ _CONDITION = 1e12
 FINER = 4.0
 #: But never finer than this (mm),
 FINEST = 0.0005
+#: nor, held to the next two, less than this many times finer,
+_LEAST_FINER = 1.5
 #: nor over more than this many of its radius's squares of surface (bounds the memory a finer probe takes),
 MOST = 5e5
 #: nor where the faces it meets, each covered whole, would come to more points than this.
@@ -265,7 +267,7 @@ class Probe:
             self._watching.remove(boxes)
 
     def finer(self, boxes: Sequence[Box], factor: float = FINER) -> Probe | None:
-        """A probe ``factor`` times finer, where these boxes are (each grown by this probe's radius there); None where it would be no finer, or would cover too much.
+        """A probe ``factor`` times finer, where these boxes are (each grown by this probe's radius there), or as many times as covers no more than it may; None where that would be no finer (:data:`_LEAST_FINER`).
 
         A box whose finer radius would be under :data:`FINEST` is left out.
         A view may cover every face (or triangle) a box meets whole: so the
@@ -278,18 +280,22 @@ class Probe:
         squares = 0.0
         for box in boxes:
             wide = box.grown(self.resolution.within(box))
-            radius = self.resolution.within(wide) / factor
-            if radius >= FINEST:
+            radius = self.resolution.within(wide)
+            if radius / factor >= FINEST:
                 grown.append(wide)
                 squares += math.prod(sorted(wide.size)[1:]) / (radius * radius)
-        if not grown or squares > MOST:
+        if not grown:
             return None
         inside = np.zeros(len(self.points), dtype=bool)
         for box in grown:
             lo, hi = np.asarray(box.lo), np.asarray(box.hi)
             inside |= np.all((self.points >= lo) & (self.points <= hi), axis=1)
         met = np.isin(self.patch, np.unique(self.patch[inside]))
-        if int(met.sum()) * factor * factor > MOST_POINTS:
+        # As fine as it may be, where that much finer would be too many: a countersink's angle on a mesh, known to 1.08
+        # degrees of the 1 it is held to, its mouth's broad face covered finely already, was left there.
+        most = math.sqrt(min(MOST / max(squares, 1e-300), MOST_POINTS / max(int(met.sum()), 1)))
+        factor = min(factor, most)
+        if factor < _LEAST_FINER:
             return None
         return Probe(self.view, self.part, self.resolution.scaled(factor), grown)
 

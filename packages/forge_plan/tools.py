@@ -194,6 +194,59 @@ def early_applies(chain: Chain, item: Item, copies: list[Instance], size: float,
     return True
 
 
+def unrounded(chain: Chain, item: Item, copies: list[Instance], which: str, rounding: str) -> bool:
+    """Whether every copy's edges ``which`` are as its own fields make them: no earlier rounding has made one of them."""
+    from forge_spec.items.solve import SOLVE
+
+    for copy in copies:
+        mine = {frozenset(p) for p in SOLVE[item.kind].edges(which, _up((copy.local or copy).normal))}
+        done = chain.rounded.get((item.id, copy.index), [])
+        if any(mine & made.pairs for made in done if made.rounding != rounding):
+            return False
+    return True
+
+
+def clear_early(chain: Chain, item: Item, copies: list[Instance], which: str, rounding: str,
+                beside: Mapping[int, tuple[str, int]], cut: tuple[float, bool] | None = None) -> bool:  # fmt: skip
+    """Whether rounding an item's edges early, by a fillet's own step on its finished tool, makes what the definition
+    makes (5.5): what it takes away is the tool's, within its own box, so where no other tool added so far meets that box
+    it takes nothing of theirs; and nothing touches an end whose edges are rounded, so none covers an edge there. What
+    it stands round the side of, on the ball of or on the cone of (``beside``) is outside its tool, and left out. Its
+    own earlier roundings must leave its edges ``which`` as they were. Its outline's corners rounded in its outline
+    (``cut``: how big, and whether a bevel): the box of each corner's region alone, and its edge's, as a box's are
+    (:func:`early_applies`), where they are told."""
+    if not unrounded(chain, item, copies, which, rounding):
+        return False
+    for copy in copies:
+        key = (item.id, copy.index)
+        own = next((b for b in chain.added if (b.item, b.copy) == key), None)
+        if own is None:
+            return False
+        others = [b for b in chain.added if (b.item, b.copy) not in (key, beside.get(copy.index))]
+        regions = PLAN[item.kind].corner_boxes(item, copy, *cut) if cut is not None and copy.index not in beside else None
+        if regions is not None:
+            if any(region.meets(b) or edge.meets(b, by=_TOUCH) for region, edge in regions for b in others):
+                return False
+            continue
+        if any(own.meets(b) for b in others):
+            return False
+        if which == "vertical":
+            continue
+        if which == "top":
+            k, up = max(enumerate(copy.normal), key=lambda n: abs(n[1]))
+            if abs(up) < 1.0 - 1e-9:  # aslant: nothing by it at all
+                ends = own
+            else:
+                lo, hi = list(own.lo), list(own.hi)
+                lo[k] = hi[k] = own.hi[k] if up > 0 else own.lo[k]
+                ends = Box((lo[0], lo[1], lo[2]), (hi[0], hi[1], hi[2]), own.item, own.copy)
+        else:
+            ends = own
+        if any(ends.meets(b, by=2 * _TOUCH) for b in others):
+            return False
+    return True
+
+
 def _corner_region(own: Box, f1: str, f2: str, size: float) -> tuple[Box, Box]:
     """The box of the region a rounding of the edge between faces ``f1`` and ``f2`` of a box takes, and the edge's own box shrunk at its ends."""
     lo, hi = list(own.lo), list(own.hi)

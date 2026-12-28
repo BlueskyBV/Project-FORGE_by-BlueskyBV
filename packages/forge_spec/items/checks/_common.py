@@ -2000,25 +2000,24 @@ def base_over_cut(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, beve
     (:func:`base_edges_missing`).
     """
     from forge_spec.items.solve import SOLVE
-    from forge_spec.placement import _covered, _footing, _place_values
+    from forge_spec.placement import _place_values
 
-    if edges.which in ("bottom", "joint") or _footing(target) is not None:
+    if edges.which in ("bottom", "joint"):
         return
     for copy in layout.instances.get(target.id) or []:
         host = copy.host
         face = layout.faces.get((host[0], host[1]), {}).get(host[2]) if host is not None else None
-        if host is None or not isinstance(face, FlatFace) or face.local is not None or face.turn != 0.0 or (
-                copy.local is not None):  # fmt: skip
+        if host is None or not isinstance(face, FlatFace):
             continue
-        k = max(range(3), key=lambda i: abs(copy.normal[i]))
-        up = ("+" if copy.normal[k] > 0 else "-") + "xyz"[k]
+        face = face.upright()  # on a turned or leaning item's face: as they stand on it upright
+        here = copy.local or copy
+        k = max(range(3), key=lambda i: abs(here.normal[i]))
+        up = ("+" if here.normal[k] > 0 else "-") + "xyz"[k]
         base = "-end" if "-end" in KINDS[target.kind].faces else ("-" if up[0] == "+" else "+") + up[1]
         if not any(base in pair for pair in edges_of(target.kind, edges.which, up)):
             continue
-        here = face.frame.on(copy.origin)
-        feet = [(Shape.disc(p.centre, p.half[0]) if p.disc else Shape.rect(p.centre, p.half)).moved(*here)
-                for p in _covered(target, layout, face)]  # fmt: skip
-        cuts = [(other, inst, print_shapes(other, inst, face, layout), "cut into")
+        feet = print_shapes(target, here, face, layout)
+        cuts = [(other, inst, print_shapes(other, inst.local or inst, face, layout), "cut into")
                 for other in spec.items if _cut(other) and not SOLVE[other.kind].embossed(other)
                 for inst in layout.instances.get(other.id) or [] if inst.host == host]  # fmt: skip
         out = [(other, inst, shapes, "coming out on") for other, inst, shapes in coming_out(spec, face, host, layout)]

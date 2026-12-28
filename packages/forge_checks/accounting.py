@@ -58,7 +58,8 @@ would take its square in memory.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, fields
 
 import numpy as np
 from numpy.typing import NDArray
@@ -201,7 +202,28 @@ def _spec_tolerance(built: Coverage, t_built: Array, spec_points: Array) -> Arra
     )
 
 
+#: Points a side's are asked about at a time: a part's small features cover it in millions, and every one's place either
+#: side of the surface held at once took gigabytes.
+_AT_ONCE = 500_000
+
+
+def _shares(count: int) -> list[slice]:
+    return [slice(k, k + _AT_ONCE) for k in range(0, max(count, 1), _AT_ONCE)]
+
+
+def _together(tallies: Sequence[Tally]) -> Tally:
+    return Tally(*(sum(getattr(tally, f.name) for tally in tallies) for f in fields(Tally)))
+
+
 def _built_side(
+    part: Oracle, points: Array, normals: Array, t: Array, shown: int
+) -> tuple[Tally, tuple[Miss, ...], tuple[Miss, ...]]:
+    found = [_built_share(part, points[k], normals[k], t[k], shown) for k in _shares(len(points))]
+    return (_together([tally for tally, _, _ in found]), tuple(m for _, some, _ in found for m in some)[:shown],
+            tuple(m for _, _, some in found for m in some)[:shown])  # fmt: skip
+
+
+def _built_share(
     part: Oracle, points: Array, normals: Array, t: Array, shown: int
 ) -> tuple[Tally, tuple[Miss, ...], tuple[Miss, ...]]:
     behind = points - t[:, None] * normals
@@ -266,7 +288,7 @@ def _spec_side(
     # A change of side across the segment would put the built surface within
     # t of the point, so the exact distance alone decides: within t, built
     # (asked as such: a view may answer it without measuring every distance).
-    built = view.near(points, t)
+    built = np.concatenate([view.near(points[k], t[k]) for k in _shares(len(points))])
     missed = np.flatnonzero(~built)
     tally = Tally(len(points), int(built.sum()), 0, 0, len(missed), 0)
     return tally, _misses(
@@ -313,10 +335,11 @@ def _nearby_greatest(
     cubes = _Cubes(points, reach)
     greatest = np.zeros(len(cubes.code))
     np.maximum.at(greatest, cubes.slot, values)
-    home = np.floor(queries / reach).astype(np.int64)
-    for step in _NEIGHBOURS:
-        at, hit = cubes.find(home + step)
-        found[hit] = np.maximum(found[hit], greatest[at[hit]])
+    for k in _shares(len(queries)):
+        home, best = np.floor(queries[k] / reach).astype(np.int64), found[k]
+        for step in _NEIGHBOURS:
+            at, hit = cubes.find(home + step)
+            best[hit] = np.maximum(best[hit], greatest[at[hit]])
     return found
 
 

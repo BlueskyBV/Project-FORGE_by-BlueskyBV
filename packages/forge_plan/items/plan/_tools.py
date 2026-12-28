@@ -32,6 +32,7 @@ from forge_plan.write import (
     Box,
     Chain,
     Done,
+    Early,
     Ref,
     Vec,
     add,
@@ -146,7 +147,7 @@ def _box_tool(chain: Chain, item: Item, k: int, lo: Vec, hi: Vec, up: str) -> st
     apart by which way they face, its corners the rest of them; the
     rounding is noted as made on the copy, its faces the corners.
     """
-    made = [e for e in chain.early.get(item.id, []) if e.which == "vertical"]
+    made = [e for e in _into_the_tool(chain, item) if e.which == "vertical"]
     if not made:
         tool = chain.box(_id(item.id, k, "box"), lo, hi, item=item.id)
         _box_faces(chain, item.id, k, tool)
@@ -184,6 +185,12 @@ def _box_tool(chain: Chain, item: Item, k: int, lo: Vec, hi: Vec, up: str) -> st
         Done(tool, early.bevel, early.size, pairs, (Ref(tool, "side"),), early.rounding))  # fmt: skip
     chain.made_early.add((early.rounding, k))
     return tool
+
+
+def _into_the_tool(chain: Chain, item: Item) -> list[Early]:
+    """The roundings of an item its tool is made with (its section's corners rounded, rings taken from it), not those a
+    fillet's own step makes on it once it is made (5.5)."""
+    return [early for early in chain.early.get(item.id, []) if not early.own]
 
 
 def _vertical(kind: str, up: str) -> list[tuple[str, str]]:
@@ -394,7 +401,7 @@ def turned_cut(chain: Chain, item: Item, copy: Instance, face: FlatFace, shape: 
     true arcs) on the face's plane through its point, pushed into the material by its depth (4.4), carried ``mouth``
     out from the face and ``far`` past a cut through's far side (5.2). Its wall and its floor (a pocket's bottom) are
     named; its box is the box round its turned outline, the cut's depth deep."""
-    if chain.early.get(item.id):
+    if _into_the_tool(chain, item):
         raise PlanError("a rounding of a turned item's edges is made early", item=item.id)
     k, w = copy.index, copy.origin
     normal = unit(face.normal)
@@ -444,7 +451,7 @@ def turned_prism(chain: Chain, item: Item, copy: Instance, axes: tuple[str, str]
     """One copy of a rib or a block standing turned in its face's plane: its turned outline on the plane of its foot,
     pushed ``height`` out along its face's normal (4.3, 4.5), sunk ``behind`` into what it stands on (5.3). Its far and
     near ends are named by the way it rises; its box is the box round its turned outline, its height tall."""
-    if chain.early.get(item.id):
+    if _into_the_tool(chain, item):
         raise PlanError("a rounding of a turned item's edges is made early", item=item.id)
     k, w, u = copy.index, copy.origin, copy.normal
     outline, axis, datum_sign = plane_outline(chain, item, k, axes, w, add(w, u, -behind), shape)
@@ -558,7 +565,7 @@ def leaning_cut(chain: Chain, item: Item, copy: Instance, face: FlatFace, radius
     has the same material under all of it, ``T`` (the solver holds that), or all it crosses has (its copy's depth):
     through, it goes ``(T + r sin) / cos``.
     Its faces take nothing yet, so none is named; its box is the keeping box's."""
-    if chain.early.get(item.id):
+    if _into_the_tool(chain, item):
         raise PlanError("a rounding of a leaning item's edges is made early", item=item.id)
     k, w = copy.index, copy.origin
     u, n, _, c, s = _leaning(copy, face)
@@ -592,7 +599,7 @@ def leaning_standing(chain: Chain, item: Item, copy: Instance, face: FlatFace, s
     point in the face square to its lean, by its tilt (a ``transform``, ForgeIR v2's rigid motion). Its faces take
     nothing yet; its far end and its sides are named, and the box round it upright and its lean kept, for its far
     end's edges (edges.md, "A leaning item's edges"); its box is the solver's."""
-    if chain.early.get(item.id):
+    if _into_the_tool(chain, item):
         raise PlanError("a rounding of a leaning item's edges is made early", item=item.id)
     k, w = copy.index, copy.origin
     u, n, way, c, s = _leaning(copy, face)
@@ -678,7 +685,7 @@ def ring_clear(ctx: Context, item: Item, copy: Instance, points: Sequence[Sequen
 def rims_early(chain: Chain, item: Item, copy: Instance, tool: str) -> str:
     """A round body's tool, a rounding of its rim made on it where that is made early (5.9, 5.12): its rings taken from
     it, before anything is joined to it or cut from it."""
-    for early in chain.early.get(item.id, []):
+    for early in _into_the_tool(chain, item):
         if not early.rings:
             raise PlanError(f"a {item.kind}'s {early.which} edges aren't rounded early", item=item.id)
         key = f"{early.rounding}.{copy.index}.early"

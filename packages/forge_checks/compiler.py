@@ -302,13 +302,17 @@ class _Compiler:
         self.checks.append(
             Check(at, item.id, name, kind, klass, needs, nominal, tolerance, target)
         )
-        # A size fitted to a short surface (a countersink a few hundredths of a millimetre deep) needs points on it.
+        # A size fitted to a surface shorter than the coverage's radius (a countersink a few hundredths of a millimetre
+        # deep) needs points on it; a longer one has them.
         surface = target.cone if isinstance(target, Across) else target
+        long = math.inf
         if isinstance(surface, Cone):
             (r0, r1), (s0, s1) = surface.radii, surface.ends
-            self.size(item, fs.hypot(r1 - r0, s1 - s0))
+            long = fs.hypot(r1 - r0, s1 - s0)
         elif isinstance(surface, Round):
-            self.size(item, surface.end - surface.start)
+            long = surface.end - surface.start
+        if long < LARGEST_RADIUS:
+            self.size(item, long)
 
     def skip(self, item: Item, name: str, why: str, held_by: str | None = None) -> None:
         """Note a field given no check of its own, and why: held by ``held_by`` where something else holds it (face accounting, where its faces are :class:`Buried`)."""

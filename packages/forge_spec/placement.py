@@ -127,7 +127,14 @@ from .items.solve._common import (
 )
 from .items.solve.pattern import PATTERN_SOLVE
 from .lean import MOST, Lean, along_in, ellipse, lean_of, leaning, through_in
-from .outline import Piece, Shape, boundary_within, pieces_apart
+from .outline import (
+    Piece,
+    Shape,
+    boundary_within,
+    corner_against,
+    grazes,
+    pieces_apart,
+)
 from .problems import pointer
 from .schema import DIRECTIONS, FACE_AXES, FACE_OWN_AXES, KINDS
 from .values import Count, Provenance, Value
@@ -1232,6 +1239,32 @@ def _check_touching_apart(item: Item, parts: Sequence[Part], positions: Sequence
             grid.setdefault((gx, gy), []).append((n, a, x, y))
 
 
+def _check_leaning_touching(item: Item, lean: Lean, face: FlatFace, positions: Sequence[tuple[float, float]],
+                            layout: Layout, at: str, first: int, values: Sequence[object]) -> None:  # fmt: skip
+    """Round copies leaning on a face, their sides just touching along a line (a fuzz's eight bosses leaning 24 degrees,
+    0.317 mm across and 0.317 apart square to their lean: the part met itself where the two touch): asked about, as
+    upright ones are (:func:`_check_touching_apart`). Leaning alike they are parallel, as far apart as their points are
+    square to their axis."""
+    discs = [p for p in SOLVE[item.kind].outline(item, layout, face.axes) if p.disc]
+    if not discs:
+        return
+    order = sorted(range(len(positions)), key=lambda i: positions[i])
+    widest = max(p.half[0] for p in discs)
+    for k, j in enumerate(order):
+        for i in reversed(order[:k]):
+            dx, dy = positions[j][0] - positions[i][0], positions[j][1] - positions[i][1]
+            if dx * lean.c > 2 * widest + 1e-3:
+                break
+            along = (dx * lean.way[0] + dy * lean.way[1]) * lean.s
+            apart = math.sqrt(max(dx * dx + dy * dy - along * along, 0.0))
+            if any(abs(apart - a.half[0] - b.half[0]) <= 1e-6 for a in discs for b in discs):
+                one, other = sorted((i, j))
+                layout.problem("question", at,
+                               f"copies {first + one + 1} and {first + other + 1} of {item.id} just touch, along a line "
+                               "where the part would meet itself: should they stand apart?", values)  # fmt: skip
+                return
+
+
 def _failing_axes(
     face: FlatFace, parts: Sequence[Part], p1: float, p2: float
 ) -> list[int]:
@@ -1861,6 +1894,7 @@ def _turned_copies(item: Item, place: Place | None, face: FlatFace, host: tuple[
                 values,
             )
     if lean is not None:
+        _check_leaning_touching(item, lean, face, positions, layout, at, first, values)
         if entry.solid and not _leaning_within(item, lean, face, shape, positions, layout, at, first, values):
             return []
         return _leaning_copies(item, lean, face, host, layout, at, first, positions, values)
@@ -3707,6 +3741,7 @@ def solve(spec: PartSpec) -> Layout:
     _check_side_within(spec, layout, position)
     _check_swallowed(spec, layout, position)
     _check_wall_touching(spec, layout, position)
+    _check_pinched(spec, layout, position)
     _check_letters_held(spec, layout, position)
     _check_closed(spec, layout)
     _check_filled(spec, layout)
@@ -5591,6 +5626,118 @@ def _check_wall_touching(spec: PartSpec, layout: Layout, position: Mapping[str, 
                                        f"of {other.id} copy {there.index + 1} along a line, where the part would meet "
                                        "itself: should it stand clear of it, or cut into it?", values)  # fmt: skip
                         return
+
+
+def _check_pinched(spec: PartSpec, layout: Layout, position: Mapping[str, int]) -> None:
+    """What stands on a flat face and what is cut into it, their outlines there touching so that the part would meet
+    itself (V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth part): a cut's mouth and a foot over some of it
+    whose edges run along each other or touch from the same side (a fuzz's tab as wide as the slot whose end it stood
+    over: its sides rose from the edges the slot's walls went down from; a post's side touching a countersink's rim
+    under it), two feet or two mouths touching at a point from outside each other (two different bosses side by side,
+    as copies of one are asked about: :func:`_check_touching_apart`). Not where another stands over the place, or is
+    cut there. A foot's corner touching the wall round the face it stands on (a pocket's floor's), so too, as a round
+    one's side is (:func:`_against_a_wall`: a fuzz's hexagon as wide as the pocket it stood in). Asked: clear of each
+    other, or further over."""
+    for host, found in layout.footprints.items():
+        wall = _wall_shape(layout.faces.get((host[0], host[1]), {}).get(host[2]))
+        if wall is not None:
+            for p in found.standing:
+                feet = [_anticlockwise(s) for s in _print_shapes(p)]
+                item = layout.items[p.item]
+                if SOLVE[item.kind].lettered or item.get("start") is not None or leaning(item) or (
+                        all(len(s.pieces) <= 2 for s in feet) or _pinch(feet, [wall], True, False, along=False) is None):  # fmt: skip
+                    continue
+                layout.problem("question", pointer("items", position[p.item]),
+                               f"{p.item} copy {p.index + 1} touches the wall at the edge of face {host[2]} of {host[0]} "
+                               "along a line, where the part would meet itself: how far clear of the wall should it "
+                               "stand?", [*_item_values(item, *_outline_fields(item)), *_place_values(item)])  # fmt: skip
+                return
+        prints = [(p, False) for p in found.standing] + [(p, True) for p in found.cuts]
+        prints = [(p, cut) for p, cut in prints
+                  if not SOLVE[layout.items[p.item].kind].lettered and layout.items[p.item].get("start") is None
+                  and not leaning(layout.items[p.item])]  # fmt: skip
+        prints.sort(key=lambda x: x[0].at[0] - x[0].half[0])
+        shapes: dict[int, list[Shape]] = {}
+        open_: list[int] = []
+        for n, (here, cut) in enumerate(prints):
+            low = here.at[0] - here.half[0]
+            open_ = [m for m in open_ if prints[m][0].at[0] + prints[m][0].half[0] >= low - 2 * EPS]
+            for m in open_:
+                other, theirs = prints[m]
+                if abs(other.at[1] - here.at[1]) > other.half[1] + here.half[1] + 2 * EPS:
+                    continue
+                mine = shapes.setdefault(n, [_anticlockwise(s) for s in _print_shapes(here)])
+                yours = shapes.setdefault(m, [_anticlockwise(s) for s in _print_shapes(other)])
+                at = _pinch(mine, yours, cut != theirs, here.item == other.item, along=cut != theirs)
+                if at is None or any(k not in (n, m) and _strictly_in(at[:2], prints[k][0]) for k in range(len(prints))):
+                    continue
+                one, two = (here, other) if position[here.item] > position[other.item] else (other, here)
+                a, b = layout.items[one.item], layout.items[two.item]
+                values = [*_item_values(a, *_outline_fields(a)), *_place_values(a),
+                          *_item_values(b, *_outline_fields(b)), *_place_values(b)]  # fmt: skip
+                name = f"{one.item} copy {one.index + 1} and {two.item} copy {two.index + 1}"
+                how = ("the foot of the one stands over some of the mouth of the other, and their edges "
+                       + ("run together" if at[2] else "touch") if cut != theirs else "they just touch")  # fmt: skip
+                layout.problem("question", pointer("items", position[one.item]),
+                               f"{name}: on the face they share, {how}, where the part would meet itself: should "
+                               "they be clear of each other, or overlap by more?", values)  # fmt: skip
+                return
+            open_.append(n)
+
+
+def _anticlockwise(shape: Shape) -> Shape:
+    return shape if shape.signed_area() > 0 else shape.reversed()
+
+
+def _strictly_in(at: tuple[float, float], p: _Print) -> bool:
+    if any(abs(at[k] - p.at[k]) > p.half[k] for k in (0, 1)):
+        return False
+    return any(shape.inside(at) and shape.distance(at) > 1e-5 for shape in _print_shapes(p))
+
+
+def _wall_shape(face: Face | None) -> Shape | None:
+    """The outline of a flat face at whose edge a wall rises (:func:`_walls`); None for any other."""
+    if not isinstance(face, FlatFace) or _walls(face) <= 0.0:
+        return None
+    if face.shape == "rect":
+        return _anticlockwise(Shape.rect((0.0, 0.0), face.half, face.corners))
+    if face.shape == "profile" and face.profile is not None:
+        return _anticlockwise(face.profile)
+    return Shape.disc((0.0, 0.0), face.half[0]) if face.shape == "disc" else None
+
+
+def _pinch(mine: Sequence[Shape], yours: Sequence[Shape], same_side: bool, copies: bool, *,
+           along: bool) -> tuple[float, float, bool] | None:  # fmt: skip
+    """Where two prints' outlines touch so that the part would meet itself (:func:`_check_pinched`): their insides on the
+    ``same_side`` there (a foot's and a mouth's) or on either side; ``along``, running along each other too, not only at
+    a point; ``copies``, two of one item's (two round ones are asked about already). The place, and whether they run
+    along each other there."""
+
+    def inner(at: tuple[float, float], shapes: Sequence[Shape], own: Shape) -> bool:
+        return any(s is not own and (s.inside(at) or s.distance(at) <= 1e-6) for s in shapes)
+
+    for a in mine:
+        for b in yours:
+            if copies and len(a.pieces) <= 2 and len(b.pieces) <= 2:
+                continue
+            for p in a.pieces:
+                for q in b.pieces:
+                    met = grazes(p, q)
+                    if met is None:
+                        continue
+                    at, same, run = met
+                    if same is same_side and (along or not run) and not inner(at, mine, a) and not inner(at, yours, b):
+                        return at[0], at[1], run
+            for one, other, whose, theirs in ((a, b, mine, yours), (b, a, yours, mine)):
+                for n, before in enumerate(one.pieces):
+                    after = one.pieces[(n + 1) % len(one.pieces)]
+                    for q in other.pieces:
+                        within = corner_against(before, after, q)
+                        at = before.ends()[1]
+                        if within is not None and within is same_side and not inner(at, whose, one) and (
+                                not inner(at, theirs, other)):  # fmt: skip
+                            return at[0], at[1], False
+    return None
 
 
 def _bore_points(inst: Instance, radius: float, depth: float) -> list[Vec]:

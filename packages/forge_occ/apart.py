@@ -27,6 +27,7 @@ stands.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import product
 from typing import Any
 
 import numpy as np
@@ -49,6 +50,10 @@ __all__ = ["Apart", "comes_apart", "split_refusal"]
 
 #: Points a side of the grid in a piece's box asked for one well inside it.
 _GRID = 7
+#: The same, asked again where none of those is (a letter's strokes).
+_FINE_GRID = 24
+#: How many of a piece's points, the farthest inside it, the judge is asked of.
+_POINTS = 12
 
 
 @dataclass(frozen=True)
@@ -100,12 +105,15 @@ def comes_apart(planned: Any, built: Any, judge: Any, seed: int = 1, *, backend:
     pieces = solids(result.shape)
     if len(pieces) < 2:
         return None
-    inside = [_well_inside(piece) for piece in pieces]
-    if any(point is None for point in inside):
-        return None
-    sides = judge.part.classify(np.array(inside, dtype=np.float64))
-    if not all(int(side) == Side.IN for side in sides):
-        return None  # a piece where the spec has no material: OpenCascade's misreading, not the spec's part
+    back = None if judge.turned is None else judge.turned.inverse()  # the part turned: asked of it as drafted
+    for piece in pieces:
+        inside = _well_inside(piece)
+        if not inside:
+            return None
+        asked = np.array([p if back is None else back.point(p) for p in inside], dtype=np.float64)
+        sides = {int(side) for side in judge.part.classify(asked)}
+        if Side.IN not in sides or Side.OUT in sides:
+            return None  # a piece where the spec has no material: OpenCascade's misreading, not the spec's part
     if not _only_its_pieces(judge.view(ViewProxy(BrepView(result.shape)), "B-rep", seed)):
         return None
     cutter = gap.item
@@ -146,12 +154,12 @@ def _owners(names: Any, owners: Any, piece: Any, cutter: str) -> tuple[str, ...]
     return tuple(sorted(found))
 
 
-def _well_inside(piece: Any) -> tuple[float, float, float] | None:
-    """A point inside a solid, the farthest from its surface of a grid's in its box; None if none is inside."""
+def _well_inside(piece: Any) -> list[tuple[float, float, float]]:
+    """Points inside a solid, the farthest from its surface of a grid's in its box, the farthest first (:data:`_POINTS`
+    of them: one may lie where the spec's shape isn't known, in a rounding's zone); none if none is inside."""
     box = _box_of(piece, held=False)
     lo, hi = np.asarray(box.lo, dtype=np.float64), np.asarray(box.hi, dtype=np.float64)
-    steps = (np.arange(_GRID) + 0.5) / _GRID
-    best: tuple[float, tuple[float, float, float]] | None = None
+    found: list[tuple[float, tuple[float, float, float]]] = []
     surface = TopoDS_Compound()  # its shells: from a solid itself a point inside is 0 away
     builder = BRep_Builder()
     builder.MakeCompound(surface)
@@ -159,20 +167,19 @@ def _well_inside(piece: Any) -> tuple[float, float, float] | None:
         builder.Add(surface, shell)
     meter = BRepExtrema_DistShapeShape()
     meter.LoadS2(surface)
-    for a in steps:
-        for b in steps:
-            for c in steps:
-                p = lo + (hi - lo) * np.array([a, b, c])
-                at = gp_Pnt(float(p[0]), float(p[1]), float(p[2]))
-                if BRepClass3d_SolidClassifier(piece, at, 1e-7).State() != TopAbs_IN:
-                    continue
-                meter.LoadS1(BRepBuilderAPI_MakeVertex(at).Vertex())
-                meter.Perform()
-                if not meter.IsDone():
-                    continue
-                gap = float(meter.Value())
-                if best is None or gap > best[0]:
-                    best = (gap, (float(p[0]), float(p[1]), float(p[2])))
-    if best is None or not best[0] > 1e-6 * float(fv.norm(hi - lo)):
-        return None
-    return best[1]
+    for grid in (_GRID, _FINE_GRID):
+        steps = (np.arange(grid) + 0.5) / grid
+        for a, b, c in product(steps, repeat=3):
+            p = lo + (hi - lo) * np.array([a, b, c])
+            at = gp_Pnt(float(p[0]), float(p[1]), float(p[2]))
+            if BRepClass3d_SolidClassifier(piece, at, 1e-7).State() != TopAbs_IN:
+                continue
+            meter.LoadS1(BRepBuilderAPI_MakeVertex(at).Vertex())
+            meter.Perform()
+            if meter.IsDone():
+                found.append((float(meter.Value()), (float(p[0]), float(p[1]), float(p[2]))))
+        if found:
+            break
+    enough = 1e-6 * float(fv.norm(hi - lo))
+    found.sort(key=lambda f: -f[0])
+    return [point for gap, point in found[:_POINTS] if gap > enough]

@@ -233,6 +233,8 @@ class Early:
     size: float
     #: The sections turned round its axis that are taken from it (5.9), where it is made so.
     rings: tuple[tuple[tuple[float, ...], ...], ...] = ()
+    #: A fillet's (a chamfer's) own step on the item's finished tool (5.5): any kind's edges, wherever it stands.
+    own: bool = False
 
 
 @dataclass(frozen=True)

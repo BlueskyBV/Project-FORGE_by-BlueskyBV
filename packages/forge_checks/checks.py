@@ -89,7 +89,9 @@ class Check:
                     again = MEASURES[self.kind](
                         self.target, self.nominal, self.tolerance, finer
                     )
-                if again.value is None:
+                # Nothing fitted at first, nor finer: finer still (a countersink 0.15 mm of whose side its rim's bevel
+                # left); once fitted, it is never given up for nothing.
+                if again.value is None and found.value is not None:
                     break
                 probe, found = finer, again
         except NotAnswerableError as error:

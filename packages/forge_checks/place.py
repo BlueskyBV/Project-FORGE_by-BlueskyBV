@@ -34,7 +34,7 @@ import functools
 import heapq
 import itertools
 import math
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -2392,10 +2392,12 @@ def _leaning_copy(item: Item, copy: Copy, face: FlatFace, lean: _Lean, layout: _
     if keeps and (upright is not None or hollow is not None):
         axis = (n[1] * w[2] - n[2] * w[1], n[2] * w[0] - n[0] * w[2], n[0] * w[1] - n[1] * w[0])
         motion = Motion.about(copy.point, axis, (lean.c, lean.s))
-        own = _turn_of(item)
+        whole = _as_placed(item, face)
+        own = None if whole is None else turn(whole)
         if own is not None:
-            # Turned in its face too (V2-stage4b-0c.md 3.5, revision 27, item 9): its faces placed on as with it
-            # upright and unturned, turned, then leaned along its turned axis.
+            # Turned in its face too (V2-stage4b-0c.md 3.5, revision 27, item 9), or with a turned face it stands on (a
+            # fuzz's hole round the side of a boss leaning on a rib turned 11.3 degrees: step 4's seventy-eighth part):
+            # its faces placed on as with it upright and unturned, turned, then leaned along its turned axis.
             e1, e2 = unit("+" + face.axes[0]), unit("+" + face.axes[1])
             square = (e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0])
             motion = motion.after(Motion.about(copy.point, square, own))
@@ -2870,8 +2872,11 @@ def _next_depth(item: Item, face: FlatFace, point: Vec, mouth: Outline, layout: 
     # 7 mm across up through a pointed cone's axis: V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth part).
     across += [at for p in shape.apexes
                if mouth.contains(at := face.frame.plane((float(p[0]), float(p[1]), float(p[2]))))]  # fmt: skip
-    base = np.array([face.frame.point(u, v) for u, v in across], dtype=np.float64)
-    return _comes_out(item, base, np.asarray(face.frame.n, dtype=np.float64), shape, layout)
+    def placed(points: Iterable[tuple[float, float]]) -> Any:
+        return np.array([face.frame.point(u, v) for u, v in points], dtype=np.float64)
+
+    return _comes_out(item, placed(across), np.asarray(face.frame.n, dtype=np.float64), shape, layout,
+                      lambda: placed(_all_over(mouth)))  # fmt: skip
 
 
 def _next_moved(item: Item, face: FlatFace, point: Vec, motion: Motion, layout: _Layout) -> float:
@@ -2889,9 +2894,12 @@ def _next_moved(item: Item, face: FlatFace, point: Vec, motion: Motion, layout: 
     (c1, c2), (h1, h2) = mouth.centre, mouth.half
     across += [(c1 + h1 * a, c2 + h2 * b) for a in (-0.6, -0.3, 0.0, 0.3, 0.6) for b in (-0.6, -0.3, 0.0, 0.3, 0.6)
                if mouth.contains((c1 + h1 * a, c2 + h2 * b))]  # fmt: skip
-    base = np.array([motion.point(face.frame.point(u, v)) for u, v in across], dtype=np.float64)
+
+    def placed(points: Iterable[tuple[float, float]]) -> Any:
+        return np.array([motion.point(face.frame.point(u, v)) for u, v in points], dtype=np.float64)
+
     n = np.asarray(motion.vector(face.frame.n), dtype=np.float64)
-    return _comes_out(item, base, n, oracle(layout.spec, made), layout)
+    return _comes_out(item, placed(across), n, oracle(layout.spec, made), layout, lambda: placed(_all_over(mouth)))
 
 
 def _made_so_far(layout: _Layout) -> Placed:
@@ -2937,8 +2945,12 @@ def _next_outlined(item: Item, mouth: Outline, first: Vec, second: Vec, point: V
     n = np.asarray(direction, dtype=np.float64)
     e1, e2 = np.asarray(first, dtype=np.float64), np.asarray(second, dtype=np.float64)
     p = np.asarray(point, dtype=np.float64)
-    base = np.array([p + u * e1 + v * e2 for u, v in across], dtype=np.float64)
-    return _comes_out(item, base, n, oracle(layout.spec, _made_so_far(layout)), layout)
+
+    def placed(points: Iterable[tuple[float, float]]) -> Any:
+        return np.array([p + u * e1 + v * e2 for u, v in points], dtype=np.float64)
+
+    return _comes_out(item, placed(across), n, oracle(layout.spec, _made_so_far(layout)), layout,
+                      lambda: placed(_all_over(mouth)))  # fmt: skip
 
 
 def _round_mouth(item: Item, layout: _Layout, axis: str) -> Outline:
@@ -2968,17 +2980,46 @@ def _next_round(item: Item, point: Vec, direction: Vec, radius: float, layout: _
     across += [(radius * a, radius * b) for a in (-0.6, -0.3, 0.0, 0.3, 0.6) for b in (-0.6, -0.3, 0.0, 0.3, 0.6)
                if a * a + b * b < 1.0]  # fmt: skip
     p = np.asarray(point, dtype=np.float64)
-    base = np.array([p + u * e1 + v * e2 for u, v in across], dtype=np.float64)
-    return _comes_out(item, base, n, oracle(layout.spec, made), layout)
+
+    def placed(points: Iterable[tuple[float, float]]) -> Any:
+        return np.array([p + u * e1 + v * e2 for u, v in points], dtype=np.float64)
+
+    return _comes_out(item, placed(across), n, oracle(layout.spec, made), layout,
+                      lambda: placed(_all_over(Outline.disc(radius))))  # fmt: skip
 
 
-def _comes_out(item: Item, base: Any, n: Any, shape: Any, layout: _Layout) -> float:
-    """The first depth along ``-n`` at which every point of ``base`` is out of ``shape`` (:func:`_next_depth`)."""
+#: Points along each side of a mouth it is asked at all over (:func:`_all_over`), and how many rings of them in from it,
+#: this far apart (in parts of its size).
+_FINELY, _RINGS, _RING = 512, 24, 0.0125
+
+
+def _all_over(mouth: Outline) -> list[tuple[float, float]]:
+    """Points all over a mouth near its rim: along it and in rings in from it, closely."""
+    from forge_checks.outlines import _at
+
+    rim = [_at(side, k / _FINELY) for side in mouth.pieces() for k in range(_FINELY)]
+    c1, c2 = mouth.centre
+    return [(u, v) for ring in range(_RINGS) for a, b in rim
+            if mouth.contains((u := c1 + (a - c1) * (1 - ring * _RING), v := c2 + (b - c2) * (1 - ring * _RING)))]  # fmt: skip
+
+
+def _comes_out(item: Item, base: Any, n: Any, shape: Any, layout: _Layout, all_over: Callable[[], Any]) -> float:
+    """The first depth along ``-n`` at which every point of ``base`` is out of ``shape`` (:func:`_next_depth`).
+
+    Found less deep than the preview has it, the mouth is asked at
+    ``all_over``'s points, close together, just short of the preview's depth
+    and at it: what is in the part last may be the point between two cuts'
+    rims, which no point of ``base`` is near (a fuzz's two holes 0.67 mm
+    apart up through a dome: V2-stage4b-0c.md 3.5, revision 28, step 4's
+    seventy-eighth part)."""
     import numpy as np
     from forge_numeric import vector as fv
 
     from forge_checks.classes import general
     from forge_checks.view import Side
+
+    def out_at(points: Any, t: float) -> bool:
+        return bool(np.all(shape.classify(points - t * n[None, :]) == Side.OUT))
 
     corners = np.array([[(shape.lo, shape.hi)[(k >> j) & 1][j] for j in range(3)] for k in range(8)])
     reach = float(np.max(fv.matmul(base[0] - corners, n))) + _NEXT_STEP
@@ -3002,6 +3043,10 @@ def _comes_out(item: Item, base: Any, n: Any, shape: Any, layout: _Layout) -> fl
     reaches = end_of(item).reaches if isinstance(end_of(item), ThroughNext) else None  # type: ignore[union-attr]
     if reaches is not None:
         band = general(found)
+        if reaches - found > band.plus + TOL:
+            finely = all_over()
+            if not out_at(finely, reaches - band.plus) and out_at(finely, reaches + 2 * TOL):
+                return float(reaches)
         if not -band.minus - TOL <= reaches - found <= band.plus + TOL:
             raise PlaceError(item.id, f"the preview found it comes out {reaches:g} mm in; on the oracle's shape it "
                              f"comes out {found:.6g} mm in")  # fmt: skip
@@ -4408,7 +4453,7 @@ def _hollow(
         lean = _unturned_lean(item, lean)
         k = _INDEX[axes[0] if lean.first else axes[1]]
         towards = ("+" if lean.way[0] + lean.way[1] > 0 else "-") + "xyz"[k]
-        walls = _walls(DIRECTIONS, shell, open_faces, floor, thickness)
+        walls = {} if entry.axial else _walls(DIRECTIONS, shell, open_faces, floor, thickness)
         # Its wall along its lean: a box's face that way, a cylinder's side (V2-stage4b-0c.md 3.5, revision 26).
         along = thickness if entry.axial else walls.get(towards, 0.0)
         rise = max((hi[k] - lo[k]) / 2 - along, 0.0) * lean.s / lean.c

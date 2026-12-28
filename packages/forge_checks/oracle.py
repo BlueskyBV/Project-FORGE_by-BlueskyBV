@@ -102,6 +102,7 @@ from .items.oracle._shapes import (
 from .letters import Letters2D
 from .moved import moved_chain, moved_node, upright
 from .outlines import Arc as OutlineArc
+from .outlines import Outline
 from .outlines import Segment as OutlineSegment
 from .place import (
     Copy,
@@ -373,7 +374,7 @@ class Oracle:
         """Points on the part's surface, every point of it within ``radius`` of one, or within the radius a :class:`~.view.Resolution` has there (see :class:`OracleCoverage`).
 
         ``finest``: a sixteenth of the radius everywhere unless given; in a
-        finer box, as much finer again. Made once for each radius and kept,
+        finer box, a quarter of the radius there, if that is smaller. Made once for each radius and kept,
         read-only: every view of the part is accounted for against the same
         points.
         """
@@ -890,6 +891,9 @@ class _Making:
     corners: dict[tuple[str, int], dict[frozenset[str], tuple[str, float]]] = field(
         default_factory=dict
     )
+    #: An outline's body's edges along it rounded (bevelled) all of them up to an end of it (+1 its +end, -1 its -end):
+    #: the size, and whether it was rounded.
+    outlined: dict[tuple[str, int], dict[int, tuple[float, bool]]] = field(default_factory=dict)
     #: Every stretch of an edge rounded exactly, for the checks.
     rounded: list[Rounded] = field(default_factory=list)
 
@@ -964,7 +968,8 @@ def _rounding(
             # Moved onto a ball or a cone (V2-stage4b-0c.md 3.5, revision 28, step 4's thirty-fourth part): found as it
             # stands upright, then moved; carried into what it stands on, its edges along it run on down into that.
             base, motion = upright(copy)
-            for chains, fill in _extrusion_chains(target, base, edges.which, _carried(copy, making.placed)):
+            for chains, fill in _extrusion_chains(target, base, edges.which, _carried(copy, making.placed),
+                                                  making.outlined.get((target.id, copy.index), {})):  # fmt: skip
                 moved = chains if motion is None else [moved_chain(chain, motion) for chain in chains]
                 jobs.append((copy.index, moved, fill, [], whole, None))
     else:
@@ -1020,7 +1025,32 @@ def _rounding(
                     size,
                 )
         found += _rounding_steps(item.id, index, result, zones, within)
+    if edges.which == "vertical" and ORACLE[target.kind].outline_rounded:
+        _outline_corners(target, size, fillet, [(job[0], job[1]) for job in jobs], results, making)
     return found
+
+
+def _outline_corners(target: Item, size: float, fillet: bool, jobs: Sequence[tuple[int, list[rounds.Chain]]],
+                     results: Sequence[rounds.Made], making: _Making) -> None:  # fmt: skip
+    """The corners an outline's body's ends have now, its edges along it rounded: at an end every one of them is rounded
+    up to, a rounding of the end's edges after it runs round them (edges.md)."""
+    left: dict[int, set[int]] = {}
+    for (index, chains), result in zip(jobs, results, strict=True):
+        ends = left.setdefault(index, {1, -1})
+        for chain in chains:
+            for edge in chain.edges:
+                mine = [(a, b) for _, e, a, b in result.pieces if e is edge]
+                if not any(b >= edge.span - 1e-9 for _, b in mine):
+                    ends.discard(1)
+                if not any(a <= 1e-9 for a, _ in mine):
+                    ends.discard(-1)
+        # Its corners that turn inward, filled: its own material from here on, which a rounding of its ends takes too.
+        filled = [node for node, *_ in result.pieces] if result.fill else []
+        if filled:
+            key = (target.id, index)
+            making.made[key] = Union((making.made[key], *filled))
+    for index, ends in left.items():
+        making.outlined.setdefault((target.id, index), {}).update(dict.fromkeys(ends, (size, fillet)))
 
 
 def _rounding_steps(
@@ -1216,7 +1246,8 @@ def _carried(copy: Copy, placed: Placed) -> float:
 
 
 def _extrusion_chains(
-    target: Item, copy: Copy, which: str, carried: float = 0.0
+    target: Item, copy: Copy, which: str, carried: float = 0.0,
+    corners: Mapping[int, tuple[float, bool]] | None = None,
 ) -> list[tuple[list[rounds.Chain], bool]]:
     """An extrusion's edges an edge set names (extrusion.md), as chains made together: the edges round each end and those along its axis at the outline's corners that turn outward; and, filled, those at the corners that turn inward.
 
@@ -1224,6 +1255,10 @@ def _extrusion_chains(
     circle's piece about its own axis; along the axis, a straight edge at
     each corner where two sides meet at an angle. Where both are rounded
     ("all"), the corners turning inward meet the ends' roundings in zones.
+    An end whose corners an earlier rounding (a bevel) of the edges along it
+    has rounded (``corners``, by the end: its size, and whether it is a
+    round): the edges round it as that left them, round each corner too
+    (edges.md).
     """
     assert copy.axes is not None
     outline = section_of(target)
@@ -1237,10 +1272,11 @@ def _extrusion_chains(
     )  # +1 or -1: the frame's third axis is the way it runs, or back
     outward: list[rounds.Chain] = []
     inward: list[rounds.Chain] = []
+    corners = corners or {}
     if which in ("top", "all"):
-        outward.append(_profile_chain(frame, sides, sign * length, sign))
+        outward.append(_profile_chain(frame, _cornered(outline, sides, corners.get(1)), sign * length, sign))
     if which in ("bottom", "all") and not carried:  # carried, it has no -end
-        outward.append(_profile_chain(frame, sides, 0.0, -sign))
+        outward.append(_profile_chain(frame, _cornered(outline, sides, corners.get(-1)), 0.0, -sign))
     if which in ("vertical", "all"):
         su, sv = (first, second) if sign > 0 else (second, first)
         axes = (
@@ -1272,6 +1308,47 @@ def _extrusion_chains(
     return [
         (chains, fill) for chains, fill in ((outward, False), (inward, True)) if chains
     ]
+
+
+def _cornered(outline: Outline, sides: list[OutlineSide], by: tuple[float, bool] | None) -> list[OutlineSide]:
+    """An outline's sides in turn, each corner where two meet at an angle rounded (bevelled) ``by`` its size: each side
+    from where one corner's round meets it to where the next's does, and the round (the bevel) between."""
+    if by is None:
+        return sides
+    size, fillet = by
+    between: list[tuple[tuple[float, float], tuple[float, float], OutlineArc | None] | None] = []
+    for k, side in enumerate(sides):
+        after = sides[(k + 1) % len(sides)]
+        t_in, t_out = _side_tangent(side, True), _side_tangent(after, False)
+        if t_in[0] * t_out[0] + t_in[1] * t_out[1] > 1.0 - 1e-9:
+            between.append(None)  # they run on smoothly: no corner
+            continue
+        convex = t_in[0] * t_out[1] - t_in[1] * t_out[0] > 0  # it turns left, round the material
+        b1, b2 = (_outline_boundary(outline, _side_piece(s), side.b, (0.0, 0.0), material=convex) for s in (side, after))
+        p, q, centre = rounds.corner(side.b, b1, b2, size, fillet)
+        arc = None
+        if centre is not None:  # anticlockwise from where it leaves the one to where it meets the other, or back
+            first, last = (p, q) if convex else (q, p)
+            start = fs.atan2(first[1] - centre[1], first[0] - centre[0])
+            turn = (fs.atan2(last[1] - centre[1], last[0] - centre[0]) - start) % (2 * math.pi)
+            arc = OutlineArc(centre, size, start, turn)
+        between.append((p, q, arc))
+    found: list[OutlineSide] = []
+    for k, side in enumerate(sides):
+        before, here = between[k - 1], between[k]
+        a = before[1] if before is not None else side.a
+        b = here[0] if here is not None else side.b
+        whole = side.arc
+        if whole is not None and (before is not None or here is not None):
+            forward = fs.dist(side.a, whole.at(whole.start)) <= fs.dist(side.a, whole.at(whole.start + whole.sweep))
+            first, last = (a, b) if forward else (b, a)
+            start = fs.atan2(first[1] - whole.centre[1], first[0] - whole.centre[0])
+            turn = (fs.atan2(last[1] - whole.centre[1], last[0] - whole.centre[0]) - start) % (2 * math.pi)
+            whole = OutlineArc(whole.centre, whole.radius, start, turn)
+        found.append(OutlineSide(a, b, whole))
+        if here is not None:
+            found.append(OutlineSide(*here))
+    return found
 
 
 def _side_piece(side: OutlineSide) -> OutlineSegment | OutlineArc:
@@ -1525,8 +1602,8 @@ class OracleCoverage:
     ``points``, except within ``finest`` of a curve where two of its solids'
     surfaces meet: there the pieces are split down to ``finest`` and every
     piece found on the part's surface is kept. In each of ``finer``'s boxes,
-    the same at the box's radius, and its finest as much finer
-    (docs/V2-stage4.md, 13.10). ``normals`` face out of the part;
+    the same at the box's radius, and its finest a quarter of that, or
+    ``finest`` if that is smaller (docs/V2-stage4.md, 13.10). ``normals`` face out of the part;
     ``surface`` says which of :meth:`Oracle.surfaces` each is on.
 
     Each point is on its solid's surface, and the part's surface is within
@@ -1799,14 +1876,14 @@ def _coverage(part: Oracle, resolution: Resolution, finest: float) -> OracleCove
     """Every piece of every surface, split into cells until each is shown on the part's surface, off it, or as small as ``finest``.
 
     A cell is split until it is no wider than the radius anywhere it may
-    reach, and its finest is as much finer as that radius is
-    (docs/V2-stage4.md, 13.10). Each round settles the cells of every
+    reach, and its finest is a quarter of that radius in a finer box, or the
+    finest everywhere if that is smaller (docs/V2-stage4.md, 13.10). Each round settles the cells of every
     surface together.
     """
     radius = resolution.radius
     if not (radius > 0 and 0 < finest <= radius):
         raise ValueError("coverage needs 0 < finest <= radius")
-    if finest * resolution.finest / radius < 8 * OFF:
+    if min(finest, resolution.finest / _SPLIT if resolution.finer else finest) < 8 * OFF:
         raise ValueError(f"coverage can't split cells finer than {8 * OFF} mm")
     surfaces = part.surfaces()
     if not surfaces:
@@ -1872,6 +1949,11 @@ def _coverage(part: Oracle, resolution: Resolution, finest: float) -> OracleCove
         resolution.finer,
     )
 
+
+#: In a finer box, how many times smaller than the radius there a cell near a curve is split to at least (the finest
+#: everywhere, if that is smaller): a sixteenth of it, as everywhere, made 12 million points of a hexagon 0.12 mm across
+#: cut 34 mm deep, nearly all of them along its edges.
+_SPLIT = 4.0
 
 #: Cells a round of :func:`_coverage` settles at a time: each holds its corners and its surface's side
 #: either way while it is settled, so millions at once (a part's letters at a fine radius) would hold gigabytes.
@@ -1980,7 +2062,7 @@ def _settle_cells(
     wide = np.maximum(size_u, size_v)
     local = resolution.at(points, reach)
     # Exactly ``finest`` where the radius there is the radius everywhere.
-    small = wide <= finest * (local / resolution.radius)
+    small = wide <= np.where(local < resolution.radius, np.minimum(finest, local / _SPLIT), finest)
     fits = wide <= local * (1 + 1e-9)
     asked = np.flatnonzero((where == 1) & fits & ~small)
     near = np.zeros(len(u), dtype=bool)

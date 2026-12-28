@@ -1,5 +1,12 @@
-"""A rounding made again closer, tried first where it can't hold the build up (V2-stage4b-0c.md 3.5, revision 28,
-step 4's fifty-seventh part).
+"""A rounding tried first where it can't hold the build up, nor end it (V2-stage4b-0c.md 3.5, revision 28, step 4's
+fifty-seventh and seventy-eighth parts).
+
+OpenCascade's fillet can end the process it is called in: rounding the rim
+of a pocket right through a ball, crossed by a slot, it read memory that
+wasn't its own, and the whole build died with it. So every rounding is
+tried in a worker process first (:data:`FIRST` seconds at the most) and
+made here only once it has ended there: one the worker died on is one
+OpenCascade can't make, and the item's other ways are tried.
 
 Where OpenCascade holds a fillet or a chamfer only loosely, it is made again
 with its surfaces and curves approximated closer (``make._CLOSER``). That
@@ -34,8 +41,12 @@ from typing import IO, Any
 
 #: The least time a retry is given (s), however quick the first rounding was.
 FLOOR = 60.0
+#: The most time a rounding's first try is given (s).
+FIRST = 600.0
 #: How many times the first rounding's own time a retry is given, where that is more.
 TIMES = 100.0
+#: What the worker's process ending before it answers is read as.
+_GONE = "gone"
 #: How near (mm) an edge's middle in the worker must be to the one asked for.
 _NEAR = 1e-7
 
@@ -47,12 +58,13 @@ def bound(first: float) -> float:
 
 @dataclass(frozen=True)
 class Tried:
-    """A retry tried in the worker: whether it ended within its bound, and if so whether OpenCascade made it and how
-    loosely it holds what it made."""
+    """A rounding tried in the worker: whether it ended within its bound, and if so whether OpenCascade made it and how
+    loosely it holds what it made; if not, whether the worker ``died`` on it."""
 
     finished: bool
     done: bool = False
     tolerance: float = math.inf
+    died: bool = False
 
 
 class _Worker:
@@ -76,14 +88,16 @@ class _Worker:
                 return
 
     def ask(self, request: Any, limit: float) -> Any:
-        """The worker's answer to ``request``; None where it gave none within ``limit`` seconds (it is stopped)."""
+        """The worker's answer to ``request``; None where it gave none within ``limit`` seconds (it is stopped),
+        :data:`_GONE` where it ended without one."""
         stream = self.process.stdin
         assert stream is not None
         _send(stream, request)
         try:
-            return self.answers.get(timeout=limit)
+            found = self.answers.get(timeout=limit)
         except queue.Empty:
             return None
+        return _GONE if found is None else found
 
     def stop(self) -> None:
         self.process.kill()
@@ -95,8 +109,8 @@ _lock = threading.Lock()
 
 
 def tried(shape: Any, chosen: Sequence[Any], sizes: Sequence[float], bevel: bool,
-          params: tuple[float, float, float, float, float, float], limit: float) -> Tried | None:  # fmt: skip
-    """The retry of a rounding with ``params`` tried in the worker, cut off after ``limit`` seconds; None where it
+          params: tuple[float, float, float, float, float, float] | None, limit: float) -> Tried | None:  # fmt: skip
+    """A rounding with ``params`` (None: OpenCascade's own) tried in the worker, cut off after ``limit`` seconds; None where it
     couldn't be tried there (no worker, or its edges not found on the shape it read)."""
     global _worker
     from .occt import to_bytes
@@ -110,10 +124,10 @@ def tried(shape: Any, chosen: Sequence[Any], sizes: Sequence[float], bevel: bool
         except OSError:
             _worker = None
             return None
-        if answer is None:  # no answer in time, or the worker gone: stopped, and made afresh when next wanted
+        if answer is None or answer == _GONE:  # no answer in time, or the worker gone: made afresh when next wanted
             _worker.stop()
             _worker = None
-            return Tried(False)
+            return Tried(False, died=answer == _GONE)
     if answer == "unmatched":
         return None
     done, tolerance = answer

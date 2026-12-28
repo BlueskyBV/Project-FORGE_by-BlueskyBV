@@ -80,11 +80,17 @@ class NoRoom:
     reach: float
     near: float
     fits: float | None
+    #: Whether what is in the way is another edge it rounds, its round reaching in as well.
+    both: bool = False
 
     def message(self) -> str:
         """The CAN'T, in the person's terms."""
         does = "bevel" if self.bevel else "round"
         where = f"on a face of {self.of}" if self.of else "on a face beside its edge"
+        if self.both:
+            fits = f"; less than {self.fits:.3g} mm fits there" if self.fits is not None and self.fits > 0.01 else ""
+            return (f"{self.item} has no room: its {self.size:g} mm {does}s would reach {self.reach:.3g} mm in {where} "
+                    f"from each of two edges {self.near:.3g} mm apart there{fits}")  # fmt: skip
         what = f"{self.by} meets that face" if self.by and self.by != self.of else "that face ends"
         fits = f"; less than {self.fits:.3g} mm fits there" if self.fits is not None and self.fits > 0.01 else ""
         return (f"{self.item} has no room: its {self.size:g} mm {does} would reach {self.reach:.3g} mm in {where}, and "
@@ -205,10 +211,10 @@ def _tightest(part: Any, chosen: Sequence[Any], size: float, bevel: bool, item: 
     taken = [t for edge in chosen for t in _taken(edge, beside, size, bevel)]
     found: list[NoRoom] = []
 
-    def say(t: _Taken, by: Any, near: float, reach: float, fits: float) -> None:
+    def say(t: _Taken, by: Any, near: float, reach: float, fits: float, both: bool = False) -> None:
         of = _item_of(part, t.face, items)
         found.append(NoRoom(item, bevel, size, of, None if by is None else _item_across(part, by, t.face, beside, items),
-                            reach, near, max(fits, 0.0)))  # fmt: skip
+                            reach, near, max(fits, 0.0), both))  # fmt: skip
 
     for t in taken:
         mine = [o for o in taken if o.face.IsSame(t.face)]
@@ -233,7 +239,7 @@ def _tightest(part: Any, chosen: Sequence[Any], size: float, bevel: bool, item: 
             short = np.where(on, (far - _LEFT) / np.maximum(reach + theirs, 1e-300), math.inf)
             i = int(np.argmin(short))
             if short[i] < 1.0:
-                say(t, other, float(far[i]), float(reach[i]), float(short[i]) * size)
+                say(t, other, float(far[i]), float(reach[i]), float(short[i]) * size, too is not None)
         # Its own far side: a round end narrower than the round all round it.
         if t.closed and plane_of(t.face) is not None:
             inner = t.line + t.into * t.reach[:, None]

@@ -1236,9 +1236,13 @@ def _cover_near(
         inside = np.all((at >= lo) & (at <= hi), axis=1)
         if inside.any():
             samples.append((curve, pcurve, along[inside].tolist()))
-    return _points_on(
+    points, normals, tolerance = _points_on(
         face, grid.surface, grid.centre, grid.tolerance, grid_u, grid_v, samples
     )
+    # The grid's points farther than r from the box stand for none of the face in it (a tube's side beside a box round a
+    # hole 0.13 mm across down its wall, 31 mm long: 2.1 million of them, none within it).
+    keep = np.all((points >= lo) & (points <= hi), axis=1)
+    return points[keep], normals[keep], tolerance[keep]
 
 
 def _points_on(face: Any, surface: Any, centre: tuple[float, float], face_tol: float, grid_u: Array, grid_v: Array,
@@ -1300,12 +1304,13 @@ def _near_box(face: Any, surface: Any, pieces: Pieces, us: Array, vs: Array, box
     """The points of the face's grid (``us`` by ``vs``, ``step`` by the speed bounds) on the face that may stand for a point of it in the box.
 
     Every point of the face in the box is in a piece of its parameters
-    :func:`_pieces_near` keeps (no wider than a quarter of the box, or a grid
-    step), and so in a grid cell that meets one: the grid's points kept are
+    :func:`_pieces_near` keeps (no wider than half the box's least side, a
+    64th of its greatest, or a grid step), and so in a grid cell that meets one: the grid's points kept are
     every corner of every such cell, on the face, each as the whole grid has
     it. Where a speed bound isn't finite, the whole grid.
     """
-    kept_pieces = _pieces_near(surface, pieces, box, max(max(box.size) / 4.0, step))
+    enough = max(min(box.size) / 2.0, max(box.size) / 64.0, step)
+    kept_pieces = _pieces_near(surface, pieces, box, enough)
     if kept_pieces is None:
         kept = on_grid(face, us, vs, strict=True)
         i, j = np.nonzero(kept)

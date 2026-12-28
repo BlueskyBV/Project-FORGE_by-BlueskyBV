@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
     from forge_plan.items.plan._edges import Queries
     from forge_plan.tools import Context
-    from forge_plan.write import Chain
+    from forge_plan.write import Box, Chain
 
 Vec = tuple[float, float, float]
 
@@ -266,6 +266,19 @@ class PlanKind:
     def box_like(self, item: Item) -> bool:
         """Whether the item is a box: a block, a post, a rib or a straight-ended tab."""
         return False
+
+    #: Its edges along it are its outline's corners, which its tool takes rounded (an extrusion's: 5.5).
+    outline_corners = False
+
+    def round_corners(self, item: Item) -> bool:
+        """Whether an arc of its outline runs into one of its corners: OpenCascade's bevel there isn't the definition's
+        (its legs not as long along the arc), and its round is a spline's near a cylinder."""
+        return False
+
+    def corner_boxes(self, item: Item, copy: Instance, size: float, bevel: bool) -> list[tuple[Box, Box]] | None:
+        """For each corner of its outline, the box of the region a rounding of the edge along it there takes, and the
+        edge's own box, shrunk at its ends (5.5); None where they aren't told apart from its own box."""
+        return None
 
     def own_edges(self, chain: Chain, queries: Queries, target: Item, copy: Instance, which: str,
                   open_faces: set[str], part: str | None) -> frozenset[frozenset[str]]:  # fmt: skip

@@ -2,7 +2,7 @@
 checks._common.check_rounding, each kind's ``rounds_whole``).
 
 A rib 1.4 mm thick, its top edges rounded 0.7 mm (half its thickness), was accepted, as was a tube's top rounded half
-its wall, a hole's rim bevelled its whole depth, a dome's rim rounded its whole radius, and a boss's joint rounded its
+its wall, a hole's rim bevelled its whole depth, a dome's rim rounded as big as fits, half its radius, and a boss's joint rounded its
 whole height: OpenCascade made none of them, or the part it made failed the judge's reading of a size whose face had
 gone. Each is UNABLE now, said before anything is built, but where Forge makes it, each built and judged: a box's
 vertical edges rounded half its width (its ends round), a rod's or a cone's end rounded or bevelled whole (a dome, a
@@ -73,7 +73,7 @@ def _report(items: list[dict[str, Any]]) -> Any:
 
 
 DOME = [{"id": "r", "kind": "sphere", "words": [0], "diameter": _a(20), "portion": _c("upper_half")},
-        {"id": "f", "kind": "fillet", "words": [0], "radius": _a(10), "edges": {"of": "r", "which": "bottom"}}]  # fmt: skip
+        {"id": "f", "kind": "fillet", "words": [0], "radius": _a(5), "edges": {"of": "r", "which": "bottom"}}]  # fmt: skip
 
 #: As big as fits, and not made: each said UNABLE.
 WAITS: dict[str, list[dict[str, Any]]] = {
@@ -85,7 +85,7 @@ WAITS: dict[str, list[dict[str, Any]]] = {
     "a tube's bore's rim rounded its whole wall": _items(TUBE, "bore", 2.0),
     "a hole's rim bevelled its whole depth": _items(HOLE, "top", 3.0, bevel=True),
     "a pocket's floor rounded its whole depth": _items(POCKET, "bottom", 3.0),
-    "a dome's rim rounded its whole radius": DOME,
+    "a dome's rim rounded as big as fits, half its radius": DOME,
     "a boss's joint rounded its whole height": _items(BOSS, "joint", 3.0),
     "a rib's joint bevelled its whole height": _items({**RIB, "height": _a(2)}, "joint", 2.0, bevel=True),
 }

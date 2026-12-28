@@ -869,7 +869,9 @@ def plate_shift(mesh: Mesh) -> tuple[float, float, float]:
 
 
 def threemf_bytes(mesh: Mesh, name: str, shift: tuple[float, float, float]) -> bytes:
-    """A 3MF of one part, in millimetres, its build item moving it by ``shift``."""
+    """A 3MF of one part, in millimetres, moved by ``shift``: its own points, its build item leaving them as they are.
+    (lib3mf writes a build item's move to six figures alone: a part 80 mm tall would stand up to 5e-5 mm off the plate, a
+    fuzz's ball 6 mm across 0.0002 mm above it.)"""
     import lib3mf
 
     wrapper = lib3mf.get_wrapper()
@@ -880,7 +882,7 @@ def threemf_bytes(mesh: Mesh, name: str, shift: tuple[float, float, float]) -> b
     vertices = []
     for v in mesh.vertices:
         p = lib3mf.Position()
-        p.Coordinates[0], p.Coordinates[1], p.Coordinates[2] = (float(c) for c in v)
+        p.Coordinates[0], p.Coordinates[1], p.Coordinates[2] = (float(c) + float(s) for c, s in zip(v, shift, strict=True))
         vertices.append(p)
     triangles = []
     for f in mesh.faces:
@@ -894,8 +896,6 @@ def threemf_bytes(mesh: Mesh, name: str, shift: tuple[float, float, float]) -> b
     for i in range(4):
         for j in range(3):
             placement.Fields[i][j] = 1.0 if i == j else 0.0
-    for j in range(3):
-        placement.Fields[3][j] = float(shift[j])
     model.AddBuildItem(part, placement)
     return bytes(model.QueryWriter("3mf").WriteToBuffer())
 

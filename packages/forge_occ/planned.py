@@ -144,6 +144,8 @@ class _Search:
 
     def run(self) -> PlannedBuild:
         choice: dict[str, int] = {}
+        #: The last resorts tried already, each once.
+        resorted: set[tuple[str, int]] = set()
         result, refused = self.build(choice)
         while result is None:
             assert refused is not None
@@ -158,6 +160,10 @@ class _Search:
             if found is None:
                 if self.builds >= self.most:
                     return self.out_of_builds(choice)
+                found = self.last_resort(choice, refused, resorted)
+            if found is None:
+                if self.builds >= self.most:
+                    return self.out_of_builds(choice)
                 why = self.refusals[-1].error.get("message", "OpenCascade refused it")
                 gap = Gap(
                     self.plan.planned(refused).item,
@@ -166,6 +172,25 @@ class _Search:
                 return self.done(None, choice, gap)
             result, choice, refused = found
         return self.done(result, choice, None)
+
+    def last_resort(
+        self, choice: Mapping[str, int], refused: str, resorted: set[tuple[str, int]]
+    ) -> tuple[BuildResult | None, dict[str, int], str | None] | None:
+        """The refused item by a construction whose proof doesn't hold here (5.13), every way whose proof does refused:
+        built, or refused at a later item, it is handed back; what it makes is the judge's alone to pass. Each is tried
+        once."""
+        for index in self.plan.last_ways(choice, refused):
+            if (refused, index) in resorted or self.builds >= self.most:
+                continue
+            resorted.add((refused, index))
+            attempt = {**choice, refused: index}
+            result, failed = self.build(attempt)
+            keys = [planned.key for planned in self.plan.items]
+            if result is not None:
+                return result, attempt, None
+            if failed is not None and keys.index(failed) > keys.index(refused):
+                return None, attempt, failed
+        return None
 
     def out_of_builds(self, choice: Mapping[str, int]) -> PlannedBuild:
         last = self.refusals[-1]
@@ -274,7 +299,8 @@ def other_builds(
     for key in dict.fromkeys([*asked, *reversed(keys)]):
         rest = {k: v for k, v in made.items() if k != key}
         before = {k: rest[k] for k in keys[: keys.index(key)]}
-        for index in plan.applying(before, key):
+        # Its ways whose proof holds first, then those the judge alone can pass (5.13).
+        for index in [*plan.applying(before, key), *plan.last_ways(before, key)]:
             if index == made[key]:
                 continue
             if search.builds >= most:

@@ -30,6 +30,7 @@ from forge_plan.items.plan._tools import (
     _SIDE_PAST,
     _axes,
     _id,
+    _into_the_tool,
     _span_box,
     plane_outline,
     turn_of,
@@ -136,7 +137,7 @@ def _turned_round_tab(chain: Chain, item: Item, copy: Instance, axes: tuple[str,
     round one, bevelled, found nothing to name: V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-seventh part)."""
     from forge_spec.frames import Rigid
 
-    if chain.early.get(item.id):
+    if _into_the_tool(chain, item):
         raise PlanError("a rounding of a turned item's edges is made early", item=item.id)
     k, w, u = copy.index, copy.origin, copy.normal
     thin = _runs(item, "thickness_along", axes)

@@ -408,12 +408,20 @@ def round_edges(
 
     what = "a chamfer" if bevel else "a fillet"
     with boundary(what, size=max(sizes)):
+        # Tried first where it can neither hold the build up nor end it with itself (forge_occ.bounded).
         start = time.monotonic()
-        maker = _rounder(shape, chosen, sizes, bevel, None)
+        first = bounded.tried(shape, chosen, sizes, bevel, None, bounded.FIRST)
         took = time.monotonic() - start
+        maker: Any = None
+        if first is None or first.done:
+            start = time.monotonic()
+            maker = _rounder(shape, chosen, sizes, bevel, None)
+            took = time.monotonic() - start
+            if not maker.IsDone():
+                maker = None
         cut_off = False
         for params in _CLOSER:
-            if maker.IsDone() and not too_loose(loosest_tolerance(maker.Shape())):
+            if maker is not None and not too_loose(loosest_tolerance(maker.Shape())):
                 break
             # Made again with its surfaces and curves approximated closer, kept where that is done and holds the solid
             # closer: tried first where it can't hold the build up, and left out where it doesn't end in time, or
@@ -421,17 +429,19 @@ def round_edges(
             trial = bounded.tried(shape, chosen, sizes, bevel, params, bounded.bound(took))
             cut_off = cut_off or (trial is not None and not trial.finished)
             if trial is not None and (not trial.finished or not trial.done or (
-                    maker.IsDone() and trial.tolerance >= loosest_tolerance(maker.Shape()))):  # fmt: skip
+                    maker is not None and trial.tolerance >= loosest_tolerance(maker.Shape()))):  # fmt: skip
                 continue
             closer = _rounder(shape, chosen, sizes, bevel, params)
-            if closer.IsDone() and (not maker.IsDone()
+            if closer.IsDone() and (maker is None
                                     or loosest_tolerance(closer.Shape()) < loosest_tolerance(maker.Shape())):  # fmt: skip
                 maker = closer
-        if not maker.IsDone():
-            raise OperationError(
-                f"OpenCascade could not make {what} of {max(sizes):g} mm here"
-                + (f" (made closer, it ran past {bounded.bound(took):g} s)" if cut_off else "")
-            )
+        if maker is None:
+            why = ""
+            if first is not None and not first.finished:
+                why = " (it died making it)" if first.died else f" (it ran past {bounded.FIRST:g} s)"
+            elif cut_off:
+                why = f" (made closer, it ran past {bounded.bound(took):g} s)"
+            raise OperationError(f"OpenCascade could not make {what} of {max(sizes):g} mm here{why}")
         rounded: list[Any] = []
         each_size: list[float] = []
         new: list[Any] = []
