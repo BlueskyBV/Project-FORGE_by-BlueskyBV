@@ -18,6 +18,7 @@ written.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 __all__ = ["judged_again", "suspects"]
@@ -27,7 +28,8 @@ def judged_again(planned: Any, built: Any, judge: Any, found: Any, seed: int, *,
                  carried: bool = True) -> tuple[Any, Any, int]:  # fmt: skip
     """A part built and judged (``found``, on its exact model), and, where that held it, or (``carried``) STEP doesn't
     hold it, built again other ways: the first build the judge passes and STEP holds, what the judge found on it, and
-    how many were built; else the build and findings given (one the judge passes and no STEP file holds, too)."""
+    how many were built; else the build and findings given (one the judge passes and no STEP file holds, too), and the
+    ways that left the part in pieces (:attr:`~forge_occ.planned.PlannedBuild.parted`)."""
     from forge_checks.view import ViewProxy
     from forge_occ.export import step_holds
     from forge_occ.planned import other_builds
@@ -36,7 +38,8 @@ def judged_again(planned: Any, built: Any, judge: Any, found: Any, seed: int, *,
     if found.passed and (not carried or step_holds(built.result.shape)):
         return built, found, 0
     tried = 0
-    for other in other_builds(planned, built, suspects(planned, built, found)):
+    parted: list[Any] = []
+    for other in other_builds(planned, built, suspects(planned, built, found), parted=parted):
         assert other.result is not None  # those refused are passed over
         tried += 1
         if carried and not step_holds(other.result.shape):
@@ -44,7 +47,7 @@ def judged_again(planned: Any, built: Any, judge: Any, found: Any, seed: int, *,
         again = judge.view(ViewProxy(BrepView(other.result.shape)), found.name, seed)
         if again.passed:
             return other, again, tried
-    return built, found, tried
+    return replace(built, parted=tuple(parted)), found, tried
 
 
 def suspects(planned: Any, built: Any, held: Any) -> list[str]:

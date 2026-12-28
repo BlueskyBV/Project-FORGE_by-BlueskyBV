@@ -69,6 +69,7 @@ from OCP.GeomAbs import (
 )
 from OCP.gp import gp_Pnt
 from OCP.IFSelect import IFSelect_RetDone
+from OCP.IMeshTools import IMeshTools_Parameters
 from OCP.Interface import Interface_Static
 from OCP.STEPCAFControl import STEPCAFControl_Reader, STEPCAFControl_Writer
 from OCP.STEPControl import STEPControl_Controller
@@ -239,8 +240,15 @@ class PartMesh:
     tolerance: Array | None = field(default=None)
 
 
+def _mesher(shape: Any, deflection: float, angular: float, controlled: bool) -> Any:
+    """OpenCascade's mesher, run; ``controlled``: splitting triangles inside a face too until they are near its surface."""
+    asked = IMeshTools_Parameters()
+    asked.Deflection, asked.Angle, asked.ControlSurfaceDeflection = deflection, angular, controlled
+    return BRepMesh_IncrementalMesh(shape, asked)
+
+
 def _triangulate(
-    shape: Any, deflection: float | Array, angular: float
+    shape: Any, deflection: float | Array, angular: float, controlled: bool = True
 ) -> tuple[Mesh, NDArray[np.int64], Array]:
     """A mesh of a copy of the part: its faces' triangles, welded where the faces meet, by the part's own edges.
 
@@ -271,13 +279,11 @@ def _triangulate(
                 builder.MakeCompound(together)
                 for k in group:
                     builder.Add(together, mine[k])
-                meshed = BRepMesh_IncrementalMesh(
-                    together, finer, False, angular, False
-                )
+                meshed = _mesher(together, finer, angular, controlled)
                 if not meshed.IsDone():
                     raise OperationError("OpenCascade could not mesh faces of the part",
                                          faces=group, deflection=finer)  # fmt: skip
-        mesher = BRepMesh_IncrementalMesh(work, coarsest, False, angular, False)
+        mesher = _mesher(work, coarsest, angular, controlled)
         if not mesher.IsDone():
             raise OperationError(
                 "OpenCascade could not mesh the part", deflection=coarsest
@@ -652,6 +658,10 @@ def refined(shape: Any, mesh: Mesh, owner: NDArray[np.int64], uv: Array, enough:
     )
 
 
+class UnsoundMeshError(OperationError):
+    """OpenCascade's mesh of a part isn't watertight, or crosses itself."""
+
+
 def refined_each(shape: Any, mesh: Mesh, owner: NDArray[np.int64], uv: Array, enough: float | Array, *,
                  sound: bool = True) -> tuple[Mesh, NDArray[np.int64], Array, Array | None, MeshView]:  # fmt: skip
     """:func:`refine_each`'s mesh if it is sound (or soundness isn't asked), else OpenCascade's own; and its view.
@@ -670,7 +680,7 @@ def refined_each(shape: Any, mesh: Mesh, owner: NDArray[np.int64], uv: Array, en
     topology = view.topology()
     if not topology.sound:
         # Each face's tolerance, where given, shown as the finest and the coarsest (an array has no place in a message).
-        raise OperationError("OpenCascade's mesh of the part is not watertight",
+        raise UnsoundMeshError("OpenCascade's mesh of the part is not watertight",
                              enough=(float(np.min(enough)), float(np.max(enough))),
                              open_edges=topology.open_edges, bad_edges=topology.bad_edges)  # fmt: skip
     return mesh, owner, uv, None, view
@@ -800,6 +810,13 @@ def _children(corner: list[tuple[int, Array]], split: list[bool], mids: list[tup
     return [(m0, b, m1), (a, m0, c), (m0, m1, c)]
 
 
+#: How the part is meshed, in turn, where OpenCascade's mesh of it crosses itself, or does once split: as it is; without splitting inside
+#: faces (:func:`refine_each` splits them itself, where the mesh isn't near enough); so, and its edges as coarsely as the
+#: tolerance alone asks, not finer for their turning. A fillet's patch where three rounds meet, 0.001 mm deep, was
+#: split through itself (a fuzz's pocket's rim through a hollow rod's side; a tab's joint in a bore).
+_MANNERS: tuple[tuple[bool, float], ...] = ((True, 0.0), (False, 0.0), (False, 0.5))
+
+
 def mesh_part(
     shape: Any, tolerance: ExportTolerance | None = None, *, sound: bool = True
 ) -> PartMesh:
@@ -814,19 +831,27 @@ def mesh_part(
     scale = 1.0
     view = BrepView(shape)
     found: list[float] = []
+    unsound: UnsoundMeshError | None = None
     for _ in range(REMESHES + 1):
         deflection = allowed * scale if tolerance.finer else tolerance.linear * scale
-        made = _triangulate(shape, deflection, tolerance.angular)
-        mesh, owner, uv, near, mesh_view = refined_each(
-            shape, *made, allowed / 2.0, sound=sound
-        )
-        by_face, measured = deviations(shape, mesh.vertices[mesh.faces], owner, uv, enough=allowed / 2.0,
-                                       view=view, mesh_view=mesh_view, mesh_to_surface=near)  # fmt: skip
-        found.append(float((by_face / allowed).max(initial=0.0)) * tolerance.linear)
-        if np.all(by_face <= allowed):
-            return PartMesh(mesh, owner, uv, float(by_face.max(initial=0.0)), tolerance.linear * scale, measured,
-                            allowed if tolerance.finer else None)  # fmt: skip
+        for controlled, coarse in _MANNERS:
+            made = _triangulate(shape, deflection, max(tolerance.angular, coarse), controlled)
+            try:
+                mesh, owner, uv, near, mesh_view = refined_each(shape, *made, allowed / 2.0, sound=sound)
+            except UnsoundMeshError as error:
+                unsound = error
+                continue
+            by_face, measured = deviations(shape, mesh.vertices[mesh.faces], owner, uv, enough=allowed / 2.0,
+                                           view=view, mesh_view=mesh_view, mesh_to_surface=near)  # fmt: skip
+            found.append(float((by_face / allowed).max(initial=0.0)) * tolerance.linear)
+            if np.all(by_face <= allowed):
+                return PartMesh(mesh, owner, uv, float(by_face.max(initial=0.0)), tolerance.linear * scale, measured,
+                                allowed if tolerance.finer else None)  # fmt: skip
+            if near is not None:
+                break  # sound, its triangles split too: only made finer is it nearer
         scale /= 2.0
+    if unsound is not None and not found:
+        raise unsound
     raise OperationError("the part's mesh stays further from its surface than the tolerance", tolerance=tolerance.linear,
                          measured=[round(w, 6) for w in found])  # fmt: skip
 

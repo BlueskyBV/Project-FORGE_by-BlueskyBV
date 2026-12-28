@@ -3,7 +3,9 @@
 **Measures** each copy's own surface where the judge's placement puts it
 (its round surface, its ball's, or a face it must have), found as the
 ``diameter`` and ``size`` kinds find them, with the window of the general tolerance: the
-count is how many are found. Copies built where the spec has none are face
+count is how many are found: built points there that are too few round it to
+fix its size are found all the same (a hole all but taken by those beside it,
+a tenth of a turn of its wall left, on a mesh: a fuzz's). Copies built where the spec has none are face
 accounting's to find.
 
 **Tolerance policy:** none: the count is the spec's, or it isn't.
@@ -30,13 +32,19 @@ class Copies:
     each: tuple[Round | Ball | Plane, ...]
 
 
+def _there(fitted: object) -> bool:
+    """Whether a fit found its surface built: fitted, or its points too few round it to fix it (its reason, not "no built
+    ...")."""
+    return not (isinstance(fitted, str) and fitted.startswith("no built"))
+
+
 def _found(surface: Round | Ball | Plane, probe: Probe, deflection: float) -> bool:
     if isinstance(surface, Round):
         width = width_for(general(2 * surface.radius), deflection)
-        return not isinstance(fitted_round(surface, width, probe), str)
+        return _there(fitted_round(surface, width, probe))
     if isinstance(surface, Ball):
         width = width_for(general(2 * surface.radius), deflection)
-        return not isinstance(fitted_ball(surface, width, probe), str)
+        return _there(fitted_ball(surface, width, probe))
     window = probe.flat(
         surface.point,
         surface.normal,

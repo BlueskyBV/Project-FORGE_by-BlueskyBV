@@ -276,4 +276,5 @@
 2 tests/test_v2_checks_letterscells.py
 3 tests/test_v2_checks_turnednext.py
 110 tests/test_v2_found_again.py
-290 tests/test_v2_found_later.py
+640 tests/test_v2_found_later.py
+315 tests/test_v2_found_files.py

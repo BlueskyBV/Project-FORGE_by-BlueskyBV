@@ -38,7 +38,7 @@ from forge_plan.errors import PlanError
 from forge_plan.items.plan import PLAN
 
 from .aftercheck import hairs
-from .apart import clear_of
+from .apart import clear_of, split_refusal
 from .backend import BuildResult, OccBackend
 from .cache import StepCache
 from .errors import AfterCheckError, OccError
@@ -78,6 +78,9 @@ class PlannedBuild:
     #: The gap this is but for the judge: the first item made by a way whose proof doesn't hold (5.13), every way whose
     #: proof does refused. Its judge passing it, there is none; holding it, that is what the run ends with.
     unproven: Gap | None = None
+    #: For one its judge held, the ways it was then built that left it in pieces (:func:`other_builds`): the planned item
+    #: made another way, and every item's choice.
+    parted: tuple[tuple[str, Mapping[str, int]], ...] = ()
 
 
 def _joined(result: BuildResult, joins: Mapping[str, Sequence[str]]) -> None:
@@ -342,11 +345,13 @@ def build_plan(
 
 
 def other_builds(
-    plan: Plan, built: PlannedBuild, first: Sequence[str] = (), *, cache: StepCache | None = None, most: int = OTHERS
+    plan: Plan, built: PlannedBuild, first: Sequence[str] = (), *, cache: StepCache | None = None, most: int = OTHERS,
+    parted: list[tuple[str, Mapping[str, int]]] | None = None,
 ) -> Iterator[PlannedBuild]:
     """The part built other ways, for one built and then held by its judge (docs/V2-stage4.md, 8): one item at a time
     made by another of its constructions whose proof holds, the rest as they were; the items of ``first`` before the
-    others, those latest first; refused builds passed over, and at most ``most`` builds made.
+    others, those latest first; refused builds passed over (those that left the part in pieces noted in ``parted``), and
+    at most ``most`` builds made.
 
     OpenCascade can misread a step silently: the part it makes is valid, one
     solid, and not the spec's (a fuzz's three holes through a ball, crossing
@@ -373,3 +378,5 @@ def other_builds(
             if result is not None:
                 found = search.done(result, choice, None)
                 yield replace(found, refusals=(*built.refusals, *found.refusals), builds=built.builds + search.builds)
+            elif parted is not None and split_refusal(search.refusals[-1].error):
+                parted.append((key, choice))

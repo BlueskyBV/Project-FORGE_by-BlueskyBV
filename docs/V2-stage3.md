@@ -830,7 +830,10 @@ An entry applies near the faces the step made, wherever they ended up: each
 every later move, copy, mirror and bend, and it stays local: a counterbore's
 τ applies within τ and a margin of the counterbore's faces, not over the
 whole part. A point's τ is the largest of the entries whose faces are
-within reach of it; a point in any not-applicable zone is not compared.
+within reach of it; a point in any not-applicable zone is not compared. Where what
+is joined after a blend buries some of its faces, a point the two kernels put
+on different sides is asked again by the blend's faces as its own step made
+them, if nothing since has moved them.
 
 ### 13.4 The agreement test
 

@@ -49,6 +49,9 @@ def export_tolerance(suite: Any, as_turned: Any = None) -> Any:
     A check measured on its own surface alone (a diameter, a cone's angle)
     asks it there: in the box round that surface, grown by :data:`AROUND`,
     where finer than the rest ask everywhere (docs/V2-stage4.md, 13.10).
+    So does the angle round a side of what is so near its axis that the
+    exact part couldn't tell it for the file (:func:`told`: a pocket's in a
+    rod 1.14 mm across, its walls seen 0.29 mm out: a fuzz's).
     The suite's boxes are of the part as drafted; the part as it is made is
     turned where its first body says so (schema 1.12), and ``as_turned``
     (the judge's :meth:`~forge_checks.judge.Judge.as_turned`) gives each box
@@ -61,9 +64,13 @@ def export_tolerance(suite: Any, as_turned: Any = None) -> Any:
     everywhere = [COARSEST]
     there: list[tuple[Any, float]] = []
     for c in suite.checks:
-        if c.tolerance is None or (
-            c.kind == "angle" and not isinstance(c.target, Cone)
-        ):
+        if c.tolerance is None:
+            continue
+        if c.kind == "angle" and not isinstance(c.target, Cone):
+            box = _round_a_side(c.target)
+            if box is not None:
+                need = max(_across(c.target, c.tolerance.band / 2) / TOLD, FINEST)
+                there.append((box if as_turned is None else as_turned(box), need))
             continue
         if c.kind == "angle":
             need = max(mesh_deflection(c.target, c.tolerance), FINEST_THERE)
@@ -109,6 +116,31 @@ def _across(target: Any, half: float) -> float:
         (r0, r1), (s0, s1) = target.radii, target.ends
         return fs.hypot(r1 - r0, s1 - s0) * fs.tan(turn / 2)
     return float(getattr(target, "reach", 0.0)) * turn
+
+
+def _round_a_side(target: Any) -> Any:
+    """The box round the copies whose angle round a side a check holds, their walls' (a round one's side) grown by
+    :data:`AROUND`; None for any other."""
+    from forge_checks.kinds.position import Centre, Middle
+    from forge_checks.kinds.surfaces import Plane, Round
+    from forge_checks.view import Box
+
+    if getattr(target, "hub", None) is None:
+        return None
+    lo, hi = [math.inf] * 3, [-math.inf] * 3
+    for ref in (r for copy in target.copies for r in ((copy.a, copy.b) if isinstance(copy, Middle) else (copy,))):
+        surface = ref.round if isinstance(ref, Centre) else ref
+        if isinstance(surface, Plane):
+            corners = [[c + sign * AROUND for c in surface.point] for sign in (-1.0, 1.0)]
+        elif isinstance(surface, Round):
+            box = _own_surface(surface, None)
+            corners = [box.lo, box.hi]
+        else:
+            return None
+        for corner in corners:
+            lo = [min(a, b) for a, b in zip(lo, corner, strict=True)]
+            hi = [max(a, b) for a, b in zip(hi, corner, strict=True)]
+    return Box((lo[0], lo[1], lo[2]), (hi[0], hi[1], hi[2])) if target.copies else None
 
 
 def _own_surface(target: Any, tolerance: Any) -> Any:

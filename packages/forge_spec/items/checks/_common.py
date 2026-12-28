@@ -1848,6 +1848,8 @@ def joint_reached_into(spec: PartSpec, item: Item, target: Item, edges: EdgeSet,
                     standing, _unmoved(copy, moved), _unmoved(inst, moved), face, layout, size, bevel):  # fmt: skip
                 _copies_near(item, standing, host, copy, inst, size, bevel, at, c)
                 return
+        if not moved and _joint_by_rounded_edge(spec, item, standing, copy, face, foot, here, size, bevel, layout, at, c):
+            return
         for other, inst, shapes, where in [*on_it, *out]:
             feet = [Shape.disc(p.centre, p.half[0]) if p.disc else Shape.rect(p.centre, p.half) for p in foot]
             apart = not any(shapes_overlap(f.moved(*here), q) for f in feet for q in shapes)
@@ -1866,6 +1868,35 @@ def joint_reached_into(spec: PartSpec, item: Item, target: Item, edges: EdgeSet,
                        [*_place_values(other), *_place_values(standing)],
                        f"the foot of {standing.id}, whose joint {item.id} {'bevels' if bevel else 'rounds'}", where)  # fmt: skip
                 return
+
+
+def _joint_by_rounded_edge(spec: PartSpec, item: Item, standing: Item, copy: Instance, face: FlatFace,
+                           foot: Sequence[Part], here: tuple[float, float], size: float, bevel: bool, layout: Layout,
+                           at: str, c: Collect) -> bool:  # fmt: skip
+    """A joint rounded (bevelled) whose rounding runs out over the face to where another rounding of the face's edges
+    starts, or past it: asked about, as a cut's rim there is (:func:`rim_reached_into`; a fuzz's rib on a tube's end,
+    its joint bevelled 0.28 mm with 0.19 left to the bevel of the tube's rim: V2-stage4b-0c.md 3.5, revision 28, step
+    4's eightieth part). Not where the foot runs over the edge itself, or lies along it. Whether it asked."""
+    from forge_spec.placement import _place_values
+
+    if copy.host is None:
+        return False
+    sides = [q for p in foot for q in (Shape.disc(p.centre, p.half[0]) if p.disc else
+                                       Shape.rect(p.centre, p.half)).moved(*here).pieces]  # fmt: skip
+    for rounding, edge, extra in _rounded_edges(spec, item, face, copy.host, layout):
+        edges = rounding.get("edges")
+        apart = pieces_apart(sides, [w for w in edge if not any(_along(w, q) for q in sides)])
+        if not isinstance(edges, EdgeSet) or not EPS < apart < size + extra - 1e-9:
+            continue
+        what, verb = ("bevel", "bevels") if bevel else ("rounding", "rounds")
+        c.problem("question", at,
+                  f"the foot of {standing.id} copy {copy.index + 1}, whose joint {item.id} {verb} {size:g} mm, is within "
+                  f"{size + extra:g} mm of where {rounding.id}'s {rounding.kind} of {edges.of}'s {edges.which} edges "
+                  f"starts on that face: the two would run into each other. Should it stand further from the edge, or the "
+                  f"{what} be smaller?", item.get("size" if bevel else "radius"),
+                  rounding.get("size") or rounding.get("radius"), *_place_values(standing))  # fmt: skip
+        return True
+    return False
 
 
 def _unmoved(inst: Instance, moved: bool) -> Instance:

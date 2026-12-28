@@ -13,6 +13,11 @@ from forge_spec.placement import Layout, mm
 from forge_spec.problems import pointer
 
 
+#: The least a counterbore or a countersink is wider than its hole, all round (mm): the cone of one 0.005 mm wider was
+#: 0.003 mm deep, and its angle asked a mesh of two million triangles (a fuzz's).
+LEAST_STEP = 0.01
+
+
 class Hole(SpecCheckKind):
     key = "hole"
 
@@ -29,6 +34,13 @@ class Hole(SpecCheckKind):
             ):
                 c.problem("question", at + pointer(extra),
                           f"a {extra} {mm(recess.diameter):g} mm across is no wider than its {d:g} mm hole",
+                          recess.diameter, item.get("diameter"))  # fmt: skip
+            elif isinstance(recess, (Counterbore, Countersink)) and d is not None \
+                    and mm(recess.diameter) - d < 2 * LEAST_STEP - 1e-9:  # fmt: skip
+                c.problem("question", at + pointer(extra),
+                          f"a {extra} {mm(recess.diameter):g} mm across is {(mm(recess.diameter) - d) / 2:.3g} mm wider "
+                          f"than its {d:g} mm hole all round, too little to make or to measure (at least "
+                          f"{LEAST_STEP:g} mm): should it be wider, or the hole plain?",
                           recess.diameter, item.get("diameter"))  # fmt: skip
 
     def rounding_limit(self, target: Item, which: str, layout: Layout) -> float | None:

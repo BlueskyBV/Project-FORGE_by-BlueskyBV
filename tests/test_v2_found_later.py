@@ -67,6 +67,31 @@ class ToldTests(unittest.TestCase):
         self.assertEqual(said(rod("t", "f", length=10)), [])  # below where it is threaded
 
 
+    def test_a_joint_that_runs_into_a_bevelled_rim(self) -> None:
+        for host, face, which in (
+                (item("a", "tube", outer_diameter=15, inner_diameter=8.5, length=16), "-end", "outer"),
+                (item("a", "cylinder", diameter=15, length=16), "-end", "bottom"),
+                (item("a", "block", length=15, width=15, height=16), "-z", "bottom")):  # fmt: skip
+            def part(u: float, host: dict[str, object] = host, face: str = face,
+                     which: str = which) -> list[dict[str, object]]:  # fmt: skip
+                return [host, item("c", "chamfer", size=0.9, edges=("a", which)),
+                        item("r", "rib", length=2.7, thickness=0.852, height=1.62, along="v", on=("a", face), place={"u": u}),
+                        item("f", "chamfer", size=0.28, edges=("r", "joint", "a"))]  # fmt: skip
+
+            with self.subTest(host["kind"]):
+                self.assertIn(f"is within 0.28 mm of where c's chamfer of a's {which} edges starts", said(part(-5.95))[0])
+                self.assertEqual(said(part(-5.7)), [])
+
+    def test_a_countersink_hardly_wider_than_its_hole(self) -> None:
+        def hole(**wider: tuple[float, float]) -> list[dict[str, object]]:
+            return [item("a", "block", length=20, width=20, height=5),
+                    item("h", "hole", on=("a", "+z"), diameter=2, depth=THROUGH, **wider)]  # fmt: skip
+
+        for wider in ({"countersink": (2.01, 120.0)}, {"counterbore": (2.01, 1.0)}):
+            self.assertIn("too little to make or to measure", said(hole(**wider))[0])
+        self.assertEqual(said(hole(countersink=(2.02, 90.0))), [])
+
+
 @needs_occ
 class FoundLaterTests(unittest.TestCase):
     def assertPasses(self, items: list[dict[str, object]]) -> None:  # noqa: N802 - unittest's way
@@ -152,6 +177,23 @@ class FoundLaterTests(unittest.TestCase):
                  item("f", "chamfer", size=3.52, edges=("c", "joint", "a"))]  # fmt: skip
         self.assertTrue(ways(items, "f")["first of all"])
         self.assertPasses(items)
+
+    def test_a_rod_a_round_cuts_off(self) -> None:
+        # A rod that meets a dome only where its rim's round takes the dome away: OpenCascade's fillet drops the rod
+        # without a word, and the ways that keep it leave two solids.
+        outcome, why = ending([
+            item("a", "sphere", diameter=38.02, portion="upper_half"),
+            item("f", "fillet", radius=7.604, edges=("a", "bottom")),
+            item("c", "cylinder", diameter=9, length=13, at=(18.62, -1.44, 10.72))])  # fmt: skip
+        self.assertEqual(outcome, "said", why)
+        self.assertRegex(why, "f would cut c .*off the part: as drafted it comes apart into 2 pieces")
+
+    def test_what_a_rounding_takes(self) -> None:
+        # Where a bar comes through the corner a block's upright edge is rounded: what the block's own tool loses.
+        items = [item("a", "block", length=20, width=20, height=20),
+                 item("f", "fillet", radius=4, edges=("a", "vertical")),
+                 item("b", "block", length=10, width=4, height=6, at=(10.0, 7.5, 5.0))]  # fmt: skip
+        self.assertTrue(ways(items, "f")["what_it_takes"])
 
     def test_two_holes_that_only_touch(self) -> None:
         # 15.625 mm between their axes, square to each other: their radii's sum.

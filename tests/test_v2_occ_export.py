@@ -234,7 +234,7 @@ class MeshesAreWeldedAndMeasured(unittest.TestCase):
         coarse = export._triangulate
         calls = []
 
-        def always_coarse(shape: Any, deflection: float, angular: float) -> Any:
+        def always_coarse(shape: Any, deflection: float, angular: float, controlled: bool = True) -> Any:
             calls.append(deflection)
             return coarse(shape, 2.0, 0.8)
 
@@ -243,8 +243,8 @@ class MeshesAreWeldedAndMeasured(unittest.TestCase):
             self.assertRaises(OperationError),
         ):
             mesh_part(BRepPrimAPI_MakeSphere(6.0).Shape(), ExportTolerance(linear=0.01))
-        self.assertEqual(len(calls), export.REMESHES + 1)
-        self.assertEqual(calls, [0.01 / 2**k for k in range(export.REMESHES + 1)])
+        # Finer each time; and each time the other ways too, where splitting its triangles leaves it unsound.
+        self.assertEqual(sorted(set(calls), reverse=True), [0.01 / 2**k for k in range(export.REMESHES + 1)])
 
     def test_a_point_on_the_surface_is_measured_on_it_wherever_its_parameters_start(
         self,
@@ -565,7 +565,8 @@ class Step(unittest.TestCase):
         from v2_exit4 import _built, _spec
         from v2_regressions import REGRESSIONS
 
-        _, built = _built(_spec(render(REGRESSIONS[3500][1]).items))
+        with mock.patch("forge_plan.write.DIGITS", 12):  # its numbers as they were written: to fifteen, the halves read back
+            _, built = _built(_spec(render(REGRESSIONS[3500][1]).items))
         shape = built.result.shape
         halves = [StepPart("part", export._closed_split(shape, 1))]
         self.assertIsNot(halves[0].shape, shape)

@@ -23,6 +23,11 @@ later item joining the pieces again; a piece the spec has no material in,
 OpenCascade's misreading) it is not said, and the build's own refusal
 stands.
 
+So too for a part built and held by its judge, OpenCascade having dropped what a
+step cut off without a word (a fuzz's rod touching a dome only where its rim's
+round takes the dome away): each way it was built again that left it in pieces
+is asked the same (:func:`parted`).
+
 A body at its own place is joined to what is made before it, which it must
 meet (frame.md, "A body at its own place"). The solver asks that of their
 boxes; where the boxes meet and the bodies don't (a fuzz's channel round the
@@ -58,7 +63,7 @@ from .errors import OccError
 from .occt import faces, shells, solids, volume
 from .view import BrepView, _box_of
 
-__all__ = ["Apart", "Unmet", "clear_of", "comes_apart", "meets_nothing", "split_refusal"]
+__all__ = ["Apart", "Unmet", "clear_of", "comes_apart", "meets_nothing", "parted", "split_refusal"]
 
 #: Points a side of the grid in a piece's box asked for one well inside it.
 _GRID = 7
@@ -174,8 +179,14 @@ def comes_apart(planned: Any, built: Any, judge: Any, seed: int = 1, *, backend:
     mine = [r for r in built.refusals if r.item == gap.item]
     if not mine or not all(split_refusal(r.error) for r in mine):
         return None
+    return _in_its_pieces(planned, built.choice, gap.item, judge, seed, backend)
+
+
+def _in_its_pieces(planned: Any, choice: Any, cutter: str, judge: Any, seed: int, backend: Any) -> Apart | None:
+    """The part built so, its steps none refused, where it is in pieces that are the spec's own: ``cutter``, the item that
+    first left it so."""
     try:
-        written = planned.written(built.choice)
+        written = planned.written(choice)
         result = (backend or OccBackend()).build(written.document, "part")
     except OccError:
         return None
@@ -193,11 +204,20 @@ def comes_apart(planned: Any, built: Any, judge: Any, seed: int = 1, *, backend:
             return None  # a piece where the spec has no material: OpenCascade's misreading, not the spec's part
     if not _only_its_pieces(judge.view(ViewProxy(BrepView(result.shape)), "B-rep", seed)):
         return None
-    cutter = gap.item
     by_size = sorted(range(len(pieces)), key=lambda k: -volume(pieces[k]))
     largest = set(_owners(result.names, written.owners, pieces[by_size[0]], cutter))
     smaller = {owner for k in by_size[1:] for owner in _owners(result.names, written.owners, pieces[k], cutter)}
     return Apart(cutter, len(pieces), tuple(sorted(smaller - largest)), tuple(sorted(smaller & largest)))
+
+
+def parted(planned: Any, built: Any, judge: Any, seed: int = 1, *, backend: Any = None) -> Apart | None:
+    """Whether the spec's part comes apart, for one built, held by its judge and built again other ways, some of which
+    left it in pieces (``built.parted``: see the module)."""
+    for key, choice in built.parted:
+        found = _in_its_pieces(planned, choice, planned.planned(key).item, judge, seed, backend)
+        if found is not None:
+            return found
+    return None
 
 
 def _only_its_pieces(view: Any) -> bool:

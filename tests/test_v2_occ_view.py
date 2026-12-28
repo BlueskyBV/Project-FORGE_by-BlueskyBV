@@ -560,6 +560,7 @@ class AReadersTinyEdges(unittest.TestCase):
     def setUpClass(cls) -> None:
         import sys
         from pathlib import Path
+        from unittest import mock
 
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         from forge_eval.generator import render
@@ -567,7 +568,10 @@ class AReadersTinyEdges(unittest.TestCase):
         from v2_exit4 import _built, _spec
         from v2_regressions import REGRESSIONS
 
-        _, built = _built(_spec(render(REGRESSIONS[3500][1]).items))
+        # Its numbers written to twelve decimal places, as they were: to fifteen, the two touch closely enough that the
+        # reader cuts nothing.
+        with mock.patch("forge_plan.write.DIGITS", 12):
+            _, built = _built(_spec(render(REGRESSIONS[3500][1]).items))
         data = write_step([StepPart("part", built.result.shape)])
         cls.back = read_step(data).parts["part"]
 

@@ -804,7 +804,7 @@ def ends(items: Sequence[dict[str, Any]], *, files: bool = False, judged: bool =
     from forge_checks.view import ViewProxy
     from forge_cli.again import judged_again
     from forge_cli.spec import with_asked, with_unresolved
-    from forge_occ.apart import comes_apart, meets_nothing
+    from forge_occ.apart import comes_apart, meets_nothing, parted
     from forge_occ.pinched import meets_itself
     from forge_occ.planned import build_plan
     from forge_occ.resolve import resolve_draft
@@ -882,6 +882,10 @@ def ends(items: Sequence[dict[str, Any]], *, files: bool = False, judged: bool =
             out["outcome"], out["said"], out["why"] = "said", ["pinched"], [pinched.message()]
             return out
     timed("again")
+    pieces = None if judgement.passed else parted(planned, built, judge)
+    if pieces is not None:
+        out["outcome"], out["said"], out["why"] = "said", ["apart"], [pieces.message()]
+        return out
     cramped = None if judgement.passed else no_room(planned, built, judge)
     if cramped is not None:
         out["outcome"], out["said"], out["why"] = "said", ["room"], [cramped.message()]

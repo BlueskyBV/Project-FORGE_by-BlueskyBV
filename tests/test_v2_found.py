@@ -65,13 +65,22 @@ class FoundTests(unittest.TestCase):
 
 
     def test_a_last_way_the_judge_holds(self) -> None:
-        # Bottom edges a tube, flush with them, buries but for 0.065 mm: OpenCascade makes no fillet there, and what the
-        # ways whose proof fails make isn't the spec's. The gap is told, not a part held as if a kernel had misread it.
+        # A tube's bore's rim that a rod's end covers most of, the two crossing at 29 degrees: OpenCascade makes no fillet
+        # there, and what the ways whose proof fails make isn't the spec's. The gap is told, not a part held as if a
+        # kernel had misread it.
+        rod = item("r", "cylinder", diameter=10, length=11)
+        tube = item("t", "tube", outer_diameter=16, inner_diameter=10.96, length=11, at=(-2.65, 0.0, 0.0))
+        outcome, why = ending([rod, tube, item("f", "fillet", radius=0.63, edges=("t", "bottom"))])
+        self.assertEqual(outcome, "refused")
+        self.assertIn("f: OpenCascade refused every way to make it that is surely the definition's", why)
+
+    def test_a_last_way_the_judge_passes(self) -> None:
+        # Bottom edges a tube, flush with them, buries but for 0.065 mm: OpenCascade makes no fillet of what is left, and
+        # does of the block before the tube is joined.
         block = item("b", "block", length=3.5, width=5.333, height=5.333)
         tube = item("t", "tube", outer_diameter=6.97, inner_diameter=2.17, length=9.77, at=(-1.8, 0.0, 0.0))
         outcome, why = ending([block, tube, item("f", "fillet", radius=0.7, edges=("b", "bottom"))])
-        self.assertEqual(outcome, "refused")
-        self.assertIn("f: OpenCascade refused every way to make it that is surely the definition's", why)
+        self.assertEqual((outcome, why), ("passed", ""))
 
 
 class TurnedCutTests(unittest.TestCase):

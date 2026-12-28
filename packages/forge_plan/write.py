@@ -285,6 +285,9 @@ class Chain:
     boxes: dict[str, list[Box]] = field(default_factory=dict)
     #: The roundings to make early, on each item's own tool (5.5), by the item they round.
     early: dict[str, list[Early]] = field(default_factory=dict)
+    #: Each item copy's own tool, as it was joined or cut: its pieces' steps (what a rounding of it takes is found on it
+    #: again: 5.15).
+    own_tools: dict[tuple[str, int], tuple[str, ...]] = field(default_factory=dict)
     #: Each rounding made early, on each copy (by its index).
     made_early: set[tuple[str, int]] = field(default_factory=set)
     #: A dome's rim bevelled turned round its axis (5.9) before its hollow, by its copy: the bevel's size (its hollow

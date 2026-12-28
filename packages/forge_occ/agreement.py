@@ -452,6 +452,11 @@ def agree(document: DocumentV2, component: str, *, exact: BuildResult | None = N
     wrong = np.flatnonzero(
         (ours != theirs) | (ours == Side.UNKNOWN) | (ours == Side.ON)
     )
+    # A blend's faces as its own step left them: what was joined since may have buried those a point lies by (a block's
+    # corner bevelled on its own tool, a ball round most of it: a fuzz's).
+    hidden = _in_zones_as_made(document, component, exact, zones, where[wrong])
+    wrong = wrong[~hidden]
+    compared -= int(hidden.sum())
     shown = []
     for k in wrong[:_REPORTED]:
         p = where[k]
@@ -602,7 +607,7 @@ def agree(document: DocumentV2, component: str, *, exact: BuildResult | None = N
                   else "")  # fmt: skip
         notes.append(f"topology reported, not counted: {reason}")
     return AgreementReport(
-        component, delta, compared, int(zoned.sum()), int((~far & ~zoned).sum()), len(wrong), tuple(shown),
+        component, delta, compared, int(zoned.sum()) + int(hidden.sum()), int((~far & ~zoned).sum()), len(wrong), tuple(shown),
         volume, names_report, topology, found_entries, tuple(notes),
     )  # fmt: skip
 
@@ -878,6 +883,42 @@ def _blended_away(
                 return (f"step {trace.step}'s blend rounded it away, wholly inside the zone where the kernels' "
                         "blends aren't compared")  # fmt: skip
     return None
+
+
+#: Steps that put what they take elsewhere, or in several places.
+_MOVES = frozenset({"transform", "mirror", "pattern_linear", "pattern_circular", "bend"})
+
+
+def _in_zones_as_made(document: DocumentV2, component: str, exact: BuildResult, zones: Sequence[Entry],
+                      points: Array) -> NDArray[np.bool_]:  # fmt: skip
+    """Which points lie in a zone by its step's faces as that step left them, where nothing since has moved them."""
+    out = np.zeros(len(points), dtype=bool)
+    if not len(points):
+        return out
+    taken: dict[str, list[Any]] = {}
+    for step in document.steps(component):
+        for given in step.inputs:
+            taken.setdefault(given, []).append(step)
+    for e in zones:
+        if e.apart or e.zone is None:
+            continue
+        for made in e.faces.steps:
+            product = exact.products.get(made)
+            later, seen = [made], set()
+            while later:
+                for step in taken.get(later.pop(), ()):
+                    if step.id not in seen:
+                        seen.add(step.id)
+                        later.append(step.id)
+                        if step.op in _MOVES:
+                            product = None
+            if not isinstance(product, SolidProduct):
+                continue
+            own = faces(product.shape)
+            held = [own[k] for k in _faces_named(product.names, e.faces)]
+            if held:
+                out |= distances_to(points, compound(held)) <= e.zone
+    return out
 
 
 def _indices(names: Names, found: Sequence[Any]) -> list[int]:

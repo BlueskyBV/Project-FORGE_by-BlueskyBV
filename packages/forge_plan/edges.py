@@ -52,6 +52,7 @@ from .write import (
     Box,
     Chain,
     Done,
+    Early,
     Ref,
     axis_of,
     length,
@@ -157,10 +158,10 @@ def _open_faces(shell: Item | None) -> set[str]:
     return set(opened.faces) if isinstance(opened, Faces) else set()
 
 
-def rounded_early(chain: Chain, item: Item, copy: Instance, tool: str) -> str:
-    """One copy's finished tool, each rounding of its own edges that is made early (5.5) made on it by a fillet's (a
-    chamfer's) own step, before it is joined: the edges as they are named on the part, on the tool alone."""
-    for early in chain.early.get(item.id, []):
+def rounded_early(chain: Chain, item: Item, copy: Instance, tool: str, only: Early | None = None) -> str:
+    """One copy's finished tool, each rounding of its own edges that is made early (5.5; or ``only`` one) made on it by a
+    fillet's (a chamfer's) own step, before it is joined: the edges as they are named on the part, on the tool alone."""
+    for early in chain.early.get(item.id, []) if only is None else [only]:
         if not early.own:
             continue
         queries = Queries()

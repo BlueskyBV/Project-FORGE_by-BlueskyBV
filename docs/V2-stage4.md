@@ -1062,6 +1062,15 @@ taken from the cut's own tool before it is taken (`rimcuts.floor_cut`,
 `floor_turned`; a last way). OpenCascade's own bevel of such an edge as big
 as the floor, to a point on the axis, is no valid solid.
 
+### 5.15 A rounding as what it takes
+
+Where a body made at its own place comes through the corner another's edge is
+rounded, no fillet runs through it; the definitions take what of it lies in
+the corner, and no more. So: the body's own tool, rounded by a fillet's own
+step (as 5.5 rounds it), what the tool loses by it, and the part less that
+(`what_it_takes`). A last way (5.13): where the other covers some of the edge
+itself, that stretch isn't rounded, and the judge says so.
+
 ## 6. Extrusions and revolutions
 
 ### 6.1 The shapes
@@ -1696,7 +1705,11 @@ cut whose material earlier cuts took (`spent`, with their names); a rounding
 none of whose edges is left, or without room for its round (`room`, with
 what is in its way and the size that would fit); a part meeting itself with
 no thickness (`pinched`, with where). Each is a CAN'T that says so; otherwise
-the gap stands, and the run ends UNABLE.
+the gap stands, and the run ends UNABLE. So too for a part its judge held,
+with what building it other ways came to: OpenCascade's fillet can drop what
+it cuts off the part without a word, and the ways that keep it leave the part
+in pieces (`apart.parted`: a rod that meets a dome only where its rim's round
+takes the dome away).
 
 ## 9. The build and the verdict
 
@@ -1843,7 +1856,13 @@ twentieth leaves room fivefold; the general tolerance (ISO 2768-m, ±0.1 mm
 and more) gives 0.005 to 0.01 mm. A check measured on its own surface
 alone (a diameter, a cone's angle) asks its tolerance there only: in the
 box round that surface, grown by 1 mm, where finer than the rest ask
-everywhere (13.10). A part with a tolerance finer than a mesh
+everywhere (13.10); so does the angle round a side of what is so near its axis
+that the exact part couldn't tell it for the file (a pocket in a rod a
+millimetre across). OpenCascade's mesh of a fillet's corner, where three
+rounds meet, can cross itself; the part is then meshed without splitting
+inside its faces, which Forge splits itself, and then with its edges only as
+fine as the tolerance asks (`forge_occ.export._MANNERS`), the first that is
+sound and near enough taken. A part with a tolerance finer than a mesh
 at 0.0005 mm can show is held on its meshes, saying so (its STEP alone,
 `--formats step`, carries it). Each file is named for the spec: its name
 in lower-case ASCII letters, digits and dashes (others dropped, runs of

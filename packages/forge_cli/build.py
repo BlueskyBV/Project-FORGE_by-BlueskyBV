@@ -320,6 +320,11 @@ def _build(run: _Run) -> str:
             run.cant = pinched
             run.held.clear()
             return _finish(run, "CAN'T")
+        apart = _apart(run, planned, built)
+        if apart is not None:  # OpenCascade dropped what a step cut off, without a word
+            run.cant = apart
+            run.held.clear()
+            return _finish(run, "CAN'T")
         cramped = _no_room(run, planned, built)
         if cramped is not None:  # a rounding made where it has no room: what it made isn't the definitions'
             run.cant = cramped
@@ -346,11 +351,12 @@ def _apart(run: _Run, planned: Any, built: Any) -> str | None:
     """Why the part as drafted comes apart, where every way to make the refused item left it in pieces and it meets
     nothing of the part it is joined to, or the judge finds the pieces the spec's own shape (:mod:`forge_occ.apart`); None otherwise, and where that can't be told (said):
     the gap then stands."""
-    from forge_occ.apart import comes_apart, meets_nothing
+    from forge_occ.apart import comes_apart, meets_nothing, parted
 
     started = time.perf_counter()
     try:
-        found = meets_nothing(planned, built) or comes_apart(planned, built, run.judge, run.seed)
+        found = (parted(planned, built, run.judge, run.seed) if built.gap is None else
+                 meets_nothing(planned, built) or comes_apart(planned, built, run.judge, run.seed))  # fmt: skip
     except Exception as error:  # telling it is past the gap: the gap stands, and why it wasn't told is said
         run.say(f"Apart?   : couldn't tell whether the part comes apart ({type(error).__name__}: {error})")
         return None

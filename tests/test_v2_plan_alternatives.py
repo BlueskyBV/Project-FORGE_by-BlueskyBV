@@ -224,8 +224,9 @@ class EveryConstructionIsWritten(unittest.TestCase):
 
         spec = _spec(generate(312).items)
         found = _plan(spec, solve(spec), digest=None)
-        self.assertEqual([c.name for c in found.planned("round3").constructions], ["on_the_part", "on_its_tool",
-                                                                                              "sooner"])  # fmt: skip
+        names = [c.name for c in found.planned("round3").constructions]
+        self.assertEqual(names[:3], ["on_the_part", "on_its_tool", "sooner"])
+        self.assertLessEqual({*names[3:]}, {"first of all", "what_it_takes"})
         for planned in found.items:
             for index in found.applying({}, planned.key):
                 with self.subTest(item=planned.key, construction=planned.constructions[index].name):

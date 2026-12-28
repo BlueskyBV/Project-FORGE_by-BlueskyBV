@@ -6429,12 +6429,23 @@ each designed when it is reached:
    - *Too slow.* A part built a thousandth of a millimetre off, each of a
      hundred thousand points measured to it, each time it was judged.
 
-   What still ends UNABLE or held (3 of 2,000): a post's upright edges
-   rounded over its bevelled joint with a ball; a tube's rims rounded where
-   a rod's end crosses the bore's at 29 degrees; a dome's rim rounded under
-   a rod that comes down into the round.
+   And of the drafts kept from every fuzz so far, run again with their files
+   (every kept draft's are; one new one's in ten): a round-ended tab's joint
+   rounded in a bore, and a pocket's rim through a hollow rod's side, had no
+   STL, OpenCascade's mesh of a fillet's corner crossing itself: meshed
+   another way now (V2-stage4.md 9.4). Holes all but taken by the cuts beside
+   them weren't counted on a mesh; a pocket's angle in a small rod was told
+   too coarsely on one, which asks a finer mesh there now; a block's bevels,
+   most of them inside a ball, were held against the second kernel, which
+   leaves bevels out (V2-stage3.md 13.3). A joint's bevel running into the
+   bevel of the face's rim, and a countersink 0.005 mm wider than its hole,
+   are asked about.
 
-   Tests: `tests/test_v2_found_later.py`.
+   What still ends UNABLE (2 of 2,000): a post's upright edges rounded over
+   its bevelled joint with a ball; a tube's rims rounded where a rod's end
+   crosses the bore's at 29 degrees.
+
+   Tests: `tests/test_v2_found_later.py`, `tests/test_v2_found_files.py`.
 
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),

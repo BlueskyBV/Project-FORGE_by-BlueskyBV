@@ -94,7 +94,9 @@ A cone-shaped recess at the hole's mouth, on the hole's axis: its
 cone's point, 90 degrees for most screws) until it meets the hole's diameter.
 So it is (countersink diameter - hole diameter) / 2 / tan(angle / 2) deep,
 less than a blind hole by 0.1 mm at least (as a counterbore).
-A hole has a counterbore or a countersink, not both, for now.
+A hole has a counterbore or a countersink, not both, for now. Either is at
+least 0.01 mm wider than its hole all round: less is asked about (nothing
+makes it, and nothing measures it).
 
 ### `tilt`
 
