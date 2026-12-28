@@ -179,6 +179,9 @@ class Across:
     #: stands on, past that, isn't counted: the least).
     half: float | None = None
     behind: float = 0.0
+    #: The face names its axis along the side first, and the one round it second (the far face of what stands round a
+    #: side along x: +y's are x and z): each line is so far along the second, the hollow's ``span`` along the first.
+    second: bool = False
 
     def bored(self, below: float, above: float) -> tuple[Across, bool]:
         """Under the run from ``below`` to ``above`` along the face's second axis: as a solid side where it is all past
@@ -277,9 +280,25 @@ def _across_run(footprint: Footprint, p1: float, p2: float, second: bool = False
 def _across_under(model: Across, footprint: Footprint, p1: float, p2: float, most: bool) -> float:
     """The least (or the ``most``) material under a footprint at (p1, p2) on the plane a cut round a side is measured
     from (:class:`Across`): over a hollowed body's hollow or past it as its run along the axis lies."""
-    found, _ = model.bored(*_across_run(footprint, p1, p2, True))
-    run = _across_run(footprint, p1, p2)
+    found, _ = model.bored(*_across_run(footprint, p1, p2, not model.second))
+    run = _across_run(footprint, p1, p2, model.second)
     return found.most(*run) if most else found.least(*run)
+
+
+def _down_to_side(face: FlatFace, footprint: Footprint, p1: float, p2: float) -> tuple[Across, float, float] | None:
+    """The plane touching a side (its :class:`Across`) that the material under a footprint at (p1, p2) comes down to, a
+    pocket's floor to what it was cut into, a standing item's far face to its host's where it is all over it, and where
+    the footprint is on it; None where it comes down to none, or to a turned one."""
+    while True:
+        less, over = face.less, face.over
+        if less is not None and less.turn == 0.0:
+            p1, p2, face = p1 + less.at[0], p2 + less.at[1], less.base
+        elif less is None and over is not None and face.turn == over.host.turn and footprint_on_face(
+                over.host, footprint, p1 + over.at[0], p2 + over.at[1]):  # fmt: skip
+            p1, p2, face = p1 + over.at[0], p2 + over.at[1], over.host
+        else:
+            break
+    return (face.depth_model, p1, p2) if less is None and isinstance(face.depth_model, Across) else None
 
 
 DepthModel = Taper | Dome | Turned | Slant | Across
@@ -1796,25 +1815,20 @@ def across_astride(face: FlatFace, footprint: Footprint, p1: float, p2: float) -
     (an :class:`Across`: a pocket's floor round a tube's or a hollowed body's side, revision 28, step 4's twenty-eighth
     part) where some of it is over the bore and some past it, round the side or along it: there right through goes
     into the bore and on through the far wall at once."""
-    while face.less is not None and face.less.turn == 0.0:
-        p1, p2, face = p1 + face.less.at[0], p2 + face.less.at[1], face.less.base
-    model = face.depth_model
-    if face.less is not None or not isinstance(model, Across):
+    met = _down_to_side(face, footprint, p1, p2)
+    if met is None:
         return False
-    found, astride = model.bored(*_across_run(footprint, p1, p2, True))
-    return astride or found.crosses(*_across_run(footprint, p1, p2))
+    model, p1, p2 = met
+    found, astride = model.bored(*_across_run(footprint, p1, p2, not model.second))
+    return astride or found.crosses(*_across_run(footprint, p1, p2, model.second))
 
 
 def across_down_the_tab(face: FlatFace, footprint: Footprint, p1: float, p2: float) -> bool:
     """Whether the material under a footprint at (p1, p2) comes down to the plane a cut into a round-ended tab's end is
     measured from (an :class:`Across` of a tab's: a pocket's floor there, revision 28, step 4's forty-ninth part) where
     some line of it would leave the tab by its foot: right through there would go on into what the tab stands on."""
-    while face.less is not None and face.less.turn == 0.0:
-        p1, p2, face = p1 + face.less.at[0], p2 + face.less.at[1], face.less.base
-    model = face.depth_model
-    if face.less is not None or not isinstance(model, Across):
-        return False
-    return model.down_the_tab(*_across_run(footprint, p1, p2))
+    met = _down_to_side(face, footprint, p1, p2)
+    return met is not None and met[0].down_the_tab(*_across_run(footprint, met[1], met[2], met[0].second))
 
 
 def reaches_slant(face: FlatFace, footprint: Footprint, p1: float, p2: float) -> int | None:

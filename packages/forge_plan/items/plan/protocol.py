@@ -85,6 +85,16 @@ class PlanKind:
         """One copy's tool pieces, made ``how``."""
         raise PlanError(f"a {item.kind} isn't compiled", item=item.id)
 
+    def round_mouth(self, ctx: Context, item: Item, copy: Instance) -> tuple[float, tuple[float, float], float] | None:
+        """A round cut's mouth: its radius, the way its wall goes in from it (away from its axis, up it), and how far;
+        None for any other (:mod:`forge_plan.rims`)."""
+        return None
+
+    def square_mouth(self, ctx: Context, item: Item, copy: Instance) -> tuple[float, float, float] | None:
+        """A cut's mouth whose corners are sharp, on a flat face and along its axes: half its size along each, and how
+        deep its walls go; None for any other (:mod:`forge_plan.rims`)."""
+        return None
+
     def bevel_section(self, ctx: Context, item: Item, copy: Instance, size: float, joint: bool,
                       hollowed: bool = False, clear: bool = True) -> list[list[tuple[float, float]]] | None:  # fmt: skip
         """A bevel of its rim round its axis (``joint``: of its joint with the flat face it stands on) as the sections
@@ -210,8 +220,13 @@ class PlanKind:
         """The turn about its axis a copy of it is made with, its seam cleared of what is on its faces round it
         (:attr:`seam_faces`; ``forge_plan.seams.cone_motion``); an eighth round where nothing there comes near it (what
         another item's plane or edge meets it by may: a slot's wall through a dome's own seam); or None: for a kind with
-        none, or one moved with what it stands on, or leaning."""
+        none, or one moved with what it stands on, or leaning, or standing on a curved face: its foot, following that, is
+        not the same turned (a boss on a rod's side, turned an eighth round with its foot: 4.6 cubic mm wrong)."""
         if not self.seam_faces or copy.frame is not None or copy.direction is not None:
+            return None
+        from forge_spec.geometry import FlatFace
+
+        if copy.host is not None and not isinstance(ctx.face(copy), FlatFace):
             return None
         from forge_plan.seams import cone_motion, eighth_turn
 

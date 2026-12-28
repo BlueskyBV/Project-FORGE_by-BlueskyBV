@@ -309,6 +309,11 @@ def _extrude_along(chain: Chain, item: Item, k: int, normal_: str, axes: tuple[s
     the face's that faces it would have (a keyway made upright: slot.md, "Round a side")."""
     normal = unit(normal_)
     axis = axis_of(normal)
+    if tuple(axes) == PLANE_AXES[DATUMS[axis][0]][::-1]:
+        # A pocket's floor round a side along x, its axes named round it first: the profile's plane's are the other way
+        # round, and the profile drawn so (a fuzz's round pocket in one's floor, 18 mm off it: V2-stage4b-0c.md 3.5,
+        # revision 28, step 4's seventy-eighth part).
+        axes, params = (axes[1], axes[0]), _seen_swapped(params)
     plane = chain.datum(
         _id(item.id, k, "plane"), axis, along(add(w, normal, mouth), axis), item=item.id
     )
@@ -326,6 +331,17 @@ def _extrude_along(chain: Chain, item: Item, k: int, normal_: str, axes: tuple[s
         ("start_face", "end_face") if mode == "normal" else ("end_face", "start_face")
     )
     return tool, opening, floor
+
+
+def _seen_swapped(params: Mapping[str, object]) -> Mapping[str, object]:
+    """A profile's sizes with its plane's two axes swapped: a rectangle's width and height, a slot's rotation."""
+    found = dict(params)
+    if "height" in found:
+        found["width"], found["height"] = found["height"], found["width"]
+    rotation = found.get("rotation")
+    if isinstance(rotation, dict):
+        found["rotation"] = {**rotation, "magnitude": 90.0 - rotation["magnitude"]}
+    return found
 
 
 def _footprint_box(
@@ -386,6 +402,8 @@ def plane_outline(chain: Chain, item: Item, k: int, axes: tuple[str, str], w: Ve
     outline's step, the axis, the plane's normal sign along it). ``name`` starts its steps' names."""
     normal_axis = next(a for a in "xyz" if a not in axes)
     base, datum_sign = DATUMS[normal_axis]
+    if tuple(axes) == PLANE_AXES[base][::-1]:  # named the other way round (a pocket's floor's round a side along x)
+        axes, shape = PLANE_AXES[base], shape.swapped()
     if tuple(axes) != PLANE_AXES[base]:
         raise PlanError(f"its outline lies along {axes}, not the plane's {PLANE_AXES[base]}", item=item.id)
     plane = chain.datum(_id(item.id, k, name + "plane"), normal_axis, along(level, normal_axis), item=item.id)

@@ -80,7 +80,9 @@ def _extrusion(chain: Chain, item: Item, copy: Instance, turned: Shape | None = 
     axis = axis_of(u)
     base, sign = DATUMS[axis]
     a1, a2 = PLANE_AXES[base]
-    if copy.face_axes is not None and copy.face_axes != (a1, a2):
+    if copy.face_axes == (a2, a1):  # named the other way round (a pocket's floor's round a side along x)
+        turned = (turned or Shape.of_profile(_profile(item))).swapped()
+    elif copy.face_axes is not None and copy.face_axes != (a1, a2):
         raise PlanError(
             f"its outline lies along {copy.face_axes}, not the plane's {(a1, a2)}",
             item=item.id,

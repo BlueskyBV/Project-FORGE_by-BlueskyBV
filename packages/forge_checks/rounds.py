@@ -655,6 +655,7 @@ def make(
     pieces: list[tuple[Node, Edge, float, float]] = []
     zones: list[Node] = []
     ends: list[tuple[Array, float, bool]] = []
+    ways: list[tuple[Array, float]] = []  # which way each end's edge goes from it, and how far its rounding reaches
     edged = False
     for chain in chains:
         sections = [section(e.corner(), e.b1, e.b2, size, fillet) for e in chain.edges]
@@ -721,11 +722,14 @@ def make(
                 wide = zone if clean else max(zone, _runs_on(
                     edge, s_, at_start, held, places, turns, fill, touches(edge, size, fillet), zone) + size / 10)  # fmt: skip
                 ends.append((point, wide, clean))
+                ways.append((_leaving(edge, s_, at_start), sections[e_index].reach))
         # Corners within the chain where its edges meet at an angle, and the rounding turns or stops there.
         for j, smooth in enumerate(chain.smooth):
             if not smooth and (j in through or (j + 1) % len(chain.edges) in through):
-                last = chain.edges[j]
-                zones.append(_ball(last, last.span, zone))
+                last, after = chain.edges[j], (j + 1) % len(chain.edges)
+                turned = _turned_out(_leaving(last, last.span, False), _leaving(chain.edges[after], 0.0, True),
+                                     max(sections[j].reach, sections[after].reach))  # fmt: skip
+                zones.append(_ball(last, last.span, max(zone, turned + size / 10)))
         # Where it isn't known whether the edge is there: the whole stretch.
         for e_index, a, b, k in stretches:
             if k == UNSURE:
@@ -737,15 +741,34 @@ def make(
                 ]
     # Each stop that isn't clean, or that another run stops at too (two rounded edges meeting at a corner).
     for at, (point, radius, clean) in enumerate(ends):
-        shared = any(
-            j != at and float(fv.norm(point - other)) <= 1e-9
-            for j, (other, _, _) in enumerate(ends)
-        )
-        if not clean or shared:
+        sharing = [j for j, (other, _, _) in enumerate(ends) if j != at and float(fv.norm(point - other)) <= 1e-9]
+        if not clean or sharing:
+            for j in sharing:
+                turned = _turned_out(ways[at][0], ways[j][0], max(ways[at][1], ways[j][1]))
+                radius = max(radius, turned + size / 10)
             zones.append(
                 Ball((float(point[0]), float(point[1]), float(point[2])), radius)
             )
     return Made(tuple(pieces), tuple(zones), fill, size, fillet, edged)
+
+
+def _leaving(edge: Edge, s: float, forward: bool) -> Array:
+    """The way an edge goes from its point ``s`` along it, on along it or back."""
+    if isinstance(edge, StraightEdge):
+        way = np.asarray(edge.along)
+    else:
+        a = edge.start + s
+        way = fs.cos(a) * np.asarray(edge.v) - fs.sin(a) * np.asarray(edge.u)
+    return way if forward else -way
+
+
+def _turned_out(a: Array, b: Array, reach: float) -> float:
+    """How far from a corner two rounded edges leaving it along the units ``a`` and ``b`` meet each other's rounding,
+    each reaching ``reach`` from its own edge: where the lines so far in from both meet, ``reach`` over the sine of
+    half their angle (a fuzz's triangle with a corner of 31 degrees, all its edges rounded 1 mm, its ball there 3.76 mm
+    from the corner, the zone 2: V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth part)."""
+    half = math.sqrt(max(1.0 - float(fv.matmul(a, b)), 0.0) / 2)
+    return reach / half if half > 1e-6 else reach
 
 
 def _runs_on(edge: Edge, s: float, at_start: bool, held: Held, places: Places, turns: Turns, fill: bool,

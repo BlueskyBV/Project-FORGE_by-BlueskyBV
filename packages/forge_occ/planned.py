@@ -81,7 +81,7 @@ def _one_solid(result: BuildResult, parts: list[str]) -> None:
     """
     for step in parts:
         product = result.products.get(step)
-        if product is None:
+        if not isinstance(product, SolidProduct):
             continue
         found = len(solids(product.shape))
         if found != 1:
@@ -178,18 +178,28 @@ class _Search:
     ) -> tuple[BuildResult | None, dict[str, int], str | None] | None:
         """The refused item by a construction whose proof doesn't hold here (5.13), every way whose proof does refused:
         built, or refused at a later item, it is handed back; what it makes is the judge's alone to pass. Each is tried
-        once."""
+        once; one refused so at an item before it (a block's bottom edges, its upright ones rounded early on its own
+        tool), with that one by its last such way too."""
+        keys = [planned.key for planned in self.plan.items]
         for index in self.plan.last_ways(choice, refused):
-            if (refused, index) in resorted or self.builds >= self.most:
+            if (refused, index) in resorted:
                 continue
             resorted.add((refused, index))
             attempt = {**choice, refused: index}
-            result, failed = self.build(attempt)
-            keys = [planned.key for planned in self.plan.items]
-            if result is not None:
-                return result, attempt, None
-            if failed is not None and keys.index(failed) > keys.index(refused):
-                return None, attempt, failed
+            again = {refused}
+            while self.builds < self.most:
+                result, failed = self.build(attempt)
+                if result is not None:
+                    return result, attempt, None
+                if failed is None or failed in again:
+                    break
+                if keys.index(failed) > keys.index(refused):
+                    return None, attempt, failed
+                ways = self.plan.last_ways(attempt, failed)
+                if not ways:
+                    break
+                again.add(failed)
+                attempt = {**attempt, failed: ways[-1]}
         return None
 
     def out_of_builds(self, choice: Mapping[str, int]) -> PlannedBuild:

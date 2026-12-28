@@ -6126,7 +6126,7 @@ each designed when it is reached:
    down than its radius (a hole 8 mm across and 2 deep, its rim rounded
    0.8 mm, its walls 1.2 mm high: OpenCascade made no fillet): it is at
    most `(R² − w² − (R − d)²) / (2 (R + w))`, its own ball above the floor
-   (`_common.ball_rim_rounding`; edges.md), which the thresholds OpenCascade
+   (`_common.curved_rim_rounding`; edges.md), which the thresholds OpenCascade
    builds to agree with (0.6 mm on a hole 4 mm across and 1 deep built,
    0.65 mm not; at most 0.642 mm). On a cone's side so too, round it alone
    (the side doesn't fall away along its slope), at its narrowest under the
@@ -6276,6 +6276,77 @@ each designed when it is reached:
    away what a fault doesn't need. The workflow's mode `fuzz` splits a
    range of seeds over up to 20 runners, four at a time on each.
    Tests: `tests/test_v2_fuzz.py` (new).
+
+78. *What the broad fuzz found, closed kind by kind (designed and built 27
+   and 28 December 2026).* Its first 1,600 drafts of the new, wilder kind
+   ended in 268 faults: held, refused or an error where the draft should
+   have been said or built (one in six). Each was gone through to its cause,
+   never patched for its own numbers, and its draft kept in
+   `tests/v2_fuzz_kept.jsonl`, which the workflow's mode `kept` runs whole.
+   Of the next 2,400 (seeds 3200 to 5599), 44 did (2.2%). What was wrong,
+   and what is now so:
+
+   - *The spec's checks didn't know of it, and nothing was asked.* An
+     extrusion's and a revolution's edges, now known (what is on their ends
+     near a rounding, what is left of the face beside it:
+     `forge_spec.outline.inset`, `rounded`, `turned_rim_setbacks`). A cone's
+     rims, a dome's, a tube's, a bore's. Two roundings meeting on the face
+     between them. What comes out of a cut right through by a rounding, the
+     cut turned too (its corners as they are turned). Letters over a mouth
+     or past a face's edge in their print itself, not their box. A body all
+     within others. A joint's rounding with no room between its foot and
+     the rounding of a face's edge that isn't a rectangle's, or whose foot
+     touches one. A cut's rim on a rod's or a cone's side
+     (`_common.curved_rim_rounding`, for a ball's before). A thread's
+     groove through the wall of a bore beside it, or down into a rounded
+     joint (thread.md). The far face of a boss, a post or a block round a
+     side over a bore there: the cut through it goes to the bore, not past
+     it (frame.md, "Material round a side"; a hole through a boss on a pipe
+     left a skin 0.2 mm thick, and the judge held it: the most ordinary
+     part here).
+   - *Only the kernel's exact part can tell, and the ending is the
+     draft's.* A rounding with no room on what is there by then
+     (`forge_occ.room`), a cut that others have left nothing to take
+     (`spent`), a body that meets nothing it is joined to (`apart`), a part
+     that meets itself with no thickness (`pinched`): each a CAN'T that
+     says what, where, and what would do, each only where the judge's
+     oracle has the same of the spec, never on OpenCascade's word alone.
+   - *OpenCascade refused, or misread, one way to make it.* A rim rounded
+     by a ring turned round its hole's axis, a sharp-cornered mouth's by two
+     flares (V2-stage4.md 5.14); an item's edges rounded early on its own
+     tool wherever nothing else meets them; its vertical edges, then its
+     ends, in the order that gives the definition's; what buries a
+     rounding made after it (5.13). A way whose proof fails is tried last
+     of all, the judge alone to pass it. A part built and then held is
+     built again, one item at a time another way (8). A boolean that warned
+     is made again of its solids remade, or trimmed to where the two meet.
+     A rounding is tried in a worker process first: one that never ends, or
+     ends the process, is a way refused.
+   - *The judge was wrong.* What a check measures from the + edge of a face
+     to an arc's centre; a rod whose other end is threaded; a face another
+     body lies tangent to; a cut open through a later body's bore; an
+     outline's axes named the other way round on a floor round a side; a
+     spec's own later items taken for a skin; a counterbore's width on a
+     ball; a rounding's zones at a sharp corner. The surface turned from an
+     arc whose centre is past its axis: its nearest points and its box, in
+     closed form (V2-stage4.md 13.2).
+   - *Forge drew it wrong.* A cut or an outline on a floor round a side
+     along x, its two coordinates swapped; an extrusion's start and its
+     second direction, which didn't move its own far end.
+   - *Only slow.* A plain hollow box, every edge rounded, took the judge
+     eleven minutes, and then failed: 336 surfaces, most of each buried in
+     others, all split to the finest; a voids' count no grid could settle.
+     A hole's rim rounded in a ball, four minutes: one of OpenCascade's own
+     distances for each of 47,000 points. Two minutes, and eight seconds
+     (V2-stage4.md 13.2, 13.12).
+
+   Tests: `tests/test_v2_found.py`, `test_v2_occ_meets.py`,
+   `test_v2_occ_pinched.py`, `test_v2_occ_walk.py`,
+   `test_v2_plan_floornames.py`, `test_v2_plan_rims.py`,
+   `test_v2_spec_extrusionstart.py`, `test_v2_spec_jointband.py`,
+   `test_v2_spec_sidefar.py`, `test_v2_spec_siderims.py`,
+   `test_v2_spec_threadwall.py` (new, with `tests/v2_short.py`, which
+   writes a draft in a line or two), and those of the commits before.
 
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),

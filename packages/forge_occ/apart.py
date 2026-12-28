@@ -22,10 +22,21 @@ build it makes it one piece. Where any of that isn't so (the finished part one s
 later item joining the pieces again; a piece the spec has no material in,
 OpenCascade's misreading) it is not said, and the build's own refusal
 stands.
+
+A body at its own place is joined to what is made before it, which it must
+meet (frame.md, "A body at its own place"). The solver asks that of their
+boxes; where the boxes meet and the bodies don't (a fuzz's channel round the
+end of a rib, 0.34 mm clear of all of it, joined to it by a body made after
+both; a ball standing on the middle of a flat end, at a point: V2-stage4b-0c.md
+3.5, revision 28, step 4's seventy-eighth part), the join leaves two solids
+whichever way it is made. Told on the exact tool and the exact part it was
+joined to: how far apart they are, or that they only touch, no point by
+where they do within both.
 """
 
 from __future__ import annotations
 
+import contextlib
 from dataclasses import dataclass
 from itertools import product
 from typing import Any
@@ -46,7 +57,7 @@ from .errors import OccError
 from .occt import faces, shells, solids, volume
 from .view import BrepView, _box_of
 
-__all__ = ["Apart", "comes_apart", "split_refusal"]
+__all__ = ["Apart", "Unmet", "comes_apart", "meets_nothing", "split_refusal"]
 
 #: Points a side of the grid in a piece's box asked for one well inside it.
 _GRID = 7
@@ -73,6 +84,70 @@ class Apart:
         cut = f"cut {_listed(what)} off the part" if what else "cut the part apart"
         return (f"{self.item} would {cut}: as drafted it comes apart into {self.pieces} pieces, and a part is one "
                 "piece")  # fmt: skip
+
+
+@dataclass(frozen=True)
+class Unmet:
+    """A body joined to a part it doesn't meet: the item, and how far clear of it the part made so far is (mm; 0: they
+    only touch)."""
+
+    item: str
+    clear: float
+
+    def message(self) -> str:
+        """The CAN'T, in the person's terms."""
+        how = (f"it is {self.clear:.3g} mm clear of the part made before it" if self.clear > 0.0
+               else "it only touches the part made before it, with nothing of it in it")  # fmt: skip
+        return (f"{self.item} doesn't meet what it is joined to: {how}. Place it so that it does, or put it after what "
+                "joins the two")  # fmt: skip
+
+
+#: How near two solids are that only touch (mm), and how near where they do points are asked for one within both.
+_TOUCHING, _BY = 1e-6, (0.003, 0.03, 0.3)
+
+
+def meets_nothing(planned: Any, built: Any, *, backend: Any = None) -> Unmet | None:
+    """Whether the refused item is a body that meets nothing of the part it is joined to (see the module): ``planned``
+    the plan, ``built`` what building it came to (with a gap); None where it does, or that can't be told."""
+    gap = built.gap
+    mine = [r for r in built.refusals if gap is not None and r.item == gap.item]
+    if not mine or not all(split_refusal(r.error) for r in mine):
+        return None
+    written = planned.written(built.choice)
+    products: dict[str, Any] = {}
+    with contextlib.suppress(OccError):
+        (backend or OccBackend()).build(written.document, "part", kept=products)
+    # The first join of its own that leaves more solids than the part had.
+    for step in written.document.steps("part"):
+        if step.op != "union" or step.id not in products or written.owners.get(step.id) != gap.item:
+            continue
+        if not all(i in products for i in step.inputs) or len(solids(products[step.id].shape)) < 2:
+            continue
+        part, *tools = (products[i].shape for i in step.inputs)
+        if len(solids(part)) != 1:
+            return None
+        clear = [_clear_of(part, tool) for tool in tools]
+        found = [c for c in clear if c is not None]
+        return Unmet(gap.item, max(found)) if found else None
+    return None
+
+
+def _clear_of(part: Any, tool: Any) -> float | None:
+    """How far clear of the part a tool is (0: they only touch); None where some of it is in it."""
+    meter = BRepExtrema_DistShapeShape(part, tool)
+    if not meter.IsDone() or meter.InnerSolution():
+        return None
+    if meter.Value() > _TOUCHING:
+        return float(meter.Value())
+    ways = np.array([w for w in product((-1.0, -0.4, 0.0, 0.4, 1.0), repeat=3) if any(w)])
+    for k in range(1, meter.NbSolution() + 1):
+        at = meter.PointOnShape1(k)
+        for by in _BY:
+            for w in ways:
+                p = gp_Pnt(at.X() + by * float(w[0]), at.Y() + by * float(w[1]), at.Z() + by * float(w[2]))
+                if all(BRepClass3d_SolidClassifier(s, p, 1e-7).State() == TopAbs_IN for s in (part, tool)):
+                    return None
+    return 0.0
 
 
 def _listed(names: list[str]) -> str:

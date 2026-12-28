@@ -295,6 +295,11 @@ def _build(run: _Run) -> str:
         return _finish(run, "UNABLE")
     assert built.result is not None and document is not None
     found = _judge_brep(run, built.result.shape)
+    pinched = None if found.passed else _pinched(run, planned, built)
+    if pinched is not None:  # not a kernel's misreading: the part as drafted meets itself, which no build mends
+        run.cant = pinched
+        run.held.clear()
+        return _finish(run, "CAN'T")
     started = time.perf_counter()
     built, better, tried = judged_again(planned, built, judge, found, run.seed, carried="step" in run.formats)
     run.timed("built again", started)
@@ -310,6 +315,11 @@ def _build(run: _Run) -> str:
     elif tried:
         run.say(f"Again    : built {tried} other way(s): none passed")
     if not better.passed:
+        pinched = _pinched(run, planned, built, tried=True) if tried else None
+        if pinched is not None:
+            run.cant = pinched
+            run.held.clear()
+            return _finish(run, "CAN'T")
         cramped = _no_room(run, planned, built)
         if cramped is not None:  # a rounding made where it has no room: what it made isn't the definitions'
             run.cant = cramped
@@ -329,19 +339,35 @@ def _build(run: _Run) -> str:
 
 
 def _apart(run: _Run, planned: Any, built: Any) -> str | None:
-    """Why the part as drafted comes apart, where every way to make the refused item left it in pieces and the judge
-    finds the pieces the spec's own shape (:mod:`forge_occ.apart`); None otherwise, and where that can't be told (said):
+    """Why the part as drafted comes apart, where every way to make the refused item left it in pieces and it meets
+    nothing of the part it is joined to, or the judge finds the pieces the spec's own shape (:mod:`forge_occ.apart`); None otherwise, and where that can't be told (said):
     the gap then stands."""
-    from forge_occ.apart import comes_apart
+    from forge_occ.apart import comes_apart, meets_nothing
 
     started = time.perf_counter()
     try:
-        found = comes_apart(planned, built, run.judge, run.seed)
+        found = meets_nothing(planned, built) or comes_apart(planned, built, run.judge, run.seed)
     except Exception as error:  # telling it is past the gap: the gap stands, and why it wasn't told is said
         run.say(f"Apart?   : couldn't tell whether the part comes apart ({type(error).__name__}: {error})")
         return None
     finally:
         run.timed("whether it comes apart", started)
+    return None if found is None else found.message()
+
+
+def _pinched(run: _Run, planned: Any, built: Any, *, tried: bool = False) -> str | None:
+    """Where the part as drafted meets itself with no thickness, for one its judge held (:mod:`forge_occ.pinched`); None
+    otherwise, and where that can't be told (said): it is held then."""
+    from forge_occ.pinched import meets_itself
+
+    started = time.perf_counter()
+    try:
+        found = meets_itself(planned, built, run.judge, tried=tried)
+    except Exception as error:  # telling it is past the holding: the part is held, and why it wasn't told is said
+        run.say(f"Pinched? : couldn't tell whether the part meets itself ({type(error).__name__}: {error})")
+        return None
+    finally:
+        run.timed("whether it meets itself", started)
     return None if found is None else found.message()
 
 

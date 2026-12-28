@@ -7,6 +7,7 @@ slot's branches here (V2-stage4b-0b.md, 7).
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
@@ -25,7 +26,7 @@ from forge_spec.geometry import (
     slot_outline,
 )
 from forge_spec.outline import Line, Shape
-from forge_spec.placement import Instance
+from forge_spec.placement import Instance, cut_depth
 
 from forge_plan.errors import PlanError
 from forge_plan.items.plan._edges import _choice, _mm, _runs
@@ -233,6 +234,16 @@ def _ball_slot(chain: Chain, item: Item, copy: Instance, face: BallFace | ConeFa
 
 class Slot(CutPlan):
     key = "slot"
+
+    def square_mouth(self, ctx: Context, item: Item, copy: Instance) -> tuple[float, float, float] | None:
+        face = ctx.face(copy)
+        if _choice(item, "ends") == "round" or not isinstance(face, FlatFace):
+            return None
+        depth = cut_depth(item, copy, ctx.layout)
+        halves = (_mm(item, "length") / 2, _mm(item, "width") / 2)
+        first, second = halves if _runs(item, "along", face.axes) == face.axes[0] else halves[::-1]
+        return first, second, depth if depth is not None else math.inf
+
     flat_round = True
 
     def cut_tool(self, chain: Chain, ctx: Context, item: Item, copy: Instance, face: Face,

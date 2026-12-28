@@ -14,6 +14,7 @@ it builds. Nothing is skipped, retried, or repaired.
 
 from __future__ import annotations
 
+import contextlib
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
@@ -26,7 +27,15 @@ from forge_units import Quantity
 
 from .aftercheck import check_step, validate
 from .cache import StepCache, step_key
-from .errors import DesignError, OccError, RefError, UnsupportedOpError
+from .errors import (
+    AfterCheckError,
+    DesignError,
+    InvalidResultError,
+    OccError,
+    RefError,
+    UnsupportedOpError,
+)
+from .make import REMADE
 from .names import Names
 from .occt import OCCT_VERSION, boundary, faces, solids, volume
 from .ops import BUILDERS
@@ -194,11 +203,26 @@ class OccBackend:
                 return found, key, True
         # OpenCascade raising anywhere in the step (not only where a builder expects it) fails the step
         # with what it said, rather than escaping as the bindings' own exception.
-        with boundary(f"a {step.op}"):
-            product = builder(context)
-            if isinstance(product, SolidProduct):
-                validate(product.shape)
-                check_step(step.op, params, context.inputs, product)
+        def made(context: Context) -> Product:
+            with boundary(f"a {step.op}"):
+                product = builder(context)
+                if isinstance(product, SolidProduct):
+                    validate(product.shape)
+                    check_step(step.op, params, context.inputs, product)
+                return product
+
+        try:
+            product = made(context)
+        except (AfterCheckError, InvalidResultError) as error:
+            # A boolean OpenCascade made wrong, or holds loosely, is made again of its solids remade (forge_occ.make): a
+            # fuzz's ball joined to a block through its side and its edge, held 12 mm loosely (V2-stage4b-0c.md 3.5,
+            # revision 28, step 4's seventy-eighth part).
+            for parts in REMADE if step.op in _BOOLEANS else ():
+                with contextlib.suppress(OccError):
+                    product = made(replace(context, remade=parts))
+                    break
+            else:
+                raise error from None
         if isinstance(product, SolidProduct):
             if product.names.shape is not product.shape:
                 product = replace(product, names=product.names.on(product.shape))
@@ -221,6 +245,8 @@ def _buried(error: RefError, traces: list[Trace]) -> RefError:
 
 #: The operations that take V1's envelopes (7.4).
 _FROM_V1 = frozenset({"hole", "bend"})
+#: The operations made again of their solids remade, where what they make isn't sound.
+_BOOLEANS = frozenset({"union", "subtract", "intersect"})
 #: The operations that make no solid (datums, profiles): nothing worth caching.
 _NOT_CACHED = frozenset(SKETCH_BUILDERS)
 

@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 from forge_numeric import scalar as fs
 from forge_numeric import vector as fv
-from forge_spec.draft import Choice, Item
+from forge_spec.draft import Choice, Counterbore, Countersink, Item
 from forge_spec.values import Value
 from numpy.typing import NDArray
 
@@ -570,7 +570,12 @@ def _rim_band(
     reach = 4 * size
     sizes = {n: _mm(item.get(n)) for n in ("width", "length", "diameter", "across_flats") if item.get(n) is not None}
     if item.id in placed.diameters:
-        radius = placed.diameters[item.id] / 2
+        # A hole's widest circle at its mouth, its counterbore's or its countersink's (a fuzz's rim of one counterbored
+        # 8.2 mm across a bore of 4.23, on a ball, looked for round the bore: V2-stage4b-0c.md 3.5, revision 28, step
+        # 4's seventy-eighth part).
+        wider = [_mm(w.diameter) for w in (item.get("counterbore"), item.get("countersink"))
+                 if isinstance(w, (Counterbore, Countersink))]  # fmt: skip
+        radius = max(placed.diameters[item.id], *wider) / 2 if wider else placed.diameters[item.id] / 2
     elif "across_flats" in sizes:
         radius = sizes["across_flats"] / math.sqrt(3.0)  # to its corners
     elif len(sizes) == 2 and _choice(item, "ends") != "round":  # a box's corners
@@ -689,6 +694,20 @@ def round_rim(
     if isinstance(face, (RoundSide, RoundBall, RoundCone)) or copy.span[0] < 0:
         return [], fill, [_rim_band(item, copy, face, placed, size)], None
     return None
+
+
+def ball_rim(copy: Copy, face: Face | None, radius: float, wall: rounds.Boundary) -> rounds.Chain | None:
+    """The rim of a round cut into a ball's or a dome's surface, along the ball's radius through its point: a circle on
+    the ball, ``radius`` round its axis, between the ball's surface and the cut's ``wall`` there. None on any other
+    face, leaning, or from inside."""
+    if not isinstance(face, RoundBall) or copy.lean is not None or copy.span is None or copy.span[0] < 0:
+        return None
+    out = np.asarray(copy.direction, dtype=float)
+    centre = np.asarray(copy.point, dtype=float) - face.radius * out
+    if radius >= face.radius or float(fv.norm(centre - np.asarray(face.placed_frame.origin))) > 1e-6:
+        return None
+    return _circle(Frame.along(_vec(centre), out), radius, math.sqrt(face.radius * face.radius - radius * radius),
+                   rounds.Circle2((0.0, 0.0), face.radius, True), wall)  # fmt: skip
 
 
 def flat_cut_chains(

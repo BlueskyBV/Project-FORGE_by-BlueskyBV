@@ -88,6 +88,7 @@ from OCP.GeomAbs import (
     GeomAbs_Plane,
     GeomAbs_Sphere,
     GeomAbs_SurfaceOfExtrusion,
+    GeomAbs_SurfaceOfRevolution,
     GeomAbs_Torus,
 )
 from OCP.gp import gp_Dir, gp_Lin, gp_Pnt, gp_Pnt2d, gp_Vec
@@ -96,6 +97,7 @@ from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
 from OCP.IntCurveSurface import IntCurveSurface_In, IntCurveSurface_Out
 from OCP.IntTools import IntTools_FClass2d
 from OCP.ShapeAnalysis import ShapeAnalysis_Surface
+from OCP.StdFail import StdFail_NotDone
 from OCP.TopAbs import (
     TopAbs_EDGE,
     TopAbs_FACE,
@@ -128,6 +130,7 @@ from .occt import (
 from .speeds import Pieces, nodes, speeds
 from .uvclass import FINE, Boundary, in_face, on_grid, read
 from .uvclass import ON as ON_FACE
+from .walk import Walk
 
 __all__ = [
     "ON",
@@ -151,6 +154,7 @@ _ANALYTIC = (
     GeomAbs_Cone,
     GeomAbs_Sphere,
     GeomAbs_SurfaceOfExtrusion,
+    GeomAbs_SurfaceOfRevolution,
     GeomAbs_Torus,
 )
 #: Classifying at least this many points at once on a part with a B-spline face, the view meshes the part to read the far points' sides.
@@ -228,6 +232,7 @@ class BrepView:
         self._face_classifiers: dict[int, Any] = {}
         #: Each face's boundary read again with its bands narrowed, by its index, where a foot was left in one.
         self._fine_boundaries: dict[int, Boundary | None] = {}
+        self._walks: dict[int, Walk] = {}
 
     def moved(self, rows: tuple[tuple[float, float, float], ...], shift: tuple[float, float, float]) -> BrepView:
         """The view of the shape moved by the rigid motion ``p -> R p + shift`` (the part turned, schema 1.12): its
@@ -520,7 +525,7 @@ class BrepView:
         A point is near if some face has a point within its tolerance of it.
         For each face whose box (grown by the tolerance) holds the point, the
         point's foot on the face's surface is worked out in closed form
-        (planes, cylinders, cones, spheres, tori); if the face's boundary
+        (planes, cylinders, cones, spheres, tori) or walked to; if the face's boundary
         puts the foot's parameters on the face for sure (in it, or within
         :data:`~forge_occ.uvclass.ON` of a straight or circular edge, read by
         :mod:`forge_occ.uvclass`: never by a classifier's tolerance, which
@@ -566,7 +571,8 @@ class BrepView:
         """Each point's distance to its foot on the k-th face's surface, where the foot is within ``within`` and surely on the face; inf elsewhere.
 
         The foot is worked out in closed form (planes, cylinders, cones,
-        spheres, tori; any other surface has none here). It is surely on the
+        spheres, tori, and some more), or walked to on any other surface
+        (:class:`~forge_occ.walk.Walk`). It is surely on the
         face if the face's boundary puts its parameters there (in it, or
         within :data:`~forge_occ.uvclass.ON` of a straight or circular edge,
         read by :mod:`forge_occ.uvclass`: never by a classifier's tolerance,
@@ -583,7 +589,7 @@ class BrepView:
         out = np.full(len(points), np.inf)
         found = _feet(self._surfaces[k], points)
         if found is None:
-            return out
+            found = self._walk(k).feet(points)
         feet, u, v = found
         d = fv.norm(points - feet, axis=1)
         close = np.flatnonzero(d <= within)
@@ -606,6 +612,12 @@ class BrepView:
             )
         out[close[on]] = d[close[on]]
         return out
+
+    def _walk(self, k: int) -> Walk:
+        """The walks to the nearest point of the k-th face's surface, their grid made once."""
+        if k not in self._walks:
+            self._walks[k] = Walk(self._surfaces[k])
+        return self._walks[k]
 
     def _fine_boundary(self, k: int) -> Boundary | None:
         """The k-th face's boundary read with its bands narrowed (:data:`~forge_occ.uvclass.FINE`), made once: only where a foot was left in a band."""
@@ -911,7 +923,55 @@ def _feet(surface: Any, points: Array) -> tuple[Array, Array, Array] | None:
         return o + big * radial + small * way, u, v
     if kind == GeomAbs_SurfaceOfExtrusion:
         return _extrusion_feet(surface, points)
+    if kind == GeomAbs_SurfaceOfRevolution:
+        return _revolution_feet(surface, points)
     return None
+
+
+def _revolution_feet(surface: Any, points: Array) -> tuple[Array, Array, Array] | None:
+    """Each point's nearest point on a surface turned from a circle whose plane the axis lies in (a revolution's bulging
+    side whose arc's centre is past its axis: OpenCascade has it no torus); None for any other.
+
+    The surface at u is its circle C(v) turned u about the axis. In the half-plane from the axis through the point the
+    face's part of it is the circle again (the face is on the axis's side its own meridian is: no point of it in another
+    half-plane is nearer), and the point's foot is on the line from the circle's centre through it. OpenCascade's own
+    distance to such a face is out by as much as a few micrometres near an edge cut into it: of a tube through a
+    bulging side, the points of the side within 0.003 mm of the tube's bore were found off the face, the part failed
+    (a fuzz's: V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth part)."""
+    curve = surface.BasisCurve()
+    if curve.GetType() != GeomAbs_Circle:
+        return None
+    circle, axis = curve.Circle(), surface.AxeOfRevolution()
+    o, a = axis.Location(), axis.Direction()
+    base, way = np.array([o.X(), o.Y(), o.Z()]), np.array([a.X(), a.Y(), a.Z()])
+    first, last = surface.FirstVParameter(), surface.LastVParameter()
+    middle = curve.Value((first + last) / 2)
+    out = np.array([middle.X(), middle.Y(), middle.Z()]) - base
+    out -= float(fv.matmul(out, way)) * way
+    far = float(fv.norm(out))
+    centre, x, y, z = _frame_of(circle.Position())
+    if far <= 1e-9:
+        return None
+    out /= far
+    side = np.asarray(np.cross(way, out), dtype=np.float64)
+    off = centre - base
+    if abs(float(fv.matmul(off, side))) > 1e-9 or abs(abs(float(fv.matmul(z, side))) - 1.0) > 1e-12:
+        return None  # its circle isn't in a plane through the axis
+    big, level, radius = float(fv.matmul(off, out)), float(fv.matmul(off, way)), circle.Radius()
+    d = points - base
+    u = np.mod(fv.arctan2(fv.matmul(d, side), fv.matmul(d, out)), 2 * math.pi)
+    rho, h = fv.hypot(fv.matmul(d, out), fv.matmul(d, side)), fv.matmul(d, way)
+    p, q = rho - big, h - level
+    length = fv.hypot(p, q)
+    p, q = (np.where(length > 0, w / np.where(length > 0, length, 1.0), e) for w, e in ((p, 1.0), (q, 0.0)))
+    on = p[:, None] * out + q[:, None] * way  # the way to the foot from the circle's centre, on its own meridian
+    v = fv.arctan2(fv.matmul(on, y), fv.matmul(on, x))
+    v = v + 2 * math.pi * np.round(((first + last) / 2 - v) / (2 * math.pi))  # its turn the curve's own parameters are on
+    radial = fv.cos(u)[:, None] * out + fv.sin(u)[:, None] * side
+    foot = base + (big + radius * p)[:, None] * radial + (level + radius * q)[:, None] * way
+    # A foot past the axis is in another half-plane: no point of the face's own meridian there.
+    v = np.where(big + radius * p >= 0.0, v, last + math.pi)
+    return foot, u, v
 
 
 def _extrusion_feet(surface: Any, points: Array) -> tuple[Array, Array, Array] | None:
@@ -1516,14 +1576,16 @@ def _bad_edges(shape: Any) -> int:
         edge = around.FindKey(i)
         if BRep_Tool.Degenerated_s(TopoDS.Edge(edge)):
             continue
-        uses = _distinct(around.FindFromIndex(i))
-        if len(uses) >= 3:
-            bad += 1
-        elif len(uses) == 2:
-            a, b = (_uses(face, edge) for face in uses)
-            if len(a) == 1 and len(b) == 1 and a[0] == b[0]:
-                bad += 1
+        bad += _is_bad(edge, _distinct(around.FindFromIndex(i)))
     return bad
+
+
+def _is_bad(edge: Any, uses: list[Any]) -> bool:
+    """Whether an edge has three or more faces (uses), or two using it the same way round."""
+    if len(uses) != 2:
+        return len(uses) >= 3
+    a, b = (_uses(face, edge) for face in uses)
+    return len(a) == 1 and len(b) == 1 and a[0] == b[0]
 
 
 def _uses(face: Any, edge: Any) -> list[Any]:
@@ -1647,13 +1709,32 @@ def _self_intersections(shape: Any, shape_faces: list[Any]) -> int:
         for j in meets:
             if own[i] & own[j]:
                 continue
-            gap = BRepExtrema_DistShapeShape(shape_faces[i], shape_faces[int(j)])
+            gap = _gap(shape_faces[i], shape_faces[int(j)])
             reach = BRep_Tool.Tolerance_s(shape_faces[i]) + BRep_Tool.Tolerance_s(
                 shape_faces[int(j)]
             )
-            if not gap.IsDone() or gap.Value() <= reach:
+            if gap is None or gap <= reach:
                 found += 1
     return int(found)
+
+
+def _gap(a: Any, b: Any) -> float | None:
+    """How far apart two faces are; None where OpenCascade can't say.
+
+    Two faces about one axis or one middle (a hollow rounded box's rounded
+    edge and corner, 0.6 mm apart all over) have no one nearest pair of
+    points: asked of one of them first OpenCascade fails, and answers asked
+    of the other first (a fuzz's plain hollow box: V2-stage4b-0c.md 3.5,
+    revision 28, step 4's seventy-eighth part).
+    """
+    for one, other in ((a, b), (b, a)):
+        try:
+            found = BRepExtrema_DistShapeShape(one, other)
+        except StdFail_NotDone:
+            continue
+        if found.IsDone():
+            return float(found.Value())
+    return None
 
 
 def _point_edges(shape: Any) -> list[tuple[Array, float]]:

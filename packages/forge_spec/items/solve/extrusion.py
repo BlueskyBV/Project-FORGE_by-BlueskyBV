@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from forge_spec.draft import (
@@ -29,6 +30,10 @@ class Extrusion(SolveKind):
     profiled = True
     axial = True
     flat_outline = True
+    #: Its length (none: its start and its second direction moved nothing the solver has, its +end's own place among them:
+    #: a fuzz's cone on the end of one sunk 3 mm into its face stood 3 mm off it: V2-stage4b-0c.md 3.5, revision 28, step
+    #: 4's seventy-eighth part).
+    rises_by = ("length",)
 
     @property
     def on_round_side(self) -> bool:
@@ -44,17 +49,20 @@ class Extrusion(SolveKind):
     def far_face(self, up: str) -> str:
         return "+end"
 
-    def under_far(self, item: Item, extra: float) -> float:
-        """Its length, ``extra`` more of what it stands on: every line down through its +end runs right down through
-        it to its foot (revision 28, step 4's forty-third part: it rises by its length, not a height, and its own was
-        missing there, a hole into it on a cone asked about as in no material)."""
-        return _size(item, "length") + extra
-
     def stand(self, item: Item, base: Vec, up: str, axes: tuple[str, str], key: tuple[str, int], layout: Layout,
               host: str | None, joined: str) -> tuple[Vec, Vec, str, dict[str, str]]:  # fmt: skip
         lo, hi = profiled(
             item, base, up, axes, key, layout, self._ends(item, up, key, layout)
         )
+        if tuple(axes) == FACE_AXES[up][::-1]:
+            # On a floor named the other way round (a pocket's, round a side along x): its ends, drawn along that floor's
+            # axes, seen along their own.
+            from forge_spec.placement import _seen_swapped
+
+            for name in ("+end", "-end"):
+                face = layout.faces[key].get(name)
+                if isinstance(face, FlatFace):
+                    layout.faces[key][name] = _seen_swapped(replace(face, axes=axes))
         return lo, hi, "+end", {}
 
     def _ends(self, item: Item, up: str, key: tuple[str, int], layout: Layout) -> Ends:

@@ -14,6 +14,7 @@ from forge_checks.items.oracle._shapes import (
     _circle,
     _mm,
     _unit2,
+    ball_rim,
     leaning_node,
     round_rim,
 )
@@ -60,10 +61,6 @@ class Hole(OracleKind):
 
     def cut_chains(self, item: Item, copy: Copy, which: str, placed: Placed, size: float
                    ) -> tuple[list[rounds.Chain], bool, list[Node], Node | None]:  # fmt: skip
-        found = round_rim(item, copy, which, placed, size)
-        if found is not None:
-            return found
-        assert copy.span is not None
         n_f = np.asarray(copy.direction, dtype=float)
         radius = placed.diameters[item.id] / 2
         wall: rounds.Boundary = rounds.Line2((-1.0, 0.0))
@@ -77,6 +74,13 @@ class Hole(OracleKind):
             )
             wall = rounds.Line2(_unit2(-deep, wide - placed.diameters[item.id] / 2))
             radius = wide
+        round_ball = ball_rim(copy, placed.face(copy.host) if copy.host is not None else None, radius, wall)
+        if round_ball is not None:
+            return [round_ball], False, [], None
+        found = round_rim(item, copy, which, placed, size)
+        if found is not None:
+            return found
+        assert copy.span is not None
         frame = Frame.along(copy.point, n_f)
         return (
             [_circle(frame, radius, 0.0, rounds.Line2((0.0, 1.0)), wall)],

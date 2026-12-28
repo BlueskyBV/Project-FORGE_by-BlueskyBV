@@ -64,7 +64,7 @@ from __future__ import annotations
 import functools
 import itertools
 import math
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -1924,17 +1924,12 @@ def _coverage(part: Oracle, resolution: Resolution, finest: float) -> OracleCove
         # are the same as all at once; and the cells split are kept as they are,
         # their quarters made a share at a time in the next round.
         split_parts: list[_Cells] = []
-        for which, u, v, size_u, size_v in cells:
-            for first in range(0, len(u), CELLS_AT_ONCE):
-                share = slice(first, first + CELLS_AT_ONCE)
-                kept, split = _settle_cells(
-                    part, surfaces, owner_of, resolution, finest,
-                    which[share], u[share], v[share], size_u[share], size_v[share],
-                )  # fmt: skip
-                kept_points.append(kept[0])
-                kept_normals.append(kept[1])
-                kept_surface.append(kept[2])
-                split_parts.append(split)
+        for which, u, v, size_u, size_v in _in_shares(cells):
+            kept, split = _settle_cells(part, surfaces, owner_of, resolution, finest, which, u, v, size_u, size_v)
+            kept_points.append(kept[0])
+            kept_normals.append(kept[1])
+            kept_surface.append(kept[2])
+            split_parts.append(split)
         split_cells = _joined(split_parts)
         del split_parts
         if not len(split_cells[0]):
@@ -1972,6 +1967,26 @@ def _joined(parts: Sequence[_Cells]) -> _Cells:
         np.concatenate([p[3] for p in parts]),
         np.concatenate([p[4] for p in parts]),
     )
+
+
+def _in_shares(parts: Iterator[_Cells]) -> Iterator[_Cells]:
+    """Lists of cells, one after another in their order, as many together as are settled at once
+    (:data:`CELLS_AT_ONCE`): a rounded box's hollow has a hundred small surfaces, and each one's cells settled on their
+    own took most of the judge's time, a few cells a time."""
+    held: list[_Cells] = []
+    count = 0
+    for part in parts:
+        first = 0
+        while first < len(part[0]):
+            share = slice(first, first + CELLS_AT_ONCE - count)
+            held.append((part[0][share], part[1][share], part[2][share], part[3][share], part[4][share]))
+            count += len(held[-1][0])
+            first = share.stop
+            if count == CELLS_AT_ONCE:
+                yield _joined(held)
+                held, count = [], 0
+    if held:
+        yield _joined(held)
 
 
 def _quarters(cells: _Cells) -> Iterator[_Cells]:
@@ -2081,6 +2096,13 @@ def _settle_cells(
     on, outward = _sides(part, points[ending], normals[ending])
     keep = ending[on]
     split = ~decided & ~small
+    # None of a cell's quarters is kept with all the part's surface farther from its middle than the cell reaches: a
+    # rounded box's hollow has 336 surfaces, most of each buried in the others, and seven in eight of the cells split to
+    # the finest beside one of those were for nothing (V2-stage4.md, 13.12).
+    rows = np.flatnonzero(split)
+    if len(rows):
+        far = reach[rows] + OFF + ON
+        split[rows] = np.abs(_fold(part, points[rows], OUTER, far, float(far.max()))) <= far
     return (points[keep], outward[on], which[keep]), (
         which[split],
         u[split],
@@ -2824,7 +2846,11 @@ def _topology(part: Oracle, resolution: float | None) -> ExpectedTopology:
     (or of letters or a region, whose shape isn't known) anywhere; otherwise
     it is made again on a grid twice as fine, up to :data:`_FINER` times,
     and then left unchecked with the reason. It is made on two grids, the
-    second moved half a step along each axis, and the two must agree.
+    second moved half a step along each axis, and the two must agree. Where a
+    void's air runs straight into what isn't known (a closed hollow's corner, inside
+    one of its body's where three roundings meet), no finer grid parts the two:
+    it is left unchecked at once (a plain hollow box, every edge rounded, took
+    ten minutes to be left so).
     """
     size = resolution if resolution is not None else _grid_step(part)
     lo, hi = np.array(part.lo), np.array(part.hi)
@@ -2840,11 +2866,12 @@ def _topology(part: Oracle, resolution: float | None) -> ExpectedTopology:
                 )
             break
         found = []
-        seeds = _seeds(part, size)
+        seeds = _Once(functools.partial(_seeds, part, size))
         for shift in (0.371, 0.871):
-            voids, why = _voids_on_grid(
-                part, size, lo - 2 * size + shift * size, counts, seeds
-            )
+            try:
+                voids, why = _voids_on_grid(part, size, lo - 2 * size + shift * size, counts, seeds)
+            except _NoFinerError as said:
+                return ExpectedTopology(1, None, None, (str(said), "through-holes are not counted yet"))
             if why:
                 reason = why
                 break
@@ -2995,12 +3022,27 @@ def _clear(part: Oracle, starts: Array, ends: Array) -> NDArray[np.bool_]:
     return found
 
 
+class _NoFinerError(Exception):
+    """The voids can't be counted, and no finer grid could."""
+
+
+class _Once[T]:
+    """What is worked out only when it is asked for, and once."""
+
+    def __init__(self, make: Callable[[], T]) -> None:
+        self._make = make
+
+    @functools.cached_property
+    def found(self) -> T:
+        return self._make()
+
+
 def _voids_on_grid(
     part: Oracle,
     size: float,
     start: Array,
     counts: NDArray[np.int64],
-    seeds: _Seeds | None = None,
+    seeds: _Once[_Seeds] | None = None,
 ) -> tuple[int, str]:
     """The sealed voids on one grid, or why they can't be counted on it."""
     nx, ny, nz = (int(c) for c in counts)
@@ -3077,16 +3119,23 @@ def _voids_on_grid(
         a = run[cell[:, 0], cell[:, 1], cell[:, 2]]
         same = which[1:] == which[:-1]
         _join(parent, a[1:][same], a[:-1][same])
-    if seeds is not None and len(seeds.points):
-        parent, why = _join_seeds(part, seeds, start, size, air, run, parent)
-        if why:
-            return 0, why
-    root = _roots(parent, np.arange(runs, dtype=np.int64))
     border = np.zeros(air.shape, dtype=bool)
     border[0] = border[-1] = border[:, 0] = border[:, -1] = True
     border[:, :, 0] = border[:, :, -1] = True
-    outside = np.unique(root[run[border & air]])
-    sealed = np.setdiff1d(np.unique(root), outside)
+
+    def sealed_by() -> tuple[NDArray[np.int64], NDArray[np.int64]]:
+        """Each run's piece of air, and the pieces the border doesn't reach."""
+        root = _roots(parent, np.arange(runs, dtype=np.int64))
+        return root, np.setdiff1d(np.unique(root), np.unique(root[run[border & air]]))
+
+    root, sealed = sealed_by()
+    if len(sealed):
+        _known_round(part, np.isin(root, sealed)[np.maximum(run, 0)] & air, unknown, start, size)
+    if seeds is not None and len(seeds.found.points):
+        parent, why = _join_seeds(part, seeds.found, start, size, air, run, parent)
+        if why:
+            return 0, why
+        root, sealed = sealed_by()
     if not len(sealed):
         return 0, ""
     # Each void must be well clear of all other air, and of what isn't known.
@@ -3098,6 +3147,36 @@ def _voids_on_grid(
                 f"or of letters or a region"
             )
     return len(sealed), ""
+
+
+#: How many of the places a void's air is beside what isn't known are looked at.
+_LOOKED_AT = 256
+
+
+def _known_round(part: Oracle, void: NDArray[np.bool_], unknown: NDArray[np.bool_], start: Array, size: float) -> None:
+    """Raise :class:`_NoFinerError` if a void's air (``void``, grid points) runs straight into what isn't known: from
+    one of its grid points to the next, no material between them."""
+    for axis in range(3):
+        lead: list[slice] = [slice(None)] * 3
+        trail: list[slice] = [slice(None)] * 3
+        lead[axis], trail[axis] = slice(1, None), slice(None, -1)
+        for one, other, way in ((trail, lead, 1.0), (lead, trail, -1.0)):
+            at = np.argwhere(void[tuple(one)] & unknown[tuple(other)])
+            at = at[:: max(1, len(at) // _LOOKED_AT)]
+            if not len(at):
+                continue
+            if way < 0:
+                at[:, axis] += 1
+            direction = np.zeros((len(at), 3))
+            direction[:, axis] = way
+            found = part.along(start + at * size, direction, np.full(len(at), size))
+            line = np.repeat(np.arange(len(at)), np.diff(found.start) + 1)
+            solid = np.zeros(len(at), dtype=bool)
+            solid[line[found.pieces == Side.IN]] = True
+            if not solid.all():
+                raise _NoFinerError(
+                    "a void's air runs into a corner whose shape isn't given (where roundings meet), or letters or a region"
+                )
 
 
 def _reach(

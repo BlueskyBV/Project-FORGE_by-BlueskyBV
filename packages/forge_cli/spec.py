@@ -438,7 +438,7 @@ def _held_together(numbered: NumberedBrief, report: SpecReport, strict: bool, sa
     which the spec's other checks, each item read on its face, don't find. Where it builds, or comes apart only as
     OpenCascade misreads it, the report is as it was; so where it can't be built to see (said): the build says why."""
     from forge_checks.judge import Judge
-    from forge_occ.apart import comes_apart
+    from forge_occ.apart import comes_apart, meets_nothing
     from forge_occ.planned import build_plan
     from forge_plan import plan
 
@@ -449,7 +449,7 @@ def _held_together(numbered: NumberedBrief, report: SpecReport, strict: bool, sa
         built = build_plan(planned)
         if built.gap is None:
             return report
-        apart = comes_apart(planned, built, Judge.of(confirmed.spec))
+        apart = meets_nothing(planned, built) or comes_apart(planned, built, Judge.of(confirmed.spec))
     except Exception as error:  # not this check's to say: the build finds it, and says it
         say(f"It couldn't be built to see ({type(error).__name__}: {error}); forge build will say why.")
         return report

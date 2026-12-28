@@ -18,6 +18,7 @@ from forge_checks.items.oracle._shapes import (
     _mm,
     _together,
     _vec,
+    ball_rim,
     convex_pieces_of,
     copy_axes,
     flat_cut_chains,
@@ -74,6 +75,11 @@ class Pocket(OracleKind):
 
     def cut_chains(self, item: Item, copy: Copy, which: str, placed: Placed, size: float
                    ) -> tuple[list[rounds.Chain], bool, list[Node], Node | None]:  # fmt: skip
+        if which == "top" and _choice(item, "shape") == "circle":  # its rim on a ball, a circle, as a hole's is
+            face = placed.face(copy.host) if copy.host is not None else None
+            chain = ball_rim(copy, face, _mm(item.get("diameter")) / 2, rounds.Line2((-1.0, 0.0)))
+            if chain is not None:
+                return [chain], False, [], None
         return flat_cut_chains(self, item, copy, which, placed, size)
 
 

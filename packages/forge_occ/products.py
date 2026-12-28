@@ -92,6 +92,9 @@ class Context:
     #: The step's V1 inputs' ids, to find their V1 products.
     input_ids: tuple[str, ...] = ()
     references: Mapping[str, Any] = field(default_factory=dict)
+    #: How a boolean's solids are remade first (:data:`~forge_occ.make.REMADE`): its result, made of them as they are,
+    #: didn't pass its after-checks; None, as they are.
+    remade: int | None = None
 
     # -- parameters ---------------------------------------------------------------------
     def length(self, name: str, default: float | None = None) -> float:

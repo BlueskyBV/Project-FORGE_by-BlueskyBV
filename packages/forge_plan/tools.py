@@ -199,7 +199,10 @@ def unrounded(chain: Chain, item: Item, copies: list[Instance], which: str, roun
     from forge_spec.items.solve import SOLVE
 
     for copy in copies:
-        mine = {frozenset(p) for p in SOLVE[item.kind].edges(which, _up((copy.local or copy).normal))}
+        # A cut's round a side at an angle has no upright copy: its edges go by names no way out is in.
+        n = (copy.local or copy).normal
+        up = _up(n) if max(abs(c) for c in n) > 1.0 - 1e-9 else "+z"
+        mine = {frozenset(p) for p in SOLVE[item.kind].edges(which, up)}
         done = chain.rounded.get((item.id, copy.index), [])
         if any(mine & made.pairs for made in done if made.rounding != rounding):
             return False

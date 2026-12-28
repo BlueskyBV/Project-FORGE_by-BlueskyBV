@@ -519,6 +519,9 @@ class Across:
     #: across the tab's section (:func:`_tab_out`) to where it leaves it, by the tab's sides or its foot.
     half: float | None = None
     behind: float = 0.0
+    #: The face's second axis is the one round the side (its first along it: a far face's of what stands round a side
+    #: along x): lines and runs read along that, the hollow's along the first.
+    second: bool = False
 
     def _tab_line(self, s: float) -> tuple[float, float, float, float]:
         """In the tab's section (across its thickness, ``y`` the way its half faces), where the line ``s`` along the
@@ -590,17 +593,29 @@ class Across:
         return self.inward and near < self.inner - TOL and far > self.inner + TOL
 
 
+def _to_the_side(material: Material, mouth: Outline) -> tuple[Across, Outline] | None:
+    """The plane touching a side that the material under a mouth comes down to: under a pocket's floor what it was cut
+    into, under a standing item's far face, the mouth all over its host, its host's; and the mouth as read there. None
+    where it comes down to none."""
+    while isinstance(material, (Less, Over)):
+        if isinstance(material, Over) and not all(mouth.within(o) for o in material.over):
+            return None
+        mouth = _host_outline(material, mouth)
+        material = material.base if isinstance(material, Less) else material.host
+    return (material, mouth) if isinstance(material, Across) else None
+
+
 def _over_bore_and_past(material: Material, mouth: Outline) -> bool:
     """Whether the material under a mouth comes down to the plane a cut round a side is measured from (an
     :class:`Across`: a pocket's floor round a tube's or a hollowed body's side) where some of it is over the bore and
     some past it, round the side or along it (revision 28, step 4's twenty-eighth part): there right through comes out
     into the bore and goes on through the far wall at once."""
-    while isinstance(material, Less):
-        mouth, material = _host_outline(material, mouth), material.base
-    if not isinstance(material, Across):
+    met = _to_the_side(material, mouth)
+    if met is None:
         return False
-    bored, astride = material.bored(*_first_run(mouth, True))
-    return astride or bored.crosses(*_first_run(mouth))
+    side, mouth = met
+    bored, astride = side.bored(*_first_run(mouth, not side.second))
+    return astride or bored.crosses(*_first_run(mouth, side.second))
 
 
 def _tab_out(radius: float, behind: float, x0: float, y0: float, dx: float, dy: float) -> float:
@@ -630,9 +645,8 @@ def _down_the_tab(material: Material, mouth: Outline) -> bool:
     """Whether the material under a mouth comes down to the plane a cut into a round-ended tab's end is measured from
     (a pocket's floor there: revision 28, step 4's forty-ninth part) where a line of it would leave the tab by its foot:
     right through would go on into what the tab stands on."""
-    while isinstance(material, Less):
-        mouth, material = _host_outline(material, mouth), material.base
-    return isinstance(material, Across) and material.down_the_tab(*_first_run(mouth))
+    met = _to_the_side(material, mouth)
+    return met is not None and met[0].down_the_tab(*_first_run(met[1], met[0].second))
 
 
 def _run_off(low: float, high: float) -> tuple[float, float]:
@@ -714,7 +728,7 @@ def material_at(material: Material, p: Point) -> float:
     if isinstance(material, Slant):
         return material.at(p)
     if isinstance(material, Across):
-        return material.at(p[0])
+        return material.at(p[1 if material.second else 0])
     if isinstance(material, Less):
         return material_at(material.base, _on_host(material, p)) - material.depth
     if all(o.contains(p) for o in material.over):
@@ -740,7 +754,8 @@ def most(material: Material, mouth: Sequence[Outline]) -> float:
     if isinstance(material, Slant):  # least far along its lean, over the first outline: the region is within it
         return max(material.depth + material.tan * material.reach(mouth[0], -1.0), 0.0)
     if isinstance(material, Across):  # over the run along its first axis every outline covers
-        runs, levels = [_first_run(m) for m in mouth], [_first_run(m, True) for m in mouth]
+        runs = [_first_run(m, material.second) for m in mouth]
+        levels = [_first_run(m, not material.second) for m in mouth]
         bored, _ = material.bored(max(lo for lo, _ in levels), min(hi for _, hi in levels))
         return bored.most(max(lo for lo, _ in runs), min(hi for _, hi in runs))
     if isinstance(material, Less):
@@ -766,7 +781,8 @@ def least(material: Material, mouth: Outline) -> float:
     if isinstance(material, Slant):
         return max(material.depth - material.tan * material.reach(mouth, 1.0), 0.0)
     if isinstance(material, Across):
-        return material.bored(*_first_run(mouth, True))[0].least(*_first_run(mouth))
+        bored = material.bored(*_first_run(mouth, not material.second))[0]
+        return bored.least(*_first_run(mouth, material.second))
     if isinstance(material, Less):
         return least(material.base, _host_outline(material, mouth)) - material.depth
     if all(mouth.within(o) for o in material.over):
@@ -1432,6 +1448,8 @@ class _Layout:
         #: And the motion that takes it onto the part: a cut through everything or up to a face is worked out where it
         #: is (item 2b's third step).
         self.motion: Motion | None = None
+        #: How far round from a round-ended tab's end's middle (degrees) what is being stood there is.
+        self.round_at = 0.0
 
     def close(self, key: tuple[str, int], face: str, why: str) -> None:
         self.faces.setdefault(key, {}).pop(face, None)
@@ -3316,6 +3334,7 @@ def _round_copies(item: Item, side: RoundSide, host: tuple[str, int, str], layou
                 if side.outward
                 else (-radial[0] + 0.0, -radial[1] + 0.0, -radial[2] + 0.0)
             )
+        layout.round_at = angle - side.middle if side.half is not None else 0.0
         up, axes, reach_along = entry.round_frame(item, direction, axis, layout)
         if side.half is not None:  # on a round-ended tab's end, all of it on its half
             across = (_footprint(item, layout.diameters, axes).half[0] if axes is not None
@@ -4131,6 +4150,34 @@ def _host_material(face: Face | None) -> tuple[tuple[Outline, ...], Material] | 
     return (face.outline,), face.material
 
 
+def _side_under(side: RoundSide, host: tuple[str, int, str] | None, point: Vec, up: str,
+                layout: _Layout) -> tuple[tuple[Outline, ...], Material]:  # fmt: skip
+    """What is under the far face of an item standing round a side besides its own, the judge's way: the side's, each
+    line square to the plane touching it through the item's point read across its section (:class:`Across`), where it is
+    over the side at all; in that face's coordinates, along the two axes facing ``up`` names. So a hole right through
+    a boss on a pipe goes on until all of its mouth is out in the bore, past where its axis is (frame.md, "The material
+    under a face"; V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth part)."""
+    axes = FLAT_AXES[up[1]]
+    second = axes[0] == side.axis
+    at = (point[_INDEX[axes[0]]], point[_INDEX[axes[1]]])
+    line = at[1 if second else 0]
+    if side.half is not None:  # so far round from its middle, turned the way the angle round it grows
+        n, v, a = unit(up), unit("+" + axes[1 if second else 0]), unit("+" + side.axis)
+        grows = sum((a[(k + 1) % 3] * n[(k + 2) % 3] - a[(k + 2) % 3] * n[(k + 1) % 3]) * v[k] for k in range(3))
+        material = Across(line, side.radius, 0.0, True, half=math.copysign(layout.round_at, grows * layout.round_at),
+                          behind=side.behind)  # fmt: skip
+    elif side.outward:
+        hollow = (layout.faces.get((host[0], host[1]), {}).get("inner side")
+                  if host is not None and host[0] in layout.shells else None)  # fmt: skip
+        k = _INDEX[side.axis]
+        span = (hollow.start[k], hollow.start[k] + hollow.length) if isinstance(hollow, RoundSide) else None
+        material = Across(line, side.radius, side.other, True, span)
+    else:
+        material = Across(line, side.other, side.radius, False)
+    halves = (side.length, side.radius) if second else (side.radius, side.length)
+    return (Outline.rect(*halves, at),), replace(material, second=second)
+
+
 def _far(own: Solid | Taper | Turned, host: tuple[tuple[Outline, ...], Material] | None,
          within: tuple[Outline, ...] = ()) -> Material:  # fmt: skip
     """The material under a standing item's far face (frame.md)."""
@@ -4240,7 +4287,7 @@ def _body(item: Item, layout: _Layout, index: int, host: tuple[str, int, str] | 
     key = (item.id, index)
     on_side = isinstance(face, RoundSide)
     on_ball = isinstance(face, (RoundBall, RoundCone))
-    under = _host_material(face)
+    under = _side_under(face, host, point, up, layout) if isinstance(face, RoundSide) else _host_material(face)
     faces: dict[str, Face] = {}
     u = unit(up)
     lo, hi = entry.body(item, layout, key, host, point, up, axes, under, faces)

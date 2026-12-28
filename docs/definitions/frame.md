@@ -64,7 +64,10 @@ through a block.
   `orientation`, if it has one, about that point (the turns as above, of it
   alone); moved to its point; and fused with what is made before it.
 - **It must meet what is made before it**, or the part would come apart:
-  the solver can't make one whose box meets nothing made before it.
+  the solver can't make one whose box meets nothing made before it, and one
+  whose box does and that itself doesn't, or only touches it, is found when
+  it is built (a CAN'T that says how far clear it is; V2-stage4b-0c.md 3.5,
+  revision 28, step 4's seventy-eighth part).
 - **A cut made before it doesn't go into it.** One that goes through it is
   made after it; one made before it, where the body would fill it, is asked
   about. Made before the cut or after it, a body over a cut's mouth, or over
@@ -291,6 +294,16 @@ direction.
   plate): the item's own height, and, at a point over the host's face, the
   material under the host's face there too. Where the item overhangs its
   host, a point over the overhang has only the item's own height under it.
+  Standing round a side (a boss on a pipe), the host's is the side's, each
+  line square to the plane touching the side along the line through the
+  item's point, read from that plane: over a tube's bore or a hollow, to
+  the bore, which falls away from the plane either side of that line, so a
+  hole right through goes on until all its mouth is out in the bore; a
+  solid rod's, to where the line leaves its far side (V2-stage4b-0c.md 3.5,
+  revision 28, step 4's seventy-eighth part: it was taken as deep as on
+  that line alone, and a hole through a boss on a pipe left a skin of the
+  pipe's wall at the mouth's edges). Where some of the mouth is over the
+  bore and some past it, right through waits, for now.
 
 What stands on a body's far face is not under the body's faces: it is made
 on top of the body. A blind cut up through a knob's neck into the knob

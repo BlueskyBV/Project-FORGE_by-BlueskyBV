@@ -804,7 +804,8 @@ def ends(items: Sequence[dict[str, Any]], *, files: bool = False, judged: bool =
     from forge_checks.view import ViewProxy
     from forge_cli.again import judged_again
     from forge_cli.spec import with_asked, with_unresolved
-    from forge_occ.apart import comes_apart
+    from forge_occ.apart import comes_apart, meets_nothing
+    from forge_occ.pinched import meets_itself
     from forge_occ.planned import build_plan
     from forge_occ.resolve import resolve_draft
     from forge_occ.room import no_room
@@ -850,7 +851,7 @@ def ends(items: Sequence[dict[str, Any]], *, files: bool = False, judged: bool =
     timed("build")
     out["made_by"] = dict(built.made_by)
     if built.gap is not None or built.result is None:
-        apart = comes_apart(planned, built, judge)
+        apart = meets_nothing(planned, built) or comes_apart(planned, built, judge)
         timed("apart")
         if apart is not None:
             out["outcome"], out["said"], out["why"] = "said", ["apart"], [apart.message()]
@@ -867,11 +868,19 @@ def ends(items: Sequence[dict[str, Any]], *, files: bool = False, judged: bool =
         return out
     judgement = judge.view(ViewProxy(BrepView(built.result.shape)), "B-rep", PROBE_SEED)
     timed("judge B-rep")
+    pinched = None if judgement.passed else meets_itself(planned, built, judge)
+    if pinched is not None:
+        out["outcome"], out["said"], out["why"] = "said", ["pinched"], [pinched.message()]
+        return out
     # OpenCascade misread a step, or STEP doesn't hold it (asked of those whose files are): built other ways, as forge
     # build does.
     built, judgement, tried = judged_again(planned, built, judge, judgement, PROBE_SEED, carried=files)
     if tried:
         out["again"], out["made_by"] = tried, dict(built.made_by)
+        pinched = None if judgement.passed else meets_itself(planned, built, judge, tried=True)
+        if pinched is not None:
+            out["outcome"], out["said"], out["why"] = "said", ["pinched"], [pinched.message()]
+            return out
     timed("again")
     cramped = None if judgement.passed else no_room(planned, built, judge)
     if cramped is not None:

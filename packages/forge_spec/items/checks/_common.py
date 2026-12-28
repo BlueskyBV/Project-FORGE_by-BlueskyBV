@@ -16,6 +16,7 @@ from forge_numeric import scalar as fs
 
 from forge_spec.draft import (
     Counterbore,
+    Countersink,
     EdgeSet,
     Faces,
     Item,
@@ -35,6 +36,7 @@ from forge_spec.geometry import (
     _on_face,
     bbox,
     disc,
+    rect,
     shapes_overlap,
 )
 from forge_spec.outline import (
@@ -111,8 +113,43 @@ def rim_rounded(
     return any(set(open_faces) & set(pair) for pair in edges_of(target.kind, which, up))
 
 
+def _foot_on_face(standing: Item, copy: Instance, face: FlatFace, bevel: bool, layout: Layout) -> float | None:
+    """How far a joint's rounding (its bevel) can run out over a flat face that is no rectangle, round the foot of what
+    stands there: its band, the foot grown by its size all round, its corners round (a bevel's square), lies on the
+    face; None where the foot isn't all on it (it hangs over) or isn't its outline's own (an extrusion's). A box in the
+    middle of a rod's end is no further from the rim than its corners are, which its sides don't tell (a fuzz's tab on
+    one, its joint bevelled 2.29 mm, its corner's bevel run off the rim: OpenCascade made none: V2-stage4b-0c.md 3.5,
+    revision 28, step 4's seventy-eighth part)."""
+    from forge_spec.placement import _covered, _footing
+
+    moved = face.local is not None
+    face = face.upright()
+    foot = _covered(standing, layout, face)
+    if not foot or _footing(standing) is not None or face.shape == "rect":
+        return None
+    here = face.frame.on(_unmoved(copy, moved).origin)
+    if not face.holds(foot, here):
+        return None
+    corners = [(p.centre[0] + s1 * p.half[0], p.centre[1] + s2 * p.half[1])
+               for p in foot if not p.disc for s1 in (1.0, -1.0) for s2 in (1.0, -1.0)]  # fmt: skip
+    corners = [q for q in corners if sum(_in_piece(o, q, (0.0, 0.0)) for o in foot) == 1]
+
+    def band(size: float) -> list[Part]:
+        grown = [disc(p.half[0] + size, *p.centre) for p in foot if p.disc]
+        for p in foot:
+            if not p.disc:
+                grown += [rect(p.half[0] + size, p.half[1], *p.centre), rect(p.half[0], p.half[1] + size, *p.centre)]
+        return grown + [rect(size, size, *q) if bevel else disc(size, *q) for q in corners]
+
+    low, high = 0.0, 2 * max(face.half)
+    for _ in range(50):
+        middle = (low + high) / 2
+        low, high = (middle, high) if face.holds(band(middle), here) else (low, middle)
+    return low
+
+
 def joint_room(spec: PartSpec, target: Item, meets: str | None, layout: Layout, at: str,
-                c: Collect) -> tuple[float, list[object]] | None:  # fmt: skip
+                c: Collect, *, bevel: bool) -> tuple[float, list[object]] | None:  # fmt: skip
     """How big a rounding can fill the inside corner where two items meet, and what binds it.
 
     One must stand on the other. Where the standing item sits inside the
@@ -124,6 +161,7 @@ def joint_room(spec: PartSpec, target: Item, meets: str | None, layout: Layout, 
     these bounds it.
     """
     from forge_spec.items.checks import SPEC_CHECKS
+    from forge_spec.items.solve import SOLVE
 
     other = spec.item(meets) if meets is not None else None
     if other is None:
@@ -167,6 +205,15 @@ def joint_room(spec: PartSpec, target: Item, meets: str | None, layout: Layout, 
                 ("-", copy.lo[i] - edges[0]),
                 ("+", edges[1] - copy.hi[i]),
             ):
+                if abs(gap) <= EPS and SOLVE[standing.kind].round:
+                    # Its round foot touches the face's edge at a point: nothing of the face past it there for the
+                    # joint's rounding to run out over (a fuzz's cone at a block's edge, its joint bevelled 0.1 mm:
+                    # V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth part).
+                    c.problem("cant", at + pointer("edges"),
+                              f"the round foot of {standing.id} copy {copy.index + 1} touches the edge of {host.id}'s "
+                              f"{copy.host[2]} face, with none of the face past it there for a rounding of the joint to "
+                              "run out over: stand it further in, or leave the joint", *reach)  # fmt: skip
+                    return None
                 if gap > EPS:
                     best = smaller(best, (gap, reach))
                     best = smaller(best, (height[0], rising))
@@ -177,6 +224,10 @@ def joint_room(spec: PartSpec, target: Item, meets: str | None, layout: Layout, 
                     )
                     if below is not None:
                         best = smaller(best, below)
+        beyond = _foot_on_face(standing, copy, face, bevel, layout)
+        if beyond is not None and (beyond > EPS or best is not None):
+            best = smaller(best, (beyond, [*layout.values_of(face.sources), *footing_values(standing, face.axes, 0),
+                                           *footing_values(standing, face.axes, 1)]))  # fmt: skip
     if best is None and flush is not None:
         values = layout.values_of(flush.sources) + [
             v for k in (0, 1) for v in footing_values(standing, flush.axes, k)
@@ -579,7 +630,7 @@ def check_rounding(
         if joints_joined(item, target, layout, at, c) or joint_hangs_over(spec, target, edges.where_meets, layout,
                                                                              at, c):  # fmt: skip
             return
-        found = joint_room(spec, target, edges.where_meets, layout, at, c)
+        found = joint_room(spec, target, edges.where_meets, layout, at, c, bevel=size_name == "size")
         if found is None or joint_buried(spec, item, target, edges.where_meets, layout, at, c):
             return
         joint = found
@@ -620,9 +671,9 @@ def check_rounding(
         if edges.which == "joint"
         else SPEC_CHECKS[target.kind].rounding_limit(target, edges.which, layout)
     )
-    if limit is not None and size_name == "radius" and edges.which == "top" and _cut(target):
-        rounded = ball_rim_rounding(target, layout)
-        limit = limit if rounded is None else min(limit, rounded)
+    if size_name == "radius" and edges.which == "top" and _cut(target):
+        rounded = curved_rim_rounding(target, layout)
+        limit = limit if rounded is None else rounded if limit is None else min(limit, rounded)
     if limit is not None:
         bevelled = SPEC_CHECKS[target.kind].bevel_limit(target, edges.which, size_name == "size", layout)
         limit = limit if bevelled is None else min(limit, bevelled)
@@ -1365,8 +1416,11 @@ def coming_out(spec: PartSpec, face: FlatFace, host: tuple[str, int, str], layou
     """Where cuts made into other faces come out on this one (a hole right through a block from its far face), as
     what is cut into it is there (V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-third part): each cut square to
     its face and unmoved whose way in crosses this face's plane, square to it, within its length, meeting the face
-    there, with its outline where it crosses (:meth:`~forge_spec.items.solve.protocol.SolveKind.far_outline`)."""
+    there, with its outline where it crosses (:meth:`~forge_spec.items.solve.protocol.SolveKind.far_outline`), turned
+    in its own face, turned (a fuzz's slot turned 176 degrees, right through a cone, its far end bevelled over it: its
+    seventy-eighth part)."""
     from forge_spec.items.solve import SOLVE
+    from forge_spec.placement import _in_its_axes, turned_outline
 
     if face.local is not None or face.turn != 0.0:
         return []
@@ -1374,8 +1428,7 @@ def coming_out(spec: PartSpec, face: FlatFace, host: tuple[str, int, str], layou
     found: list[tuple[Item, Instance, list[Shape]]] = []
     for other in spec.items:
         entry = SOLVE[other.kind]
-        place = other.get("place")
-        if not entry.cut or entry.lettered or (isinstance(place, Place) and place.turn is not None):
+        if not entry.cut or entry.lettered:
             continue
         for inst in layout.instances.get(other.id) or []:
             if inst.host is None or inst.host == host or inst.local is not None or inst.direction is not None:
@@ -1390,6 +1443,14 @@ def coming_out(spec: PartSpec, face: FlatFace, host: tuple[str, int, str], layou
             if length is None or not EPS < far <= length + EPS:
                 continue
             p1, p2 = frame.on(tuple(inst.origin[k] - far * n[k] for k in range(3)))  # type: ignore[arg-type]
+            into = layout.faces.get(inst.host[:2], {}).get(inst.host[2])
+            if isinstance(into, FlatFace) and into.local is None and into.turn == 0.0:
+                turned = turned_outline(other, layout, _in_its_axes(other, into).axes)
+                if turned is not None:  # turned, or an outline of its own (a hexagon's): in this face's axes
+                    turned = turned if into.axes == face.axes else turned.swapped()
+                    if face.meets(turned, (p1, p2)):
+                        found.append((other, inst, [turned.moved(p1, p2)]))
+                    continue
             parts = [q for q in entry.far_outline(other, layout, face.axes) if q.half[0] > EPS and q.half[1] > EPS]
             if not parts or not face.meets(parts, (p1, p2)):
                 continue
@@ -1406,9 +1467,10 @@ def coming_through(spec: PartSpec, face: SideFace | ConeFace | BallFace, host: t
                    ) -> list[tuple[Item, Instance, list[tuple[float, float, float]]]]:  # fmt: skip
     """Where cuts made into other faces come out through a curved one (a hole up through a cone from its base and out of
     its side; V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth part): each, with the points where the lines
-    of its wall cross that face on their way in, as deep as it goes. A round cut's, or a box's upright on its face."""
+    of its wall cross that face on their way in, as deep as it goes. A round cut's, or a box's square to its face,
+    turned in it too."""
     from forge_spec.items.solve import SOLVE
-    from forge_spec.placement import _axis_vec, _cut_reach
+    from forge_spec.placement import _axis_vec, _cut_reach, turned_outline
 
     found: list[tuple[Item, Instance, list[tuple[float, float, float]]]] = []
     if face.local is not None or (isinstance(face, SideFace) and face.half is not None):
@@ -1417,7 +1479,6 @@ def coming_through(spec: PartSpec, face: SideFace | ConeFace | BallFace, host: t
         entry = SOLVE[other.kind]
         if not entry.cut or entry.lettered or other.id in layout.unplaced:
             continue
-        place = other.get("place")
         for inst in layout.instances.get(other.id) or []:
             if inst.host is None or inst.host == host or inst.frame is not None:
                 continue
@@ -1429,13 +1490,15 @@ def coming_through(spec: PartSpec, face: SideFace | ConeFace | BallFace, host: t
             if depth is None or (depth == math.inf and inst.host[0] != host[0]):
                 continue  # right through what it is cut into, no further
             way = inst.direction if inst.direction is not None else inst.normal
-            upright = inst.direction is None and axes[0] != axes[1] and not (
-                isinstance(place, Place) and place.turn is not None)  # fmt: skip
+            upright = inst.direction is None and axes[0] != axes[1]
+            turned = turned_outline(other, layout, axes) if upright else None
             turns = [fs.sincos(2 * math.pi * j / _ACROSS_ALONG) for j in range(_ACROSS_ALONG)]
             rim: list[tuple[float, float]] = []
             if upright:
                 e1, e2 = _axis_vec(axes[0]), _axis_vec(axes[1])
-                for part in parts:
+                if turned is not None:
+                    rim = [q.at(j / _ACROSS_ALONG) for q in turned.pieces for j in range(_ACROSS_ALONG)]
+                for part in parts if turned is None else ():
                     (c1, c2), (h1, h2) = part.centre, part.half
                     rim += ([(c1 + h1 * co, c2 + h1 * si) for si, co in turns] if part.disc else
                             [(c1 + h1 * a, c2 + h2 * b) for a in _FIFTHS for b in _FIFTHS if max(abs(a), abs(b)) == 1.0])
@@ -2303,25 +2366,46 @@ def rod_rounding_limit(target: Item, which: str) -> float | None:
             "both": min(diameter / 2, length / 2)}.get(which)  # fmt: skip
 
 
-def ball_rim_rounding(target: Item, layout: Layout) -> float | None:
-    """The largest rounding of a blind cut's rim on a ball's surface (its bevel's is :func:`cut_rounding_limit`'s): the
+def curved_rim_rounding(target: Item, layout: Layout) -> float | None:
+    """The largest rounding of a cut's rim on a ball's surface, round a rod's side or on a cone's (its bevel's is
+    :func:`cut_rounding_limit`'s): the
     ball falling away under its mouth, the round's own ball, ``R - r`` from the ball's centre and ``w + r`` off the
     cut's axis (``w`` its outline's farthest reach from its point), touches its wall further down than ``r``, and stays
     above its floor, ``R - depth`` along its axis from the centre: ``r <= (R^2 - w^2 - (R - depth)^2) / (2 (R + w))``
     (a hole 8 mm across and 2 deep on a ball 21.17 across, its rim rounded 0.8 mm, its walls 1.2 mm high: OpenCascade
     made no fillet; 0.64 mm on one 4 across and 1 deep, at most, built: V2-stage4b-0c.md 3.5, revision 28, step 4's
-    seventy-first part). None where it isn't on a ball."""
-    from forge_spec.placement import _reach_there
+    seventy-first part). Past the ball's middle, or right through, it stays above that: ``r <= (R - w) / 2``, where the
+    round's ball no longer fits between the cut's wall and the ball's surface (a hole 1.29 across, 2 deep, in a ball
+    2.667 across, its rim rounded 0.58 mm: its seventy-eighth part). Round a side the same across it, where the mouth's
+    edges face round it, ``w`` its half size round the side; on a cone's, its radius at the cut's point (a hole 6.65
+    across in a cone 13.4 across there, its rim rounded 2 mm where 1.69 fits). None on any other face, or from inside a
+    bore."""
+    from forge_spec.placement import _reach_there, _round_outline_axes
 
-    depth = size_of(target, "depth")
+    bored, sink = target.get("counterbore"), target.get("countersink")
+    depth = mm(bored.depth) if isinstance(bored, Counterbore) else size_of(target, "depth")
     copies = layout.instances.get(target.id) or []
     host = copies[0].host if copies else None
     face = layout.faces.get((host[0], host[1]), {}).get(host[2]) if host is not None else None
-    if depth is None or not isinstance(face, BallFace):
+    if host is not None and host[2].startswith("inner "):
         return None
-    w = _reach_there(target, copies[0], face, layout)
-    big, floor = face.radius, face.radius - depth
-    if w >= big or floor <= 0.0:
+    hole = layout.diameters.get(target.id)
+    wide = [mm(m.diameter) for m in (bored, sink) if isinstance(m, (Counterbore, Countersink))]
+    if isinstance(face, BallFace):
+        w, big = _reach_there(target, copies[0], face, layout), face.radius
+    elif isinstance(face, SideFace) and face.outward:
+        big = face.radius
+        w = (max(hole, *wide) if wide else hole) / 2 if hole is not None else bbox(
+            _outline(target, layout, _round_outline_axes(target, face)))[0]  # fmt: skip
+    elif isinstance(face, ConeFace):
+        here, frame = copies[0].origin, face.upright().frame
+        big = face.radius_at(sum((here[k] - frame.origin[k]) * frame.n[k] for k in range(3)) - face.length / 2)
+        w = (max(hole, *wide) if wide else hole) / 2 if hole is not None else bbox(_outline(
+            target, layout, copies[0].face_axes or (face.reference[0], face.axis)))[0]  # fmt: skip
+    else:
+        return None
+    floor = max(big - depth, 0.0) if depth is not None else 0.0
+    if w >= big:
         return None
     return max((big * big - w * w - floor * floor) / (2 * (big + w)), 0.0)
 

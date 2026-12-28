@@ -149,6 +149,11 @@ Array = NDArray[np.float64]
 #: How far off a plane the part is asked which side it is, to tell a face of the part from one pressed against
 #: another (mm): well past the oracle's band for on, well short of any feature.
 _PARTING = 1e-3
+#: How far along a plane a point of it that is on the part's surface must have more of it beside it, one way or the
+#: other along each of its axes (mm): where a round is tangent to it, all there is of it is a line (a block's end's
+#: vertical edges rounded by half its width, all the way across: a fuzz's, V2-stage4b-0c.md 3.5, revision 28, step 4's
+#: seventy-eighth part).
+_BESIDE = 0.02
 #: How much of a spec's plane on the part's surface (mm^2) is enough to measure it, wherever the oracle bounds the rest
 #: of it by a zone: the coarsest probe's few points (:data:`~forge_checks.measure.FEWEST`, half a millimetre apart).
 _ENOUGH_SEEN = 3 * 0.5 * 0.5
@@ -223,6 +228,25 @@ def _between(low: Ref | str, high: Ref | str) -> tuple[Ref | str, Ref | str, Ref
     far: Ref = RoundEdge(high.round, 1.0) if isinstance(high, RoundEdge) else high
     return low, high, Middle(far, low)
 
+
+def _seen_along(ref: Ref, along: Vec, axis: str) -> Ref:
+    """A centre's reference, found as measured along +``axis`` (:func:`_between`), as measured along ``along``, that axis
+    one way or the other: against it, a rounded edge's far side is on the other side of its own axis (an extrusion's
+    outline's arc, its centre so far in from the face's +axis edge, was found its diameter off: a fuzz's,
+    V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth part)."""
+    if float(fv.dot(_v(along), _v(unit("+" + axis)))) > 0.0:
+        return ref
+
+    def back(r: Ref) -> Ref:
+        if isinstance(r, RoundEdge):
+            return RoundEdge(r.round, -r.sign)
+        if isinstance(r, ConeRim) and r.sign != 0.0:
+            return ConeRim(r.cone, r.at, -r.sign)
+        if isinstance(r, Middle):
+            return Middle(back(r.a), back(r.b))
+        return Mean(tuple(back(each) for each in r.each)) if isinstance(r, Mean) else r
+
+    return back(ref) if isinstance(ref, (Middle, Mean)) else ref
 
 
 def _surfaces_of(target: object) -> list[Plane | Round | Ball | Cone]:
@@ -382,7 +406,11 @@ class _Compiler:
                 continue
             ahead = self.part.classify(on + _PARTING * n) == Side.OUT
             behind = self.part.classify(on - _PARTING * n) == Side.IN
-            good += int(np.count_nonzero(ahead & behind))
+            left = on[ahead & behind]
+            for e in (e1, e2) if len(left) else ():  # some of it, not a line of it
+                left = left[(self.part.classify(left + _BESIDE * e) == Side.ON)
+                            | (self.part.classify(left - _BESIDE * e) == Side.ON)]  # fmt: skip
+            good += len(left)
             if good * cell >= _ENOUGH_SEEN:
                 return True
         # A little of it on the surface, the rest where the oracle bounds the part by a zone (where roundings meet), is
@@ -1591,6 +1619,10 @@ class _Compiler:
                     True,
                 )
             )
+        if COMPILE[owner.kind].threadable and self._plain(owner) < _PLAIN:
+            # (A fuzz's post on the plain end of a rod threaded all but 0.21 mm of its 13: its place failed, no plain
+            # side found: V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth part.)
+            return f"the side of {owner.id} is threaded all along: its edge isn't fitted"
         found = COMPILE[owner.kind].face_refs(self, owner, owner_copy, host[2])
         if found is None:
             return f"a round face of a {owner.kind}: its edge isn't fitted, for now"
@@ -1754,6 +1786,8 @@ class _Compiler:
                     if position.to == "edge" and not whole
                     else -sign * self._shift(item, copy, axis)
                 )
+                if position.to != "edge" or whole:
+                    ref = _seen_along(ref, inward, axis)
                 self.check(item, name, "position", _mm(position.distance), self.tol(position.distance),
                            Position(inward, edge, ref, less), copy.index)  # fmt: skip
                 continue
@@ -2004,7 +2038,7 @@ class _Compiler:
                 item_ref = (
                     self._edge_ref(item, copy, side.axis, sign)
                     if position.to == "edge"
-                    else ref
+                    else _seen_along(ref, _t(-sign * a), side.axis)
                 )
                 if item_ref is None:
                     self.skip(item, name, "the item's edge can't be fitted")
@@ -2018,7 +2052,8 @@ class _Compiler:
             else:
                 offset, tolerance = 0.0, general(side.length / 2)
             self.check(item, name, "position", offset, tolerance,
-                       Position(_t(a), Middle(planes[1.0], planes[-1.0]), ref, self._shift_along(item, copy, side.axis, a)),
+                       Position(_t(a), Middle(planes[1.0], planes[-1.0]), _seen_along(ref, _t(a), side.axis),
+                                self._shift_along(item, copy, side.axis, a)),
                        copy.index)  # fmt: skip
 
     def _row_along_side(self, item: Item, name: str, position: AxisPosition, side: RoundSide,
@@ -2044,6 +2079,8 @@ class _Compiler:
                 if ref is None:
                     self.skip(item, name, "the item can't be fitted there")
                     return
+                if position.to != "edge":
+                    ref = _seen_along(ref, _t(-sign * a), side.axis)
                 less = 0.0 if position.to == "edge" else -sign * self._shift_along(item, copy, side.axis, a)
                 self.check(item, name, "position", _mm(position.distance), self.tol(position.distance),
                            Position(_t(-sign * a), planes[sign], ref, less), copy.index)  # fmt: skip
@@ -2057,7 +2094,7 @@ class _Compiler:
             else:
                 offset, tolerance = 0.0, general(side.length / 2)
             self.check(item, name, "position", offset, tolerance,
-                       Position(_t(a), Middle(planes[1.0], planes[-1.0]), centre,
+                       Position(_t(a), Middle(planes[1.0], planes[-1.0]), _seen_along(centre, _t(a), side.axis),
                                 self._shift_along(item, group[0], side.axis, a)), group[0].index)  # fmt: skip
 
     def _pattern(self, item: Item, pattern: Pattern, face: FlatFace) -> None:
@@ -2205,8 +2242,8 @@ class _Compiler:
                         item, at, "the copy or the face's edge can't be fitted there"
                     )
                     return
-                self.check(item, at, "position", _mm(value), self.tol(value), Position(_t(-sign * a), edge, ref),
-                           copy.index)  # fmt: skip
+                self.check(item, at, "position", _mm(value), self.tol(value),
+                           Position(_t(-sign * a), edge, _seen_along(ref, _t(-sign * a), axis)), copy.index)  # fmt: skip
 
     def _count_of(
         self, item: Item, at: str, n: int, group: list[Copy], name: str

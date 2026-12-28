@@ -98,6 +98,7 @@ from .geometry import (
     reach,
     reaches_slant,
     shape_holds,
+    shape_reach,
     shapes_overlap,
     side_material,
     side_most_material,
@@ -453,7 +454,8 @@ def _check_shape(item: Item, at: str, layout: Layout) -> None:
 
 
 def _standing(item: Item, inst: Instance, up: str, layout: Layout, at: str, host: str | None,
-              host_face: Face | None, host_depth: tuple[Source, ...], behind: float = 0.0) -> Instance:  # fmt: skip
+              host_face: Face | None, host_depth: tuple[Source, ...], behind: float = 0.0,
+              round_at: float | None = None) -> Instance:  # fmt: skip
     """Bounds and faces of a body or feature standing on a face (or on the origin).
 
     The faces get exactly the names the schema declares for the kind; the face
@@ -461,7 +463,9 @@ def _standing(item: Item, inst: Instance, up: str, layout: Layout, at: str, host
     are closed with the reason. A standing item's far face has its own height
     of material and, at a point over its host's face, the host's material
     there too (frame.md: :class:`~forge_spec.geometry.Over`); round a side,
-    the side's under all of it. A hollowed body's far face has its wall alone.
+    the side's, line by line (:func:`_touching_plane`; into a round-ended
+    tab's end, ``round_at`` degrees round from its middle). A hollowed body's
+    far face has its wall alone.
     Its length runs along the first of ``inst.face_axes`` (round a round side:
     around it) and its width along the second. Going on ``behind`` its host's
     face (a second direction, schema 1.14: ``item`` its whole length, standing
@@ -521,7 +525,10 @@ def _standing(item: Item, inst: Instance, up: str, layout: Layout, at: str, host
                 found = add_material(top_face, max(host_face.depth_below - behind, 0.0))
             else:
                 found = replace(top_face, over=Over(host_face, on_host, behind))
-        else:  # round a side, the side's material is under all of it
+        elif isinstance(host_face, SideFace):  # round a side: the side's own, line by line, from the plane touching it
+            plane = _touching_plane(host_face, inst, up, top_face.axes, layout, host, round_at)
+            found = replace(top_face, over=Over(plane, plane.frame.on(top_face.centre)))
+        else:  # on a ball or a cone: found after (_curved_footed)
             found = add_material(top_face, host_face.wall)
         faces[far] = replace(found, depth_sources=sources)
     if host is not None:
@@ -2326,10 +2333,14 @@ def _standing_beyond(item: Item, face: FlatFace, host: tuple[str, int, str], cop
 def _most_of_flat(face: FlatFace, positions: Sequence[tuple[float, float]],
                   footprint: Footprint | None = None) -> Callable[[tuple[Part, ...]], float] | None:
     """The most material under a mouth on a flat face, where the face's far side curves or slopes away under it (its
-    depth model: a hollow ball's floor, a hollow cone's walls, a turned or leaning item's): there a blind cut as deep
+    depth model, or that of what it was cut into or stands on: a hollow ball's floor, a hollow cone's walls, a turned or
+    leaning item's, the side of a tube a boss stands on): there a blind cut as deep
     as the least only touches it. None where it is flat: as deep as the material, the cut comes out across a face, or
     onto one beside it (a boss's top over its host's edge), the same as a through cut."""
-    if face.depth_model is None:
+    below: FlatFace | None = face
+    while below is not None and below.depth_model is None:  # down through what it was cut into or stands on
+        below = below.less.base if below.less is not None else below.over.host if below.over is not None else None
+    if below is None:
         return None
     return lambda mouth: min(face.most_material_under(footprint if footprint is not None else mouth, (p1, p2))
                              for p1, p2 in positions)  # fmt: skip
@@ -2425,6 +2436,14 @@ def _check_depth(item: Item, outline: tuple[Part, ...], material_of: Callable[[t
                            + ("should it go through, or be shallower?" if name == "depth"
                               else "it leaves no hole below it"),
                            [*values, *layout.values_of(sources)])  # fmt: skip
+
+
+def _farthest(item: Item, layout: Layout, axes: tuple[str, str], outline: Sequence[Part]) -> float:
+    """The farthest an item's outline reaches from its point: its own (a hexagon's, a profile's), or its ``outline``'s
+    parts (a fuzz's hexagon right through a ball, taken as wide as the box round it, went 0.09 mm on past where the
+    judge has it: V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth part)."""
+    shape = SOLVE[item.kind].shape(item, layout, axes)
+    return shape_reach(shape) if shape is not None else reach(outline)
 
 
 def _standing_outline(item: Item, layout: Layout, axes: tuple[str, str]) -> tuple[Part, ...]:
@@ -2956,8 +2975,9 @@ def _ball_instances(item: Item, face: BallFace, host: tuple[str, int, str], layo
     # along its meridian, running along the pole's axis, or round the pole (revision 28, step 4's twenty-seventh part).
     meridian, east = _REFERENCE[up[1]]
     axes = FACE_AXES[up] if entry.flat_outline else (east, meridian)
-    outline = _standing_outline(curved_named(item, axes, up[1]), layout, axes)
-    far = reach(outline)
+    named = curved_named(item, axes, up[1])
+    outline = _standing_outline(named, layout, axes)
+    far = _farthest(named, layout, axes, outline)
     sizes = [*_item_values(item, *_outline_fields(item, axes)), *layout.values_of(face.radius_sources)]
     severs = entry.cut and _is_through(item)
     floored = entry.cut and not entry.on_curved  # a cut of its own outline, its floor flat (a pocket's)
@@ -6230,6 +6250,12 @@ def _place_on_hosts(item: Item, placed_item: Item, on: On, hosts: list[tuple[int
                                                                  for k in range(3)))  # type: ignore[arg-type]  # fmt: skip
         # On a turned item's face, made upright and then moved (its rim, hollowed, takes nothing yet: _hollow).
         layout.motion = motion if getattr(host_face, "local", None) is not None else None
+        round_at = None
+        if isinstance(host_face, SideFace) and host_face.half is not None:
+            way = inst.normal if motion is None else motion.vector(inst.normal)
+            around = host_face.frame
+            round_at = math.degrees(fs.atan2(sum(way[k] * around.v[k] for k in range(3)),
+                                             sum(way[k] * around.u[k] for k in range(3)))) - host_face.middle  # fmt: skip
         standing_as = whole
         if isinstance(host_face, (BallFace, ConeFace)) and inst.face_axes is not None:
             # On a ball's surface or a cone's side, what it runs along named by its copy's own axes (revision 28,
@@ -6238,7 +6264,8 @@ def _place_on_hosts(item: Item, placed_item: Item, on: On, hosts: list[tuple[int
                                         else host_face.axis)  # fmt: skip
         try:
             placed = _standing(standing_as, base, up, layout, at, on.item,
-                               None if host_face is None else _upright(host_face), copy.depth_sources, max(behind, 0.0))  # fmt: skip
+                               None if host_face is None else _upright(host_face), copy.depth_sources, max(behind, 0.0),
+                               round_at)  # fmt: skip
         finally:
             layout.motion = None
         if moved:
@@ -6495,7 +6522,8 @@ def _behind_shows(item: Item, inst: Instance, face: FlatFace, behind: float, lay
     same under all its foot, as deep as it goes on or deeper, it changes nothing, and is asked about (False)."""
     if not face.uniform or face.depth_model is not None:
         return True
-    foot = _outline(item, layout, inst.face_axes or FACE_AXES[_direction_of(inst.normal) or "+z"])
+    # An extrusion's own outline: it has no parts, which every face holds (a fuzz's, its foot half off its face).
+    foot = _footing(item) or _outline(item, layout, inst.face_axes or FACE_AXES[_direction_of(inst.normal) or "+z"])
     if not face.holds(foot, face.frame.on(inst.origin)) or behind > face.depth_below + EPS:
         return True
     start = item.get("start")
@@ -6764,11 +6792,13 @@ def _seen_swapped(face: FlatFace) -> FlatFace:
     less = face.less
     if less is not None:
         less = replace(less, base=_seen_swapped(less.base), at=(less.at[1], less.at[0]))
+    model = face.depth_model
+    model = replace(model, second=not model.second) if isinstance(model, Across) else model
     return replace(face, axes=(face.axes[1], face.axes[0]), half=(face.half[1], face.half[0]),
                    corners=(c[0], c[3], c[2], c[1]), axis_sources=(face.axis_sources[1], face.axis_sources[0]),
                    profile=None if face.profile is None else face.profile.swapped(),
                    drawn_about=None if face.drawn_about is None else (face.drawn_about[1], face.drawn_about[0]),
-                   less=less)  # fmt: skip
+                   less=less, depth_model=model)  # fmt: skip
 
 
 def _cone_numbered(item: Item, placed: Instance, face: Face, host: tuple[str, int, str], copy: _Copy, layout: Layout,
@@ -7022,7 +7052,7 @@ def _through_curved_far(item: Item, cut: Instance, layout: Layout, at: str) -> f
                      "its axis, for now")  # fmt: skip
         return None
     radius = layout.diameters.get(item.id)
-    radius = radius / 2 if radius is not None else reach(_outline(item, layout, ("x", "y")))
+    radius = radius / 2 if radius is not None else _farthest(item, layout, ("x", "y"), _outline(item, layout, ("x", "y")))
     if isinstance(curved, ConeFace):
         frame = curved.frame
         height = sum((stood.origin[k] - frame.origin[k]) * frame.n[k] for k in range(3))
@@ -7080,6 +7110,39 @@ def _stands_on_a_ball(item_id: str, layout: Layout) -> bool:
             return True
         item_id = host[0]
     return False
+
+
+def _touching_plane(face: SideFace, inst: Instance, up: str, axes: tuple[str, str], layout: Layout, host: str | None,
+                    round_at: float | None) -> FlatFace:  # fmt: skip
+    """The plane touching a side along the line through a standing item's point, its axes named as the item's far face's,
+    and the material under it, line by line across the side's section (:class:`~forge_spec.geometry.Across`): what is
+    under that far face besides the item's own (frame.md, "The material under a face"). A hole right through a boss on
+    a tube's side, taken as deep as the wall is at the boss's axis, stopped short of the bore either side of it, a
+    skin 0.11 mm thick left at the edge of one 5 mm across in a bore 58 across (a fuzz's: V2-stage4b-0c.md 3.5,
+    revision 28, step 4's seventy-eighth part)."""
+    model = Across(0.0, face.radius + face.wall, face.radius, False)
+    second = axes[0] == face.axis
+    if face.half is not None:
+        # Into a round-ended tab's end: so far round from its middle, the way the face's axis round it runs.
+        n, v = _axis_vec(up[1]), _axis_vec(axes[1] if second else axes[0])
+        n = n if up[0] == "+" else (-n[0], -n[1], -n[2])
+        a = face.frame.n
+        around = sum((a[(k + 1) % 3] * n[(k + 2) % 3] - a[(k + 2) % 3] * n[(k + 1) % 3]) * v[k] for k in range(3))
+        model = Across(0.0, face.radius, 0.0, True, None, half=math.copysign(1.0, around) * (round_at or 0.0),
+                       behind=face.behind)  # fmt: skip
+    elif face.outward:
+        inner = 0.0 if face.wall >= 2 * face.radius - EPS else face.radius - face.wall
+        hollow = (layout.faces.get((inst.host[0], inst.host[1]), {}).get("inner side")
+                  if inst.host is not None and host in layout.shells else None)  # fmt: skip
+        span: tuple[float, float] | None = None
+        if isinstance(hollow, SideFace):  # bored only along its hollow, from its point
+            start = hollow.upright().start["xyz".index(face.axis)] - inst.origin["xyz".index(face.axis)]
+            span = (start, start + hollow.length)
+        model = Across(0.0, face.radius, inner, True, span)
+    half = (face.radius, face.length)
+    return FlatFace("plane", inst.origin, up, axes, "rect", (half[1], half[0]) if second else half,
+                    depth_below=model.at(0.0), depth_model=replace(model, second=second),
+                    depth_sources=face.depth_sources)  # fmt: skip
 
 
 def _round_footed(item: Item, layout: Layout, key: tuple[str, int], up: str) -> None:

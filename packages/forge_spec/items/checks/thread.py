@@ -6,11 +6,18 @@ import math
 
 from forge_numeric import scalar as fs
 
-from forge_spec.draft import EdgeSet, Item, PartSpec, Text
-from forge_spec.geometry import EPS
+from forge_spec.draft import EdgeSet, Item, On, PartSpec, Text
+from forge_spec.geometry import EPS, FlatFace
 from forge_spec.items.checks._common import Collect
 from forge_spec.items.checks.protocol import SpecCheckKind
-from forge_spec.placement import Instance, Layout, mm
+from forge_spec.items.solve._common import _item_values
+from forge_spec.placement import (
+    Instance,
+    Layout,
+    _outline_fields,
+    _place_values,
+    mm,
+)
 from forge_spec.problems import pointer
 from forge_spec.tables import TAPPED, metric_size
 from forge_spec.values import Value
@@ -71,6 +78,10 @@ class Thread(SpecCheckKind):
             return
         if isinstance(diameter, Value) and isinstance(room, Value):
             whole = mm(room)
+            low = whole - mm(length) if isinstance(length, Value) else 0.0
+            if _down_to_its_joint(spec, item, target, low, pitch, at, c) or _through_its_wall(
+                    spec, item, target, mm(diameter) / 2, pitch, (low, whole), layout, at, c):  # fmt: skip
+                return
             _in_its_way(spec, item, target, mm(diameter) / 2, pitch,
                         (whole - mm(length) if isinstance(length, Value) else 0.0, whole), layout, at, c)
 
@@ -103,6 +114,95 @@ def _rounded_away(spec: PartSpec, item: Item, target: Item, length: object, room
     return False
 
 
+def _down_to_its_joint(spec: PartSpec, item: Item, target: Item, low: float, pitch: float, at: str,
+                       c: Collect) -> bool:  # fmt: skip
+    """A thread that runs down its rod into the rounding (the bevel) of the joint of its foot: asked about.
+
+    The rounding fills the corner round the foot, out past the rod's side,
+    where the groove is carried: the thread would be cut into it, and what
+    is left there isn't the thread's nor the rounding's (a fuzz's M16 thread
+    all along a boss, its joint bevelled 1.98 mm: V2-stage4b-0c.md 3.5,
+    revision 28, step 4's seventy-eighth part).
+    """
+    on = target.get("on")
+    for other in spec.items:
+        edges, size = other.get("edges"), other.get("size") or other.get("radius")
+        if not isinstance(edges, EdgeSet) or edges.which != "joint" or not isinstance(size, Value) \
+                or not isinstance(on, On) or {edges.of, edges.where_meets} != {target.id, on.item}:  # fmt: skip
+            continue
+        if low < mm(size) - EPS:
+            c.problem("question", at + pointer("length"),
+                      f"{item.id} runs down to {low:g} mm from the foot of {target.id}, where {other.id} "
+                      f"{'bevels' if other.get('size') is not None else 'rounds'} its joint {mm(size):g} mm up its side: "
+                      f"the thread would cut into that. Should it stop {mm(size) + pitch:g} mm short of the foot?",
+                      item.get("length") or target.get("length") or target.get("height"), size)  # fmt: skip
+            return True
+    return False
+
+
+#: A thread's depth, in pitches: 5/8 of the height of the sharp 60 degree triangle (thread.md).
+_DEPTH = 5 * math.sqrt(3.0) / 16
+#: The least wall left under a groove (mm).
+_LEFT = 0.01
+
+
+def _through_its_wall(spec: PartSpec, item: Item, target: Item, radius: float, pitch: float,
+                      stretch: tuple[float, float], layout: Layout, at: str, c: Collect) -> bool:  # fmt: skip
+    """A thread's groove cut through the wall of its rod: hollowed thinner than the groove is deep, or a cut along the
+    rod leaving less than that under its side: asked about.
+
+    The groove opens into the hollow all along, and between two of its turns
+    only a strip of the wall is left, at an end none of it holding on (a
+    fuzz's M6 thread 0.54 mm deep on a rod hollowed 0.48 mm thick; an M20's
+    1.35 mm deep over a hole along the rod 0.15 mm under its side, the part
+    three pieces: V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth
+    part). A cut that comes out of the side itself, or into it, is cut into
+    the thread too (thread.md).
+    """
+    from forge_spec.items.solve import SOLVE
+    from forge_spec.placement import cut_depth
+
+    deep = _DEPTH * pitch
+    shell = layout.shells.get(target.id)
+    thickness = shell.get("thickness") if shell is not None else None
+    if shell is not None and isinstance(thickness, Value) and mm(thickness) < deep + _LEFT:
+        c.problem("question", at + pointer("designation"),
+                  f"{item.id}'s groove is {deep:.3g} mm deep, and {shell.id} leaves the wall of {target.id} "
+                  f"{mm(thickness):g} mm thick: the thread would cut through it. Should the wall be thicker, or the "
+                  "thread's pitch finer?", thickness)  # fmt: skip
+        return True
+    whole = stretch[1]
+    for other in spec.items:
+        entry = SOLVE[other.kind]
+        if not entry.cut or entry.lettered:
+            continue
+        for inst in layout.instances.get(other.id) or []:
+            if inst.host is None or inst.host[0] != target.id or inst.direction is not None:
+                continue
+            face = layout.faces.get(inst.host[:2], {}).get(inst.host[2])
+            rod = next((i for i in layout.instances.get(target.id) or [] if i.index == inst.host[1]), None)
+            if not isinstance(face, FlatFace) or rod is None or inst.host[2] not in ("+end", "-end"):
+                continue
+            face, here = face.upright(), inst.local or inst
+            long = cut_depth(other, here, layout) or whole
+            lo, hi = (whole - long, whole) if inst.host[2] == "+end" else (0.0, long)
+            if min(hi, stretch[1]) - max(lo, stretch[0]) <= EPS:
+                continue
+            p1, p2 = face.frame.on(here.origin)
+            far = max((fs.hypot(p1 + q.centre[0], p2 + q.centre[1]) + q.half[0] if q.disc else
+                       max(fs.hypot(p1 + q.centre[0] + s * q.half[0], p2 + q.centre[1] + t * q.half[1])
+                           for s in (-1.0, 1.0) for t in (-1.0, 1.0))
+                       for q in entry.outline(other, layout, face.axes)), default=0.0)  # fmt: skip
+            if radius - deep - _LEFT < far < radius:
+                c.problem("question", at + pointer("designation"),
+                          f"{item.id}'s groove is {deep:.3g} mm deep, and {other.id} copy {inst.index + 1}, cut along "
+                          f"{target.id}, leaves {radius - far:.3g} mm of wall under its side: the thread would cut "
+                          "through it. Should the cut be further in, or smaller?",
+                          *_place_values(other), *_item_values(other, *_outline_fields(other)))  # fmt: skip
+                return True
+    return False
+
+
 #: Round a threaded rod, and along it, where its groove is looked for what else is there.
 _ROUND, _ALONG = 36, 24
 
@@ -124,7 +224,7 @@ def _in_its_way(spec: PartSpec, item: Item, target: Item, radius: float, pitch: 
     (a hole across it), and the judge holds the thread where nothing else
     is.
     """
-    from forge_spec.placement import _inside_body, _place_values
+    from forge_spec.placement import _inside_body
 
     lo, hi = stretch[0] + 0.1 * pitch, stretch[1] - 0.1 * pitch
     if hi <= lo:

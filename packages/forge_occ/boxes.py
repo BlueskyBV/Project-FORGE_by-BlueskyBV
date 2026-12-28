@@ -36,6 +36,7 @@ from OCP.GeomAbs import (
     GeomAbs_Plane,
     GeomAbs_Sphere,
     GeomAbs_SurfaceOfExtrusion,
+    GeomAbs_SurfaceOfRevolution,
     GeomAbs_Torus,
 )
 from OCP.GeomConvert import GeomConvert
@@ -62,7 +63,10 @@ def add_face(face: Any, box: Any, held: bool = True) -> None:
     corners grown by the tolerance they are held to; else the points alone."""
     surface = BRepAdaptor_Surface(face, True)
     if surface.GetType() != GeomAbs_Sphere:
-        BRepBndLib.AddOptimal_s(face, box, False, False)
+        if surface.GetType() != GeomAbs_SurfaceOfRevolution:
+            BRepBndLib.AddOptimal_s(face, box, False, False)
+        # (A surface of revolution's is far past it once it is turned: a side bulging out 21.9 mm from its axis, turned
+        # 30 degrees, 8 mm past it. Its edges' and its own farthest points, below, are its box.)
         if surface.GetType() not in CLOSED_SURFACES:
             # Its edges' too, and its own farthest points: of a turned outline's side cut along its seam into halves,
             # as STEP writes it, OpenCascade's search finds none but its edges', its box 1.45 mm short of the side
@@ -111,7 +115,7 @@ def _add_extremes(face: Any, surface: Any, box: Any) -> None:
         return p.X(), p.Y(), p.Z()
 
     def on(u: float, v: float) -> bool:
-        return u0 <= u <= u1 and v0 <= v <= v1 and classifier.Perform(gp_Pnt2d(u, v)) != TopAbs_OUT
+        return u0 <= u <= u1 and v0 <= v <= v1 and bool(classifier.Perform(gp_Pnt2d(u, v)) != TopAbs_OUT)
 
     n = _LOOKED - 1
     grid = [(u0 + (u1 - u0) * i / n, v0 + (v1 - v0) * j / n) for i in range(_LOOKED) for j in range(_LOOKED)]

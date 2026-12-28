@@ -1,6 +1,6 @@
 """V2: a cut's rim on a ball or a cone rounded or bevelled no more than its wall is high where the surface falls away
 under it (V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-first part; forge_spec.items.checks._common.
-cut_rounding_limit, _common.ball_rim_rounding, placement._curve_fall).
+cut_rounding_limit, _common.curved_rim_rounding, placement._curve_fall).
 
 The fuzz of holes, letters and threads found a pocket 3.72 by 3.63 mm and
 1.11 mm deep on a ball 21.17 mm across, its rim bevelled 0.82 mm: a cut on a

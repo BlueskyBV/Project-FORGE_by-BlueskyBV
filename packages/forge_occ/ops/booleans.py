@@ -112,7 +112,7 @@ def combine(ctx: Context, kind: str, operands: Sequence[SolidProduct], *, blend:
             chamfer: float = 0.0) -> SolidProduct:  # fmt: skip
     """``kind`` of the operands (the first the argument, the rest tools), the junction rounded if asked."""
     step = ctx.step
-    done = boolean(kind, [operands[0].shape], [o.shape for o in operands[1:]])
+    done = boolean(kind, [operands[0].shape], [o.shape for o in operands[1:]], remade=ctx.remade)
     carried = carry([o.names for o in operands], done.shape, done.history,
                     fallback=(Name(step, "other"),))  # fmt: skip
     shape, names = done.shape, carried.names

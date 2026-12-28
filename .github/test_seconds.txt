@@ -261,3 +261,14 @@
 25 tests/test_v2_spec_walls.py
 0 tests/test_v2_spec_words.py
 0 tests/test_v2_spec_writer.py
+90 tests/test_v2_found.py
+15 tests/test_v2_occ_pinched.py
+15 tests/test_v2_occ_meets.py
+8 tests/test_v2_occ_walk.py
+60 tests/test_v2_plan_floornames.py
+60 tests/test_v2_plan_rims.py
+6 tests/test_v2_spec_extrusionstart.py
+3 tests/test_v2_spec_jointband.py
+30 tests/test_v2_spec_sidefar.py
+25 tests/test_v2_spec_siderims.py
+3 tests/test_v2_spec_threadwall.py

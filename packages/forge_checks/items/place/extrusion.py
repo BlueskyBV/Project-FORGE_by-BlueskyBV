@@ -22,6 +22,7 @@ from forge_checks.place import (
     _mm,
     _on_axis,
     _outlined,
+    _seen_swapped,
     opposite,
     section_of,
     unit,
@@ -79,6 +80,8 @@ class Extrusion(PlaceKind):
         (c1, c2), (h1, h2) = section.centre, section.half
         length = _mm(item, "length")
         outline = section.moved(*at)
+        if tuple(axes) == tuple(plane)[::-1]:  # along a floor's axes, named the other way round than its own ends' are
+            outline = _seen_swapped(outline)
         middle = _on_axis(
             _on_axis(point, a1, at[0] + c1), a2, at[1] + c2
         )  # a face's centre: its box's

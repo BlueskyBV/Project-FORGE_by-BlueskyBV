@@ -31,15 +31,18 @@ from dataclasses import dataclass
 
 import numpy as np
 from forge_numeric import scalar as fs
+from numpy.typing import NDArray
 
 from ..classes import Tolerance, Verdict, bracket_mutants
 from ..measure import Measurement, Probe, basis
+from ..view import Crossings, Side
 from . import size
 from .position import Position
 
 __all__ = ["Open", "measure", "mutants"]
 
 Vec = tuple[float, float, float]
+Array = NDArray[np.float64]
 
 #: Turns tried, a little each, for lines that graze an edge.
 _TURNS = 8
@@ -95,7 +98,7 @@ def _open(target: Open, probe: Probe) -> Measurement:
         found = probe.view.crossings(origins, np.tile(w, (len(origins), 1)))
         if found.grazed.any():
             continue
-        entering = found.entering
+        entering = found.entering & ~_the_specs(found, origins, w, d, probe)
         if entering.any():
             first = float((found.t[entering] - lead).min())
         break
@@ -112,6 +115,18 @@ def _open(target: Open, probe: Probe) -> Measurement:
                               ).with_verdict(Verdict.FAIL)  # fmt: skip
     return Measurement.of(first, d, 5, f"material met {first:.4g} mm in, within the deflection of the far face at {target.span:g}"
                           ).with_verdict(Verdict.INCONCLUSIVE)  # fmt: skip
+
+
+def _the_specs(found: Crossings, origins: Array, w: Array, d: float, probe: Probe) -> NDArray[np.bool_]:
+    """Which crossings are the spec's own: where the spec's part has its surface too, air before and material after,
+    within twice the view's deflection. What is made after the cut stands in it there (a fuzz's tube at its own place,
+    inside a hollowed rod whose window it is seen through: V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth
+    part): no skin the cut left, and the faces' accounting holds what is there."""
+    if not len(found.t):
+        return np.zeros(0, dtype=bool)
+    at, by = origins[found.ray] + found.t[:, None] * w, 2 * d + 1e-3
+    before, after = probe.part.classify(at - by * w), probe.part.classify(at + by * w)
+    return np.asarray((before == Side.OUT) & (after == Side.IN), dtype=np.bool_)
 
 
 def mutants(

@@ -124,7 +124,8 @@ class EveryAlternativeMakesTheSameSolid(unittest.TestCase):
                     part=name, item=planned.key, construction=construction
                 ):
                     self.assertLessEqual(apart(first, other), 1e-6)
-                    self.assertEqual(len(faces(first)), len(faces(other)))
+                    if construction != "flush cleared":  # its seam elsewhere, a face it crossed may be one, not two
+                        self.assertEqual(len(faces(first)), len(faces(other)))
                 tried += 1
         return tried
 
@@ -178,7 +179,7 @@ class EveryAlternativeMakesTheSameSolid(unittest.TestCase):
         for key in ("o", "p"):
             # and, cut by the ball made as before where turned is refused, unseamed (5.8; the fifty-eighth part)
             self.assertEqual([c.name for c in found.planned(key).constructions], ["flush", "sunk", "flush unseamed"])
-        self.assertEqual(self.check("a boss and a post on a ball", found), 2)
+        self.assertEqual(self.check("a boss and a post on a ball", found), 3)  # the ball's own seam cleared too
 
     def test_vertical_edges_rounded_early(self) -> None:
         block = item("box", "block", length=a(40), width=a(10), height=a(8))
@@ -640,7 +641,12 @@ class AHolesRoundToolsTurned(unittest.TestCase):
         """Generated parts 2231 and 4599 (tests/v2_regressions.py): a hole through the next face from a turned face,
         and from a dome's surface, OpenCascade's subtract warning of its definition's (and, before its far end was
         carried, of every other way); turned, it builds (2231's with the hole across the rod it comes out into made
-        by its definition too). Carried past its end (5.2), it builds first."""
+        by its definition too). Carried past its end (5.2), it builds first. (Held to one try of each boolean: tried
+        again on its solids remade, 2231's definition's builds too: V2-stage4b-0c.md 3.5, revision 28, step 4's
+        seventy-eighth part.)"""
+        from unittest import mock
+
+        from forge_occ import make
         from forge_occ.cache import StepCache
         from forge_occ.planned import _Search
 
@@ -649,7 +655,8 @@ class AHolesRoundToolsTurned(unittest.TestCase):
                 found = _kept_plan(seed, resolved=True)
                 names = [c.name for c in found.planned(key).constructions]
                 self.assertEqual(names, ["carried", "flush", "flush turned"])
-                _, refused = _Search(found, StepCache(), 64).build({**others, key: names.index("flush")})
+                with mock.patch.object(make, "REMADE", ()):
+                    _, refused = _Search(found, StepCache(), 64).build({**others, key: names.index("flush")})
                 self.assertEqual(refused, key)
                 result, refused = _Search(found, StepCache(), 64).build({**others, key: names.index("flush turned")})
                 self.assertIsNone(refused)

@@ -31,7 +31,7 @@ from typing import Any
 
 from forge_numeric import scalar as fs
 from forge_spec.draft import EdgeSet, Faces, Item
-from forge_spec.geometry import BallFace, Face, FlatFace, SideFace
+from forge_spec.geometry import BallFace, ConeFace, Face, FlatFace, SideFace
 from forge_spec.placement import Instance, Layout
 from forge_spec.schema import DIRECTIONS
 
@@ -342,6 +342,19 @@ def _pieces(cut: Item) -> int:
     return PLAN[cut.kind].pieces(cut)
 
 
+def _least_radius(face: Face | None, origin: Sequence[float], far: float) -> float | None:
+    """The least radius a curved face has round the point ``origin`` on it within ``far`` of it: a ball's, a round side's,
+    or a cone's, at the narrowest it is there (a slot right through a cone, its far rim within a box twice as wide about
+    its near one: a fuzz's, V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth part); None for any other."""
+    if isinstance(face, (BallFace, SideFace)):
+        return face.radius
+    if not isinstance(face, ConeFace):
+        return None
+    face = face.upright()
+    along = sum((a - b) * w for a, b, w in zip(origin, face.start, face.frame.n, strict=True)) - face.length / 2
+    return face.radius_at(along) - 2 * far * abs(face.slope) / math.sqrt(1.0 + face.slope * face.slope)
+
+
 def _flat_at(box: Box, copy: Instance, face: Face | None, cut: Item | None = None,
              layout: Layout | None = None) -> tuple[list[float], list[float]]:  # fmt: skip
     """The box flattened to the plane of the face the copy is on, through its point; round a side, on a ball's or a
@@ -357,12 +370,13 @@ def _flat_at(box: Box, copy: Instance, face: Face | None, cut: Item | None = Non
             parts = SOLVE[cut.kind].outline(cut, layout, copy.face_axes or ("x", "y"))
             o, n = copy.origin, copy.normal
             far = max((fs.hypot(*p.centre) + (p.half[0] if p.disc else fs.hypot(*p.half)) for p in parts), default=math.inf)
-            if isinstance(face, (BallFace, SideFace)) and copy.direction is None and far < face.radius * (1 - 1e-6):
+            radius = _least_radius(face, o, far)
+            if radius is not None and copy.direction is None and far < radius * (1 - 1e-6):
                 # The rim is on the surface, over the cut's outline: no farther across the way in than that reaches,
                 # and no farther along it than the surface falls away there (rises, in a bore). A hole 20 mm across
                 # right through a ball 35 across, 43 degrees down it: its far rim is within a box twice as wide about
                 # its near one (a fuzz's: step 4's seventy-eighth part).
-                sag = face.radius - math.sqrt(face.radius * face.radius - far * far)
+                sag = radius - math.sqrt(radius * radius - far * far)
                 sag = -sag if isinstance(face, SideFace) and not face.outward else sag
                 spread = [far * math.sqrt(max(1.0 - n[k] * n[k], 0.0)) + 1e-3 for k in range(3)]
                 ends = [(o[k], o[k] - sag * n[k]) for k in range(3)]

@@ -864,7 +864,9 @@ OpenCascade makes it, unturned (`unturned`): two slots and a boss on a ball
 10.12 mm across, the slots' rims bevelled 0.9 mm, the ball turned as clear
 of them as it goes, its seam through a bevel, OpenCascade's bevel was
 invalid every way; the search tries the ball unturned, and it builds (its
-seventy-fourth part).
+seventy-fourth part). A round body with nothing near its seam has a last
+construction with it an eighth of a turn round all the same: the same
+solid, its side parted elsewhere, where a later fillet or union was refused.
 
 ### 5.9 A ball's bevel turned round its axis
 
@@ -941,6 +943,57 @@ the bore's side widened into its wall (`widened`: half the wall, a tenth
 of a millimetre at most). What is past the bore's side there, within the
 widening, is the wall's material: joined to the part, it is the same
 solid; its own side lies inside the wall, off the bore's.
+
+### 5.12 A turned outline's rim made turned
+
+A rounding (a bevel) of the rim of a revolution's end whose side there is an
+arc is the section the definitions give (each leg along its own piece of the
+outline, the round touching both), turned round its axis and taken from the
+part (`turned`): OpenCascade's own bevel goes straight across from an arc.
+A dome's rim, a cone's and a turned outline's alike are made so, or early on
+their own tool, where something stands on the end or beside it.
+
+### 5.13 Last ways, the judge alone to pass them
+
+Every construction above is offered only where its proof holds. A rounding
+refused every such way has some whose proof doesn't hold here, or isn't
+shown: made early on the item's own tool where a later tool's box comes by;
+as a ring where something stands beside the rim (5.14); on the item right
+after the last body it is of, before what was made since (`sooner`: a boss
+on a dome, their joint rounded, a tube since standing round most of it:
+OpenCascade makes no fillet of the short arc left). Each says so
+(`Construction.last`), and:
+
+- none is tried before every proven way is refused
+  (`forge_occ.planned.last_resort`), each once; where one is refused at an
+  earlier item, that one is made by its last such way too;
+- what it makes is the judge's to pass, on every check, as any part is. One
+  that changed the part would be held and nothing released: a last way can
+  cost time, never correctness.
+
+### 5.14 A rim rounded by what it takes
+
+What a rounding (a bevel) of the rim of a round cut takes from a flat face,
+or from a ball's surface where the cut's axis is one of its radii, is the
+same all round: the region between the round and the rim's corner in the
+half-plane from the axis, turned about it (`forge_plan.rims.rim_section`,
+`rim_turned`). The corner lies between the face (a line, or the ball's
+circle) and the cut's wall (straight down, or a countersink's cone); it is
+rounded as any outline's corner is (`forge_spec.outline.setbacks`), and the
+section runs a little out past the face and the wall, so none of the ring's
+faces lies along the part's. Offered where the section fits its wall and
+nothing added comes within the ring; first of all for a bevel of a cut's rim
+on a ball, which the definitions carry its size round along the ball and
+OpenCascade's chamfer straight across (0.0004 mm less of 1 mm on a ball
+20 mm across; the judge has the rim itself exactly there now).
+
+A mouth with sharp corners (a pocket's without a corner radius, a
+square-ended slot's) is rounded along each wall, two rounds running on past
+the corner until they meet, on the line halving it. That is where two prisms
+meet: the section across the mouth one way, flaring at both ends, pushed
+along the other walls and their rounds, and the section across it the other
+way (`flared_section`, `rim_flared`). It is one cut of the part, where
+OpenCascade's fillet of four such edges in a rod's end was no valid solid.
 
 ## 6. Extrusions and revolutions
 
@@ -1531,6 +1584,35 @@ loop with that item, without building again. A plan with gaps of its own
 (a region, an item no construction is written for) is built without them,
 for the preview, and its first gap is the build's: the run ends UNABLE for
 it whatever was built.
+
+**A part held is built other ways.** OpenCascade can misread a step without
+a word: valid, one solid, and not the spec's. Its judge finds that. Each
+construction is proven to make the same part, so another may be read right:
+a part held on its exact model is built again, one item at a time made
+another way, what the judge found wrong first
+(`forge_occ.planned.other_builds`, `forge_cli.again`; at most 8 builds),
+and the first the judge passes whole is the part. Where none is, the first
+build's findings stand. So too a part whose STEP, read back, is another.
+
+**A boolean that warned is made again** of the same solids remade: copied;
+their closed faces parted in halves, in thirds; and last trimmed, each cut by
+the other first (`forge_occ.make.REMADE`). Its after-checks are the same.
+Faces on one surface are merged only where the merge leaves a sound solid
+(`make.unify`): the faces and their edges, the faces alone, or neither.
+
+**Every rounding is tried first in a worker process** (`forge_occ.bounded`):
+OpenCascade's fillet can run without end, or read memory not its own and
+take the whole build with it. There it is one way refused.
+
+**When no way is left, whether the draft can be made at all is asked** of the
+exact part and of the spec's own shape, never told from OpenCascade's
+refusal: the pieces the part comes apart into (`forge_occ.apart`); a body
+joined to what it doesn't meet (`apart.meets_nothing`, with how far clear); a
+cut whose material earlier cuts took (`spent`, with their names); a rounding
+none of whose edges is left, or without room for its round (`room`, with
+what is in its way and the size that would fit); a part meeting itself with
+no thickness (`pinched`, with where). Each is a CAN'T that says so; otherwise
+the gap stands, and the run ends UNABLE.
 
 ## 9. The build and the verdict
 
@@ -2258,7 +2340,18 @@ the rest a few seconds. At that rate the exit test would take weeks.
    against `distance(points) <= t` on analytic solids, a fillet, the
    clevis, the zoo, letters cut and embossed, and a plate round a B-spline
    hole, on, just off and far from their surfaces: never a different
-   answer.
+   answer. Two more surfaces have a foot in closed form: one swept from a
+   line or a parabola (letters' walls), and one turned from an arc whose
+   centre is past its axis (a barrel's side: OpenCascade has it no torus,
+   and its own distance to it was out by a few micrometres near an edge cut
+   into it, so a sound part was failed). On any other (a B-spline: the
+   fillet of a hole's rim in a ball, a thread's flank) the foot is walked to
+   (`forge_occ.walk`): from the nearest of a grid of the surface's points,
+   Gauss and Newton's step in its parameters until it moves no more.
+   Whatever a walk comes to is a point of the surface at known parameters,
+   so its certificate is as sound; one that finds none leaves the point to
+   OpenCascade. A ball with one hole, its rim rounded 2 mm: 47,000 distances
+   of 5 ms each, 258 s to judge its B-rep; 7.6 s so.
 2. **Covering a face** evaluates its surface for all its parameters at
    once, in closed form for the analytic surfaces, and finds which grid
    points are on the face all at once (`forge_occ.uvclass`): the face's
@@ -2547,6 +2640,31 @@ Part 1325's spec surface at 0.5 mm: 2.1 million points in 15 s before,
 fillets): 461,617 points in 11.2 s, 425,329 in 9.2 s. The radius at a
 cell's place asks only the finer boxes that come near the cells settled
 together.
+
+### 13.12 Cells the part's surface doesn't reach
+
+A cell of a step's surface is split where another solid's surface comes near
+it, in case it divides it. Most of a rounded box's hollow's 336 surfaces lie
+buried in one another, and beside one another all along: every one was split
+to the finest, 17.8 million cells for 250,000 points kept, one in 71. The
+steps' bounds folded in order (V2-stage2.md) are at most a point's distance
+from the part's own surface: a cell whose middle is farther from it than the
+cell reaches has none of it, and is dropped, not split. The same points are
+kept, to the last one, in a third of the time.
+
+And the count of its voids: a closed hollow's corner, inside one of its
+body's where three roundings meet, has a shape the definitions leave open
+(edges.md), so the void's air runs straight into what isn't known, on every
+grid. Each grid twice as fine was made all the same, two of them, and the
+count left unchecked after ten minutes. Air that a line follows into what
+isn't known, no material between, no finer grid parts from it: the count is
+left unchecked at once, saying so.
+
+A hollow box 13.4 x 14 x 6.7 mm, every edge rounded 2 mm: its judge made and
+its B-rep judged in 11 minutes before (and failed: two coaxial faces 0.6 mm
+apart, whose distance OpenCascade couldn't find asked one way round, asked
+the other way now), in 2.5 after. What is left is work the compiled core
+(4b.0d1) does.
 
 ## 14. The exit test
 

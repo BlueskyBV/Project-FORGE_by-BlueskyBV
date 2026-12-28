@@ -513,8 +513,13 @@ def turned_ring(chain: Chain, key: str, copy: Any, points: Sequence[Sequence[flo
                             item=item)  # fmt: skip
     axis = chain.axis(f"{key}.axis", copy.origin, copy.normal, item=item)
     ring = chain.revolve(f"{key}.ring", outline, axis, item=item)
+    chain.note(ring_box(copy, points, item))
+    return ring
+
+
+def ring_box(copy: Any, points: Sequence[Sequence[float]], item: str) -> Box:
+    """A box round the ring :func:`turned_ring` turns."""
     far = max(p[0] for p in points)
     ends = [add(copy.origin, copy.normal, h) for h in (min(p[1] for p in points), max(p[1] for p in points))]
     lo, hi = box_round(ends)
-    chain.note(Box((lo[0] - far, lo[1] - far, lo[2] - far), (hi[0] + far, hi[1] + far, hi[2] + far), item, -1))
-    return ring
+    return Box((lo[0] - far, lo[1] - far, lo[2] - far), (hi[0] + far, hi[1] + far, hi[2] + far), item, -1)

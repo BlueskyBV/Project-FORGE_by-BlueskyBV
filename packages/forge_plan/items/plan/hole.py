@@ -123,6 +123,17 @@ class Hole(CutPlan):
                  mouth: float, far: float) -> list[str]:  # fmt: skip
         return _hole(chain, ctx, item, copy, face, mouth, far)
 
+    def round_mouth(self, ctx: Context, item: Item, copy: Instance) -> tuple[float, tuple[float, float], float] | None:
+        radius, widest = _widest(ctx, item)
+        counterbore, countersink = item.get("counterbore"), item.get("countersink")
+        if isinstance(countersink, Countersink):
+            s, c = fs.sincos(math.radians(countersink.angle.made_in("deg")) / 2)
+            return widest, (-s, -c), (widest - radius) / s
+        if isinstance(counterbore, Counterbore):
+            return widest, (0.0, -1.0), counterbore.depth.made_in("mm")
+        depth = cut_depth(item, copy, ctx.layout)
+        return radius, (0.0, -1.0), depth if depth is not None else math.inf
+
     def into_round_side(self, ctx: Context, item: Item) -> bool:
         for copy in ctx.layout.instances.get(item.id, []):
             face = ctx.face(copy)

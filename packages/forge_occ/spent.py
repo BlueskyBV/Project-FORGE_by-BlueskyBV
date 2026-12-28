@@ -24,8 +24,11 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
+from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
 from OCP.BRepClass3d import BRepClass3d_SolidClassifier
-from OCP.gp import gp_Pnt
+from OCP.BRepGProp import BRepGProp
+from OCP.gp import gp_Ax3, gp_Dir, gp_Pnt, gp_Trsf
+from OCP.GProp import GProp_GProps
 from OCP.TopAbs import TopAbs_IN
 
 from .backend import OccBackend
@@ -90,7 +93,25 @@ def nothing_to_cut(planned: Any, built: Any, *, backend: Any = None) -> Spent | 
 
 
 def _within(tool: Any) -> list[tuple[float, float, float]]:
-    """Points within a tool, on a grid across its box."""
+    """Points within a tool, on a grid across its box along its own principal axes: a slanting hole 0.07 mm across and 17
+    long is hardly met by one along the part's."""
+    props = GProp_GProps()
+    BRepGProp.VolumeProperties_s(tool, props)
+    own = props.PrincipalProperties()
+    first, third = own.FirstAxisOfInertia(), own.ThirdAxisOfInertia()
+    there = gp_Trsf()
+    there.SetTransformation(gp_Ax3(props.CentreOfMass(), gp_Dir(first), gp_Dir(third)))
+    back = there.Inverted()
+    seen = _grid_within(BRepBuilderAPI_Transform(tool, there, True).Shape())
+    found = []
+    for p in seen:
+        q = gp_Pnt(*p).Transformed(back)
+        found.append((q.X(), q.Y(), q.Z()))
+    return found
+
+
+def _grid_within(tool: Any) -> list[tuple[float, float, float]]:
+    """Points within a solid, on a grid across its box."""
     box = _box_of(tool, held=False)
     lo, hi = np.asarray(box.lo), np.asarray(box.hi)
     size = hi - lo

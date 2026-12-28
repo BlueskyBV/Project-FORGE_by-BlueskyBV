@@ -10,6 +10,7 @@ validated by the caller's after-check.
 
 from __future__ import annotations
 
+import contextlib
 import time
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -89,11 +90,19 @@ class Boolean:
     warnings: tuple[str, ...]
 
 
+#: How a boolean's solids are remade where it is tried again: the pieces each face that closes on itself is parted in (0:
+#: copied whole); and (:data:`TRIMMED`) each solid joined to the first trimmed to what of it is outside that, each taken
+#: from it to what is within it.
+TRIMMED = -1
+REMADE = (0, 2, 3, TRIMMED)
+
+
 def boolean(
     kind: str,
     arguments: Sequence[Any],
     tools: Sequence[Any],
     *,
+    remade: int | None = None,
     also_allowed: frozenset[str] = frozenset(),
 ) -> Boolean:
     """``union``, ``subtract`` or ``intersect`` of the arguments with the tools; flags read.
@@ -104,34 +113,46 @@ def boolean(
     building, which takes only the warnings shown to leave a result right.
 
     One OpenCascade warns of, or can't do, is tried again on the same solids
-    remade (:data:`_REMADE`): copied afresh, then with each face that closes
+    remade (:data:`REMADE`): copied afresh, then with each face that closes
     on itself (a rod's side, a ball's face, round its seam) in two, then in
     three; the first it does without a warning is taken, its faces' history
     from the solids given. A fuzz's union of a tube and a block right round
     it, and its slot down through a dome across the dome's seam, were each
     made so (V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth
-    part).
+    part). Last, a union is made of the first solid and what of each other
+    is outside it, a cut of what of its tool is within it: a tube as wide as
+    the block it goes through, touching its two sides from within along a
+    line each, left those lines on them as edges of nothing.
     """
     if kind not in _OPERATIONS:
         raise OperationError("not a boolean", kind=kind)
+    if remade is not None:
+        return _on_remade(kind, arguments, tools, also_allowed, remade)
     try:
         return _boolean(kind, arguments, tools, also_allowed)
     except BooleanFlagError as error:
-        for parts in _REMADE:
-            remade = [_remade(shape, parts) for shape in (*arguments, *tools)]
-            if parts and all(made.whole for made in remade):
-                break  # no face closes on itself: nothing to part
-            shapes = [made.shape for made in remade]
-            try:
-                done = _boolean(kind, shapes[: len(arguments)], shapes[len(arguments):], also_allowed)
-            except BooleanFlagError:
-                continue
-            return Boolean(done.shape, History(_Remade(remade, done.history)), done.warnings)
+        for parts in REMADE:
+            with contextlib.suppress(BooleanFlagError):
+                return _on_remade(kind, arguments, tools, also_allowed, parts)
         raise error from None
 
 
-#: The pieces each face that closes on itself is parted in where a boolean is tried again (0: copied whole).
-_REMADE = (0, 2, 3)
+def _on_remade(kind: str, arguments: Sequence[Any], tools: Sequence[Any], also_allowed: frozenset[str],
+               parts: int) -> Boolean:  # fmt: skip
+    """A boolean of its solids remade (:data:`REMADE`), its history from the solids given."""
+    if parts == TRIMMED:
+        if kind not in ("union", "subtract") or len(arguments) != 1:
+            raise BooleanFlagError("only what is joined to or taken from one solid is trimmed to it")
+        how = "subtract" if kind == "union" else "intersect"
+        remade = [_as_it_is(arguments[0]), *(_trimmed(how, tool, arguments[0], also_allowed) for tool in tools)]
+        remade = [made for made in remade if solids(made.shape)]
+    else:
+        remade = [_remade(shape, parts) for shape in (*arguments, *tools)]
+    if parts > 0 and all(made.whole for made in remade):
+        raise BooleanFlagError("no face of the solids closes on itself: none to part")
+    shapes = [made.shape for made in remade]
+    done = _boolean(kind, shapes[: len(arguments)], shapes[len(arguments):], also_allowed)
+    return Boolean(done.shape, History(_Remade(remade, done.history)), done.warnings)
 
 
 @dataclass(frozen=True)
@@ -143,6 +164,23 @@ class _Again:
     index: Any
     pieces: tuple[tuple[Any, ...], ...]
     whole: bool
+
+
+def _as_it_is(shape: Any) -> _Again:
+    found = faces(shape)
+    index = IndexedMap()
+    for face in found:
+        index.Add(face)
+    return _Again(shape, index, tuple((face,) for face in found), True)
+
+
+def _trimmed(how: str, tool: Any, first: Any, also_allowed: frozenset[str]) -> _Again:
+    """What of a solid is outside another (``how`` subtract) or within it (intersect), its faces' pieces there."""
+    cut = _boolean(how, [tool], [first], also_allowed)
+    made = _as_it_is(tool)
+    pieces = tuple(tuple(cut.history.modified(face)) or (() if cut.history.removed(face) else (face,))
+                   for (face,) in made.pieces)  # fmt: skip
+    return _Again(cut.shape, made.index, pieces, False)
 
 
 def _remade(shape: Any, parts: int) -> _Again:
@@ -262,17 +300,28 @@ def unify(shape: Any) -> Unified:
     """Faces (and edges) on one surface merged into one, with the merge's history.
 
     Merging only tidies the faces; where OpenCascade's merge would leave an
-    invalid solid (it can, at a face that only touches another at a point), the
+    invalid solid (it can, at a face that only touches another at a point), or
+    one it holds loosely (a fuzz's ball joined to a block, touching the
+    block's bottom from within: an arc merged with another, 12 mm off), the
+    faces alone are merged, not their edges; and where that would too, the
     shape is kept as it was, valid, its faces unmerged.
     """
-    with boundary("merging faces on one surface"):
-        merger = ShapeUpgrade_UnifySameDomain(shape, True, True, False)
-        merger.AllowInternalEdges(False)
-        merger.Build()
-        merged = merger.Shape()
-    if not is_valid(merged) and is_valid(shape):
-        return Unified(shape, History(_Unchanged()))
-    return Unified(tightened(merged), History(merger.History()))
+    from OCP.BRepLib import BRepLib
+
+    from .aftercheck import too_loose
+
+    for edges_too in (True, False):
+        with boundary("merging faces on one surface"):
+            merger = ShapeUpgrade_UnifySameDomain(shape, edges_too, True, False)
+            merger.AllowInternalEdges(False)
+            merger.Build()
+            merged = tightened(merger.Shape())
+        if is_valid(merged) and not too_loose(loosest_tolerance(merged)):
+            return Unified(merged, History(merger.History()))
+        if too_loose(loosest_tolerance(shape)):  # it loosens the corners they share, in the shape given too
+            with boundary("working out tolerances again"):
+                BRepLib.UpdateTolerances_s(shape, True)
+    return Unified(shape, History(_Unchanged()))
 
 
 @dataclass(frozen=True)
@@ -419,6 +468,9 @@ def round_edges(
             took = time.monotonic() - start
             if not maker.IsDone():
                 maker = None
+        unsound = None  # one made, and no valid solid: only where nothing closer is made is it given, to be refused
+        if maker is not None and not is_valid(maker.Shape()):
+            maker, unsound = None, maker
         cut_off = False
         for params in _CLOSER:
             if maker is not None and not too_loose(loosest_tolerance(maker.Shape())):
@@ -432,9 +484,10 @@ def round_edges(
                     maker is not None and trial.tolerance >= loosest_tolerance(maker.Shape()))):  # fmt: skip
                 continue
             closer = _rounder(shape, chosen, sizes, bevel, params)
-            if closer.IsDone() and (maker is None
+            if closer.IsDone() and is_valid(closer.Shape()) and (maker is None
                                     or loosest_tolerance(closer.Shape()) < loosest_tolerance(maker.Shape())):  # fmt: skip
                 maker = closer
+        maker = unsound if maker is None else maker
         if maker is None:
             why = ""
             if first is not None and not first.finished:

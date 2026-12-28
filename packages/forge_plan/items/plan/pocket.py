@@ -22,7 +22,7 @@ from forge_spec.geometry import (
     rounded_rect,
 )
 from forge_spec.items.solve import SOLVE
-from forge_spec.placement import Instance, Layout
+from forge_spec.placement import Instance, Layout, cut_depth
 from forge_spec.schema import DIRECTIONS
 
 from forge_plan.errors import PlanError
@@ -189,6 +189,18 @@ class Pocket(CutPlan):
     key = "pocket"
 
     floored = True
+
+    def round_mouth(self, ctx: Context, item: Item, copy: Instance) -> tuple[float, tuple[float, float], float] | None:
+        if _choice(item, "shape") != "circle":
+            return None
+        depth = cut_depth(item, copy, ctx.layout)
+        return _mm(item, "diameter") / 2, (0.0, -1.0), depth if depth is not None else math.inf
+    def square_mouth(self, ctx: Context, item: Item, copy: Instance) -> tuple[float, float, float] | None:
+        if _choice(item, "shape") != "rectangle" or _mm_or(item, "corner_radius", 0.0) > 0.0:
+            return None
+        depth = cut_depth(item, copy, ctx.layout)
+        return _mm(item, "length") / 2, _mm(item, "width") / 2, depth if depth is not None else math.inf
+
     floor_name = "bottom"
     flat_round = True
 

@@ -37,6 +37,12 @@ thread (ISO 68-1, 60 degrees):
   cut into too: you are asked whether the thread stops short of it, or the
   two stand apart (V2-stage4b-0c.md 3.5, revision 28, step 4's sixty-sixth
   part).
+- a groove no wall is left under isn't cut: on a rod hollowed thinner than
+  the thread is deep, or with a cut along it (a hole in its end) leaving
+  less than that under its side, you are asked for a thicker wall or a
+  finer pitch; nor one that runs down into the rounding or the bevel of the
+  joint of the rod's own foot, which fills the corner out past its side:
+  you are asked to stop it short (its seventy-eighth part).
 
 ## Fields
 
