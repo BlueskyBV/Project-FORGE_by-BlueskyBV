@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import contextlib
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -123,9 +123,13 @@ class OccBackend:
         overrides: Mapping[str, Quantity] | None = None,
         cache: StepCache | None = None,
         kept: dict[str, Product] | None = None,
+        asked: Callable[[str], None] | None = None,
+        forgiving: bool = False,
     ) -> BuildResult:
         """The component built; each step's product put in ``kept``, where given, as it is made: what a build refused
-        had come to."""
+        had come to. ``asked``, where given, is asked of each step then (its product in ``kept``), and refuses it by
+        raising: no step after it is made. ``forgiving``: a boolean's warnings taken that a last resort may
+        (:data:`~forge_occ.make.FORGIVEN`)."""
         part = document.component(component)
         where = {"component": component}
         try:
@@ -154,7 +158,7 @@ class OccBackend:
                 detail["for_items"] = list(step.for_items)
             try:
                 product, keys[step.id], reused = self._step(
-                    step, resolution, part, products, keys, v1, cache
+                    step, resolution, part, products, keys, v1, cache, forgiving
                 )
             except RefError as error:
                 raise _buried(error, traces).where(**detail) from None
@@ -162,6 +166,8 @@ class OccBackend:
                 raise error.where(**detail) from None
             products[step.id] = product
             traces.append(_trace(step, product, time.perf_counter() - started, reused))
+            if asked is not None:
+                asked(step.id)
         body = products[part.body_feature]
         if not isinstance(body, SolidProduct):
             raise DesignError(
@@ -170,7 +176,8 @@ class OccBackend:
         return BuildResult(component, body.shape, body.names, tuple(traces), products)
 
     def _step(self, step: Step, resolution: Any, part: Component, products: Mapping[str, Product],
-              keys: Mapping[str, str], v1: _V1Products, cache: StepCache | None) -> tuple[Product, str, bool]:  # fmt: skip
+              keys: Mapping[str, str], v1: _V1Products, cache: StepCache | None,
+              forgiving: bool = False) -> tuple[Product, str, bool]:  # fmt: skip
         """The step's product, its key, and whether it came from the cache."""
         builder = BUILDERS.get(step.op)
         if builder is None:
@@ -191,10 +198,10 @@ class OccBackend:
             step=step.id, op=step.op, role=step.publishes_as, params=params,
             inputs=tuple(products[i] for i in step.inputs),
             v1=v1.products if step.op in _FROM_V1 else None,
-            input_ids=step.inputs, references=step.references,
+            input_ids=step.inputs, references=step.references, forgiving=forgiving,
         )  # fmt: skip
         key = step_key(
-            identity=BACKEND_IDENTITY, op=step.op, step=step.id, role=step.publishes_as, params=params,
+            identity=f"{BACKEND_IDENTITY} forgiving" if forgiving and step.op in _BOOLEANS else BACKEND_IDENTITY, op=step.op, step=step.id, role=step.publishes_as, params=params,
             references=step.references, inputs=[keys[i] for i in step.inputs], v1=_v1_envelopes(context),
         )  # fmt: skip
         if cache is not None and step.op not in _NOT_CACHED:

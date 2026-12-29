@@ -79,8 +79,10 @@ from .view import (
     Crossings,
     EdgeFacts,
     FaceFacts,
+    Resolution,
     Side,
     Topology,
+    held,
 )
 
 __all__ = ["LARGEST", "ON_BAND", "Mesh", "MeshShape", "MeshView", "box_mesh"]
@@ -811,6 +813,10 @@ class MeshShape:
     ) -> Coverage:
         return _cover(self, radius, deflection, within)
 
+    def covered(self, resolution: Resolution, deflection: float | Array) -> Coverage:
+        """The mesh covered at a resolution finer in some boxes (:func:`_cover_at`)."""
+        return _cover_at(self, resolution, deflection)
+
 
 class MeshView:
     """A mesh seen as a part: the :class:`~.view.GeometryView` for STL and 3MF files.
@@ -853,6 +859,7 @@ class MeshView:
         self.source = source
         self.deflections: Array | None = each if each.ndim else None
         self.deflection = float(each.max(initial=0.0))
+        self._covered: tuple[Resolution, Coverage] | None = None
 
     @property
     def mesh(self) -> Mesh:
@@ -918,6 +925,14 @@ class MeshView:
         each = self.deflection if self.deflections is None else self.deflections
         return self.shape.coverage(radius, each, within)
 
+    def covered(self, resolution: Resolution) -> Coverage:
+        """The mesh's coverage at a resolution finer in some boxes, in one (:func:`_cover_at`); the last asked for kept
+        (the checks' and the faces' accounting ask for the same)."""
+        if self._covered is None or self._covered[0] != resolution:
+            each = self.deflection if self.deflections is None else self.deflections
+            self._covered = resolution, held(self.shape.covered(resolution, each))
+        return self._covered[1]
+
     def faces(self) -> tuple[FaceFacts, ...]:
         raise NotImplementedError("a mesh has no faces, only triangles")
 
@@ -952,7 +967,7 @@ def _cover(
     deflection: float | Array,
     within: Box | None = None,
 ) -> Coverage:
-    """Points on every good triangle (or near the box ``within``: the pieces of the triangles that meet it, :func:`_clipped`), every point of them within ``radius`` of one; each as far off the true surface as its triangle may be (``deflection``: the mesh's, or each triangle's).
+    """Points on every good triangle (or near the box ``within``: :func:`_rows_near`), every point of them within ``radius`` of one; each as far off the true surface as its triangle may be (``deflection``: the mesh's, or each triangle's).
 
     Each triangle is covered by rows of points parallel to its longest side,
     the first row that side itself: ``g`` apart, each row's points at most
@@ -971,7 +986,6 @@ def _cover(
         raise ValueError("a mesh with no good triangle has no surface to cover")
     each = np.asarray(deflection, dtype=np.float64)
     corners = shape._corners
-    pieces: tuple[Index, Array] | None = None
     if within is not None:
         a, b, c = (x[good] for x in corners)
         lo, hi = np.minimum(np.minimum(a, b), c), np.maximum(np.maximum(a, b), c)
@@ -984,17 +998,27 @@ def _cover(
             return Coverage(
                 empty, empty, np.zeros(0, dtype=np.int64), np.zeros(0), float(radius)
             )
-        pieces = _clipped(corners, good, within, radius)
+    weight, owner, reached = _sampled(shape, good, within, radius)
+    return _as_covered(shape, weight, owner, each, reached)
+
+
+def _sampled(
+    shape: MeshShape, good: Index, within: Box | None, radius: float | Array
+) -> tuple[Array, Index, float]:
+    """The points :func:`_cover` takes on triangles (near the box ``within``, where given; each triangle's middles
+    and centre besides): their weights on their triangle's corners, which triangle's each is, and the radius they reach.
+    ``radius``: one for all, or, with no box, each triangle's."""
     # A sample's position is a weighted sum of corners, and a triangle's sides
     # and height are worked out from them: each rounded by a few units in the
     # last place of the corners' size. The rows are made that much closer, and
     # the radius stated that much larger, so it is a true bound.
+    corners = shape._corners
     slack = 64.0 * 2.0**-53 * shape._reach
-    if radius <= 4.0 * slack:
+    if np.any(np.asarray(radius) <= 4.0 * slack):
         raise ValueError(
-            f"a coverage radius of {radius} mm is below rounding at this size"
+            f"a coverage radius of {np.min(radius)} mm is below rounding at this size"
         )
-    reach = (radius - slack) * (1.0 - 1e-12)
+    reach = (np.asarray(radius, dtype=np.float64) - slack) * (1.0 - 1e-12)
     gap, spacing = reach / math.sqrt(2.0), reach * math.sqrt(2.0)
     weights: list[Array] = []
     owners: list[Index] = []
@@ -1005,36 +1029,30 @@ def _cover(
     weights.append(np.tile(own, (len(good), 1)))
     owners.append(np.repeat(good, len(own)))
     reached = 0.0
-    if pieces is None:
-        for begin in range(0, len(good), _PIECES):
-            batch = good[begin : begin + _PIECES]
-            found, reached_here = _rows(corners, batch, gap, spacing)
-            if found is not None:
-                weights.append(found[0])
-                owners.append(found[1])
-            reached = max(reached, reached_here)
-    else:
-        whose, shares = pieces
-        for begin in range(0, len(whose), _PIECES):
-            batch, share = (
-                whose[begin : begin + _PIECES],
-                shares[begin : begin + _PIECES],
-            )
-            a, b, c = (
-                fv.matmul(share[:, k][:, None, :], _stacked(corners, batch))[:, 0]
-                for k in range(3)
-            )
-            on_pieces, reached_here = _rows_of(a, b, c, gap, spacing)
-            if on_pieces is not None:
-                w, piece = on_pieces
-                # Weights on the piece's corners, as weights on its triangle's: exact zeros stay zeros.
-                weights.append(fv.matmul(w[:, None, :], share[piece])[:, 0])
-                owners.append(batch[piece])
-            reached = max(reached, reached_here)
-    weight = np.concatenate(weights)
-    owner = np.concatenate(owners)
-    a, b, c = (x[owner] for x in corners)
-    points = weight[:, :1] * a + weight[:, 1:2] * b + weight[:, 2:] * c
+    for begin in range(0, len(good), _PIECES):
+        some = slice(begin, begin + _PIECES)
+        if within is None:
+            found, reached_here = _rows(corners, good[some], gap[some] if gap.ndim else gap,
+                                        spacing[some] if spacing.ndim else spacing)  # fmt: skip
+        else:
+            found, reached_here = _rows_near(corners, good[some], within, float(gap), float(spacing))
+        if found is not None:
+            weights.append(found[0])
+            owners.append(found[1])
+        reached = max(reached, reached_here)
+    return np.concatenate(weights), np.concatenate(owners), reached * (1.0 + 1e-12) + slack
+
+
+def _placed(shape: MeshShape, weight: Array, owner: Index) -> Array:
+    """Where the points of these weights on their triangles' corners are."""
+    a, b, c = (x[owner] for x in shape._corners)
+    return np.asarray(weight[:, :1] * a + weight[:, 1:2] * b + weight[:, 2:] * c, dtype=np.float64)
+
+
+def _as_covered(shape: MeshShape, weight: Array, owner: Index, each: Array, radius: float) -> Coverage:
+    """The points of these weights on their triangles' corners, each place once, as a coverage: each with its normal,
+    and as far off the true surface as its triangle may be (``each``)."""
+    points = _placed(shape, weight, owner)
     keep = _first_of_each(points)
     points, weight, owner = points[keep], weight[keep], owner[keep]
     normal, _ = shape._feature_normal(owner, _regions(weight))
@@ -1049,55 +1067,132 @@ def _cover(
         normals=normal,
         patch=owner.astype(np.int64),
         tolerance=each[owner] if each.ndim else np.full(len(points), float(each)),
-        radius=reached * (1.0 + 1e-12) + slack,
+        radius=radius,
     )
 
 
-#: How many times :func:`_clipped` may split a triangle in four looking for a box.
-_SPLITS = 40
+#: The most points a triangle takes to be covered whole at the finest radius of the boxes it meets.
+_FEW = 500
 
 
-def _stacked(corners: tuple[Array, Array, Array], faces: Index) -> Array:
-    """The triangles' corners, (n, 3 corners, 3)."""
-    return np.stack([x[faces] for x in corners], axis=1)
+def _cover_at(shape: MeshShape, resolution: Resolution, deflection: float | Array) -> Coverage:
+    """A mesh covered at a resolution finer in some boxes: :func:`~.view.covered`'s, in one.
 
-
-def _clipped(
-    corners: tuple[Array, Array, Array], faces: Index, box: Box, radius: float
-) -> tuple[Index, Array]:
-    """The triangles near a box, in pieces: each split in four (at its sides' middles) until its pieces are no wider than a quarter of the box (or four radii), the pieces whose own box misses it dropped (no point of them is in it).
-
-    Each piece's triangle, and its corners as weights on the triangle's
-    corners (n, 3, 3): a triangle no wider than that is its own one piece.
+    A triangle few points cover at the finest radius of the boxes it meets (:data:`_FEW`: a small one, or a needle) is
+    covered whole at that radius, once: box by box, each box over a part gave the points of the triangles across its
+    bounds again, elsewhere on them (a file's 192,000 triangles, 131 boxes along a hollowed block with rounded edges:
+    16,481,110 points made and 3,634,516 of them kept, where 270,885 cover the exact part, and a run out of memory:
+    V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-fifth part). The rest are covered box by box, their points well
+    inside a finer box left to it.
     """
-    lo, hi = np.asarray(box.lo), np.asarray(box.hi)
-    enough = max(max(box.size) / 4.0, 4.0 * radius)
-    whose = np.asarray(faces, dtype=np.int64)
-    shares = np.broadcast_to(np.eye(3), (len(whose), 3, 3)).copy()
-    done: list[tuple[Index, Array]] = []
-    for _ in range(_SPLITS):
-        if not len(whose):
-            break
-        at = fv.matmul(shares, _stacked(corners, whose))
-        meets = np.all(at.min(axis=1) <= hi, axis=1) & np.all(
-            at.max(axis=1) >= lo, axis=1
-        )
-        whose, shares, at = whose[meets], shares[meets], at[meets]
-        sides = fv.norm(at - np.roll(at, 1, axis=1), axis=2).max(axis=1)
-        small = sides <= enough
-        done.append((whose[small], shares[small]))
-        whose, shares = whose[~small], shares[~small]
-        w0, w1, w2 = shares[:, 0], shares[:, 1], shares[:, 2]
-        m01, m12, m20 = (w0 + w1) / 2.0, (w1 + w2) / 2.0, (w2 + w0) / 2.0
-        quarters = [(w0, m01, m20), (m01, w1, m12), (m20, m12, w2), (m01, m12, m20)]
-        shares = np.concatenate([np.stack(q, axis=1) for q in quarters])
-        whose = np.tile(whose, 4)
-    done.append((whose, shares))
-    return np.concatenate([d[0] for d in done]), np.concatenate([d[1] for d in done])
+    good = np.flatnonzero(shape._good)
+    if not good.size:
+        raise ValueError("a mesh with no good triangle has no surface to cover")
+    each = np.asarray(deflection, dtype=np.float64)
+    corners = shape._corners
+    a, b, c = (x[good] for x in corners)
+    lo, hi = np.minimum(np.minimum(a, b), c), np.maximum(np.maximum(a, b), c)
+    across = np.maximum(np.maximum(_norms(b - a), _norms(c - b)), _norms(a - c))
+    high = _norms(np.asarray(np.cross(b - a, c - a), dtype=np.float64)) / across
+    radii = np.full(len(good), resolution.radius)
+    meeting = []
+    for box, r in resolution.finer:
+        meets = np.flatnonzero(np.all(lo <= np.asarray(box.hi), axis=1) & np.all(hi >= np.asarray(box.lo), axis=1))
+        meeting.append(meets)
+        radii[meets] = np.minimum(radii[meets], r)
+    small = ((high / radii * math.sqrt(2.0) + 1.0) * (across / radii / math.sqrt(2.0) + 2.0) <= _FEW) | (radii >= resolution.radius)
+    weights, owners, reached = [], [], []
+    if small.any():
+        weight, owner, there = _sampled(shape, good[small], None, radii[small])
+        weights.append(weight)
+        owners.append(owner)
+        reached.append(min(there, resolution.radius))
+    if not small.all():
+        slack = 64.0 * 2.0**-53 * shape._reach
+        weight, owner, there = _sampled(shape, good[~small], None, resolution.radius)
+        found = [(weight, owner, resolution.radius)]
+        reached.append(there)
+        for (box, r), meets in zip(resolution.finer, meeting, strict=True):
+            large = good[meets[~small[meets]]]
+            if len(large):
+                weight, owner, there = _sampled(shape, large, box, r)
+                assert there <= r + slack
+                found.append((weight, owner, r))
+        low, top, finer = resolution._boxes
+        for weight, owner, r in found:
+            points = _placed(shape, weight, owner)
+            keep = np.ones(len(points), dtype=bool)
+            for k in np.flatnonzero(finer < r):
+                keep &= ~np.all((points > low[k] + r) & (points < top[k] - r), axis=1)
+            weights.append(weight[keep])
+            owners.append(owner[keep])
+    if max(reached) > resolution.radius:
+        raise ValueError(f"a coverage reached {max(reached)} mm where {resolution.radius} was asked")
+    return _as_covered(shape, np.concatenate(weights), np.concatenate(owners), each, resolution.radius)
+
+
+def _rows_near(
+    corners: tuple[Array, Array, Array], faces: Index, box: Box, gap: float, spacing: float
+) -> tuple[tuple[Array, Index] | None, float]:
+    """:func:`_rows`' points of some triangles, of those rows alone and those stretches of them that come near a box: every
+    point of the triangles in the box is within the radius of one.
+
+    A point of a triangle is within ``gap`` of the row below it, and the place there within half of ``spacing`` of a
+    point of that row: so the points kept are those within the two of the box, looked for among the rows, and along
+    each, no farther than the box's corners reach across the triangle and along its longest side. The rows are the
+    triangle's own whatever the box: two boxes over one place give the same points. (Split in four, and four again,
+    until its pieces were as small as the box, a needle along a hole 0.056 mm across and 30 mm long came to 740 in each
+    of eighty boxes, and a file's coverage filled the memory: V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-fifth
+    part.)"""
+    lo, hi = np.asarray(box.lo) - gap - spacing, np.asarray(box.hi) + gap + spacing
+    at = np.stack([x[faces] for x in corners], axis=1)
+    sides = fv.norm(np.roll(at, -1, axis=1) - at, axis=2)
+    k, n = np.argmax(sides, axis=1), np.arange(len(faces))
+    length = sides[n, k]
+    first, second, apex = at[n, k], at[n, (k + 1) % 3], at[n, (k + 2) % 3]
+    whole = np.where(length > 0, length, 1.0)[:, None]
+    way = (second - first) / whole
+    rise = apex - first
+    foot = fv.dot(rise, way)
+    up = rise - foot[:, None] * way
+    height = _norms(up)
+    up = up / np.where(height > 0, height, 1.0)[:, None]
+    # How far up each triangle and along its longest side the box's corners are.
+    middle, half = (lo + hi) / 2.0 - first, (hi - lo) / 2.0
+    high, wide = fv.dot(middle, up), fv.matmul(np.abs(up), half)
+    along, long = fv.dot(middle, way), fv.matmul(np.abs(way), half)
+    last = np.where(length > 0, np.floor(height / gap), 0.0)
+    j0 = np.clip(np.floor((high - wide) / gap), 0.0, last).astype(np.int64)
+    j1 = np.clip(np.ceil((high + wide) / gap), 0.0, last).astype(np.int64)
+    rows = j1 - j0 + 1
+    tri = np.repeat(n, rows)
+    j = j0[tri] + np.arange(len(tri)) - np.repeat(np.cumsum(rows) - rows, rows)
+    t = np.where(height[tri] > 0, np.minimum(j * gap / np.where(height[tri] > 0, height[tri], 1.0), 1.0), 0.0)
+    width = length[tri] * (1.0 - t)
+    count = np.maximum(np.ceil(width / spacing).astype(np.int64), 1)
+    reached = float(np.sqrt(fv.sq(np.minimum(gap, height[tri])) + fv.sq(width / (2 * count))).max(initial=0.0))
+    # Where the row starts along the longest side, and its points a step apart.
+    start, step = foot[tri] * t, width / count
+    apart = np.where(step > 0, step, 1.0)
+    i0 = np.clip(np.floor((along[tri] - long[tri] - start) / apart), 0, count).astype(np.int64)
+    i1 = np.clip(np.ceil((along[tri] + long[tri] - start) / apart), 0, count).astype(np.int64)
+    points = i1 - i0 + 1
+    row = np.repeat(np.arange(len(tri)), points)
+    i = i0[row] + np.arange(len(row)) - np.repeat(np.cumsum(points) - points, points)
+    share, of = i / count[row], tri[row]
+    w = np.zeros((len(row), 3))
+    m = np.arange(len(row))
+    # Exact zeros on the triangle's sides (:func:`_rows_of`).
+    w[m, k[of]] = (1.0 - share) * (1.0 - t[row])
+    w[m, (k[of] + 1) % 3] = share * (1.0 - t[row])
+    w[m, (k[of] + 2) % 3] = t[row]
+    places = w[:, :1] * at[of, 0] + w[:, 1:2] * at[of, 1] + w[:, 2:] * at[of, 2]
+    near = np.all((places >= lo) & (places <= hi), axis=1)
+    return ((w[near], faces[of[near]]) if near.any() else None), reached
 
 
 def _rows(
-    corners: tuple[Array, Array, Array], faces: Index, gap: float, spacing: float
+    corners: tuple[Array, Array, Array], faces: Index, gap: float | Array, spacing: float | Array
 ) -> tuple[tuple[Array, Index] | None, float]:
     """The rows of points covering some triangles (see :func:`_cover`), as weights on their corners and the triangles they are on; and the radius they reach."""
     a, b, c = (x[faces] for x in corners)
@@ -1106,10 +1201,11 @@ def _rows(
 
 
 def _rows_of(
-    a: Array, b: Array, c: Array, gap: float, spacing: float
+    a: Array, b: Array, c: Array, gap: float | Array, spacing: float | Array
 ) -> tuple[tuple[Array, Index] | None, float]:
-    """The rows of points covering triangles with these corners (see :func:`_cover`), as weights on their corners and which triangle each is on; and the radius they reach."""
+    """The rows of points covering triangles with these corners (see :func:`_cover`), ``gap`` and ``spacing`` apart (all, or each), as weights on their corners and which triangle each is on; and the radius they reach."""
     faces = np.arange(len(a))
+    gap, spacing = np.broadcast_to(gap, len(a)), np.broadcast_to(spacing, len(a))
     sides = np.stack([_norms(b - a), _norms(c - b), _norms(a - c)], axis=1)
     k = np.argmax(sides, axis=1)
     length = sides[np.arange(len(faces)), k]
@@ -1124,13 +1220,13 @@ def _rows_of(
     j = np.arange(len(tri)) - np.repeat(np.cumsum(rows) - rows, rows)
     up = np.where(
         height[tri] > 0,
-        np.minimum(j * gap / np.where(height[tri] > 0, height[tri], 1.0), 1.0),
+        np.minimum(j * gap[tri] / np.where(height[tri] > 0, height[tri], 1.0), 1.0),
         0.0,
     )
     width = length[tri] * (1.0 - up)
-    count = np.maximum(np.ceil(width / spacing).astype(np.int64), 1)
+    count = np.maximum(np.ceil(width / spacing[tri]).astype(np.int64), 1)
     reach_rows = np.sqrt(
-        fv.sq(np.minimum(gap, height[tri])) + fv.sq(width / (2 * count))
+        fv.sq(np.minimum(gap[tri], height[tri])) + fv.sq(width / (2 * count))
     )
     reached = float(reach_rows.max(initial=0.0))
     row = np.repeat(np.arange(len(tri)), count + 1)

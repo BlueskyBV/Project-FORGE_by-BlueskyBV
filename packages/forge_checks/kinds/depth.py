@@ -58,6 +58,8 @@ class Open:
     radius: float
 
 
+#: Steps on either side of where a line meets something, from as far as the view strays, the spec's part is asked at.
+_STEPS = 12
 #: How closely (mm) where a line meets an exact surface is worked out.
 _WORKED = 1e-6
 #: The most an exact part's surface strays (mm): what is left within that at a cut's far end is no wall of it.
@@ -121,12 +123,16 @@ def _the_specs(found: Crossings, origins: Array, w: Array, d: float, probe: Prob
     """Which crossings are the spec's own: where the spec's part has its surface too, air before and material after,
     within twice the view's deflection. What is made after the cut stands in it there (a fuzz's tube at its own place,
     inside a hollowed rod whose window it is seen through: V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth
-    part): no skin the cut left, and the faces' accounting holds what is there."""
+    part): no skin the cut left, and the faces' accounting holds what is there. Looked for from the one end of that to
+    the other, a step at a time: the air may be thinner than a file strays (a ball over the mouth, holes 0.16 mm across
+    in it: step 4's eighty-fifth part)."""
     if not len(found.t):
         return np.zeros(0, dtype=bool)
-    at, by = origins[found.ray] + found.t[:, None] * w, 2 * d + 1e-3
-    before, after = probe.part.classify(at - by * w), probe.part.classify(at + by * w)
-    return np.asarray((before == Side.OUT) & (after == Side.IN), dtype=np.bool_)
+    at = origins[found.ray] + found.t[:, None] * w
+    along = (2 * d + 1e-3) * np.linspace(-1.0, 1.0, 2 * _STEPS + 1)
+    sides = probe.part.classify((at[:, None, :] + along[None, :, None] * w).reshape(-1, 3)).reshape(len(at), -1)
+    air = np.logical_or.accumulate(sides == Side.OUT, axis=1)
+    return np.asarray((air[:, :-1] & (sides[:, 1:] == Side.IN)).any(axis=1), dtype=np.bool_)
 
 
 def mutants(

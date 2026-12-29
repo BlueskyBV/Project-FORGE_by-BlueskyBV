@@ -36,8 +36,9 @@ FINEST, COARSEST, SHARE = 0.0005, 0.01, 20.0
 ANGULAR = 0.1
 #: Round a check's own surface, the farthest its finer mesh tolerance holds (mm; docs/V2-stage4.md, 13.10).
 AROUND = 1.0
-#: The finest round a cone alone, whose angle a short one needs so (mm): an STL's own numbers are good to 0.000004 mm
-#: a hundred millimetres out.
+#: The finest round a cone alone, whose angle a short one needs so, or what stands round so small a side that its angle
+#: does (a tube on the round end of a tab 0.12 mm wide: a fuzz's) (mm): an STL's own numbers are good to 0.000004 mm a
+#: hundred millimetres out.
 FINEST_THERE = 0.00002
 #: How small a share of a size's half-band a file strays from the exact part by, for the exact part to tell the size.
 TOLD = 10.0
@@ -80,7 +81,7 @@ def _needs(suite: Any) -> tuple[list[float], dict[str, tuple[Any, float]]]:
         if c.kind == "angle" and not isinstance(c.target, Cone):
             box = _round_a_side(c.target)
             if box is not None:
-                there[name] = (box, max(_across(c.target, c.tolerance.band / 2) / TOLD, FINEST))
+                there[name] = (box, max(_across(c.target, c.tolerance.band / 2) / TOLD, FINEST_THERE))
             continue
         if c.kind == "angle":
             # No finer than the exact part tells it for the file at (:func:`told`): a countersink 0.1 mm deep asked 0.00006
@@ -224,16 +225,15 @@ class Meshes:
         self.exact = exact
         self.tolerance = export_tolerance(judge.suite, judge.as_turned)
         self._meshed: Any = None
+        #: The last file's triangles, and what judging them found.
+        self._judged: tuple[Any, Any] | None = None
 
     def judged(self, kind: str, stem: str, name: str) -> MeshFile:
         """The file of this ``kind`` (``stl`` or ``3mf``), written, read back, held to the part, and judged as the view ``name``."""
         import numpy as np
-        from forge_checks.mesh import Mesh
-        from forge_checks.readers import read_3mf, read_stl
         from forge_checks.view import ViewProxy
         from forge_occ.export import (
             check_mesh_file,
-            file_view,
             mesh_part,
             plate_shift,
             stl_bytes,
@@ -246,16 +246,18 @@ class Meshes:
         if kind == "stl":
             shift = (0.0, 0.0, 0.0)
             data = stl_bytes(meshed.mesh, stem)
-            triangles = read_stl(data).triangles
         else:
             shift = plate_shift(meshed.mesh)
             data = threemf_bytes(meshed.mesh, stem, shift)
-            triangles = read_3mf(data).triangles
         check = check_mesh_file(data, self.shape, meshed, self.tolerance, shift=shift)
         # Judged where the spec has it: moved back by the shift Forge wrote, never by the file's own word.
-        mesh = Mesh.from_triangles(triangles - np.asarray(shift))
-        view = ViewProxy(file_view(mesh, self.tolerance))
+        mesh = check.view.mesh
+        corners = mesh.vertices[mesh.faces]
+        if self._judged is not None and np.array_equal(corners, self._judged[0]):
+            found = self._judged[1].named(name)  # the other file's, point for point, already judged
+        else:
+            found = self.judge.view(ViewProxy(check.view), name, self.seed)
+            self._judged = corners, found
         read_back = {"triangles": check.triangles, "deviation": check.deviation, "volume": list(check.volume),
                      "exact_volume": check.exact_volume, "shift": list(shift)}  # fmt: skip
-        found = told(self.judge.view(view, name, self.seed), self.judge.suite, self.exact, check.deviation)
-        return MeshFile(data, read_back, found, self.tolerance)
+        return MeshFile(data, read_back, told(found, self.judge.suite, self.exact, check.deviation), self.tolerance)

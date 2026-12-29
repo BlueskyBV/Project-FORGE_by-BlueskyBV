@@ -33,12 +33,14 @@ from forge_units import Interval
 from .classes import Tolerance, Verdict, VerificationClass, fine_enough, judge
 from .kinds import MEASURES
 from .measure import Measurement, Probe
-from .view import Capability, NotAnswerableError
+from .view import Box, Capability, NotAnswerableError
 
 __all__ = ["Check", "Evidence"]
 
 #: How many times a measurement too uncertain for its tolerance is taken again, each finer.
 _AGAIN = 2
+#: How many times a finer probe is made again for places its measurement looks at that the one before never came to.
+_MORE_PLACES = 8
 
 
 @dataclass(frozen=True)
@@ -82,13 +84,9 @@ class Check:
             for _ in range(_AGAIN):
                 if not self._too_coarse(found):
                     break
-                finer = probe.finer(looked)
-                if finer is None:
+                looked, finer, again = self._finer(probe, looked)
+                if finer is None or again is None:
                     break
-                with finer.watched() as looked:
-                    again = MEASURES[self.kind](
-                        self.target, self.nominal, self.tolerance, finer
-                    )
                 # Nothing fitted at first, nor finer: finer still (a countersink 0.15 mm of whose side its rim's bevel
                 # left); once fitted, it is never given up for nothing.
                 if again.value is None and found.value is not None:
@@ -121,6 +119,24 @@ class Check:
                 f" +{self.tolerance.plus:g}/-{self.tolerance.minus:g}"
             )
         return Evidence(self.id, source, verdict, found.value, reason)
+
+    def _finer(self, probe: Probe, looked: list[Box]) -> tuple[list[Box], Probe | None, Measurement | None]:
+        """Measured again on a finer probe of the places it ``looked`` at, and of those it then looks at that the first
+        measurement never came to (a row's copies after the first that couldn't be fitted, not built at all as the
+        finer probe has it: a fuzz's grid of holes 0.13 mm across, V2-stage4b-0c.md 3.5, revision 28, step 4's
+        eighty-fifth part); with where it looked, and None where there is no finer, or no end to them."""
+        looked = list(looked)
+        for _ in range(_MORE_PLACES):
+            finer = probe.finer(looked)
+            if finer is None:
+                break
+            with finer.watched() as now:
+                again = MEASURES[self.kind](self.target, self.nominal, self.tolerance, finer)
+            beyond = [box for box in finer.empty if not finer.covers(box)]
+            if again.value is not None or not beyond:
+                return now, finer, again
+            looked += beyond
+        return looked, None, None
 
     def _too_coarse(self, found: Measurement) -> bool:
         """Whether a measurement can't judge its tolerance for its uncertainty alone, or measured nothing from the points it took (they fixed no fit, or were too few to); where it took none, nothing is taken again."""

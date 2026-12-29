@@ -445,6 +445,38 @@ class ReferenceSolids(unittest.TestCase):
                 float(inner.mean()), 0.9
             )  # off the plate's edges and corners
 
+    def test_near_any_box_however_a_triangle_lies(self) -> None:
+        """Triangles of every shape, needles a ten thousandth as wide as long among them, each covered near boxes that
+        cross them anyhow: every point of it in the box within the radius of one, and none taken far from the box."""
+        rng = np.random.default_rng(8)
+        checked = 0
+        for _ in range(150):
+            a, way, aside = rng.uniform(-5, 5, 3), rng.normal(size=3), rng.normal(size=3)
+            long, wide = 10.0 ** rng.uniform(-0.5, 1.5), 10.0 ** rng.uniform(-3, 1)
+            b = a + long * way / np.linalg.norm(way)
+            c = a + rng.uniform(-0.5, 1.5) * (b - a) + wide * aside / np.linalg.norm(aside)
+            order = rng.permutation(3)
+            corners = np.array([a, b, c])[order]
+            # A tetrahedron on it, so it is a mesh of a solid; the first triangle is the one asked of.
+            tip = corners.mean(axis=0) + np.cross(corners[1] - corners[0], corners[2] - corners[0])
+            mesh = Mesh(np.array([*corners, tip]), np.array([[0, 1, 2], [1, 0, 3], [2, 1, 3], [0, 2, 3]]))
+            view = MeshView(mesh, source="mesh-file", deflection=0.0)
+            if not view.shape._good[0]:
+                continue
+            w = rng.dirichlet((1, 1, 1), size=20000)
+            surface = w @ corners
+            middle, size = surface[0], 10.0 ** rng.uniform(-1, 0.5, 3)
+            box = Box(tuple(middle - size / 2), tuple(middle + size / 2))
+            radius = float(size.max()) / 10.0 ** rng.uniform(0.3, 1.3)
+            found = view.coverage(radius, box)
+            mine = found.points[found.patch == 0]
+            asked = surface[np.all((surface >= box.lo) & (surface <= box.hi), axis=1)]
+            checked += len(asked)
+            self.assertTrue(np.isfinite(nearest_within(found.points, asked, radius * (1 + 1e-9))).all())
+            away = np.maximum(np.maximum(np.asarray(box.lo) - mine, mine - np.asarray(box.hi)), 0.0).max(axis=1)
+            self.assertLessEqual(int((away > 3.0 * radius).sum()), 4)  # but its sides' middles and its own
+        self.assertGreater(checked, 100_000)
+
     def test_with_deflection_keeps_everything_but_the_tolerance(self) -> None:
         v = view(triangles(self.solids["ring"]))
         w = v.with_deflection(0.05)

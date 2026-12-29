@@ -6696,6 +6696,64 @@ each designed when it is reached:
 
    Tests: `tests/test_v2_found_ordinary.py`; the drafts, with the fuzz's kept.
 
+85. *A thousand more, and every plain combination (designed and built 29
+   December 2026).* From seed 500,000 on the fuzz draws nothing: it is a table
+   (`tests/v2_grid.py`), each of 16 bodies with each of 12 things standing on
+   it or 10 cuts in it, each rounded, bevelled or hollowed in each way that
+   makes sense and in each order, in two sizes: 9,232 drafts. Seeds 401000 to
+   401999, ordinary as 84's, ended nine held, refused or in an error, and the
+   drafts kept from before five. By cause:
+
+   - *Only touching, and not said.* Four holes through a ball, each round's
+     edge touching the next's at one point of the ball: the ball's face comes to
+     that corner from both sides, and a corner's faces were counted as one fan
+     wherever each is joined to another by an edge. The ends of the edges are
+     followed now, through each sector of a face (`forge_occ.fans`); and the
+     spec's surface is found at the end of a wedge that thins to nothing
+     between three faces (`oracle._spikes`). A cone whose base only touches a
+     turned part's side: a union that is no valid solid asks it too.
+   - *In pieces, and asked last.* A ball a pocket cuts right through, held
+     loosely by the holes cut after it: 64 builds and seven minutes, each
+     refused at the holes. Each step is asked whether it leaves the part whole
+     as it is made (`planned._asked`), and nothing is made after one that
+     doesn't: 20 s.
+   - *Made, but by a way not come to.* A rib's upright edges, rounded after its
+     joint with a ball: held by the first way that made them, and the eight
+     builds other ways were spent on ways to make the rib that these edges
+     refused again. An item no way whose proof holds makes is made by its other
+     last ways first; what comes after an item made another way, by its own first
+     way and then as it was; and no build is made twice (8).
+   - *Refused for a warning.* A hole's end, a cone's side and an end across it
+     all but meeting at one point, 0.00001 mm apart: OpenCascade warned of every
+     way, and what it made was right. Where every way is warned of so, its first
+     is taken all the same and the judge asked (`make.FORGIVEN`); two corners the
+     mesher makes one on a face are one on all of them (`export._triangulate`).
+   - *A patch folded on itself.* A slot's rim round a rod, rounded: a straight
+     edge of it runs along the rod's side, and Forge's own sections took only
+     flat faces there. They take a rod's or a hole's side too (V2-stage4.md
+     5.17), and no patch is made.
+   - *An error.* An outline's side both its corners' rounds take all of, its
+     ends' edges rounded and bevelled.
+   - *Files.* The angle of what stands round a side 0.06 mm out asks a mesh as
+     fine as that needs (9.4). What stands in a through hole's mouth with less
+     air before it than the file strays is found (`depth._the_specs`). A grid
+     of holes 0.13 mm across, the first fitted only on a finer probe: the probe
+     was of where that one is alone, and the second said not to be built. It is
+     of wherever the measurement looks (`checks.Check._finer`).
+   - *Too much.* A file's 192,000 triangles under 131 finer boxes: 16 million
+     points made, 3.6 million kept, and no memory left; each small triangle, or
+     needle, is covered once, 0.8 million points, in 3 s for 17 (13.10). The
+     second kernel's mesh made again finer though its cells would still step
+     over the part's thinnest wall, and it wouldn't count: 5.8 GB for nothing.
+   - *Too slow.* Whether a file's mesh crosses itself was asked five to seven
+     times over: as it is made, as it is read back, as it is judged, and all of
+     it again for the 3MF. What is read back point for point as it was made is
+     not asked again, nor a second file the same as the first judged again
+     (`export._the_same`, `meshes.Meshes`).
+
+   Tests: `tests/test_v2_found_pinched.py`, `tests/test_v2_found_files.py`,
+   `tests/test_v2_occ_sections.py`; the drafts, with the fuzz's kept.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on
@@ -6708,7 +6766,7 @@ said so. Now:
 
 - A planned item's cut of the part that removes nothing of it is refused,
   as one that leaves it more than one solid is (`forge_occ.planned`,
-  `_cuts_removed`): the solver places every cut into material, so
+  `_cut_removed`): the solver places every cut into material, so
   OpenCascade has misread it, and the item's next construction is tried.
   (A tool that misses the body stays a step's note, not a kernel fault,
   V2-stage3.md, 4; of a planned cut, it is a refusal.)

@@ -62,7 +62,7 @@ from OCP.TopoDS import TopoDS_Compound
 
 from .aftercheck import hairs
 from .backend import OccBackend
-from .errors import OccError
+from .errors import InvalidResultError, OccError
 from .occt import faces, shells, solids, volume
 from .view import BrepView, _box_of
 
@@ -132,6 +132,11 @@ def meets_nothing(planned: Any, built: Any, *, backend: Any = None) -> Unmet | N
     mine = [r for r in built.refusals if r.item == gap.item]
     whole = bool(mine) and all(split_refusal(r.error) for r in mine)
     asked = {r.item for r in built.refusals if split_refusal(r.error) and (whole or r.item != gap.item)}
+    # Or refused as no valid solid: a cone standing out from a turned outline's side, its base the plane the side only
+    # touches, along a line (V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-fifth part).
+    unsound = bool(mine) and all(r.error.get("code") == InvalidResultError.code for r in mine)
+    if unsound:
+        asked.add(gap.item)
     if not asked:
         return None
     written = planned.written(built.choice)
@@ -141,10 +146,12 @@ def meets_nothing(planned: Any, built: Any, *, backend: Any = None) -> Unmet | N
     # The first join of its own that leaves more solids than the part had.
     for step in written.document.steps("part"):
         owner = written.owners.get(step.id)
-        if step.op != "union" or step.id not in products or owner not in asked:
+        if step.op != "union" or owner not in asked or not all(i in products for i in step.inputs):
             continue
-        if not all(i in products for i in step.inputs) or (owner == gap.item and not (
-                len(solids(products[step.id].shape)) > 1 or hairs(products[step.id].shape))):  # fmt: skip
+        if step.id not in products:
+            if owner != gap.item or not unsound:
+                continue
+        elif owner == gap.item and not (len(solids(products[step.id].shape)) > 1 or hairs(products[step.id].shape)):
             continue
         part, *tools = (products[i].shape for i in step.inputs)
         if len(solids(part)) != 1:

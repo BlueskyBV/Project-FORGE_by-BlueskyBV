@@ -43,8 +43,9 @@ from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
 from OCP.TopExp import TopExp
 from OCP.TopoDS import TopoDS
 
+from .fans import corners_in_pieces
 from .occt import faces
-from .view import _distinct, _is_bad, _root, _uses, touching
+from .view import _distinct, _is_bad, _uses, touching
 
 __all__ = ["Pinched", "meets_itself"]
 
@@ -57,6 +58,8 @@ _ROUND = (0.03, 0.1, 0.01, 0.3)
 _ON_CIRCLE, _ON_SPHERE = 720, 3000
 #: How far past a point where two faces touch, on either side, the spec's part is asked (mm).
 _PAST = (0.003, 0.01, 0.03)
+#: The least an edge is taken to be held to (mm).
+_HELD_TO = 1e-6
 #: Fewer points of the sphere than this in a piece of it say nothing.
 _PIECE = 3
 
@@ -92,8 +95,13 @@ def meets_itself(planned: Any, built: Any, judge: Any, *, tried: bool = False) -
         points = points if back is None else np.array([back.point(p) for p in points], dtype=np.float64)
         return np.asarray(judge.part.classify(points), dtype=np.int64)
 
-    owners = planned.written(built.choice).owners
-    items = {step: planned.planned(key).item for step, key in owners.items()}
+    def near(points: Array, by: float) -> bool:
+        points = points if back is None else np.array([back.point(p) for p in points], dtype=np.float64)
+        return bool(judge.part.witness(points, by).all())
+
+    written = planned.written(built.choice)
+    items = {step: planned.planned(key).item for step, key in written.owners.items()}
+    cuts = {items[s.id] for s in written.document.steps("part") if s.op == "subtract" and s.id in items}
     around = _around(shape, TopAbs_EDGE)
     for i in range(1, around.Extent() + 1):
         edge = TopoDS.Edge(around.FindKey(i))
@@ -110,23 +118,20 @@ def meets_itself(planned: Any, built: Any, judge: Any, *, tried: bool = False) -
                 continue
             at = np.array([p.X(), p.Y(), p.Z()])
             if _by_turns(asked, at, np.array([d.X(), d.Y(), d.Z()]) / d.Magnitude()):
-                return Pinched((p.X(), p.Y(), p.Z()), True, _items_of(built.result.names, items, uses))
+                return Pinched((p.X(), p.Y(), p.Z()), True, _items_of(built.result.names, items, cuts, uses))
     fans = _around(shape, TopAbs_VERTEX)
     edges_at = _around(shape, TopAbs_VERTEX, TopAbs_EDGE)
-    for i in range(1, fans.Extent() + 1):
-        vertex = fans.FindKey(i)
-        uses = _distinct(fans.FindFromIndex(i))
-        if len(uses) < 2 or not _apart_there(uses, edges_at.FindFromKey(vertex), around):
-            continue
-        q = BRep_Tool.Pnt_s(TopoDS.Vertex(vertex))
+    for vertex in corners_in_pieces(shape):
+        uses = _distinct(fans.FindFromKey(vertex))
+        q = BRep_Tool.Pnt_s(vertex)
         at = np.array([q.X(), q.Y(), q.Z()])
-        if _in_pieces(asked, at) or (tried and _the_specs(asked, at, edges_at.FindFromKey(vertex))):
-            return Pinched((q.X(), q.Y(), q.Z()), False, _items_of(built.result.names, items, uses))
+        if _in_pieces(asked, at) or (tried and _the_specs(near, at, edges_at.FindFromKey(vertex))):
+            return Pinched((q.X(), q.Y(), q.Z()), False, _items_of(built.result.names, items, cuts, uses))
     every = faces(shape)
     for i, j, where in touching(shape, every):
         if where is not None and (_in_pieces(asked, where) or _only_there(asked, where, every[i])):
             return Pinched((float(where[0]), float(where[1]), float(where[2])), False,
-                           _items_of(built.result.names, items, (every[i], every[j])))  # fmt: skip
+                           _items_of(built.result.names, items, cuts, (every[i], every[j])))  # fmt: skip
     return None
 
 
@@ -134,19 +139,6 @@ def _around(shape: Any, of: Any, by: Any = TopAbs_FACE) -> Any:
     found = TopTools_IndexedDataMapOfShapeListOfShape()
     TopExp.MapShapesAndAncestors_s(shape, of, by, found)
     return found
-
-
-def _apart_there(faces: Sequence[Any], edges: Any, around: Any) -> bool:
-    """Whether a corner's faces make more than one fan: not all joined to each other through its edges."""
-    parent = list(range(len(faces)))
-    for edge in edges:
-        if BRep_Tool.Degenerated_s(TopoDS.Edge(edge)):
-            continue
-        beside = around.FindFromKey(edge)
-        joined = [j for j, f in enumerate(faces) if any(f.IsSame(g) for g in beside)]
-        for j in joined[1:]:
-            parent[_root(parent, j)] = _root(parent, joined[0])
-    return len({_root(parent, j) for j in range(len(faces))}) > 1
 
 
 def _by_turns(asked: Any, at: Array, way: Array) -> bool:
@@ -208,8 +200,9 @@ def _only_there(asked: Any, at: Array, face: Any) -> bool:
     return any(bool((asked(at + radius * ring) == beside).any()) for radius in _ROUND)
 
 
-def _the_specs(asked: Any, at: Array, edges: Any) -> bool:
-    """Whether every edge that meets at a corner lies on the spec's surface beside it: the faces there are the spec's."""
+def _the_specs(near: Any, at: Array, edges: Any) -> bool:
+    """Whether every edge that meets at a corner lies on the spec's surface beside it, as nearly as it is held to: the
+    faces there are the spec's."""
     found = 0
     for edge in edges:
         if BRep_Tool.Degenerated_s(TopoDS.Edge(edge)):
@@ -217,10 +210,10 @@ def _the_specs(asked: Any, at: Array, edges: Any) -> bool:
         curve = BRepAdaptor_Curve(TopoDS.Edge(edge))
         t0, t1 = curve.FirstParameter(), curve.LastParameter()
         ends = [np.array([p.X(), p.Y(), p.Z()]) for p in (curve.Value(t0), curve.Value(t1))]
-        near, far = (t0, t1) if fv.norm(ends[0] - at) <= fv.norm(ends[1] - at) else (t1, t0)
-        points = [curve.Value(near + share * (far - near)) for share in (0.01, 0.03, 0.1)]
-        sides = asked(np.array([[p.X(), p.Y(), p.Z()] for p in points]))
-        if not all(s == Side.ON for s in sides):
+        here, far = (t0, t1) if fv.norm(ends[0] - at) <= fv.norm(ends[1] - at) else (t1, t0)
+        points = [curve.Value(here + share * (far - here)) for share in (0.01, 0.03, 0.1)]
+        held_to = max(BRep_Tool.Tolerance_s(TopoDS.Edge(edge)), _HELD_TO)
+        if not near(np.array([[p.X(), p.Y(), p.Z()] for p in points]), held_to):
             return False
         found += 1
     return found >= 2
@@ -244,12 +237,16 @@ def _pieces(points: Array, near: float) -> int:
     return found
 
 
-def _items_of(names: Any, items: dict[str, str], faces: Sequence[Any]) -> tuple[str, ...]:
-    """The items whose faces meet there, in the order their steps are written."""
-    met: set[str] = set()
+def _items_of(names: Any, items: dict[str, str], cuts: set[str], faces: Sequence[Any]) -> tuple[str, ...]:
+    """The items whose faces meet there, in the order their steps are written: of those that cut (``cuts``) alone, where
+    two or more of the faces are theirs (it is they that touch, not what they cut into)."""
+    met: dict[str, int] = {}
     for face in faces:
         try:
-            met |= {items[n.step] for n in names.of(TopoDS.Face(face)) if n.step in items}
+            for item in {items[n.step] for n in names.of(TopoDS.Face(face)) if n.step in items}:
+                met[item] = met.get(item, 0) + 1
         except KeyError:
             continue
+    if sum(met.get(i, 0) for i in cuts) >= 2:
+        met = {i: n for i, n in met.items() if i in cuts}
     return tuple(i for i in dict.fromkeys(items.values()) if i in met)

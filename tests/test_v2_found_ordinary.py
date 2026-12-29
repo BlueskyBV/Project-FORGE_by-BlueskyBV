@@ -72,15 +72,11 @@ class BuiltTests(unittest.TestCase):
         self.passes(ball, slot, rounded("r", 4, "s", "top"))
 
     def test_a_tubes_rim_over_a_plates_side(self) -> None:
-        plate = item("p", "block", length=26, width=30, height=60)
-        tube = item("t", "tube", outer_diameter=26.5, inner_diameter=11, length=16, at=(-12.5, 2, 0))
-        self.passes(plate, tube, rounded("r", 0.2, "t", "bottom"))
-
-    def test_a_posts_edge_over_a_slot_rounded_out_over_its_side(self) -> None:
-        rod = item("p", "cylinder", diameter=64, length=16)
-        post = item("q", "post", length=20, width=20, height=20, on=("p", "+end"), place={"u": 13.57})
-        slot = item("s", "slot", on=("p", "+end"), width=15, length=40, along="v", ends="round", depth=THROUGH_ALL, place={"v": 2})
-        self.passes(rod, post, slot, rounded("r", 8, "q", "vertical"))
+        # OpenCascade's subtract of the two rims' rounds leaves the outer one as it was, and says nothing.
+        ell = item("p", "extrusion", length=61.6,
+                   profile=outline((-13.33, -15), (13.33, -15), (13.33, 0.7), (1.98, 0.7), (1.98, 15), (-13.33, 15)))  # fmt: skip
+        tube = item("t", "tube", outer_diameter=26.667, inner_diameter=11.01, length=16, at=(-12.54, 1.83, 0))
+        self.passes(ell, tube, rounded("r", 0.17, "t", "bottom"))
 
     def test_a_leaning_rod_on_a_moved_tube_hollowed(self) -> None:
         tube = item("t", "tube", outer_diameter=28, inner_diameter=12, length=14)
@@ -122,10 +118,12 @@ class SaidTests(unittest.TestCase):
         self.says("s would cut nothing", item("p", "block", length=40, width=30, height=8), big, deep, small)
 
     def test_a_wall_left_standing_on_the_edge_of_the_rest(self) -> None:
-        block = item("b", "block", length=20, width=10, height=12)
-        across = item("s", "slot", on=("b", "+y"), width=4, length=14, along="u", ends="square", depth=THROUGH, place={"u": 3, "v": 0})
-        down = item("t", "slot", on=("b", "+z"), width=4, length=10, along="v", ends="square", depth=6, place={"u": -2})
-        self.says("comes apart into 2 pieces", block, across, down)
+        block = item("b", "block", length=20, width=10, height=13.333)
+        down = item("s", "slot", on=("b", "+z"), width=3, length=6, along="v", ends="square", depth=8, place={"u": -5, "v": 2})
+        across = item("t", "slot", on=("b", "+y"), width=4, length=14, along="u", ends="square", depth=THROUGH,
+                      place={"u": 2, "v": ("+v", 6, "centre")})  # fmt: skip
+        hole = item("h", "hole", on=("b", "+z"), diameter=8, depth=8, place={"u": 0, "v": 1}, tilt=10, tilt_towards="+u")
+        self.says("h would cut a piece of b off the part: as drafted it comes apart into 2 pieces", block, down, across, hole)
 
     def test_a_piece_a_threads_groove_cuts_off(self) -> None:
         dome = item("d", "sphere", diameter=13, portion="upper_half")

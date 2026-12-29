@@ -117,6 +117,7 @@ from OCP.TopoDS import TopoDS
 from .aftercheck import open_edges
 from .boxes import add_face, sure_face_box
 from .evaluate import SurfaceAt, curve_at, surface_at
+from .fans import corners_in_pieces
 from .make import compound
 from .measure import VOLUME_RELATIVE, volume_interval
 from .occt import (
@@ -828,7 +829,7 @@ class BrepView:
     def _topology(self) -> Topology:
         loose = open_edges(self.shape)
         bad_edges = _bad_edges(self.shape)
-        bad_vertices = _bad_vertices(self.shape)
+        bad_vertices = len(corners_in_pieces(self.shape))
         bad_faces = sum(
             1
             for f in self._faces
@@ -1531,44 +1532,6 @@ def _uses(face: Any, edge: Any) -> list[Any]:
     return found
 
 
-def _bad_vertices(shape: Any) -> int:
-    """Vertices whose faces don't make one fan: not all joined to each other through edges at the vertex."""
-    vertex_faces = TopTools_IndexedDataMapOfShapeListOfShape()
-    TopExp.MapShapesAndAncestors_s(shape, TopAbs_VERTEX, TopAbs_FACE, vertex_faces)
-    vertex_edges = TopTools_IndexedDataMapOfShapeListOfShape()
-    TopExp.MapShapesAndAncestors_s(shape, TopAbs_VERTEX, TopAbs_EDGE, vertex_edges)
-    edge_faces = TopTools_IndexedDataMapOfShapeListOfShape()
-    TopExp.MapShapesAndAncestors_s(shape, TopAbs_EDGE, TopAbs_FACE, edge_faces)
-    bad = 0
-    for i in range(1, vertex_faces.Extent() + 1):
-        vertex = vertex_faces.FindKey(i)
-        around = _distinct(vertex_faces.FindFromIndex(i))
-        if len(around) <= 1:
-            continue
-        parent = list(range(len(around)))
-        k = vertex_edges.FindIndex(vertex)
-        for edge in vertex_edges.FindFromIndex(k) if k else ():
-            if BRep_Tool.Degenerated_s(TopoDS.Edge(edge)):
-                continue
-            beside = edge_faces.FindFromKey(edge)
-            joined = [
-                j for j, f in enumerate(around) if any(f.IsSame(g) for g in beside)
-            ]
-            for j in joined[1:]:
-                parent[_root(parent, j)] = _root(parent, joined[0])
-        if len({_root(parent, j) for j in range(len(around))}) > 1:
-            bad += 1
-    return bad
-
-
-def _root(parent: list[int], k: int) -> int:
-    """Union-find: the root of ``k``'s set, paths halved on the way."""
-    while parent[k] != k:
-        parent[k] = parent[parent[k]]
-        k = parent[k]
-    return k
-
-
 def _self_intersections(shape: Any, shape_faces: list[Any]) -> int:
     """Places the surface meets itself where it isn't joined.
 
@@ -1625,7 +1588,8 @@ def _self_intersections(shape: Any, shape_faces: list[Any]) -> int:
             1
             for k in range(table.Size())
             if not _at_a_point_edge(store, table.Value(k), points) and not _at_a_shared_corner(store, table.Value(k))
-        )
+            and not (kind in ("InterfVE", "InterfVF") and _beside_its_corner(store, table.Value(k), corners, joined))
+        )  # fmt: skip
     return int(found) + sum(1 for _ in touching(shape, shape_faces))
 
 
@@ -1831,6 +1795,17 @@ def _at_a_shared_corner(store: Any, met: Any) -> bool:
     there = _where_they_meet(store, met) if shared else None
     return there is not None and any(
         bool((fv.norm(there - np.array([p.X(), p.Y(), p.Z()]), axis=1) <= _BY_ITS_CORNER).all()) for p in shared)  # fmt: skip
+
+
+def _beside_its_corner(store: Any, met: Any, corners: Any, joined: set[frozenset[int]]) -> bool:
+    """Whether a corner the self-interference checker found on an edge or a face is by one of that one's own, an edge of
+    the shape joining the two: where three faces all but meet at one point, the edge there a hundred thousandth of a
+    millimetre long (V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-fifth part)."""
+    i, j = (store.Shape(k) for k in met.Indices())
+    corner, other = (i, j) if i.ShapeType() == TopAbs_VERTEX else (j, i)
+    here, p = corners.FindIndex(corner), BRep_Tool.Pnt_s(TopoDS.Vertex(corner))
+    return any(frozenset((here, corners.FindIndex(v))) in joined and p.Distance(BRep_Tool.Pnt_s(TopoDS.Vertex(v))) <= _BY_ITS_CORNER
+               for v in vertices(other))  # fmt: skip
 
 
 def _where_they_meet(store: Any, met: Any) -> Array | None:

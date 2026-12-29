@@ -239,12 +239,27 @@ def _along(edge: Any, beside: Any) -> _Along | None:
     here = _xyz(point)
     corner: Point
     balls: list[_Bow | None] = [None, None]
-    if curve.GetType() == GeomAbs_Line and all(s.GetType() == GeomAbs_Plane for s in surfaces):
+    if curve.GetType() == GeomAbs_Line:
         way = _unit(_xyz(tangent))
         e1 = _unit(normals[0])
         e2 = np.cross(way, e1)
         base = _xyz(curve.Value(0.0))
         speed = float(tangent.Magnitude())
+        for which, surface in enumerate(surfaces):
+            if surface.GetType() == GeomAbs_Plane:
+                continue
+            # A rod's side, or a hole's, along the edge: a circle in every section of it (a slot's side across a rod).
+            if surface.GetType() != GeomAbs_Cylinder:
+                return None
+            axis_of, big = surface.Cylinder().Axis(), float(surface.Cylinder().Radius())
+            if 1.0 - abs(float(fv.dot(_xyz(axis_of.Direction()), way))) > 1e-15:
+                return None
+            to = _xyz(axis_of.Location()) - base
+            off = (float(fv.dot(to, e1)), float(fv.dot(to, e2)))
+            if abs(fs.hypot(*off) - big) > 1e-7:
+                return None
+            outward = float(fv.dot(normals[which], here - _xyz(axis_of.Location()))) > 0.0
+            balls[which] = (*off, big if outward else -big)
 
         def place(t: float) -> tuple[Array, Array, Array]:
             return np.asarray(base + t * speed * way, dtype=np.float64), e1, e2
@@ -406,7 +421,8 @@ def _on_a_ball(along: _Along, size: float, bevel: bool) -> list[tuple[float, ...
                 ends.append(_add((ball[0], ball[1]), way, abs(ball[2])))
         middle = _unit2(_add((ends[0][0] - centre[0], ends[0][1] - centre[1]), (ends[1][0] - centre[0], ends[1][1] - centre[1]), 1.0))
         across = _add(centre, middle, size)
-    if any((p[0] - k[0]) * d[0] + (p[1] - k[1]) * d[1] <= 0.0 or p[0] < 1e-3 for p, d in zip(ends, along.into, strict=True)):
+    if any((p[0] - k[0]) * d[0] + (p[1] - k[1]) * d[1] <= 0.0 or (along.axis is not None and p[0] < 1e-3)
+           for p, d in zip(ends, along.into, strict=True)):  # fmt: skip
         return None  # behind the corner, or past the middle of its circle
     p1, p2 = ends
     return [(*p1, *_midway(along, 0, p1)), (*p2, *(across or ())), (*k, *_midway(along, 1, p2))]
@@ -432,21 +448,42 @@ def _midway(along: _Along, n: int, p: Point) -> tuple[float, ...]:
 
 def _against(along: _Along, size: float) -> Point | None:
     """The middle of a round's ball, against a straight side and an arc's: on the line its size off the one, as far from the
-    other's middle as the two's radii say, the nearer of the two to the corner; None where it doesn't fit."""
+    other's middle as the two's radii say, the nearer of the two to the corner; against two arcs', as far from both
+    middles; None where it doesn't fit."""
     flat = [n for n, ball in enumerate(along.balls) if ball is None]
-    if len(flat) != 1:
-        return None
-    ball = along.balls[1 - flat[0]]
-    assert ball is not None
     k, sign = along.corner, 1.0 if along.inside else -1.0
+    aparts = [0.0 if ball is None else abs(ball[2]) + (size if (ball[2] > 0.0) == along.inside else -size) for ball in along.balls]
+    if not flat:
+        return _between_two(along, aparts)
+    ball, apart = along.balls[1 - flat[0]], aparts[1 - flat[0]]
+    if ball is None:
+        return None
     p, way = _add(k, along.out[flat[0]], sign * size), along.into[flat[0]]
-    apart = abs(ball[2]) + (size if (ball[2] > 0.0) == along.inside else -size)
     x, y = p[0] - ball[0], p[1] - ball[1]
     b, c = x * way[0] + y * way[1], x * x + y * y - apart * apart
     if apart <= 0.0 or b * b < c:
         return None
     root = math.sqrt(b * b - c)
     return _add(p, way, min((-b - root, -b + root), key=abs))
+
+
+def _between_two(along: _Along, aparts: Sequence[float]) -> Point | None:
+    """The point ``aparts`` from the middles of a section's two arcs, the nearer of the two to the corner; None if none is."""
+    a, b = along.balls
+    if a is None or b is None or min(aparts) <= 0.0:
+        return None
+    way = (b[0] - a[0], b[1] - a[1])
+    far = fs.hypot(*way)
+    if far < 1e-9:
+        return None
+    on = (aparts[0] * aparts[0] - aparts[1] * aparts[1] + far * far) / (2.0 * far)
+    aside = aparts[0] * aparts[0] - on * on
+    if aside < 0.0:
+        return None
+    way, k = (way[0] / far, way[1] / far), along.corner
+    foot, by = _add(a, way, on), math.sqrt(aside)
+    ends = [_add(foot, (-way[1], way[0]), sign * by) for sign in (1.0, -1.0)]
+    return min(ends, key=lambda p: fs.hypot(p[0] - k[0], p[1] - k[1]))
 
 
 def _balls_at(found: Sequence[tuple[_Along, float]]) -> list[Any] | None:

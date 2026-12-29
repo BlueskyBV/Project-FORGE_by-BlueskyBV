@@ -18,6 +18,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import v2_fuzz
+import v2_grid
 from v2_occ import needs_occ
 
 
@@ -44,6 +45,34 @@ class Drawn(unittest.TestCase):
         clean = [v2_fuzz._clean(v2_fuzz.draw(seed)) for seed in range(40)]
         self.assertGreater(sum(clean), 25)
         self.assertLess(sum(clean), 40)
+
+    def test_ordinary_parts_are_of_round_numbers(self) -> None:
+        def sizes(thing: Any) -> list[float]:
+            if isinstance(thing, dict):
+                return [thing["value"]] if thing.get("unit") == "mm" else [x for v in thing.values() for x in sizes(v)]
+            return [x for v in thing for x in sizes(v)] if isinstance(thing, list) else []
+
+        def whole(first: int) -> float:
+            every = [x for seed in range(first, first + 30) for x in sizes(v2_fuzz.draw(seed))]
+            return sum(abs(2 * x - round(2 * x)) < 1e-9 for x in every) / len(every)
+
+        self.assertGreater(whole(400_000), 0.6)
+        self.assertLess(whole(0), 0.5)
+
+    def test_every_plain_combination_reads_and_most_are_clean(self) -> None:
+        """Those the checks have something to say of are few, and of what doesn't fit or isn't made yet: no field misspelt."""
+        from forge_spec.checks import check_draft
+
+        every = v2_grid.grid()
+        self.assertEqual(len({name for name, _ in every}), len(every))
+        self.assertEqual(v2_fuzz.draw(v2_grid.FIRST + 7), list(every[7][1]))
+        said = 0
+        for name, items in every[::23]:
+            with self.subTest(name):
+                problems = check_draft(*v2_fuzz.draft_of(items), strict=False).problems
+                self.assertTrue(all("fit" in p.message or "yet" in p.message or p.kind == "unable" for p in problems), problems)
+                said += bool(problems)
+        self.assertLess(said, len(every) / 23 / 8)
 
 
 class Shrunk(unittest.TestCase):

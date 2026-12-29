@@ -194,7 +194,7 @@ class EveryAlternativeMakesTheSameSolid(unittest.TestCase):
             found = plan(confirmed([block, rounding]))
             names = [c.name for c in found.planned("r").constructions]
             self.assertEqual(names[:3], ["on_the_part", "early", "regions"])
-            self.assertLessEqual({*names[3:]}, {"what_it_takes", "what_it_takes beside"})  # last ways (5.13)
+            self.assertLessEqual({*names[3:]}, {"what_it_takes", "what_it_takes beside", "what_it_takes alone"})  # last ways (5.13)
             self.assertEqual(found.applying({}, "r"), [0, 1, 2])
             early = OccBackend().build(found.document({"r": 1}), "part").shape
             if size < 5.0:
@@ -225,7 +225,7 @@ class EveryConstructionIsWritten(unittest.TestCase):
         found = _plan(spec, solve(spec), digest=None)
         names = [c.name for c in found.planned("round3").constructions]
         self.assertEqual(names[:3], ["on_the_part", "on_its_tool", "sooner"])
-        self.assertLessEqual({*names[3:]}, {"first of all", "what_it_takes", "what_it_takes beside"})
+        self.assertLessEqual({*names[3:]}, {"first of all", "what_it_takes", "what_it_takes beside", "what_it_takes alone"})
         for planned in found.items:
             for index in found.applying({}, planned.key):
                 with self.subTest(item=planned.key, construction=planned.constructions[index].name):
@@ -488,7 +488,7 @@ class TheBuildLoop(unittest.TestCase):
             def __init__(self, real: Any) -> None:
                 self.real = real
 
-            def build(self, document: Any, component: str, **options: Any) -> Any:
+            def build(self, document: Any, component: str, asked: Any = None, **options: Any) -> Any:
                 result = self.real.build(document, component, **options)
                 made = result.products
                 plug = BRepAlgoAPI_Common(
@@ -497,6 +497,9 @@ class TheBuildLoop(unittest.TestCase):
                 cut = dataclasses.replace(
                     made["i5.cut"], shape=compound([made["i5.cut"].shape, plug])
                 )
+                options["kept"].update({"i5.cut": cut})
+                for step in made:  # each asked of once made, as the kernel asks
+                    asked(step)
                 return dataclasses.replace(result, products={**made, "i5.cut": cut})  # fmt: skip
 
         found = _plan_10517()

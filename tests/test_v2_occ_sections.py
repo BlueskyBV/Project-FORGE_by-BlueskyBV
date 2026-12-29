@@ -12,7 +12,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from v2_occ import needs_occ
-from v2_short import THROUGH, confirmed, item, outline
+from v2_short import THROUGH, THROUGH_ALL, confirmed, item, outline
 
 BLOCK = item("a", "block", length=40, width=30, height=20)
 PLATE = item("p", "block", length=60, width=60, height=10)
@@ -54,6 +54,25 @@ class SectionTests(unittest.TestCase):
         self.assertTrue(is_valid(own))
         self.assertNotAlmostEqual(volume_of(own), volume_of(part), places=2)
         self.assertAlmostEqual(volume_of(own), volume_of(theirs) if volume is None else volume, places=2)
+
+    def test_along_a_rods_side(self) -> None:
+        # A straight edge between a slot's flat side and the rod it is cut into, and between a post's and the rod's: a
+        # circle in every section of it, from outside and from within (a bore's).
+        rod, tube = item("a", "cylinder", diameter=40, length=30), item("a", "tube", outer_diameter=40, inner_diameter=24, length=30)
+        slot = item("p1", "slot", on=("a", "side"), width=8, length=12, along="z", ends="square", depth=6, place={"angle": 30.0})
+        for bevel in (True, False):
+            with self.subTest(what="a slot's rim", bevel=bevel):
+                self.alike([rod, slot, rounding(1.0, bevel, "p1", "top")])
+        from forge_occ.occt import volume as volume_of
+
+        for host, face in ((rod, "side"), (tube, "bore")):  # (rounded, a ball goes on round a foot's corners: not made here)
+            with self.subTest(what="a box's joint", on=face):
+                box = item("p1", "block", length=8, width=7, height=4, on=("a", face), place={"angle": 30.0})
+                part, theirs, own = made([host, box, rounding(1.0, True, "p1", "joint", "a")])
+                self.assertIsNotNone(own)
+                filled = [volume_of(shape) - volume_of(part) for shape in (theirs, own)]
+                # OpenCascade's leg on the rod is as long as its chord, or as its arc: one in a hundred of what is filled.
+                self.assertAlmostEqual(filled[0], filled[1], delta=0.01 * filled[0])
 
     def test_between_flat_faces(self) -> None:
         for bevel in (True, False):
@@ -115,6 +134,14 @@ class SectionTests(unittest.TestCase):
             for bevel in (True, False):
                 with self.subTest(host=host["kind"], bevel=bevel):
                     self.alike([host, post, rounding(1, bevel, "a", "vertical")])
+
+    def test_an_edge_over_a_slot_rounded_out_over_its_side(self) -> None:
+        """A post's upright edges end in the air over a slot's mouth, their rounds reaching out over the slot's side: the
+        part under them loses nothing."""
+        rod = item("p", "cylinder", diameter=64, length=16)
+        post = item("a", "post", length=20, width=20, height=20, on=("p", "+end"), place={"u": 13.57})
+        slot = item("s", "slot", on=("p", "+end"), width=15, length=40, along="v", ends="round", depth=THROUGH_ALL, place={"v": 2})
+        self.alike([rod, post, slot, rounding(8, False, "a", "vertical")])
 
     def test_a_foot_worked_out(self) -> None:
         """A bevel round a 20 x 12 mm foot, mitred at its corners: 2 mm legs, along it, and a pyramid's part at each."""

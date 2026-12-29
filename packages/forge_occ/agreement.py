@@ -92,6 +92,8 @@ _GRID = 24
 #: in the mesh whatever the field holds (grid points a cell apart can step over anything under sqrt(3) cells
 #: across): where one is, the mesh's topology is not the implicit kernel's, and isn't counted.
 _RESOLVED = 2.0
+#: One narrower than this many is lost: no mesh as coarse is made to be compared.
+_LOST = 1.0
 #: At most how many of the exact part's surface points the thinnest wall and gap are sought at.
 _THIN_POINTS = 300_000
 #: How nearly the face found across a wall or a gap faces back (cosine) for the two to be its sides, not a
@@ -546,8 +548,11 @@ def agree(document: DocumentV2, component: str, *, exact: BuildResult | None = N
     # A mesh as coarse as a feature closes a hole: where it is sound but the counts differ, it is made again
     # finer, and the finest made is the one compared. One that isn't sound is not made again: finer, it stays
     # so (a cone's apex), and the extraction's memory grows past bounds (more than 4 GB at 192 cells for a cone
-    # on a plate, against 0.25 GB for generated part 190's block).
+    # on a plate, against 0.25 GB for generated part 190's block). Nor is one whose cells would still step over what
+    # the exact part has thinnest: it wouldn't be counted (a hole 0.1 mm across in a tube of 8: 5.8 GB, V2-stage4b-0c.md
+    # 3.5, revision 28, step 4's eighty-fifth part).
     finest = implicit
+    across: float | None = None
     for finer in FINER:
         if (
             theirs_topology is None
@@ -556,6 +561,10 @@ def agree(document: DocumentV2, component: str, *, exact: BuildResult | None = N
             == (theirs_topology.solids, theirs_topology.voids, theirs_topology.genus)
         ):
             break
+        if across is None:
+            across = _thinnest(view, _cell(implicit))
+        if across < _LOST * _cell(implicit) * implicit.resolution / finer:
+            continue
         try:
             made = ImplicitView(implicit_part.solid, resolution=finer)
             theirs_topology = made.topology()

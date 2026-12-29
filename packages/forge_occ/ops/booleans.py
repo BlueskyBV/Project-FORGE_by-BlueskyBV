@@ -31,7 +31,16 @@ from OCP.TopoDS import TopoDS
 
 from ..aftercheck import blend_bounds
 from ..errors import DesignError, InvalidResultError, OccError
-from ..make import Boolean, Fitted, boolean, one_solid, round_edges, round_fitted, unify
+from ..make import (
+    FORGIVEN,
+    Boolean,
+    Fitted,
+    boolean,
+    one_solid,
+    round_edges,
+    round_fitted,
+    unify,
+)
 from ..names import Name, carry
 from ..occt import boundary, faces, is_valid, solids, volume
 from ..products import Context, Product, SolidProduct
@@ -112,7 +121,8 @@ def combine(ctx: Context, kind: str, operands: Sequence[SolidProduct], *, blend:
             chamfer: float = 0.0) -> SolidProduct:  # fmt: skip
     """``kind`` of the operands (the first the argument, the rest tools), the junction rounded if asked."""
     step = ctx.step
-    done = boolean(kind, [operands[0].shape], [o.shape for o in operands[1:]], remade=ctx.remade)
+    done = boolean(kind, [operands[0].shape], [o.shape for o in operands[1:]], remade=ctx.remade,
+                   also_allowed=FORGIVEN if ctx.forgiving else frozenset())  # fmt: skip
     carried = carry([o.names for o in operands], done.shape, done.history,
                     fallback=(Name(step, "other"),))  # fmt: skip
     shape, names = done.shape, carried.names

@@ -28,7 +28,9 @@ that a draft goes on to be built: a seed is one draft on any machine, but
 another where the checks change, so a fault's record keeps its draft.
 Seeds from 100,000 on draw more of one thing than the rest (:data:`MIXES`):
 roundings upon roundings of one item's edges, long drafts, cuts across cuts, and
-ordinary parts, their sizes and places round numbers that fall together.
+ordinary parts, their sizes and places round numbers that fall together. From
+500,000 on they are not drawn: every plain combination, one after another
+(``v2_grid``).
 Each seed's record is a line
 of ``records.jsonl`` in the output folder, run by the exit harness's own
 workers (a worker that dies or hangs is a fault of its seed, and the run
@@ -66,6 +68,7 @@ _TESTS = Path(__file__).resolve().parent
 sys.path[:0] = [str(_TESTS), str(_TESTS.parent / "packages")]
 
 import v2_exit4 as exit4  # noqa: E402
+import v2_grid  # noqa: E402
 
 #: Of the drafts built and passed, one in this many also has its files and its second kernel judged.
 EVERY = 6
@@ -818,6 +821,8 @@ def _side(axis: str, normal: str, wide: float, tall: float) -> tuple[float, floa
 
 def draw(seed: int) -> list[dict[str, Any]]:
     """The seed's items, with no words cited."""
+    if seed >= v2_grid.FIRST:
+        return v2_grid.of_seed(seed)
     return _Draw(seed).draft()
 
 

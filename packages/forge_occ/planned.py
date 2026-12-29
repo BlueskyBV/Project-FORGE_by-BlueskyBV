@@ -29,7 +29,7 @@ shape.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -42,6 +42,7 @@ from .apart import clear_of, split_refusal
 from .backend import BuildResult, OccBackend
 from .cache import StepCache
 from .errors import AfterCheckError, OccError
+from .make import FORGIVEN
 from .occt import solids
 from .products import SolidProduct
 
@@ -83,50 +84,67 @@ class PlannedBuild:
     #: For one its judge held, the ways it was then built that left it in pieces (:func:`other_builds`): the planned item
     #: made another way, and every item's choice.
     parted: tuple[tuple[str, Mapping[str, int]], ...] = ()
+    #: Whether it is made with warnings only a last resort takes (:data:`~forge_occ.make.FORGIVEN`).
+    forgiving: bool = False
     #: Why the part as drafted comes apart, where that was asked while it was built (``apart`` of :func:`build_plan`).
     apart: Any = None
 
 
-def _joined(result: BuildResult, joins: Mapping[str, Sequence[str]]) -> None:
-    """Each planned join leaves the part one solid by what it shares with its tools, not by a hair: a ball only touching
-    a plate at a point came out of OpenCascade's union as one solid with it, a ring of two edges 3e-5 mm long between
+def _asked(made: Mapping[str, Any], whole: Collection[str], joins: Mapping[str, Sequence[str]],
+           cuts: Collection[str]) -> Callable[[str], None]:  # fmt: skip
+    """What each step of the part made so far is asked once made (``made``, by step): that it is one solid (``whole``);
+    that it joins by more than a hair (``joins``, with what went into each); that it takes something of the part off
+    (``cuts``). A step that fails is refused there and then, whatever OpenCascade would refuse after it."""
+
+    def asked(step: str) -> None:
+        if step in whole:
+            _one_solid(made, step)
+        if step in joins:
+            _joined(made, step, joins[step])
+        if step in cuts:
+            _cut_removed(made, step)
+
+    return asked
+
+
+def _joined(made: Mapping[str, Any], step: str, inputs: Sequence[str]) -> None:
+    """A planned join leaves the part one solid by what it shares with its tools, not by a hair: a ball only touching a
+    plate at a point came out of OpenCascade's union as one solid with it, a ring of two edges 3e-5 mm long between
     them, every check passing. Asked where the union has edges so short and what went into it hadn't."""
-    for step, inputs in joins.items():
-        made = [result.products.get(i) for i in (step, *inputs)]
-        if not all(isinstance(product, SolidProduct) for product in made):
-            continue
-        whole, part, *tools = (product.shape for product in made if isinstance(product, SolidProduct))
-        if hairs(whole) <= sum(hairs(shape) for shape in (part, *tools)):
-            continue
-        if any(clear_of(part, tool) is not None for tool in tools):
-            raise AfterCheckError("the part made so far is one solid after it by a hair alone: what it joins only touches",
-                                  step=step, solids=2)  # fmt: skip
+    all_made = [made.get(i) for i in (step, *inputs)]
+    if not all(isinstance(product, SolidProduct) for product in all_made):
+        return
+    whole, part, *tools = (product.shape for product in all_made if isinstance(product, SolidProduct))
+    if hairs(whole) <= sum(hairs(shape) for shape in (part, *tools)):
+        return
+    if any(clear_of(part, tool) is not None for tool in tools):
+        raise AfterCheckError("the part made so far is one solid after it by a hair alone: what it joins only touches",
+                              step=step, solids=2)  # fmt: skip
 
 
-def _one_solid(result: BuildResult, parts: list[str]) -> None:
-    """The part made so far is one solid after each join or cut of it (V2-stage4.md, 8): the first that isn't is refused.
+def _one_solid(made: Mapping[str, Any], step: str) -> None:
+    """The part made so far is one solid after a join or cut of it (V2-stage4.md, 8): refused where it isn't.
 
     Either OpenCascade misread the step, or the step cut the part apart (a cut taking a standing item off the part:
     generated part 5468, two holes through a dome's middle and out round a boss on its flat face). Both are said;
     which it was, where every way to make the item is refused so, is :func:`forge_occ.apart.comes_apart`'s to tell.
     """
-    for step in parts:
-        product = result.products.get(step)
-        if not isinstance(product, SolidProduct):
-            continue
-        found = len(solids(product.shape))
-        if found != 1:
-            raise AfterCheckError(
-                f"the part made so far is {found} solids after it, not one: the step cut it apart, or OpenCascade "
-                "misread it",
-                step=step,
-                solids=found,
-            )
+    product = made.get(step)
+    if not isinstance(product, SolidProduct):
+        return
+    found = len(solids(product.shape))
+    if found != 1:
+        raise AfterCheckError(
+            f"the part made so far is {found} solids after it, not one: the step cut it apart, or OpenCascade "
+            "misread it",
+            step=step,
+            solids=found,
+        )
 
 
-def _cuts_removed(result: BuildResult, parts: list[str], cuts: Mapping[str, str]) -> None:
-    """Each planned cut's step that takes it from the part made so far (``cuts``: a hole's, a pocket's, a slot's, and
-    the planned item each is written for) removes some of it: the first that removes nothing is refused.
+def _cut_removed(made: Mapping[str, Any], step: str) -> None:
+    """A planned cut's step that takes it from the part made so far (a hole's, a pocket's, a slot's) removes some of it:
+    refused where it removes nothing.
 
     The solver places every cut into material, so its tool meets the part; OpenCascade's cut leaving the part as it was
     is OpenCascade misreading the step (a fuzz of 4b.0c's newest parts, its part 136: a hole right through a boss's far
@@ -134,15 +152,12 @@ def _cuts_removed(result: BuildResult, parts: list[str], cuts: Mapping[str, str]
     is tried (its tool carried past its far end into the hollow's air, 5.2). A tool that misses the body is a step's
     note, not a kernel fault (V2-stage3.md, 4): of a planned item's cut, it is a refusal.
     """
-    for step in parts:
-        product = result.products.get(step)
-        if not isinstance(product, SolidProduct) or step not in cuts:
-            continue
-        if any(note.startswith("removed nothing") for note in product.notes):
-            raise AfterCheckError(
-                "the cut removed nothing from the part made so far, where its tool meets it: OpenCascade misread it",
-                step=step,
-            )
+    product = made.get(step)
+    if isinstance(product, SolidProduct) and any(note.startswith("removed nothing") for note in product.notes):
+        raise AfterCheckError(
+            "the cut removed nothing from the part made so far, where its tool meets it: OpenCascade misread it",
+            step=step,
+        )
 
 
 class _Search:
@@ -152,6 +167,8 @@ class _Search:
         self.most = most
         self.builds = 0
         self.refusals: list[Refusal] = []
+        #: What refused each build, by how every item was made in it and what was asked of it.
+        self.refused: dict[tuple[frozenset[tuple[str, int]], bool, bool], Refusal] = {}
         self.backend = OccBackend()
         #: The last resorts tried already, each once with what else was chosen then; and which they were.
         self.tried: set[tuple[str, int, tuple[tuple[str, int], ...]]] = set()
@@ -162,24 +179,34 @@ class _Search:
         self.until = time.monotonic() + LONGEST
         #: Whether the part as drafted comes apart, and the items it was asked of.
         self.apart, self.asked = apart, set[str]()
+        #: The gap there is but for the judge, where every way to make an item was warned of and one is taken all the same.
+        self.forgiven: Gap | None = None
+        #: Whether the part is asked to be one solid at its end alone, not after each step (:meth:`run`).
+        self.at_the_end = False
 
     def spent(self) -> bool:
         """Whether it has been given its builds, or its time."""
         return self.builds >= self.most or time.monotonic() > self.until
 
-    def build(self, choice: Mapping[str, int], bridged: bool = False) -> tuple[BuildResult | None, str | None]:
-        """The part with ``choice``, or None and the planned item refused; ``bridged``: asked whether it is one solid of
-        the finished part alone."""
+    def build(self, choice: Mapping[str, int]) -> tuple[BuildResult | None, str | None]:
+        """The part with ``choice``, or None and the planned item refused: the first whose step fails, or leaves the part
+        made so far in pieces (:func:`_asked`), whatever OpenCascade would refuse after it (a ball a pocket cuts right
+        through, held loosely by the holes across it: 64 builds, seven minutes, each refused at the holes and none at the
+        pocket: V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-fifth part)."""
         written = self.plan.written(choice)
+        parts = written.chain.parts
+        joins = {step.id: step.inputs for step in written.document.steps("part") if step.op == "union" and step.id in parts}
+        cuts = {step for step, key in written.owners.items() if step in parts and PLAN[self.plan.planned(key).kind].taken}
+        made: dict[str, Any] = {}
         self.builds += 1
+        same = (frozenset(written.made.items()), self.at_the_end, self.forgiven is not None)
+        if (before := self.refused.get(same)) is not None:  # each item made as in a build refused already: refused as it was
+            self.refusals.append(replace(before, choice=dict(choice)))
+            return None, before.item
         try:
-            result = self.backend.build(written.document, "part", cache=self.cache)
-            _one_solid(result, written.chain.parts[-1:] if bridged else written.chain.parts)
-            _joined(result, {step.id: step.inputs for step in written.document.steps("part")
-                             if step.op == "union" and step.id in written.chain.parts})  # fmt: skip
-            cuts = {step: key for step, key in written.owners.items() if PLAN[self.plan.planned(key).kind].taken}
-            _cuts_removed(result, written.chain.parts, cuts)
-            return result, None
+            return self.backend.build(written.document, "part", cache=self.cache, kept=made,
+                                      asked=_asked(made, parts[-1:] if self.at_the_end else parts, joins, cuts),
+                                      forgiving=self.forgiven is not None), None  # fmt: skip
         except OccError as error:
             step = str(error.detail.get("step", ""))
             key = written.owners.get(step)
@@ -187,17 +214,19 @@ class _Search:
                 raise
             name = written.made_by[key]
             self.refusals.append(Refusal(key, name, step, error.as_dict(), dict(choice)))
+            self.refused[same] = self.refusals[-1]
             return None, key
 
     def run(self) -> PlannedBuild:
         choice: dict[str, int] = {}
+        in_pieces: tuple[dict[str, int], str, int] | None = None
         result, refused = self.build(choice)
         while result is None:
             assert refused is not None
             following = self.plan.next_choice(choice, refused)
             if following is not None:
                 if self.spent():
-                    return self.out_of_builds(choice)
+                    break
                 choice = {**choice, refused: following}
                 result, refused = self.build(choice)
                 continue
@@ -205,22 +234,40 @@ class _Search:
             if told is not None:
                 return told
             found = self.search(choice, refused)
-            if found is None:
-                if self.spent():
-                    return self.out_of_builds(choice)
+            if found is None and not self.spent():
                 found = self.last_resort(choice, refused) or self.back(choice, refused)
             while found is None and self.passed and not self.spent():
                 before, earlier = self.passed.pop()
                 found = self.last_resort(before, earlier)
+            if found is None and in_pieces is None and not self.spent() and self.split(refused):
+                # Every way to make it left the part made so far in pieces: what is made after it may join them again (a
+                # cut right across a disc, a boss standing over it on both sides: a fuzz's slot). The part is one solid
+                # at the end; what its steps make on the way there is its own.
+                in_pieces = choice, refused, len(self.refusals)
+                self.at_the_end = True
+                result, later = self.build(choice)
+                if result is not None or (later != refused and not split_refusal(self.refusals[-1].error)):
+                    refused = later  # none, or one refused for a reason of its own: by its other ways
+                    continue
+            if found is None and self.forgiven is None and not self.spent() and self.warned(refused):
+                # Every way to make it warned of: its first, taken all the same. What it makes is the judge's to pass.
+                self.forgiven = Gap(self.plan.planned(refused).item,
+                                    "OpenCascade warned of every way to make it, and the judge holds what it makes")  # fmt: skip
+                choice = {k: v for k, v in choice.items() if k != refused}
+                result, refused = self.build(choice)
+                continue
             if found is None:
-                if self.spent():
-                    return self.out_of_builds(choice)
-                result = self.bridged(choice, refused)
-                if result is not None:
-                    return self.done(result, choice, None)
-                return self.done(None, choice, self.gap_of(refused))
+                break
             result, choice, refused = found
-        return self.done(result, choice, None)
+        if result is not None:
+            return self.done(result, choice, None)
+        if in_pieces is not None:
+            choice, refused, kept = in_pieces
+            del self.refusals[kept:]  # what refused it so is no way of its own
+        elif self.spent():
+            return self.out_of_builds(choice)
+        assert refused is not None
+        return self.done(None, choice, self.gap_of(refused))
 
     def in_pieces(self, choice: Mapping[str, int], refused: str) -> PlannedBuild | None:
         """The end of it, where every way to make the refused item left the part in pieces and the part as drafted comes
@@ -228,7 +275,8 @@ class _Search:
         16 mm across, then six holes 6 mm wide, right through: 64 builds, 200 s, each of them two solids)."""
         others = {k: v for k, v in choice.items() if k != refused}
         mine = [r for r in self.refusals if r.item == refused and {k: v for k, v in r.choice.items() if k != refused} == others]
-        if self.apart is None or refused in self.asked or not mine or not all(split_refusal(r.error) for r in mine):
+        if (self.apart is None or self.at_the_end or refused in self.asked or not mine
+                or not all(split_refusal(r.error) for r in mine)):  # fmt: skip
             return None
         self.asked.add(refused)
         built = self.done(None, choice, self.gap_of(refused))
@@ -240,18 +288,16 @@ class _Search:
         why = self.refusals[-1].error.get("message", "OpenCascade refused it")
         return Gap(self.plan.planned(refused).item, f"OpenCascade refused every way to make it: {why}")
 
-    def bridged(self, choice: Mapping[str, int], refused: str) -> BuildResult | None:
-        """The whole part, where every way to make the refused item left the part made so far in pieces and what is made
-        after it joins them again: a cut right across a disc, a boss standing over it on both sides (a fuzz's slot).
-        The part is one solid at the end; what its steps make on the way there is its own. None where it isn't."""
+    def warned(self, refused: str) -> bool:
+        """Whether every way tried to make an item was refused for a warning a last resort takes."""
+        mine = [r.error for r in self.refusals if r.item == refused]
+        return bool(mine) and all(
+            (warnings := error.get("detail", {}).get("warnings")) and FORGIVEN.issuperset(warnings) for error in mine)
+
+    def split(self, refused: str) -> bool:
+        """Whether every way tried to make an item left the part made so far in pieces."""
         mine = [r for r in self.refusals if r.item == refused]
-        if not mine or not all(split_refusal(r.error) for r in mine):
-            return None
-        kept = len(self.refusals)
-        result, _ = self.build(choice, bridged=True)
-        if result is None:
-            del self.refusals[kept:]  # what refused it so is no way of its own
-        return result
+        return bool(mine) and all(split_refusal(r.error) for r in mine)
 
     def last_resort(
         self, choice: Mapping[str, int], refused: str
@@ -402,9 +448,12 @@ class _Search:
     ) -> PlannedBuild:
         made_by = dict(self.plan.written(choice).made_by)
         unproven = None if result is None or not self.resorted else self.unproven(choice)
+        if result is not None and unproven is None:
+            unproven = self.forgiven
         return PlannedBuild(
-            result, dict(choice), tuple(self.refusals), gap, self.builds, made_by, unproven
-        )
+            result, dict(choice), tuple(self.refusals), gap, self.builds, made_by, unproven,
+            forgiving=self.forgiven is not None,
+        )  # fmt: skip
 
     def unproven(self, choice: Mapping[str, int]) -> Gap | None:
         """The first item made by a way whose proof doesn't hold, every way whose proof does refused; None if none is."""
@@ -464,8 +513,13 @@ def other_builds(
 ) -> Iterator[PlannedBuild]:
     """The part built other ways, for one built and then held by its judge (docs/V2-stage4.md, 8): one item at a time
     made by another of its constructions whose proof holds, the rest as they were; the items of ``first`` before the
-    others, those latest first; refused builds passed over (those that left the part in pieces noted in ``parted``), and
-    at most ``most`` builds made.
+    others, those latest first; before them all, an item made by a way whose proof doesn't hold (5.13), every way whose
+    proof does refused, by its next such ways. Refused builds are passed over (those that left the part in pieces noted
+    in ``parted``), none refused already is made again, and at most ``most`` ways are built.
+
+    What comes after an item made another way is made by its own first way, which may do on this one, and, refused so,
+    as it was made (a rib's upright edges, only made on a rib whose joint isn't rounded yet: every other way to make
+    the rib was refused at them, a fuzz's: V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-fifth part).
 
     OpenCascade can misread a step silently: the part it makes is valid, one
     solid, and not the spec's (a fuzz's three holes through a ball, crossing
@@ -473,24 +527,52 @@ def other_builds(
     Each construction's proof says it makes the same part, so whichever its
     judge passes is the part; which, only the judge can say.
     """
-    search = _Search(plan, cache or StepCache(), most)
-    made = plan.written(built.choice).made
+    search = _Search(plan, cache or StepCache(), 2 * most)
+    search.forgiven = built.unproven if built.forgiving else None
+    written = plan.written(built.choice)
+    made = written.made
+    try:
+        for step in written.chain.parts:
+            _one_solid({} if built.result is None else built.result.products, step)
+    except AfterCheckError:
+        search.at_the_end = True  # joined again after a step that left it in pieces: this one was asked so too
     keys = [planned.key for planned in plan.items]
-    asked = [key for item in first for key in keys if plan.planned(key).item == item]
-    for key, index in _other_ways(plan, made, [list(dict.fromkeys(asked)), [k for k in reversed(keys) if k not in asked]]):
-        if search.builds >= most:
+    unproven = [key for key in keys if built.unproven is not None and plan.planned(key).item == built.unproven.item]
+    asked = [key for item in first for key in keys if plan.planned(key).item == item and key not in unproven]
+    groups = [unproven, list(dict.fromkeys(asked)), [k for k in reversed(keys) if k not in asked and k not in unproven]]
+    known = [_whole(plan, refusal.choice) for refusal in built.refusals]
+    ways = 0
+    for key, index in _other_ways(plan, made, groups):
+        if ways >= most:
             return
         before = {k: made[k] for k in keys[: keys.index(key)]}
         # What comes after it, by its own first way where the one it was made by doesn't hold on this one.
         choice = search.writable({**before, key: index}, key)
-        if choice is None:
+        result, refused = None, None
+        if choice is not None and _whole(plan, choice) not in known:
+            ways += 1
+            result, refused = search.build(choice)
+        if result is None and refused != key:
+            whole = search.writable({**made, key: index}, key)
+            if whole is not None and _whole(plan, whole) not in (*known, None if choice is None else _whole(plan, choice)):
+                ways += refused is None
+                choice = whole
+                result, refused = search.build(choice)
+        if choice is None or (result is None and refused is None):
             continue
-        result, _ = search.build(choice)
         if result is not None:
             found = search.done(result, choice, None)
             yield replace(found, refusals=(*built.refusals, *found.refusals), builds=built.builds + search.builds)
         elif parted is not None and split_refusal(search.refusals[-1].error):
             parted.append((key, choice))
+
+
+def _whole(plan: Plan, choice: Mapping[str, int]) -> dict[str, int] | None:
+    """The way every item is made with ``choice``; None where the plan can't be written so."""
+    try:
+        return dict(plan.written(choice).made)
+    except PlanError:
+        return None
 
 
 def _other_ways(plan: Plan, made: Mapping[str, int], groups: Sequence[Sequence[str]]) -> Iterator[tuple[str, int]]:

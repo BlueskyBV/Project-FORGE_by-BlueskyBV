@@ -26,6 +26,7 @@ That is never taken for either side: a check that meets it can't pass.
 
 from __future__ import annotations
 
+import contextlib
 import enum
 import functools
 import math
@@ -438,9 +439,12 @@ def covered(view: ViewProxy, resolution: Resolution) -> Coverage:
     place on the same face or triangle), once. With no finer box, the view's
     coverage itself.
     """
-    whole = view.coverage(resolution.radius)
     if not resolution.finer:
-        return whole
+        return view.coverage(resolution.radius)
+    if hasattr(view, "covered"):  # a proxy always, a view asked bare where it has a way of its own
+        with contextlib.suppress(NotAnswerableError):
+            return view.covered(resolution)
+    whole = view.coverage(resolution.radius)
     pieces = [whole, *(view.coverage(r, box) for box, r in resolution.finer)]
     lo, hi, radii = resolution._boxes
     kept: list[NDArray[np.bool_]] = []
@@ -491,6 +495,8 @@ _QUESTIONS: dict[str, Capability | None] = {
     "volume": Capability.VOLUME,
     "bounds": None,
     "coverage": Capability.COVERAGE,
+    #: The same at a resolution, finer in some boxes, in one: for a view that does it so faster than box by box.
+    "covered": Capability.COVERAGE,
     "topology": Capability.TOPOLOGY,
     "faces": Capability.FACES,
     "edges": Capability.EDGES,
@@ -549,6 +555,8 @@ class ViewProxy:
                 raise AttributeError(f"{question!r} isn't a question views answer")
             if question == "moved" and not hasattr(view, "moved"):
                 raise NotAnswerableError(f"a {source} view can't be moved")
+            if question == "covered" and not hasattr(view, "covered"):
+                raise NotAnswerableError(f"a {source} view covers its surface at one radius at a time")
             if question == "near" and not hasattr(view, "near"):
                 # The protocol's own answer, for a view with no faster one.
                 points, tolerances = args
@@ -660,6 +668,17 @@ class ViewProxy:
         found = self._ask("bounds")
         if type(found) is not Box:
             raise ViewError("bounds must be a Box")
+        return found
+
+    def covered(self, resolution: Resolution) -> Coverage:
+        """The view's coverage at a resolution (:func:`covered`), where the view has a way of its own to it."""
+        if type(resolution) is not Resolution:
+            raise ValueError("a view is covered at a Resolution")
+        found = self._ask("covered", resolution)
+        if type(found) is not Coverage:
+            raise ViewError("coverage must be a Coverage")
+        if found.radius > resolution.radius:
+            raise ViewError(f"coverage asked to {resolution.radius} mm came back at {found.radius} mm")
         return found
 
     def coverage(self, radius: float, within: Box | None = None) -> Coverage:

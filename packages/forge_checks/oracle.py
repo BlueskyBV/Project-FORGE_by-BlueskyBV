@@ -1453,7 +1453,8 @@ def _cornered(outline: Outline, sides: list[OutlineSide], by: tuple[float, bool]
             start = fs.atan2(first[1] - whole.centre[1], first[0] - whole.centre[0])
             turn = (fs.atan2(last[1] - whole.centre[1], last[0] - whole.centre[0]) - start) % (2 * math.pi)
             whole = OutlineArc(whole.centre, whole.radius, start, turn)
-        found.append(OutlineSide(a, b, whole))
+        if whole is not None or fs.dist(a, b) > 1e-9:  # not one its two corners' rounds take all of
+            found.append(OutlineSide(a, b, whole))
         if here is not None:
             found.append(OutlineSide(*here))
     return found
@@ -2469,7 +2470,7 @@ def _witness(part: Oracle, points: Array, radius: float | Array) -> NDArray[np.b
         found[_cusps(part, points, left, reach)] = True
     for row, pairs in left.items():
         if not found[row] and len(pairs) >= 3:
-            found[row] = _cusp_ends(part, pairs, float(reach[row]))
+            found[row] = _cusp_ends(part, pairs, float(reach[row])) or _spikes(part, pairs, float(reach[row]))
     return found
 
 
@@ -2587,6 +2588,11 @@ def _cusps(
     return np.flatnonzero(served)
 
 
+#: How far along a spike between three pieces it is followed before they are told apart (mm): they turn apart from the
+#: line they run through by its length squared over twice their radius, a hundred millionth of a millimetre here at half
+#: a metre's.
+_SPIKE = 4e-3
+
 #: How far off a piece its normal at a place is taken from (mm).
 _OFF_IT = 1e-3
 
@@ -2619,6 +2625,39 @@ def _cusp_ends(part: Oracle, pieces: Sequence[tuple[Surface, Array]], reach: flo
                     if float(fv.norm(turned)) <= _SHARED:
                         break  # one face the two share
                     if float(fv.dot(turned, turned)) > 2.0 * _THROUGH:
+                        if bool(_may_be_surface(part, at[None, :])[0]):
+                            return True
+                        break
+                    step *= 2.0
+    return False
+
+
+def _spikes(part: Oracle, pieces: Sequence[tuple[Surface, Array]], reach: float) -> bool:
+    """Whether a point is the end of a spike between three pieces that run through one line there: ``pieces`` the
+    surface's pieces within ``reach`` of it and their nearest points, no two of the three tangent.
+
+    Two holes through a ball, each round's edge touching the other's on the ball: between the ball and the two holes the
+    material is a wedge that thins to nothing, both ways, where they touch, its three sides each running through one
+    line there, so that to first order nothing is between them and no two of them touch (a fuzz's of ordinary parts:
+    V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-fifth part). From the point, both ways along where two of them
+    meet, to the first place the third can be told apart from there: that place on the part's surface, the surface runs
+    on from it, thinning, to the point."""
+    found = [(s.patch, q, normal) for s, q in pieces if (normal := _patch_normal(s, q)) is not None]
+    for (one, q, n1), (other, _, n2) in itertools.combinations(found, 2):
+        way = np.cross(n1, n2)
+        size = float(fv.norm(way))
+        if size <= math.sqrt(2.0 * _THROUGH):
+            continue  # they touch
+        for third, _, n3 in found:
+            if third is one or third is other or abs(float(fv.dot(way, n3))) > math.sqrt(2.0 * _THROUGH) * size:
+                continue
+            for sign in (1.0, -1.0):
+                step = max(reach, OFF)
+                while step <= _SPIKE:
+                    at = _meet((one, other), q + sign * step / size * way)
+                    if at is None:
+                        break
+                    if float(fv.norm(third.foot(at) - at)) > 2.0 * ON:
                         if bool(_may_be_surface(part, at[None, :])[0]):
                             return True
                         break

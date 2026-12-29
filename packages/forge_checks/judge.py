@@ -39,7 +39,7 @@ makes a passing part VERIFIED EXCEPT, the second changes no ending.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from forge_spec.draft import PartSpec
@@ -160,6 +160,10 @@ class ViewJudgement:
     #: The checks this view (a mesh file) is too coarse to tell, told by the exact part, by the check's id: why
     #: (V2-stage4.md, 9.4). They hold nothing here, and are listed as not cross-checked.
     told: Mapping[str, str] = field(default_factory=dict)
+
+    def named(self, name: str) -> ViewJudgement:
+        """The same found of another view of the same geometry, point for point."""
+        return replace(self, name=name, limits=tuple(replace(e, view=name) for e in self.limits))
 
     @property
     def held(self) -> tuple[Finding, ...]:

@@ -97,6 +97,8 @@ class Context:
     #: How a boolean's solids are remade first (:data:`~forge_occ.make.REMADE`): its result, made of them as they are,
     #: didn't pass its after-checks; None, as they are.
     remade: int | None = None
+    #: Whether a boolean may warn of what :data:`~forge_occ.make.FORGIVEN` says.
+    forgiving: bool = False
 
     # -- parameters ---------------------------------------------------------------------
     def length(self, name: str, default: float | None = None) -> float:

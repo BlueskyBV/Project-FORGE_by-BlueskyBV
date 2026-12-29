@@ -1121,7 +1121,9 @@ joint bevelled 2 mm).
 
 A fillet or a chamfer is one section all along an edge, wherever the two
 faces beside it are the same to each other all along it. That is so of a
-straight edge between two flat faces, and of a circle between two faces
+straight edge between two flat faces, or beside a rod's or a hole's side it
+runs along (a slot's rim down a rod: a circle in every section), and of a
+circle between two faces
 turned about its axis: flat ones square to it, rods' and holes' sides,
 cones', balls', and sides that bulge (a ring's, a turned outline's arc). There Forge makes it itself (`forge_occ.sections`): the
 corner between the two faces and the round (or the bevel), pushed along the
@@ -1751,7 +1753,7 @@ class PlannedBuild:
    an after-check failed, a reference matched outside its condition) names
    its item, `plan.owner(step)`. That item's next construction is tried.
    So does a step that leaves the part made so far in more than one
-   solid. The part is one solid all the way (frame.md: every body stands
+   solid, asked as it is made: no step after it is. The part is one solid all the way (frame.md: every body stands
    on an earlier one, and a cut that would cut it in two is a CAN'T), so
    after each item's join or cut of it, more is OpenCascade misreading the
    step. Held-out seed 10,517: a hole's plug kept beside the part, touching
@@ -1786,7 +1788,12 @@ class PlannedBuild:
    And where every way to make the refused item leaves the part in pieces,
    it is built on regardless: what is made after may join them again (a slot
    right across a disc, a boss standing over it on both sides), and the part
-   is one solid at the end, or that was refused rightly (`bridged`).
+   is one solid at the end, or that was refused rightly (`_Search.at_the_end`).
+   And where every way was refused for a warning that may be of nothing
+   (`make.FORGIVEN`: corners found nearer than they are held to), its first is
+   taken all the same, the judge alone to pass it (`_Search.forgiven`).
+   No build is made twice: one in which every item is made as in one refused
+   is refused as that was.
 4. When it runs out, the refused item is the gap, with every refusal it
    met, and the run ends UNABLE for it (in stage 5 the construction agent
    gets it).
@@ -1808,8 +1815,10 @@ construction is proven to make the same part, so another may be read right:
 a part held on its exact model is built again, one item at a time made
 another way, what the judge found wrong first, then what is beside a point
 of the surface it missed, every such item's first other way before any's
-second (`forge_occ.planned.other_builds`, `forge_cli.again`; at most 8 builds),
-and the first the judge passes whole is the part. Where none is, the first
+second (`forge_occ.planned.other_builds`, `forge_cli.again`; at most 8 ways),
+and the first the judge passes whole is the part. Before those, an item only a
+last way made (5.13) is made its next last ways. What comes after an item made
+another way is made by its own first way, and, refused so, as it was. Where none is, the first
 build's findings stand. So too a part whose STEP, read back, is another:
 there the bodies whose seam (a rod's side's) or poles (a ball's) may lie
 elsewhere are made another way first (5.8), as a cut's other ways move
@@ -1997,7 +2006,8 @@ which its angle, fitted to points on the cone, would be measured to an
 eighth of its band, read off the fit's own weights; found by the exit
 test's pilot, where generated parts 20 and 40 were held on their meshes,
 each countersink's 90° measured to ±1.2° to 1.6° for ±1°), at most 0.01 mm
-and at least 0.0005 mm; angular 0.1 rad. A circle fitted to a mesh
+and at least 0.0005 mm (0.00002 mm beside a short cone, or what stands round a
+side a tenth of a millimetre out, whose angle asks it); angular 0.1 rad. A circle fitted to a mesh
 is uncertain by about twice its deflection, and a size made at the middle
 of its band passes while its measurement is within half the band, so a
 twentieth leaves room fivefold; the general tolerance (ISO 2768-m, ±0.1 mm
@@ -2887,6 +2897,17 @@ millimetre, from its centre's height), a surface of another solid within a
 cell's reach of the whole base: the spec's coverage there split to its
 finest, 2.1 million points at 0.5 mm (13.11).
 
+A file's mesh isn't covered box by box: a triangle that 500 points or fewer
+cover at the finest radius of the boxes it meets is covered whole at that,
+once (`mesh._cover_at`). Box by box, the triangles across each box's bounds
+were covered again, elsewhere on them: 192,000 triangles under 131 boxes along
+a hollowed block came to 16,481,110 points, 3,634,516 of them kept, and no
+memory left; to 781,009 now, in 3 s for 17. A larger one is covered near each
+box by the stretches of its own rows of points that come near it
+(`mesh._rows_near`), the same rows whatever the box; before, by pieces of it,
+split in four until they were as small as the box: a needle down a hole 0.056 mm
+across and 30 mm long came to 740 of them in each of eighty boxes.
+
 ### 13.11 A solid of revolution beside a cell
 
 The spec's coverage keeps a cell whole where another solid's surface comes
@@ -3122,7 +3143,8 @@ wrong, each fixed at its root before the run that counts, and kept
 - *Part 190, the second kernel disagreeing:* its mesh, 96 cells across a
   100 mm block, closed a 1.52 mm hole (genus 3 for 4). Where the mesh is
   sound but the counts differ, it is made again at 192, then 256 cells
-  (V2-stage3.md, 13.4); first also where it wasn't sound, until the batch
+  (V2-stage3.md, 13.4), where those wouldn't step over what the part has
+  thinnest; first also where it wasn't sound, until the batch
   of tests ran out of memory on a cone's apex.
 - *Parts 219 and 297, no exact model to grade by:* OpenCascade warned
   cutting a pocket rounding's corner, and letters. The truth's builder

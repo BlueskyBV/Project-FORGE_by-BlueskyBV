@@ -71,6 +71,12 @@ ALLOWED_WARNINGS: dict[str, str] = {
     ),
 }
 
+#: A warning taken where every way to make an item gives it, what is made still held to all every result is, and by the
+#: judge (:class:`~forge_occ.planned._Search`): two of a solid's own corners or edges found nearer each other than what
+#: they are held to, where three faces all but meet at one point (a hole's end, a cone's side and an end across it, a
+#: hundred thousandth of a millimetre apart: V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-fifth part).
+FORGIVEN = frozenset({"BOPAlgo_AlertAcquiredSelfIntersection"})
+
 _OPERATIONS = {
     "union": BOPAlgo_Operation.BOPAlgo_FUSE,
     "subtract": BOPAlgo_Operation.BOPAlgo_CUT,
@@ -118,8 +124,9 @@ def boolean(
 
     ``also_allowed``: warnings the caller takes, besides :data:`ALLOWED_WARNINGS`,
     because it checks the result another way (a test's exact model of a
-    generated part, held to that part's own membership): never Forge's own
-    building, which takes only the warnings shown to leave a result right.
+    generated part, held to that part's own membership); Forge's own
+    building takes only the warnings shown to leave a result right, and
+    :data:`FORGIVEN` as a last resort.
 
     ``shared``: what the solids share is made as well (:attr:`Boolean.shared`),
     of the same intersections: a thread's groove's of a rod take seven
@@ -142,18 +149,29 @@ def boolean(
         raise OperationError("not a boolean", kind=kind)
     if remade is not None:
         return _on_remade(kind, arguments, tools, also_allowed, remade)
+    unsound: Boolean | None = None
+    refused: BooleanFlagError | None = None
     try:
-        return _boolean(kind, arguments, tools, also_allowed, shared=shared)
+        made = _boolean(kind, arguments, tools, also_allowed, shared=shared)
+        if is_valid(made.shape):
+            return made
+        unsound = made  # without a warning (a cone's end across a turned outline's side as wide): as one warned of
     except BooleanFlagError as error:
-        from . import bounded
+        refused = error
+    from . import bounded
 
-        for parts in REMADE:
-            # Tried first where OpenCascade can't end the build with itself (forge_occ.bounded).
-            if bounded.survived(kind, arguments, tools, also_allowed, parts) is not None:
-                continue
-            with contextlib.suppress(BooleanFlagError):
-                return _on_remade(kind, arguments, tools, also_allowed, parts)
-        raise error from None
+    for parts in REMADE:
+        # Tried first where OpenCascade can't end the build with itself (forge_occ.bounded).
+        if bounded.survived(kind, arguments, tools, also_allowed, parts) is not None:
+            continue
+        with contextlib.suppress(BooleanFlagError):
+            again = _on_remade(kind, arguments, tools, also_allowed, parts)
+            if unsound is None or is_valid(again.shape):
+                return again
+    if unsound is not None:
+        return unsound
+    assert refused is not None
+    raise refused from None
 
 
 def _on_remade(kind: str, arguments: Sequence[Any], tools: Sequence[Any], also_allowed: frozenset[str],

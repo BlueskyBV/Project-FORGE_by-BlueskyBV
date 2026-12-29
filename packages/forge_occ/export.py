@@ -43,7 +43,7 @@ from decimal import ROUND_CEILING, Context, Decimal
 from typing import Any
 
 import numpy as np
-from forge_checks.mesh import Mesh, MeshView
+from forge_checks.mesh import Mesh, MeshShape, MeshView
 from forge_checks.readers import MeshFileError, read_3mf, read_stl
 from forge_checks.view import Box
 from forge_numeric import vector as fv
@@ -294,6 +294,8 @@ class PartMesh:
     tolerance: Array | None = field(default=None)
     #: What each triangle is held to, where some faces are held by their triangles; None: its face's.
     held: Held | None = field(default=None)
+    #: The mesh as a view: what was asked of it while it was made (whether it crosses itself) isn't asked again.
+    view: MeshView | None = field(default=None, repr=False, compare=False)
 
 
 def _mesher(shape: Any, deflection: float, angular: float, controlled: bool) -> Any:
@@ -320,8 +322,11 @@ def _triangulate(
     coordinates (a sphere's pole is two nodes). So they are welded by what
     they are, not where: the k-th node along an edge is one vertex for every
     face the edge bounds, an edge's end is the part's vertex there, and a
-    degenerate edge (a pole, an apex) is its vertex throughout. A triangle the
-    weld leaves with two corners the same had no area: it is dropped.
+    degenerate edge (a pole, an apex) is its vertex throughout. Two that are
+    one node on a face (the ends of an edge a hundred thousandth of a
+    millimetre long, which the mesher joins there and not on the face
+    beside it) are one vertex everywhere. A triangle the weld leaves with two
+    corners the same had no area: it is dropped.
     """
     work = copy(shape)
     each = np.asarray(deflection, dtype=np.float64)
@@ -350,6 +355,14 @@ def _triangulate(
     TopExp.MapShapes_s(work, TopAbs_VERTEX, vertex_map)
     places: dict[Any, int] = {}
     points: list[Array] = []
+    same: dict[Any, Any] = {}  # by what a node is, what it is one with
+
+    def one(key: Any) -> Any:
+        while key in same:
+            key = same[key]
+        return key
+
+    named: list[tuple[list[Any], Array, NDArray[np.int64]]] = []
     triangles: list[NDArray[np.int64]] = []
     owner: list[NDArray[np.int64]] = []
     params: list[Array] = []
@@ -375,6 +388,12 @@ def _triangulate(
             [(q.X(), q.Y()) for q in (poly.UVNode(i) for i in range(1, count + 1))]
         )
         keys: list[Any] = [("face", k, i) for i in range(count)]
+
+        def name(node: int, key: Any, keys: list[Any] = keys) -> None:
+            if keys[node][0] != "face" and one(keys[node]) != one(key):
+                same[one(keys[node])] = one(key)
+            keys[node] = key
+
         explorer = TopExp_Explorer(f, TopAbs_EDGE)
         while explorer.More():
             edge = TopoDS.Edge(explorer.Current())
@@ -397,22 +416,15 @@ def _triangulate(
             e = edge_map.FindIndex(edge)
             if BRep_Tool.Degenerated_s(edge):
                 for node in along:
-                    keys[node] = ("vertex", vertex_map.FindIndex(first))
+                    name(node, ("vertex", vertex_map.FindIndex(first)))
                 continue
             for j, node in enumerate(along):
                 if j == 0:
-                    keys[node] = ("vertex", vertex_map.FindIndex(first))
+                    name(node, ("vertex", vertex_map.FindIndex(first)))
                 elif j == len(along) - 1:
-                    keys[node] = ("vertex", vertex_map.FindIndex(last))
+                    name(node, ("vertex", vertex_map.FindIndex(last)))
                 else:
-                    keys[node] = ("edge", e, j)
-        index = np.empty(count, dtype=np.int64)
-        for i, key in enumerate(keys):
-            found = places.get(key)
-            if found is None:
-                found = places[key] = len(points)
-                points.append(nodes[i])
-            index[i] = found
+                    name(node, ("edge", e, j))
         corners = (
             np.array(
                 [poly.Triangle(i).Get() for i in range(1, poly.NbTriangles() + 1)],
@@ -422,9 +434,18 @@ def _triangulate(
         )
         if f.Orientation() == TopAbs_REVERSED:
             corners = corners[:, [0, 2, 1]]
-        triangles.append(index[corners])
+        named.append((keys, nodes, corners))
         params.append(uv[corners])
         owner.append(np.full(len(corners), k, dtype=np.int64))
+    for keys, nodes, corners in named:
+        index = np.empty(len(keys), dtype=np.int64)
+        for i, key in enumerate(keys):
+            found = places.get(one(key))
+            if found is None:
+                found = places[one(key)] = len(points)
+                points.append(nodes[i])
+            index[i] = found
+        triangles.append(index[corners])
     corners = np.concatenate(triangles)
     # A triangle between two nodes the weld made one (a sliver at a pole) has no area left: it goes.
     keep = (
@@ -952,7 +973,7 @@ def _meshed(shape: Any, tolerance: ExportTolerance, allowed: Array, by: Held | N
             found.append(float((by_face / allowed).max(initial=0.0)) * tolerance.linear)
             if np.all(by_face <= allowed):
                 return PartMesh(mesh, owner, uv, float(by_face.max(initial=0.0)), tolerance.linear * scale, measured,
-                                allowed if tolerance.finer else None, by)  # fmt: skip
+                                allowed if tolerance.finer else None, by, mesh_view)  # fmt: skip
             if near is not None:
                 break  # sound, its triangles split too: only made finer is it nearer
         scale /= 2.0
@@ -965,12 +986,12 @@ def _meshed(shape: Any, tolerance: ExportTolerance, allowed: Array, by: Held | N
 # --- STL and 3MF -----------------------------------------------------------------------
 
 
-def file_view(mesh: Mesh, tolerance: ExportTolerance) -> MeshView:
-    """A mesh file's view as the judge has it: each triangle as far from the true surface as :meth:`ExportTolerance.of_triangles` works out, from the spec alone."""
+def file_view(mesh: Mesh, tolerance: ExportTolerance, shape: MeshShape | None = None) -> MeshView:
+    """A mesh file's view as the judge has it: each triangle as far from the true surface as :meth:`ExportTolerance.of_triangles` works out, from the spec alone. ``shape``: what has been asked of the mesh already."""
     if not tolerance.finer:
-        return MeshView(mesh, source="mesh-file", deflection=tolerance.linear)
+        return MeshView(mesh, source="mesh-file", deflection=tolerance.linear, shape=shape)
     each = tolerance.of_triangles(mesh.vertices[mesh.faces])
-    return MeshView(mesh, source="mesh-file", deflection=each)
+    return MeshView(mesh, source="mesh-file", deflection=each, shape=shape)
 
 
 def stl_bytes(mesh: Mesh, name: str = "forge part") -> bytes:
@@ -1040,6 +1061,8 @@ class MeshFileCheck:
     deviation: float
     volume: tuple[float, float]
     exact_volume: float
+    #: What was read back, as a view of the part (moved back by the shift written).
+    view: MeshView = field(repr=False, compare=False)
 
 
 def check_mesh_file(data: bytes, shape: Any, part: PartMesh, tolerance: ExportTolerance, *,
@@ -1056,7 +1079,11 @@ def check_mesh_file(data: bytes, shape: Any, part: PartMesh, tolerance: ExportTo
                              written=len(part.face), read=len(found.triangles))  # fmt: skip
     triangles = found.triangles - np.asarray(shift)
     mesh = Mesh.from_triangles(triangles)
-    view = file_view(mesh, tolerance)
+    if part.view is not None and _the_same(triangles, mesh, part.mesh):
+        # Point for point the mesh written: what was asked of that as it was made holds of it.
+        view = file_view(part.mesh, tolerance, part.view.shape)
+    else:
+        view = file_view(mesh, tolerance)
     topology = view.topology()
     if not topology.sound:
         raise OperationError("the file read back isn't a closed, oriented surface", kind=found.kind,
@@ -1101,7 +1128,15 @@ def check_mesh_file(data: bytes, shape: Any, part: PartMesh, tolerance: ExportTo
         worst,
         (held.lo, held.hi),
         (exact.lo + exact.hi) / 2.0,
+        view,
     )
+
+
+def _the_same(triangles: Array, welded: Mesh, mesh: Mesh) -> bool:
+    """Whether triangles read back, ``welded`` where their corners are at the same place, are a mesh's own, in its order
+    and with its corners joined as its are: no two of its vertices at one place."""
+    used = fv.distinct(mesh.faces.reshape(-1))
+    return len(welded.vertices) == len(used) and np.array_equal(triangles, mesh.vertices[mesh.faces])
 
 
 # --- STEP ------------------------------------------------------------------------------

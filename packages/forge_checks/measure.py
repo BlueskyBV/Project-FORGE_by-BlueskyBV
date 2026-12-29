@@ -223,6 +223,9 @@ class Probe:
         )
         self._facing = fs.cos(math.radians(FACING))
         self._watching: list[list[Box]] = []
+        self._within = None if within is None else tuple(within)
+        #: The boxes looked for a surface in where there was no built point (while watched).
+        self.empty: list[Box] = []
 
     @functools.cached_property
     def _along(self) -> tuple[tuple[NDArray[np.int64], Array], ...]:
@@ -255,6 +258,11 @@ class Probe:
         """:meth:`_near` the box round the segment from ``a`` to ``b``, grown by ``reach`` (a little more, for rounding)."""
         box = _line_box(a, b, reach)
         return self._near(np.asarray(box.lo), np.asarray(box.hi))
+
+    def covers(self, box: Box) -> bool:
+        """Whether it has the built points all over a box: it is of the whole part, or of a box that holds it."""
+        return self._within is None or any(
+            all(a <= c and d <= b for a, b, c, d in zip(mine.lo, mine.hi, box.lo, box.hi, strict=True)) for mine in self._within)
 
     @contextlib.contextmanager
     def watched(self) -> Iterator[list[Box]]:
@@ -329,6 +337,7 @@ class Probe:
             box = Box(_t3(window.points.min(axis=0)), _t3(window.points.max(axis=0)))
         elif searched is not None:
             box = searched
+            self.empty.append(box)
         else:
             return window
         for boxes in self._watching:
