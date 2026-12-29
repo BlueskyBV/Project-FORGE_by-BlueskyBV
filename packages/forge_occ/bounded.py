@@ -20,6 +20,13 @@ the first): the same input, so it ends as it did there. Where the worker
 doesn't answer in time, it is stopped and the retry left out, as one not
 made. Where no worker can be had, the retry is made here, as before.
 
+A boolean OpenCascade warned of or couldn't do is tried again on its solids
+remade (``make.REMADE``), and there too it has died: a rod standing in a
+tube's bore on a block, joined to them on copies it was free to change (a
+fuzz's: V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-third part). So
+each such try is made in the worker first (:func:`survived`), and here only
+where it came to something there.
+
 The worker is one process for the whole run, started when first wanted,
 reading requests on its standard input and answering on its standard
 output, each a length and a pickle (between this process and its own
@@ -134,6 +141,51 @@ def tried(shape: Any, chosen: Sequence[Any], sizes: Sequence[float], bevel: bool
     return Tried(True, bool(done), float(tolerance))
 
 
+def survived(kind: str, arguments: Sequence[Any], tools: Sequence[Any], also_allowed: frozenset[str],
+             parts: int) -> str | None:  # fmt: skip
+    """Why a boolean on its solids remade (``make._on_remade``) isn't to be made here, tried in the worker first: what
+    refused it there, or that it died of it, or ran past :data:`FIRST`; None where it was made there, or couldn't be
+    tried."""
+    global _worker
+    from .make import compound
+    from .occt import to_bytes
+
+    request = ("boolean", to_bytes(compound([*arguments, *tools])), len(arguments), kind, sorted(also_allowed), parts)
+    with _lock:
+        try:
+            if _worker is None or _worker.process.poll() is not None:
+                _worker = _Worker()
+            answer = _worker.ask(request, FIRST)
+        except OSError:
+            _worker = None
+            return None
+        if answer is None or answer == _GONE:
+            _worker.stop()
+            _worker = None
+            return "OpenCascade died making it so" if answer == _GONE else f"OpenCascade ran past {FIRST:g} s making it so"
+    return None if answer is True else str(answer)
+
+
+def _again_boolean(request: Any) -> Any:
+    """The worker's try of a boolean on its solids remade: True where it was made, or why it wasn't."""
+    from OCP.TopoDS import TopoDS_Iterator
+
+    from .make import _on_remade
+    from .occt import from_bytes
+
+    _, data, count, kind, also_allowed, parts = request
+    whole = from_bytes(data)  # kept: the iterator only points into it
+    shapes, each = [], TopoDS_Iterator(whole)
+    while each.More():
+        shapes.append(each.Value())
+        each.Next()
+    try:
+        _on_remade(kind, shapes[:count], shapes[count:], frozenset(also_allowed), parts)
+    except Exception as error:  # refused, or OpenCascade's own failure
+        return str(getattr(error, "message", error)) or type(error).__name__
+    return True
+
+
 def _middle(edge: Any) -> tuple[float, float, float]:
     from OCP.BRepAdaptor import BRepAdaptor_Curve
 
@@ -162,6 +214,9 @@ def serve() -> None:
         request = _receive(source)
         if request is None:
             return
+        if request[0] == "boolean":
+            _send(sink, _again_boolean(request))
+            continue
         data, middles, sizes, bevel, params = request
         shape = from_bytes(data)
         found = [(e, _middle(e)) for e in edges(shape)]

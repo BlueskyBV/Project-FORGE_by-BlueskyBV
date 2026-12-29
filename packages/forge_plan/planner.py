@@ -750,8 +750,10 @@ def _first_of_all(ctx: Context, item: Item, part: str | None) -> Construction | 
     here = order.index(item.id)
     first = {edges.of} | ({edges.where_meets} if edges.where_meets else set())
     last = max(order.index(i) for i in first)
-    while True:  # what those stand on, or are cut into
-        on = {copy.host[0] for i in first for copy in ctx.layout.instances.get(i, ()) if copy.host is not None} - first
+    while True:  # what those stand on, or are cut into; on a hollow's wall, the hollow too
+        hosts = {copy.host for i in first for copy in ctx.layout.instances.get(i, ()) if copy.host is not None}
+        on = {host[0] for host in hosts} - first
+        on |= {ctx.layout.shells[host[0]].id for host in hosts if host[2].startswith("inner ")} - first
         if not on:
             break
         first |= on

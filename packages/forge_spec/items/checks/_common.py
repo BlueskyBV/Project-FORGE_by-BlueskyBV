@@ -406,13 +406,15 @@ def joint_hangs_over(spec: PartSpec, target: Item, meets: str | None, layout: La
     else:
         return False
     for copy in layout.instances.get(standing.id) or []:
-        if copy.host is None or copy.host[0] != host.id or copy.local is not None or copy.direction is not None:
+        if copy.host is None or copy.host[0] != host.id or copy.direction is not None:
             continue
         faces = layout.faces.get(copy.host[:2], {})
         face = faces.get(copy.host[2])
-        if not isinstance(face, FlatFace) or face.local is not None:
+        if not isinstance(face, FlatFace):
             continue
-        foot, here = _covered(standing, layout, face), face.frame.on(copy.origin)
+        # On a body turned at its own place, or moved with what it is on, as both stand upright.
+        face = face.upright()
+        foot, here = _covered(standing, layout, face), face.frame.on((copy.local or copy).origin)
         if not foot or not face.meets(foot, here) or face.holds(foot, here):
             continue
         slants = any(isinstance(f, ConeFace) and copy.host[2] in f.ends and abs(f.slope) > EPS for f in faces.values())

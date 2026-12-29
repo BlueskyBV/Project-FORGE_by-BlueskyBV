@@ -53,20 +53,26 @@ def judged_again(planned: Any, built: Any, judge: Any, found: Any, seed: int, *,
 
 def suspects(planned: Any, built: Any, held: Any) -> list[str]:
     """The items of a part held that its judge's findings point at: those whose checks or fresh probes it held, then
-    those whose tools' boxes hold a point of the surface it missed, the smallest box first."""
+    those whose tools' boxes hold a point of the surface it missed, the smallest box first, then those whose are by one,
+    the nearest first (a fuzz's posts' upright edges bevelled down to a face engraved beside them, the bevel's end
+    wrong 0.03 mm in from that face)."""
     found = [f.item for f in held.held if f.item is not None]
     boxes = [
         (planned.planned(key).item, box)
         for key, mine in planned.written(built.choice).chain.boxes.items()
         for box in mine
     ]
+    beside: list[tuple[float, float, str]] = []
     for miss in held.accounting.misses:
-        near = [
-            (_size(box), item) for item, box in boxes
-            if all(box.lo[k] - 1e-6 <= miss.point[k] <= box.hi[k] + 1e-6 for k in range(3))
-        ]  # fmt: skip
-        found += [item for _, item in sorted(near)]
-    return list(dict.fromkeys(found))
+        off = [(max(max(box.lo[k] - miss.point[k], miss.point[k] - box.hi[k]) for k in range(3)), _size(box), item)
+               for item, box in boxes]  # fmt: skip
+        found += [item for _, _, item in sorted((0.0, size, item) for away, size, item in off if away <= 1e-6)]
+        beside += [each for each in off if 1e-6 < each[0] <= _BY]
+    return list(dict.fromkeys([*found, *(item for _, _, item in sorted(beside))]))
+
+
+#: How far a tool's box may be from a point of the surface missed to be by it (mm).
+_BY = 1.0
 
 
 def _seamed(planned: Any) -> list[str]:

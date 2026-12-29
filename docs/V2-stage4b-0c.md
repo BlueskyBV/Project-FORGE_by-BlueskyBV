@@ -6587,6 +6587,67 @@ each designed when it is reached:
 
    Tests: `tests/test_v2_found_touching.py`.
 
+83. *The next 6,000 drafts of every mix (designed and built 29 December
+   2026).* Of seeds 21200 to 25499, one in 250 ended held, refused or in an
+   error; of those that round upon rounds and cut across cuts, one in 170; of
+   the long ones, one in 55. By cause:
+
+   - *An ordinary part refused.* A box, its bottom's edges rounded, then its
+     upright ones, then hollowed: the hollow's own were rounded in that order
+     too, its upright ones after the fillet they run on into, which no kernel
+     makes. The hollow's upright edges go first now, as the body's do (5.5).
+     The fuzz draws an order at random and seldom this one; it showed when a
+     test was cut down.
+   - *Not said.* A rounding with no room (`forge_occ.room`): where the rounds
+     either side of an edge leave nothing of it as far in as its own would end;
+     round a corner rounded less than the bevel; where the two rounds of a
+     foot's corner meet past the face's end; where the face itself narrows to
+     nothing at the edge (a countersink its hole's wall goes out past); and of
+     one made only a last way and held. A joint hanging over the edge of a
+     turned body's face, as of one that isn't turned. What comes apart, where
+     something only rounded or threaded after it was refused, or bounded what
+     is known of the piece. An outline standing on a threaded rod's side, asked
+     of as it stands upright.
+   - *Made wrong, or one way too few.* Right through a dome from a turned
+     post's end, a pocket turned on it: how deep, worked out under its outline
+     turned twice, 0.09 mm short. The stretch of an arc of an outline turned in
+     its face, boxed by two corners of its box. A rounding of a cut in a
+     hollow's wall "first of all" (5.13): the hollow with what it is cut into.
+     A rim beside a side that bulges, up to what covers it (V2-stage4.md 5.17);
+     a joint's fill where the foot goes on over a bore. A way that can't be
+     written once another is chosen is passed over; it ended the build with an
+     error.
+   - *Judged wrong.* A rod's end's round almost as wide as the rod, the rod
+     leaning: OpenCascade's box of a ring whose tube is wider than the ring
+     itself falls short of it, one in some hundreds, and a third of the round
+     was held to be nowhere on the part (`boxes._add_rings_extremes`). A place
+     measured from an edge bevelled wider than the wall is looked at beside it
+     (`compiler.wall_at`). A rod's end's bevel with a hole's mouth within its
+     foot for part of the way round: nothing of the whole rod was known
+     (`rounds._between`). The second kernel's edge left sharp, farther from a
+     fillet of a corner of 28 degrees than twice its radius
+     (`agreement._as_sharp`).
+   - *How deep to the next face.* A mouth all within reach of a hollow's
+     rounded corners; a ridge between two of five slots, left last in its
+     middle; and material in front of a curved face, taken for the cut's own.
+   - *Files.* A size too coarse to tell in a file is told by the exact part
+     where the file is as near it there; a cone's angle asks no more; a mesh
+     sound in doubles and not once written (V2-stage4.md 9.4).
+   - *Too slow, or too much.* Points near the surface asked of every face's
+     walk one at a time (`forge_occ.walk`, `view.near`: 32 s of a part, 8 now).
+     A hole 0.056 mm across and 30 mm long through a leaning boss covered half
+     the ball it is on finely: 15 million points, 228 s and no memory left; half
+     a million and 9 s now (V2-stage4.md 13.10). OpenCascade reading memory that
+     isn't its own in a boolean made again: tried in the worker first.
+   - *The reference's own mesh.* A corner of a box all of whose edges are
+     rounded was made with a point behind each face, its hull running on
+     tangent to the ball 0.007 mm off it: held, rightly (`tests/v2_truth.py`).
+
+   What still ends UNABLE besides: a joint's bevel between two rods, where a
+   hollow block stands across it.
+
+   Tests: `tests/test_v2_found_wide.py`; the drafts, with the fuzz's kept.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

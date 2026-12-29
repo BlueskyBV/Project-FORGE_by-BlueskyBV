@@ -446,8 +446,9 @@ def _trimmed(step: Step, zones: Sequence[tuple[Any, Any]]) -> Step | None:
 def _balls(steps: Sequence[Step], sag: float) -> list[Any]:
     """What the ball of one rounding takes from each corner of a box all three of whose edges it rounds (fillet.md): the
     truth leaves a zone there, whose straight runs :func:`_trimmed` stops short, and the judge knows the ball. The
-    corner out to where the runs stop, less the hull of the ball's own points and of each run's section, as the run
-    has it, so that the two meet edge to edge."""
+    corner out to where the runs stop, less the hull of the ball's own points and of each run's section, and less what
+    is behind each face past where the ball touches it (no point of the hull is behind one: its sides from there would
+    run on tangent to the ball, far off it: 0.0074 mm off a ball of 2.326 mm, a reference part's, of 0.0014)."""
     found = []
     runs = [s for s in steps if isinstance(s.solid, Corner) and s.solid.round_ and not s.add]
     ends = [(tuple(np.round(np.asarray(s.solid.start) + t * s.solid.length * np.asarray(s.solid.along), 9) + 0.0), 1 - 2 * t, s)
@@ -465,17 +466,21 @@ def _balls(steps: Sequence[Step], sag: float) -> list[Any]:
             a, b = np.asarray(s.solid.a, dtype=float), np.asarray(s.solid.b, dtype=float)
             if float(np.dot(np.cross(a, b), np.asarray(s.solid.along, dtype=float))) < 0:
                 a, b = b, a
-            section = _corner_section(size, True, sag, _phase(s.solid.along))[1:]
+            section = [(size, 0.0), *_corner_section(size, True, sag, _phase(s.solid.along))[2:-1], (0.0, size)]
             points += [p + u * a + v * b + d * w for u, v in section for d in (size, past)]
         count = max(4, sides(size, sag) // 4)
         turns = [(i / count * math.pi / 2, j / count * math.pi / 2) for i in range(1, count) for j in range(1, count)]
         middle = p + size * sum(ways)
         points += [middle - size * (math.sin(i) * math.cos(j) * ways[0] + math.sin(i) * math.sin(j) * ways[1]
                                     + math.cos(i) * ways[2]) for i, j in turns]  # fmt: skip
-        points += [p + x * ways[0] + y * ways[1] + z * ways[2] for x in (-BEHIND, past) for y in (-BEHIND, past)
-                   for z in (-BEHIND, past) if (x, y, z).count(-BEHIND) < 2]  # fmt: skip
-        points += [middle - (size + BEHIND) * w for w in ways]
+        points += [p + x * ways[0] + y * ways[1] + z * ways[2] for x in (0.0, past) for y in (0.0, past)
+                   for z in (0.0, past) if (x, y, z).count(0.0) < 2]  # fmt: skip
+        points += [middle - size * w for w in ways]
         kept = m3().Manifold.hull_points(np.asarray(points))
+        for w in range(3):
+            u, v = ways[(w + 1) % 3], ways[(w + 2) % 3]
+            behind = [p + x * u + y * v + z * ways[w] for x in (size, past) for y in (size, past) for z in (-2 * BEHIND, size)]
+            kept = kept + m3().Manifold.hull_points(np.asarray(behind))
         whole = _placed(m3().Manifold.cube([far + 2 * BEHIND] * 3), p - BEHIND * sum(ways), *(
             ways if float(np.dot(np.cross(ways[0], ways[1]), ways[2])) > 0 else (ways[1], ways[0], ways[2])))  # fmt: skip
         found.append(whole - kept)

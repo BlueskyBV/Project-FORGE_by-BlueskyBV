@@ -247,6 +247,9 @@ def _comes_out(made: Any, item: Item, instance: Instance, layout: Layout) -> flo
 def _first_out(stretches: Sequence[tuple[float, float]], far: float) -> float:
     """Where the stretches of material along a cut (each its depths, in order) that begin at its face end, ``far`` past
     all of them: and that the air past there is at least twice :data:`CARRY` deep, its tool carried on into it."""
+    # What ends before its face is in front of a curved one, met by its mouth lifted off it: no material of its way (a
+    # fuzz's pocket in a cone's side, the cone on a post under a wider end: found to come out 0.88 mm before its face).
+    stretches = [(start, stop) for start, stop in stretches if stop > _MEET]
     if not stretches or stretches[0][0] > _MEET:
         raise _AskedError("question", "there is no material under its mouth: where is it to go?")
     end = stretches[0][1]

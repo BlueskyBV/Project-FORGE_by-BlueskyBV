@@ -54,7 +54,16 @@ def _block(
     tool = chain.box(box, lo, hi, item=shell.id)
     names: dict[str, tuple[Ref, ...]] = {d: (Ref(box, role_of(d)),) for d in DIRECTIONS}
     made: list[Done] = []
-    for n, earlier in enumerate(chain.rounded.get(key, [])):
+    up = (copy.local or copy).normal
+    axis = "xyz"[max(range(3), key=lambda i: abs(up[i]))]
+    ends = {"+" + axis, "-" + axis}
+    # Its upright edges' roundings before a fillet of its ends', as the body's own are made (5.5): made after it, each
+    # would run on smoothly into the fillet round the end, which no kernel makes (a box's bottom rounded 3 mm, then its
+    # corners 5 mm, then hollowed: V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-third part).
+    order = list(enumerate(chain.rounded.get(key, [])))
+    if any(not earlier.bevel and any(ends & pair for pair in earlier.pairs) for _, earlier in order):
+        order.sort(key=lambda each: any(ends & pair for pair in each[1].pairs))
+    for n, earlier in order:
         size = _inner(earlier, t)
         pairs = [
             pair

@@ -47,6 +47,8 @@ from OCP.GeomAbs import (
     GeomAbs_Line,
     GeomAbs_Plane,
     GeomAbs_Sphere,
+    GeomAbs_SurfaceOfRevolution,
+    GeomAbs_Torus,
 )
 from OCP.gp import gp_Ax1, gp_Pnt, gp_Vec
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_IN, TopAbs_REVERSED
@@ -68,13 +70,18 @@ _OUT = 0.05
 OUTS = (0.0, _OUT)
 
 
+#: An arc's middle in a section (out from the axis, along it), and its radius (:class:`_Along`).
+_Bow = tuple[float, float, float]
+
+
 @dataclass(frozen=True, eq=False)
 class _Along:
     """An edge and its section: the plane square to it at ``place(t)`` (its point there, and the section's two
     axes), the corner in it, the way into each face from there, and each face's way out; its ends (``t0``, ``t1``),
     how far it goes for each unit of ``t``, the axis it turns about (a circle's), and whether it is an inside one, its
-    corner the air's. ``balls``: for each face, where it is a ball's, how far along the axis its middle is and its
-    radius, less than nothing where the material is outside it."""
+    corner the air's. ``balls``: for each face, where its own section is an arc (a ball's, a ring's, a turned outline's
+    side that bulges), that arc's middle in the section (a ball's is on the axis) and its radius, less than nothing where
+    the material is outside it."""
 
     edge: Any
     place: Any
@@ -86,7 +93,7 @@ class _Along:
     scale: float
     axis: gp_Ax1 | None
     inside: bool
-    balls: tuple[Point | None, Point | None] = (None, None)
+    balls: tuple[_Bow | None, _Bow | None] = (None, None)
 
     def at(self, t: float, p: Point) -> Array:
         o, e1, e2 = self.place(t)
@@ -221,7 +228,7 @@ def _along(edge: Any, beside: Any) -> _Along | None:
     curve.D1(middle, point, tangent)
     here = _xyz(point)
     corner: Point
-    balls: list[Point | None] = [None, None]
+    balls: list[_Bow | None] = [None, None]
     if curve.GetType() == GeomAbs_Line and all(s.GetType() == GeomAbs_Plane for s in surfaces):
         way = _unit(_xyz(tangent))
         e1 = _unit(normals[0])
@@ -236,15 +243,17 @@ def _along(edge: Any, beside: Any) -> _Along | None:
     elif curve.GetType() == GeomAbs_Circle:
         circle = curve.Circle()
         centre, up = _xyz(circle.Location()), _xyz(circle.Axis().Direction())
-        if not all(_turned_about(s, centre, up) for s in surfaces):
-            return None
         x, y = _xyz(circle.XAxis().Direction()), _xyz(circle.YAxis().Direction())
         radius = float(circle.Radius())
         for which, surface in enumerate(surfaces):
-            if surface.GetType() == GeomAbs_Sphere:
-                at, big = _xyz(surface.Sphere().Location()), float(surface.Sphere().Radius())
-                outward = float(fv.dot(normals[which], here - at)) > 0.0
-                balls[which] = (float(fv.dot(at - centre, up)), big if outward else -big)
+            if _turned_about(surface, centre, up):
+                continue
+            bow = _bowed(surface, centre, up, radius)
+            if bow is None:
+                return None
+            middle_at = centre + bow[0] * (here - centre) / radius + bow[1] * up
+            outward = float(fv.dot(normals[which], here - middle_at)) > 0.0
+            balls[which] = (bow[0], bow[1], bow[2] if outward else -bow[2])
 
         def place(t: float) -> tuple[Array, Array, Array]:
             s, c = fs.sincos(t)
@@ -275,14 +284,44 @@ def _along(edge: Any, beside: Any) -> _Along | None:
                   (balls[0], balls[1]))  # fmt: skip
 
 
-def _turned_about(surface: BRepAdaptor_Surface, centre: Array, up: Array) -> bool:
-    """Whether a face's surface is turned about an axis: flat and square to it, a rod's or a cone's round it, or a
-    ball's whose middle is on it."""
+def _bowed(surface: BRepAdaptor_Surface, centre: Array, up: Array, radius: float) -> _Bow | None:
+    """The arc a face's surface is turned of about an axis, through a circle ``radius`` round ``centre``: a ball's whose
+    middle is on it, a ring's, or a turned outline's whose side bulges (a fuzz's, its arc's middle 2.59 mm past the
+    axis, its end's rim rounded up to what is joined to it: V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-third
+    part); its middle on this side of the axis, or past it (less than nothing). None where it is none."""
     kind = surface.GetType()
     if kind == GeomAbs_Sphere:
-        gap = _xyz(surface.Sphere().Location()) - centre
-        away = gap - float(fv.dot(gap, up)) * up
-        return float(fv.dot(away, away)) < 1e-18
+        gap, off, big = _xyz(surface.Sphere().Location()) - centre, 0.0, float(surface.Sphere().Radius())
+    elif kind == GeomAbs_Torus:
+        ring = surface.Torus()
+        gap, off, big = _xyz(ring.Location()) - centre, float(ring.MajorRadius()), float(ring.MinorRadius())
+        if abs(abs(float(fv.dot(_xyz(ring.Axis().Direction()), up))) - 1.0) > 1e-12:
+            return None
+    elif kind == GeomAbs_SurfaceOfRevolution:
+        axis, curve = surface.AxeOfRevolution(), surface.BasisCurve()
+        if curve.GetType() != GeomAbs_Circle or abs(abs(float(fv.dot(_xyz(axis.Direction()), up))) - 1.0) > 1e-12:
+            return None
+        beside = _xyz(axis.Location()) - centre
+        beside = beside - float(fv.dot(beside, up)) * up
+        if float(fv.dot(beside, beside)) > 1e-18 or abs(float(fv.dot(_xyz(curve.Circle().Axis().Direction()), up))) > 1e-12:
+            return None
+        big, gap = float(curve.Circle().Radius()), _xyz(curve.Circle().Location()) - centre
+        side = gap - float(fv.dot(gap, up)) * up
+        off, gap = math.sqrt(float(fv.dot(side, side))), gap - side
+    else:
+        return None
+    along = float(fv.dot(gap, up))
+    away = gap - along * up
+    if float(fv.dot(away, away)) > 1e-18:
+        return None
+    found = [out for out in dict.fromkeys((off, -off)) if abs(fs.hypot(radius - out, along) - big) < 1e-7]
+    return (found[0], along, big) if len(found) == 1 else None
+
+
+def _turned_about(surface: BRepAdaptor_Surface, centre: Array, up: Array) -> bool:
+    """Whether a face's surface is turned of a straight line about an axis: flat and square to it, a rod's or a cone's
+    round it."""
+    kind = surface.GetType()
     if kind == GeomAbs_Plane:
         return abs(abs(float(fv.dot(_xyz(surface.Plane().Axis().Direction()), up))) - 1.0) < 1e-12
     if kind not in (GeomAbs_Cylinder, GeomAbs_Cone):
@@ -338,8 +377,8 @@ def _section(along: _Along, size: float, bevel: bool, out: float) -> list[tuple[
 
 
 def _on_a_ball(along: _Along, size: float, bevel: bool) -> list[tuple[float, ...]] | None:
-    """:func:`_section` where a face or both are a ball's: a bevel's leg its size round the ball, a round's ball against
-    it from within or without, and the section's own sides round it."""
+    """:func:`_section` where a face or both are an arc's (a ball's): a bevel's leg its size round it, a round's ball
+    against it from within or without, and the section's own sides round it."""
     k = along.corner
     if bevel:
         ends = [_on_side(along, n, size) for n in (0, 1)]
@@ -353,8 +392,8 @@ def _on_a_ball(along: _Along, size: float, bevel: bool) -> list[tuple[float, ...
             if ball is None:  # flat, or a rod's or a cone's side: as far from it, square to it
                 ends.append(_add(centre, along.out[n], -sign * size))
             else:
-                way = _unit2((centre[0], centre[1] - ball[0]))
-                ends.append((abs(ball[1]) * way[0], ball[0] + abs(ball[1]) * way[1]))
+                way = _unit2((centre[0] - ball[0], centre[1] - ball[1]))
+                ends.append(_add((ball[0], ball[1]), way, abs(ball[2])))
         middle = _unit2(_add((ends[0][0] - centre[0], ends[0][1] - centre[1]), (ends[1][0] - centre[0], ends[1][1] - centre[1]), 1.0))
         across = _add(centre, middle, size)
     if any((p[0] - k[0]) * d[0] + (p[1] - k[1]) * d[1] <= 0.0 or p[0] < 1e-3 for p, d in zip(ends, along.into, strict=True)):
@@ -368,8 +407,9 @@ def _on_side(along: _Along, n: int, size: float) -> Point:
     ball, k, d = along.balls[n], along.corner, along.into[n]
     if ball is None:
         return _add(k, d, size)
-    s, c = fs.sincos(size / abs(ball[1]))
-    return (c * k[0] + s * abs(ball[1]) * d[0], ball[0] + c * (k[1] - ball[0]) + s * abs(ball[1]) * d[1])
+    big = abs(ball[2])
+    s, c = fs.sincos(size / big)
+    return (ball[0] + c * (k[0] - ball[0]) + s * big * d[0], ball[1] + c * (k[1] - ball[1]) + s * big * d[1])
 
 
 def _midway(along: _Along, n: int, p: Point) -> tuple[float, ...]:
@@ -377,12 +417,11 @@ def _midway(along: _Along, n: int, p: Point) -> tuple[float, ...]:
     ball, k = along.balls[n], along.corner
     if ball is None:
         return ()
-    way = _unit2((k[0] + p[0], k[1] + p[1] - 2 * ball[0]))
-    return (abs(ball[1]) * way[0], ball[0] + abs(ball[1]) * way[1])
+    return _add((ball[0], ball[1]), _unit2((k[0] + p[0] - 2 * ball[0], k[1] + p[1] - 2 * ball[1])), abs(ball[2]))
 
 
 def _against(along: _Along, size: float) -> Point | None:
-    """The middle of a round's ball, against a flat side and a ball's: on the line its size off the one, as far from the
+    """The middle of a round's ball, against a straight side and an arc's: on the line its size off the one, as far from the
     other's middle as the two's radii say, the nearer of the two to the corner; None where it doesn't fit."""
     flat = [n for n, ball in enumerate(along.balls) if ball is None]
     if len(flat) != 1:
@@ -391,8 +430,8 @@ def _against(along: _Along, size: float) -> Point | None:
     assert ball is not None
     k, sign = along.corner, 1.0 if along.inside else -1.0
     p, way = _add(k, along.out[flat[0]], sign * size), along.into[flat[0]]
-    apart = abs(ball[1]) + (size if (ball[1] > 0.0) == along.inside else -size)
-    x, y = p[0], p[1] - ball[0]
+    apart = abs(ball[2]) + (size if (ball[2] > 0.0) == along.inside else -size)
+    x, y = p[0] - ball[0], p[1] - ball[1]
     b, c = x * way[0] + y * way[1], x * x + y * y - apart * apart
     if apart <= 0.0 or b * b < c:
         return None
@@ -461,8 +500,10 @@ def _past(classifier: Any, beside: Any, along: _Along, size: float, end: int,
     for other in _faces_at(ends, beside, along.edge):
         reach = _reach(other, from_, way)
         if reach is None:
-            if along.inside:
+            if along.inside and covered:
                 return None
+            if along.inside:  # flush with where the edge ends: beside a bore's rim, say, the foot's side going on over it
+                continue
             if covered:  # as far as the edge goes: what is left beside a rod it runs in under is the judge's to tell
                 return 0.0, []
             past = max(past, 0.5 * size)  # across a little of its air

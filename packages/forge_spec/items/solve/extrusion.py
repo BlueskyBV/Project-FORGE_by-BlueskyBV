@@ -106,13 +106,14 @@ class Extrusion(SolveKind):
         return rims.get(which, [])
 
     def holds_point(self, item: Item, copy: Instance, p: Vec, layout: Layout) -> bool:
-        """Between its ends, within its outline as its +end has it (turned with it too), seen along its axis."""
+        """Between its ends, within its outline as its +end has it (turned with it too), seen along its axis: its +end as
+        it stands upright, which a copy moved with what it stands on is asked of."""
         plus = layout.faces.get((item.id, copy.index), {}).get("+end")
         if not isinstance(plus, FlatFace) or plus.profile is None:
             return False
         o, n = copy.origin, copy.normal
         t = sum((p[k] - o[k]) * n[k] for k in range(3))
-        at = plus.frame.on(p)
+        at = plus.upright().frame.on(p)
         return EPS < t < _size(item, "length") - EPS and plus.profile.inside(at) and plus.profile.distance(at) > EPS
 
 

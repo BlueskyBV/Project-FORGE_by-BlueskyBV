@@ -20,7 +20,8 @@ from forge_numeric import vector as fv
 from numpy.typing import NDArray
 from OCP.collections import Array1_double
 from OCP.GeomAbs import GeomAbs_CN
-from OCP.gp import gp_Pnt, gp_Vec
+
+from .evaluate import surface_at
 
 Array = NDArray[np.float64]
 
@@ -43,7 +44,7 @@ class Walk:
     """One face's surface (an OpenCascade adaptor, trimmed to its range), and the grid its walks start from."""
 
     def __init__(self, surface: Any) -> None:
-        self.surface = surface
+        self.surface = surface_at(surface)
         u = _ways(surface.NbUIntervals(GeomAbs_CN), surface.UIntervals)
         v = _ways(surface.NbVIntervals(GeomAbs_CN), surface.VIntervals)
         while len(u) * len(v) > MOST:
@@ -58,13 +59,8 @@ class Walk:
         )
 
     def _at(self, u: Array, v: Array) -> tuple[Array, Array, Array]:
-        """The surface's points at (u, v), and the way each goes with u, and with v."""
-        found = np.empty((len(u), 9))
-        p, along, across, d1 = gp_Pnt(), gp_Vec(), gp_Vec(), self.surface.D1
-        for k, (a, b) in enumerate(zip(u.tolist(), v.tolist(), strict=True)):
-            d1(a, b, p, along, across)
-            found[k] = (p.X(), p.Y(), p.Z(), along.X(), along.Y(), along.Z(), across.X(), across.Y(), across.Z())
-        return found[:, :3], found[:, 3:6], found[:, 6:]
+        """The surface's points at (u, v), and the way each goes with u, and with v (:mod:`forge_occ.evaluate`)."""
+        return self.surface.with_derivatives(u, v)
 
     def _nearest(self, points: Array) -> NDArray[np.int64]:
         """Which of the grid's points is nearest each point."""

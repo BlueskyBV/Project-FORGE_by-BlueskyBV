@@ -6,14 +6,15 @@ The oracle's steps (:mod:`forge_checks.oracle`) and the roundings
 
 from __future__ import annotations
 
+import itertools
 import math
 from collections.abc import Callable, Iterable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 from numpy.typing import NDArray
 
-from .shapes import Local, Solid
+from .shapes import Local, Prism, Solid
 
 __all__ = ["Inter", "Minus", "Node", "Union", "bound", "box", "leaves", "leaves_within", "toward"]
 
@@ -179,6 +180,10 @@ _MOST_PIECES = 256
 _Boxes = list[tuple[Vec, Vec]]
 
 
+#: The most lengths :func:`in_lengths` parts one prism into.
+_LENGTHS = 64
+
+
 def pieces(node: Node) -> _Boxes:
     """Boxes that hold every point of the node's surface, each round a piece of one of its solids' surfaces.
 
@@ -189,6 +194,28 @@ def pieces(node: Node) -> _Boxes:
     own box.
     """
     return _surface(node)
+
+
+def in_lengths(node: Node, box: tuple[Vec, Vec], grow: float) -> _Boxes:
+    """One of :func:`pieces`' boxes, or, where it is round one long, thin prism of the node that runs aslant of the frame,
+    the boxes round that in lengths, which hold it too: each no shorter than twice what it is grown by (``grow``) each
+    way, or than twice as wide as the prism."""
+    found: _Boxes = []
+    for leaf in leaves(node):
+        if (leaf.lo, leaf.hi) != box:
+            continue
+        if not isinstance(leaf, Prism):
+            return [box]
+        across = max(b - a for a, b in zip(leaf.shape.lo, leaf.shape.hi, strict=True))
+        count = max(1, min(int((leaf.t1 - leaf.t0) / (2.0 * max(2.0 * grow, across))), _LENGTHS))
+        ends = [leaf.t0 + (leaf.t1 - leaf.t0) * k / count for k in range(count + 1)]
+        parts = [replace(leaf, t0=a, t1=b) for a, b in itertools.pairwise(ends)]
+        found += [(part.lo, part.hi) for part in parts]
+
+    def room(boxes: _Boxes) -> float:
+        return sum(math.prod(y - x + 2.0 * grow for x, y in zip(lo, hi, strict=True)) for lo, hi in boxes)
+
+    return found if found and room(found) < 0.5 * room([box]) else [box]
 
 
 def _cut(a: tuple[Vec, Vec], b: tuple[Vec, Vec]) -> tuple[Vec, Vec] | None:

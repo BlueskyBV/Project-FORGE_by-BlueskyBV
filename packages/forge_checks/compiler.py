@@ -80,7 +80,7 @@ from .classes import (
     general_angle,
     tolerance_of,
 )
-from .csg import pieces
+from .csg import Node, in_lengths, pieces
 from .items.compile import COMPILE
 from .items.compile._common import (
     _PLAIN,
@@ -607,7 +607,19 @@ class _Compiler:
             probe = at + sign * 1e-3 * a - 1e-3 * n
             air = int(self.part.classify(probe[None, :])[0]) == Side.OUT
         facing = sign * a if air else -sign * a
-        return Plane(_t(at - 0.5 * min(span, 1.0) * n), _t(facing), max(span, 1.0))
+        first = 0.5 * min(span, 1.0)
+        # Past what rounds the edge there, where that is wider than the wall is looked for in (a fuzz's block bevelled
+        # 4.5 mm all along its upright edges, a ball's place on its side measured from them: nothing built of the end
+        # beside it within 4 mm of the edge).
+        depths = first + 0.25 * np.arange(int(24 * span) + 1)
+        points = (at - depths[:, None] * n)[:, None, :] + np.array([[-1e-3], [1e-3]]) * facing
+        sides = np.asarray(self.part.classify(points.reshape(-1, 3))).reshape(-1, 2)
+        there = (sides[:, 0] == Side.IN) & (sides[:, 1] == Side.OUT)
+        if not there[0] and there.any():  # the middle of the first stretch of it there is
+            start = int(np.argmax(there))
+            end = start + int(np.argmin(np.append(there[start:], False)))
+            first = float(depths[start] + depths[end - 1]) / 2
+        return Plane(_t(at - first * n), _t(facing), max(span, 1.0))
 
     def outline_edge(
         self, face: FlatFace, axis: str, sign: float
@@ -2537,16 +2549,18 @@ def _resolution(
     :data:`LARGEST_RADIUS` (or :data:`_AROUND` times the size, if that is
     less) and the size itself (a wall's far face); round
     the step's box itself where it is made of more than :data:`_PIECES`.
+    A prism long and thin that runs aslant (a hole 0.056 mm across and 30 mm long in a leaning boss: a fuzz's, its one box
+    half the part it is in, covered from 15 million points) has boxes round lengths of it (:func:`~.csg.in_lengths`).
     There the radius is half the item's smallest size. A size whose item
     makes no solid holds everywhere. Never more than :data:`LARGEST_RADIUS`.
     """
-    boxes: dict[str, list[tuple[Vec, Vec]]] = {}
+    boxes: dict[str, list[tuple[Vec, Vec, Node]]] = {}
     for step in part.steps:
         found = boxes.setdefault(step.item, [])
         held = list(pieces(step.node))
         for lo, hi in held if len(held) <= _PIECES else [(step.lo, step.hi)]:
-            if (lo, hi) not in found:
-                found.append((lo, hi))
+            if not any((lo, hi) == (a, b) and node == step.node for a, b, node in found):
+                found.append((lo, hi, step.node))
     radius = LARGEST_RADIUS
     least: dict[str, float] = {}
     for item, size in sizes:
@@ -2561,7 +2575,7 @@ def _resolution(
         if size / 2 >= radius:
             continue
         grow = min(LARGEST_RADIUS, _AROUND * size) + size
-        for lo, hi in boxes[item]:
+        for lo, hi in dict.fromkeys(box for a, b, node in boxes[item] for box in in_lengths(node, (a, b), grow)):
             box = Box(_t(_v(lo) - grow), _t(_v(hi) + grow))
             finer.append(Finer(item, box, size / 2))
     return radius, tuple(finer)

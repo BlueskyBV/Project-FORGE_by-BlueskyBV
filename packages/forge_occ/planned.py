@@ -303,7 +303,10 @@ class _Search:
             if self.spent():
                 return None
             attempt = {**others, key: following}
-            result, failed = self.build(attempt)
+            try:
+                result, failed = self.build(attempt)
+            except PlanError:
+                continue
             return result, attempt, failed
         return None
 
@@ -350,7 +353,10 @@ class _Search:
                     if self.spent():
                         return None
                     attempt = {**tried, refused: again}
-                    result, failed = self.build(attempt)
+                    try:
+                        result, failed = self.build(attempt)
+                    except PlanError:  # another's way's proof, made ready before it, fails with this one's
+                        continue
                     if result is not None:
                         return result, attempt, None
                     if failed is not None and keys.index(failed) > at:
@@ -364,6 +370,20 @@ class _Search:
         while True:
             try:
                 return choice, self.plan.applying(choice, refused)
+            except PlanError as error:
+                lost = [key for key in choice if key != changed and self.plan.planned(key).item == error.item]
+                if not lost:
+                    return None
+                choice = {key: index for key, index in choice.items() if key not in lost}
+
+    def writable(self, choice: dict[str, int], changed: str) -> dict[str, int] | None:
+        """``choice``, an item's way ``changed`` in it, as it can be written: an item whose own way's proof fails so (a
+        fuzz's hole in a ball, carried into the air of what stood by it, that made before it no more) made by its first
+        that holds instead. None where the plan can't be written so."""
+        while True:
+            try:
+                self.plan.written(choice)
+                return choice
             except PlanError as error:
                 lost = [key for key in choice if key != changed and self.plan.planned(key).item == error.item]
                 if not lost:
@@ -450,20 +470,32 @@ def other_builds(
     made = plan.written(built.choice).made
     keys = [planned.key for planned in plan.items]
     asked = [key for item in first for key in keys if plan.planned(key).item == item]
-    for key in dict.fromkeys([*asked, *reversed(keys)]):
-        rest = {k: v for k, v in made.items() if k != key}
-        before = {k: rest[k] for k in keys[: keys.index(key)]}
-        # Its ways whose proof holds first, then those the judge alone can pass (5.13).
-        for index in [*plan.applying(before, key), *plan.last_ways(before, key)]:
-            if index == made[key]:
-                continue
-            if search.builds >= most:
-                return
-            # What comes after it, by its own first way where the one it was made by doesn't hold on this one.
-            choice = {**before, key: index}
-            result, _ = search.build(choice)
-            if result is not None:
-                found = search.done(result, choice, None)
-                yield replace(found, refusals=(*built.refusals, *found.refusals), builds=built.builds + search.builds)
-            elif parted is not None and split_refusal(search.refusals[-1].error):
-                parted.append((key, choice))
+    for key, index in _other_ways(plan, made, [list(dict.fromkeys(asked)), [k for k in reversed(keys) if k not in asked]]):
+        if search.builds >= most:
+            return
+        before = {k: made[k] for k in keys[: keys.index(key)]}
+        # What comes after it, by its own first way where the one it was made by doesn't hold on this one.
+        choice = search.writable({**before, key: index}, key)
+        if choice is None:
+            continue
+        result, _ = search.build(choice)
+        if result is not None:
+            found = search.done(result, choice, None)
+            yield replace(found, refusals=(*built.refusals, *found.refusals), builds=built.builds + search.builds)
+        elif parted is not None and split_refusal(search.refusals[-1].error):
+            parted.append((key, choice))
+
+
+def _other_ways(plan: Plan, made: Mapping[str, int], groups: Sequence[Sequence[str]]) -> Iterator[tuple[str, int]]:
+    """Each planned item and another way to make it than it was ``made`` by, a group of them after another; in each,
+    every one's first other way before any's second: a ball's four ways to turn its seam aren't all tried before the
+    rounding beside it is made another way (a fuzz's posts bevelled beside letters: V2-stage4b-0c.md 3.5, revision 28,
+    step 4's eighty-third part). An item's ways whose proof holds go first, then those the judge alone can pass (5.13)."""
+    keys = [planned.key for planned in plan.items]
+    for group in groups:
+        ways = []
+        for key in group:
+            before = {k: made[k] for k in keys[: keys.index(key)]}
+            ways.append([i for i in (*plan.applying(before, key), *plan.last_ways(before, key)) if i != made[key]])
+        for turn in range(max(map(len, ways), default=0)):
+            yield from ((key, mine[turn]) for key, mine in zip(group, ways, strict=True) if turn < len(mine))

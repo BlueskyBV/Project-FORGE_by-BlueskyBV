@@ -562,20 +562,28 @@ class BrepView:
             return out
         # A point in no face's box grown by its tolerance has no face within it: far, exactly.
         seen = np.zeros(len(points), dtype=bool)
+        # In order along the way they are farthest spread: a face's are among those between its box's two ends.
+        axis, most = int(np.argmax(np.ptp(points, axis=0))), float(t.max())
+        ranked = np.argsort(points[:, axis], kind="stable")
+        along, left = points[ranked, axis], len(points)
         with boundary("certifying points near the surface"):
             for k in range(len(self._faces)):
-                todo = np.flatnonzero(~out)
-                if not len(todo):
+                if not left:
                     break
                 lo, hi = self._face_boxes[k]
+                first = np.searchsorted(along, lo[axis] - most, "left")
+                last = np.searchsorted(along, hi[axis] + most, "right")
+                todo = ranked[first:last]
+                todo = todo[~out[todo]]
                 reach = t[todo, None]
                 inside = np.all(
                     (points[todo] >= lo - reach) & (points[todo] <= hi + reach), axis=1
                 )
-                ask = todo[inside]
+                ask = np.sort(todo[inside])
                 if len(ask):
                     off: list[Array] = []
                     out[ask] = self._sure_feet(k, points[ask], t[ask], off) <= t[ask]
+                    left -= int(np.count_nonzero(out[ask]))
                     seen[ask] |= off[0] <= t[ask] + 1e-9
         rest = np.flatnonzero(~out & seen)
         if len(rest) > _ASKED_OF_A_MESH:

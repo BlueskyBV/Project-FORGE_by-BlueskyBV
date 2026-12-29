@@ -3029,11 +3029,12 @@ def _next_round(item: Item, point: Vec, direction: Vec, radius: float, layout: _
 
 #: Points along each side of a mouth it is asked at all over (:func:`_all_over`), and how many rings of them in from it,
 #: this far apart (in parts of its size).
-_FINELY, _RINGS, _RING = 512, 24, 0.0125
+_FINELY, _RINGS, _RING = 512, 80, 0.0125
 
 
 def _all_over(mouth: Outline) -> list[tuple[float, float]]:
-    """Points all over a mouth near its rim: along it and in rings in from it, closely."""
+    """Points all over a mouth: along its rim and in rings in from it to its middle, closely (what is left last may be a
+    ridge between two of five slots, 0.35 mm past where it is out at the rim: the eighty-third part)."""
     rim = _rim_of(mouth, _FINELY)
     c1, c2 = mouth.centre
     return [(u, v) for ring in range(_RINGS) for a, b in rim
@@ -3054,7 +3055,8 @@ def _comes_out(item: Item, base: Any, n: Any, shape: Any, layout: _Layout, all_o
     corner two bevels meet at) that it isn't out: the preview's depth then
     lies between where it is out of all but that, and out of that too (a
     fuzz's slot into a block bevelled 7 mm and hollowed: the eighty-second
-    part)."""
+    part; a round pocket into one rounded 1.48 mm below, its mouth all within
+    reach of the hollow's corners: the eighty-third)."""
     import numpy as np
     from forge_numeric import vector as fv
 
@@ -3080,6 +3082,8 @@ def _comes_out(item: Item, base: Any, n: Any, shape: Any, layout: _Layout, all_o
             raise PlaceError(item.id, "it doesn't come out of the part")
         k = int(np.argmax(clear))
         if k == 0 and out(np.array([_NEXT_LEAST]), open_too)[0]:
+            if open_too:  # a mouth wholly over what the definitions leave open: out of all else from the first
+                return 0.0
             raise PlaceError(item.id, "there is no material under its mouth to cut through")
         # A wall thinner than a step (a fuzz's slot in a rib's end, 0.049 mm of it before another slot): out by the first.
         low, high = float(ts[k - 1]) if k > 0 else _NEXT_LEAST, float(ts[k])

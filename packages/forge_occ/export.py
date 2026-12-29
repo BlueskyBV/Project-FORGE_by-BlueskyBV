@@ -734,6 +734,14 @@ class UnsoundMeshError(OperationError):
     """OpenCascade's mesh of a part isn't watertight, or crosses itself."""
 
 
+def _as_filed(mesh: Mesh) -> tuple[Mesh, float]:
+    """The mesh with its points as an STL holds them (single precision), and how far the farthest moved: two triangles
+    a hair apart may cross once written (a fuzz's cone 0.445 mm across, a hole 0.05 mm across through it: three pairs, the
+    mesh sound before it, V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-third part)."""
+    filed = mesh.vertices.astype(np.float32).astype(np.float64)
+    return Mesh(filed, mesh.faces), float(np.max(fv.norm(filed - mesh.vertices, axis=1), initial=0.0))
+
+
 def refined_each(shape: Any, mesh: Mesh, owner: NDArray[np.int64], uv: Array, enough: float | Array | Held, *,
                  sound: bool = True) -> tuple[Mesh, NDArray[np.int64], Array, Array | None, MeshView]:  # fmt: skip
     """:func:`refine_each`'s mesh if it is sound (or soundness isn't asked), else OpenCascade's own; and its view.
@@ -743,8 +751,15 @@ def refined_each(shape: Any, mesh: Mesh, owner: NDArray[np.int64], uv: Array, en
     the new triangles can fold through a neighbour's. Then the mesh as made
     is kept, measured afresh (the distances from the surface returned are
     None), for remaking finer. A mesh unsound as made is refused.
+
+    A sound mesh's points are as an STL holds them (:func:`_as_filed`): what
+    is asked here is asked of what the file will be.
     """
     fine, fine_owner, fine_uv, near = refine_each(shape, mesh, owner, uv, enough)
+    if sound:
+        fine, moved = _as_filed(fine)
+        near = None if near is None else near + moved
+        mesh, _ = _as_filed(mesh)
     view = MeshView(fine, source="mesh-file", deflection=0.0)
     if not sound or view.topology().sound:
         return fine, fine_owner, fine_uv, near, view

@@ -51,6 +51,7 @@ from .items.plan import PLAN
 from .items.plan._tools import (
     _SIDE_PAST,
     CARRY,
+    _as_the_face,
     _bounds_of_cylinder,
     _cut_depth,
     _id,
@@ -684,7 +685,7 @@ def sink_box(
         parts, halves = turned, {face.axes[0]: h1, face.axes[1]: h2}
     else:
         parts, halves = PLAN[item.kind].sink_footprint(item, face, copy)
-    if face.material_under(parts, (p1, p2)) <= CARRY:
+    if face.material_under(_as_the_face(face, parts), (p1, p2)) <= CARRY:
         return None
     region = _span_box(w, u, -CARRY, 0.0, halves)
     host = next(

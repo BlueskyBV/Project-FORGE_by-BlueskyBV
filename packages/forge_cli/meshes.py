@@ -58,51 +58,68 @@ def export_tolerance(suite: Any, as_turned: Any = None) -> Any:
     (the judge's :meth:`~forge_checks.judge.Judge.as_turned`) gives each box
     so.
     """
-    from forge_checks.kinds.angle import mesh_deflection
-    from forge_checks.kinds.surfaces import Cone
     from forge_occ.export import ExportTolerance
 
+    everywhere, there = _needs(suite)
+    linear = max(min(everywhere), FINEST)
+    return ExportTolerance(linear, ANGULAR, tuple(
+        (box if as_turned is None else as_turned(box), need) for box, need in there.values() if need < linear))  # fmt: skip
+
+
+def _needs(suite: Any) -> tuple[list[float], dict[str, tuple[Any, float]]]:
+    """How fine the meshes must be (mm): everywhere, and, by check, in the box round what is measured alone."""
+    from forge_checks.kinds.angle import mesh_deflection
+    from forge_checks.kinds.surfaces import Cone
+
     everywhere = [COARSEST]
-    there: list[tuple[Any, float]] = []
-    for c in suite.checks:
+    there: dict[str, tuple[Any, float]] = {}
+    for n, c in enumerate(suite.checks):
         if c.tolerance is None:
             continue
+        name = getattr(c, "id", str(n))
         if c.kind == "angle" and not isinstance(c.target, Cone):
             box = _round_a_side(c.target)
             if box is not None:
-                need = max(_across(c.target, c.tolerance.band / 2) / TOLD, FINEST)
-                there.append((box if as_turned is None else as_turned(box), need))
+                there[name] = (box, max(_across(c.target, c.tolerance.band / 2) / TOLD, FINEST))
             continue
         if c.kind == "angle":
-            need = max(mesh_deflection(c.target, c.tolerance), FINEST_THERE)
+            # No finer than the exact part tells it for the file at (:func:`told`): a countersink 0.1 mm deep asked 0.00006
+            # mm of its rod's side round it, a million triangles, to be measured on them.
+            need = max(mesh_deflection(c.target, c.tolerance), _across(c.target, c.tolerance.band / 2) / TOLD, FINEST_THERE)
         else:
             need = max(c.tolerance.band / 2 / SHARE, FINEST)
         box = _own_surface(c.target, c.tolerance) if c.kind in ("angle", "diameter") else None
         if box is None:
             everywhere.append(need)
         else:
-            there.append((box if as_turned is None else as_turned(box), need))
-    linear = max(min(everywhere), FINEST)
-    return ExportTolerance(
-        linear, ANGULAR, tuple((b, n) for b, n in there if n < linear)
-    )
+            there[name] = (box, need)
+    return everywhere, there
 
 
 def told(found: Any, suite: Any, exact: Any, deviation: float) -> Any:
     """What judging a mesh file found (a :class:`~forge_checks.judge.ViewJudgement`), each size it was too coarse to
     tell told by the exact part where that settles it: the exact part passed the same check (``exact``, its judgement),
-    and the file, measured both ways against it, strays from it nowhere by more than a tenth (:data:`TOLD`) of the size's
-    half-band (``deviation``). A check failed on the file is never told so, nor one of no tolerance."""
+    and the file, measured both ways against it, strays from it by no more than a tenth (:data:`TOLD`) of the size's
+    half-band, anywhere (``deviation``) or where that size is measured, held as fine there (:func:`_needs`: three slots
+    60 degrees apart round a circle 2.5 mm across, in a part 0.01 mm off elsewhere: a fuzz's). A check failed on the file
+    is never told so, nor one of no tolerance."""
     passed = {e.check for e in exact.evidence if e.verdict.value == "pass"}
     bands = {c.id: c.tolerance.band / 2 for c in suite.checks if c.tolerance is not None and c.kind != "angle"}
     # An angle's band is in degrees: its cone's own size, on what the file strays from it by.
     bands |= {c.id: _across(c.target, c.tolerance.band / 2) for c in suite.checks
               if c.tolerance is not None and c.kind == "angle"}  # fmt: skip
-    settled = {
-        e.check: f"told by the exact part, which the file is within {deviation:.2g} mm of everywhere: on it alone, {e.reason}"
-        for e in found.evidence
-        if e.verdict.value == "inconclusive" and e.check in passed and deviation * TOLD <= bands.get(e.check, 0.0)
-    }  # fmt: skip
+    everywhere, there = _needs(suite)
+    linear = max(min(everywhere), FINEST)
+    settled = {}
+    for e in found.evidence:
+        if e.verdict.value != "inconclusive" or e.check not in passed:
+            continue
+        band = bands.get(e.check, 0.0)
+        near = min(there[e.check][1], linear) if e.check in there else math.inf
+        if deviation * TOLD <= band:
+            settled[e.check] = f"told by the exact part, which the file is within {deviation:.2g} mm of everywhere: on it alone, {e.reason}"
+        elif near * TOLD <= band * (1.0 + 1e-9):
+            settled[e.check] = f"told by the exact part, which the file is within {near:.2g} mm of there: on it alone, {e.reason}"
     return replace(found, told=settled) if settled else found
 
 

@@ -35,7 +35,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
@@ -45,6 +45,7 @@ from forge_ir.v2 import DocumentV2
 from forge_kernel import Compiler, compile_products
 from forge_kernel.agreement import TAU, Entry, Faces, entries
 from forge_kernel.implicit_view import ImplicitView
+from forge_numeric import scalar as fs
 from forge_numeric import vector as fv
 from numpy.typing import NDArray
 from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
@@ -52,6 +53,7 @@ from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.BRepTools import BRepTools
 from OCP.GCPnts import GCPnts_AbscissaPoint
+from OCP.GeomAbs import GeomAbs_Cylinder, GeomAbs_Torus
 from OCP.gp import gp_Pnt
 from OCP.TopoDS import TopoDS
 
@@ -339,7 +341,7 @@ def agree(document: DocumentV2, component: str, *, exact: BuildResult | None = N
     implicit_part = Compiler().compile_component(v1_component)
     implicit = ImplicitView(implicit_part.solid, resolution=resolution)
     measured = _measured(document, component, exact, v1_products)
-    found_entries = entries(document, component, measured=measured, v1=v1_products)
+    found_entries = tuple(_as_sharp(e, exact) for e in entries(document, component, measured=measured, v1=v1_products))
     view = BrepView(exact.shape)
     names = exact.names
     notes: list[str] = []
@@ -887,6 +889,27 @@ def _blended_away(
 
 #: Steps that put what they take elsewhere, or in several places.
 _MOVES = frozenset({"transform", "mirror", "pattern_linear", "pattern_circular", "bend"})
+
+
+def _as_sharp(entry: Entry, exact: BuildResult) -> Entry:
+    """A fillet's zone, wide enough for the sharpest corner it rounds: the implicit kernel's edge there, left as it was,
+    is ``r / sin(θ / 2) - r`` from the round where the faces meet at θ (less than twice its radius unless they meet at
+    less than 39 degrees: a fuzz's triangle, its corner of 28 degrees rounded 0.64 mm, 2.0 mm from it), and a corner two
+    such rounds meet a third at a little more. θ is what the round's section turns by, less than half a turn."""
+    product = exact.products.get(entry.step)
+    if entry.op != "fillet" or entry.zone is None or not isinstance(product, SolidProduct):
+        return entry
+    turns = []
+    own = faces(product.shape)
+    for k in _faces_named(product.names, entry.faces):
+        surface = BRepAdaptor_Surface(TopoDS.Face(own[k]))
+        if surface.GetType() == GeomAbs_Cylinder:
+            turns.append(surface.LastUParameter() - surface.FirstUParameter())
+        elif surface.GetType() == GeomAbs_Torus:
+            turns.append(surface.LastVParameter() - surface.FirstVParameter())
+    turn = min(max(turns, default=0.0), math.pi - 1e-3)
+    secant, radius = 1.0 / fs.cos(turn / 2), entry.zone / 2
+    return replace(entry, zone=max(entry.zone, radius * (math.sqrt(secant * secant + 1.0) - 1.0) + TAU))
 
 
 def _in_zones_as_made(document: DocumentV2, component: str, exact: BuildResult, zones: Sequence[Entry],

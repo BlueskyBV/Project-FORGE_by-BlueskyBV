@@ -38,12 +38,13 @@ from OCP.BRepAdaptor import (
     BRepAdaptor_Curve2d,
     BRepAdaptor_Surface,
 )
-from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
+from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeVertex
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.BRepLProp import BRepLProp_SLProps
 from OCP.collections import (
     IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher as TopTools_IndexedDataMapOfShapeListOfShape,
 )
+from OCP.GeomAbs import GeomAbs_Circle
 from OCP.gp import gp_Pnt, gp_Vec
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_REVERSED
 from OCP.TopExp import TopExp
@@ -85,11 +86,28 @@ class NoRoom:
     fits: float | None
     #: Whether what is in the way is another edge it rounds, its round reaching in as well.
     both: bool = False
+    #: What the rounds of a row of its edges leave nothing of: "edge", one ``near`` mm long between two others, or
+    #: "corner", one rounded ``near`` mm, its round's middle nearer than they reach; or "mitre", the face itself, where
+    #: they meet out from a corner it goes round (``reach`` mm out from it, the face's end ``near`` mm); "" where none.
+    row: str = ""
 
     def message(self) -> str:
         """The CAN'T, in the person's terms."""
         does = "bevel" if self.bevel else "round"
         where = f"on a face of {self.of}" if self.of else "on a face beside its edge"
+        if self.row == "mitre":
+            fits = f"; less than {self.fits:.3g} mm fits there" if self.fits is not None and self.fits > 0.01 else ""
+            whose = f"{self.by} meets it" if self.by and self.by != self.of else "it ends"
+            return (f"{self.item} has no room: its {self.size:g} mm {does}s of two edges meet {self.reach:.3g} mm out from the "
+                    f"corner between them {where}, and {whose} {self.near:.3g} mm out{fits}")  # fmt: skip
+        if self.row == "corner":
+            fits = f"; less than {self.fits:.3g} mm fits there" if self.fits is not None and self.fits > 0.01 else ""
+            return (f"{self.item} has no room: its {self.size:g} mm {does} would reach {self.reach:.3g} mm in {where} from a "
+                    f"corner rounded {self.near:.3g} mm, on past the middle of that round{fits}")  # fmt: skip
+        if self.row:
+            fits = f"; less than {self.fits:.3g} mm fits there" if self.fits is not None and self.fits > 0.01 else ""
+            return (f"{self.item} has no room: its {self.size:g} mm {does}s of the edges either side of one {self.near:.3g} mm "
+                    f"long {where} leave nothing of it {self.reach:.3g} mm in, where its own {does} would end{fits}")  # fmt: skip
         if self.both:
             fits = f"; less than {self.fits:.3g} mm fits there" if self.fits is not None and self.fits > 0.01 else ""
             return (f"{self.item} has no room: its {self.size:g} mm {does}s would reach {self.reach:.3g} mm in {where} "
@@ -137,6 +155,17 @@ def no_room(planned: Any, built: Any, judge: Any = None, *, backend: Any = None)
         at = max(n for n, found in enumerate(planned.items) if found.item == built.gap.item)
         choice = {key: way for key, way in choice.items() if keys.index(key) <= at}
     found = _no_room(planned, choice, None if built.gap is None else built.gap.item, judge, backend)
+    if found is None and built.gap is not None and choice != dict(built.choice):
+        # Made after it, that one is refused where this one isn't (a block's bottom edges rounded 2.31 mm, its upright
+        # ones then bevelled, their bevels running on into the rounds): what the two leave of an edge between two, made
+        # whichever way, is nothing (V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-third part).
+        found = _no_room(planned, dict(built.choice), built.gap.item, None, backend)
+        found = found if isinstance(found, NoRoom) and found.row else None
+    if found is None and built.gap is None and built.unproven is not None:
+        # Made a last way its judge held, every way that is surely the definition's refused: its room as those had it (a
+        # fuzz's holes in a rod standing in a cone's side, their rims bevelled 1.5 mm, 0.2 mm from the cone).
+        refused = next((r for r in built.refusals if planned.planned(r.item).item == built.unproven.item), None)
+        found = None if refused is None else _no_room(planned, refused.choice, built.unproven.item, None, backend)
     if found is not None or built.gap is None or RUNS_ON not in built.gap.reason:
         return found
     for key, choice in {r.item: r.choice for r in built.refusals}.items():
@@ -242,13 +271,13 @@ def _tightest(part: Any, chosen: Sequence[Any], size: float, bevel: bool, item: 
     taken = [t for edge in chosen for t in _taken(edge, beside, size, bevel)]
     found: list[NoRoom] = []
 
-    def say(t: _Taken, by: Any, near: float, reach: float, fits: float, both: bool = False) -> None:
+    def say(t: _Taken, by: Any, near: float, reach: float, fits: float, both: bool = False, row: str = "") -> None:
         mine = _items_of(part, t.face, items)
         past = _items_across(part, t.edge, t.face, beside, items)
         of = next((i for i in mine if i in past), next(iter(mine), None))
         theirs = () if by is None else _items_across(part, by, t.face, beside, items)
         whose = next((i for i in theirs if i not in mine), next(iter(theirs), None))
-        found.append(NoRoom(item, bevel, size, of, whose, reach, near, max(fits, 0.0), both))
+        found.append(NoRoom(item, bevel, size, of, whose, reach, near, max(fits, 0.0), both, row))
 
     for t in taken:
         mine = [o for o in taken if o.face.IsSame(t.face)]
@@ -262,20 +291,35 @@ def _tightest(part: Any, chosen: Sequence[Any], size: float, bevel: bool, item: 
             if all(TopoDS.Face(f).IsSame(t.face) for f in _faces_of(other, beside)):
                 continue  # its own seam, the face on both sides of it (a ball's, its pole beside a joint): it goes on
             too = next((o for o in mine if o.edge.IsSame(other)), None)
-            if t.meets(other) and (too is not None or not _another(part, other, t, beside, items)):
-                continue  # a corner of the face: the rounds, or the round and the face beside, meet there
+            if t.meets(other) and too is not None:
+                continue  # a corner of the face: the rounds meet there
             points = _points(other)
             near, _, _ = t.from_(points, (corner[0], corner[1]))
             i = int(np.argmin(near))  # looked at closer where it comes nearest: its places are far apart on a long edge
             points = np.concatenate([points, _points(other, max(i - 1, 0), min(i + 1, len(points) - 1))])
             far, reach, on = t.from_(points, (corner[0], corner[1]))
             theirs = np.zeros(len(far)) if too is None else _along(too, points)
-            if t.meets(other):  # what cuts the edge itself: where they part from each other, and it leans over the edge
+            # What cuts the edge itself, or a corner of the face, where the round runs off it: where they part from each
+            # other, and it leans over the edge (another item's, or the face's own far side, nothing wide where it meets
+            # the edge: a countersink in a rod's side its hole's wall goes out past, the eighty-third part).
+            if t.meets(other):
                 on &= (far > 0.25 * reach) & (far < _LEANS * _off(t, other, points))
             short = np.where(on, (far - _LEFT) / np.maximum(reach + theirs, 1e-300), math.inf)
             i = int(np.argmin(short))
             if short[i] < 1.0:
-                say(t, other, float(far[i]), float(reach[i]), float(short[i]) * size, too is not None)
+                # Where it meets the edge itself they part from nothing: what is said to fit there is none.
+                say(t, other, float(far[i]), float(reach[i]), 0.0 if t.meets(other) else float(short[i]) * size,
+                    too is not None)
+        # An edge between two others rounded, all straight: what their rounds leave of it where its own ends.
+        long, taken_off = _row(t, mine)
+        if long > 0.0 and long < taken_off + _LEFT:
+            say(t, None, long, float(t.reach[0]), size * (long - _LEFT) / taken_off, row="edge")
+        turned = _corner_round(t, mine)
+        if turned is not None and turned < float(t.reach[0]) + _LEFT:
+            say(t, None, turned, float(t.reach[0]), size * (turned - _LEFT) / float(t.reach[0]), row="corner")
+        for out, ends_at, by in _mitres(t, mine):
+            if ends_at < out + _LEFT:
+                say(t, by, ends_at, out, size * (ends_at - _LEFT) / out, row="mitre")
         # Its own far side: a round end narrower than the round all round it.
         if t.closed and plane_of(t.face) is not None:
             inner = t.line + t.into * t.reach[:, None]
@@ -285,7 +329,93 @@ def _tightest(part: Any, chosen: Sequence[Any], size: float, bevel: bool, item: 
             if short[i] < 1.0 - 1e-3:
                 across = float(back[i] + reach[i])
                 say(t, None, across, float(reach[i]), size * (across / 2 - _LEFT) / float(reach[i]))
-    return min(found, key=lambda n: n.fits if n.fits is not None else math.inf) if found else None
+    # An edge its neighbours' rounds leave nothing of before what those neighbours' own rounds, meeting past it, come to:
+    # the least the one is made at is the more exactly said.
+    return min(found, key=lambda n: (not n.row, n.fits if n.fits is not None else math.inf)) if found else None
+
+
+def _row(t: _Taken, mine: Sequence[_Taken]) -> tuple[float, float]:
+    """A straight edge's length and how much of it the rounds of the edges either side of it take where its own round
+    ends, on their one flat face; (0, 0) where it isn't so.
+
+    Where the outline turns by ω at a corner, the rounds of its two edges meet r·tan(ω / 2) along each, as far in as
+    they reach."""
+    if t.closed or plane_of(t.face) is None:
+        return 0.0, 0.0
+    way = t.line[-1] - t.line[0]
+    long = math.sqrt(float(fv.dot(way, way)))
+    middle = t.line[len(t.line) // 2] - (t.line[0] + t.line[-1]) / 2
+    if long <= 0.0 or float(fv.dot(middle, middle)) > 1e-12:
+        return 0.0, 0.0
+    off = 0.0
+    for at, out in ((t.line[0], -way / long), (t.line[-1], way / long)):
+        beside = next((o for o in mine if not o.closed and not o.edge.IsSame(t.edge) and _ends_at(o, at) is not None), None)
+        if beside is None:
+            return 0.0, 0.0
+        i = _ends_at(beside, at)
+        assert i is not None
+        on = beside.line[1] - beside.line[0] if i == 0 else beside.line[-2] - beside.line[-1]
+        cos = float(fv.dot(on, out)) / math.sqrt(float(fv.dot(on, on)))
+        if float(fv.dot(on, t.into[0])) <= 0.0:  # the outline turns out there: nothing of this edge is taken
+            return 0.0, 0.0
+        turn = fs.acos(min(max(cos, -1.0), 1.0))
+        off += float(beside.reach[i]) * fs.tan(turn / 2)
+    return long, off
+
+
+def _corner_round(t: _Taken, mine: Sequence[_Taken]) -> float | None:
+    """The radius of an edge that is an outline's rounded corner, between two others rounded with it, its middle on their
+    one flat face's side; None where it isn't one."""
+    curve = BRepAdaptor_Curve(t.edge)
+    if t.closed or curve.GetType() != GeomAbs_Circle or plane_of(t.face) is None:
+        return None
+    middle = curve.Circle().Location()
+    if float(fv.dot(np.array([middle.X(), middle.Y(), middle.Z()]) - t.line[0], t.into[0])) <= 0.0:
+        return None
+    if not all(any(not o.edge.IsSame(t.edge) and _ends_at(o, at) is not None for o in mine) for at in (t.line[0], t.line[-1])):
+        return None
+    return float(curve.Circle().Radius())
+
+
+def _mitres(t: _Taken, mine: Sequence[_Taken]) -> list[tuple[float, float, Any]]:
+    """Each corner of a flat face an edge rounded starts at with another, the face going round it (a post's foot's, their
+    joint filled): how far out from it the two rounds meet, how far out the face goes that way, and the edge it ends at.
+
+    A ball can't roll round such a corner touching both sides, so the two rounds run on past it until they meet, on the
+    face at ``r (a + b) / (1 + a·b)`` from it, ``a`` and ``b`` square to the edges into the face (a fuzz's post
+    turned on an end that bulges, 2.93 mm from its corner, its joint rounded 2.85 mm: they meet 4.03 mm out)."""
+    if t.closed or plane_of(t.face) is None:
+        return []
+    found = []
+    at = t.line[0]
+    for other in mine:
+        i = None if other.closed or other.edge.IsSame(t.edge) else _ends_at(other, at)
+        if i is None:
+            continue
+        a, b = t.into[0], other.into[i]
+        on = other.line[1] - at if i == 0 else other.line[-2] - at
+        if float(fv.dot(on, a)) >= 0.0:
+            continue  # the face is in the corner, not round it
+        way = (a * other.reach[i] + b * t.reach[0]) / (1.0 + float(fv.dot(a, b)))
+        out = math.sqrt(float(fv.dot(way, way)))
+        if not math.isfinite(out) or out <= 0.0:
+            continue
+        ray = BRepBuilderAPI_MakeEdge(gp_Pnt(*(at + way * (1e-3 / out)).tolist()), gp_Pnt(*(at + 2.0 * way).tolist())).Edge()
+        nearest: tuple[float, Any] = (math.inf, None)
+        for edge in edges(t.face):
+            meter = BRepExtrema_DistShapeShape(ray, edge)
+            if meter.IsDone() and meter.Value() < 1e-6:
+                p = meter.PointOnShape1(1)
+                away = np.array([p.X(), p.Y(), p.Z()]) - at
+                nearest = min(nearest, (math.sqrt(float(fv.dot(away, away))), edge), key=lambda n: n[0])
+        if nearest[1] is not None:
+            found.append((out, nearest[0], nearest[1]))
+    return found
+
+
+def _ends_at(t: _Taken, at: Array) -> int | None:
+    """Which end of an edge's line a place is: 0 its first, -1 its last, None neither."""
+    return next((i for i in (0, -1) if float(fv.dot(t.line[i] - at, t.line[i] - at)) < 1e-12), None)
 
 
 def _along(taken: _Taken, points: Array) -> Array:
@@ -302,17 +432,6 @@ def _off(t: _Taken, other: Any, points: Array) -> Array:
     shared = [BRep_Tool.Pnt_s(TopoDS.Vertex(v)) for v in vertices(other) if any(v.IsSame(w) for w in vertices(t.edge))]
     away = [points - np.array([p.X(), p.Y(), p.Z()]) for p in shared]
     return np.min([np.sqrt(fv.dot(d, d)) for d in away], axis=0) if away else np.full(len(points), math.inf)
-
-
-def _another(part: Any, other: Any, t: _Taken, beside: Any, items: Mapping[str, str]) -> bool:
-    """Whether an edge of a face is another item's (a hole's mouth that cuts the edge rounded): not the face's own
-    item's, nor that of the face past the edge rounded, but where that is several items' as one, and the edge rounded
-    one's of them alone (a dome's rim on a flat face its block's bottom goes on)."""
-    mine = _items_of(part, t.face, items)
-    past = _items_across(part, t.edge, t.face, beside, items)
-    own = {*mine} if {*mine} & {*past} else {*mine, *past}
-    by = _items_across(part, other, t.face, beside, items)
-    return bool(by) and not own & {*by}
 
 
 def _taken(edge: Any, beside: Any, size: float, bevel: bool) -> list[_Taken]:

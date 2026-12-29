@@ -864,8 +864,8 @@ def make(
                     )
                 )
                 clean = (chain_end and chain.clean[0 if at_start else 1]) or _at_foot(chain, edge, s_)
-                wide = zone if clean else max(zone, _runs_on(
-                    edge, s_, at_start, held, places, turns, fill, touches(edge, size, fillet), zone) + size / 10)  # fmt: skip
+                wide = zone if clean else max(zone, min(_between(stretches, i, at_start, chain, zone), _runs_on(
+                    edge, s_, at_start, held, places, turns, fill, touches(edge, size, fillet), zone)) + size / 10)  # fmt: skip
                 ends.append((point, wide, clean))
                 ways.append((_leaving(edge, s_, at_start), sections[e_index].reach))
         # Corners within the chain where its edges meet at an angle, and the rounding turns or stops there.
@@ -952,6 +952,24 @@ def _runs_on(edge: Edge, s: float, at_start: bool, held: Held, places: Places, t
             last = d
         found = max(found, fs.hypot(min(last * scale, most), across))
     return found
+
+
+def _between(stretches: Sequence[tuple[int, float, float, str]], i: int, at_start: bool, chain: Chain,
+             across: float) -> float:  # fmt: skip
+    """How far past an end of a run a rounding's lines may run on at most, where only a stretch it isn't known on is
+    between that run and the next along the same edge: to where it is known again (a fuzz's rod's end, a hole's mouth in
+    it within its bevel's foot for a sixth of the way round: its zone was all of the rod). No bound elsewhere."""
+    n, step = len(stretches), -1 if at_start else 1
+    near, far = i + step, i + 2 * step
+    if chain.closed:
+        near, far = near % n, far % n
+    if not (0 <= near < n and 0 <= far < n) or near == i:
+        return math.inf
+    (e, a, b, kind), (e_far, *_, kind_far) = stretches[near], stretches[far]
+    if kind != UNSURE or kind_far != EDGE or not e == e_far == stretches[i][0]:
+        return math.inf
+    edge = chain.edges[e]
+    return fs.hypot((b - a) * (1.0 if isinstance(edge, StraightEdge) else edge.rho), across)
 
 
 def _at_foot(chain: Chain, edge: Edge, s: float) -> bool:

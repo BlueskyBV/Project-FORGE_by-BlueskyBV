@@ -143,6 +143,9 @@ def _extrusion_edges(chain: Chain, queries: Queries, target: Item, copy: Instanc
     def world(p: tuple[float, float], height: float) -> Vec:
         return add(add(add(o, a1, p[0]), a2, p[1]), u, height)
 
+    def turned(p: tuple[float, float]) -> tuple[float, float]:
+        return (c * p[0] - s * p[1], s * p[0] + c * p[1])
+
     carried = key in chain.carried  # its foot carried into what it stands on: no -end (revision 28, step 4's 34th part)
     pairs: list[tuple[str, str]] = []
     corners = _rounded_corners(target, chain.rounded.get(key, []))
@@ -157,9 +160,11 @@ def _extrusion_edges(chain: Chain, queries: Queries, target: Item, copy: Instanc
                 where = {"kind": "line", "axis": _vec([(stop[i] - start[i]) / run for i in range(3)]),
                          "through": _vec(start), "within": _within(*_box_of(start, stop))}  # fmt: skip
             else:
-                (l1, l2), (h1, h2) = _arc_box(a, b, centre, clockwise)
-                where = {**circle_where(world(centre, height), u, fs.dist(a, centre)),
-                         "within": _within(*_box_of(world((l1, l2), height), world((h1, h2), height)))}  # fmt: skip
+                # Its box along the face's axes, the outline turned in it as it stands (a fuzz's half-disc-ended block turned
+                # 30 degrees, a slot through its round end: V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-third part).
+                (l1, l2), (h1, h2) = _arc_box(turned(a), turned(b), turned(centre), clockwise)
+                low, high = (add(add(add(o, e1, p[0]), e2, p[1]), u, height) for p in ((l1, l2), (h1, h2)))
+                where = {**circle_where(world(centre, height), u, fs.dist(a, centre)), "within": _within(*_box_of(low, high))}
             queries.add(
                 names[end], names["side"], where=where, count=_count(chain, where, key)
             )

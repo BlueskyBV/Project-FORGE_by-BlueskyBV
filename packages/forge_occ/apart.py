@@ -43,13 +43,14 @@ where they do within both.
 from __future__ import annotations
 
 import contextlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import product
 from typing import Any
 
 import numpy as np
 from forge_checks.view import Side, ViewProxy
 from forge_numeric import vector as fv
+from forge_plan.items.plan import PLAN
 from OCP.BRep import BRep_Builder
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
 from OCP.BRepClass3d import BRepClass3d_SolidClassifier
@@ -111,6 +112,8 @@ class Unmet:
 
 #: How many of the ways that left a part in pieces are held to the spec, at most.
 _ASKED = 2
+#: How many refused items are left out of a spec, at most, to ask whether the rest of it comes apart.
+_LEFT_OUT = 4
 #: How near two solids are that only touch (mm), and how near where they do points are asked for one within both.
 _TOUCHING, _BY = 1e-6, (0.003, 0.03, 0.3)
 
@@ -207,11 +210,27 @@ def comes_apart(planned: Any, built: Any, judge: Any, seed: int = 1, *, backend:
 
 def _in_its_pieces(planned: Any, choice: Any, cutter: str, judge: Any, seed: int, backend: Any) -> Apart | None:
     """The part built so, its steps none refused, where it is in pieces that are the spec's own: ``cutter``, the item that
-    first left it so."""
-    try:
-        written = planned.written(choice)
-        result = (backend or OccBackend()).build(written.document, "part")
-    except OccError:
+    first left it so. A rounding, a thread or a cut made after that which is refused is left out of the spec first, and the
+    rest asked: it joins no pieces (a fuzz's hole through a ball that hangs from a rod's end by 0.004 mm, its rim's rounding held
+    too loosely whichever way: V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-third part)."""
+
+    def pared() -> Apart | None:
+        """Asked without all that only rounds, threads or cuts after the cutter, which joins no pieces."""
+        less = _without(planned, choice, [found.key for found in planned.items], cutter, judge)
+        return None if less is None else _in_its_pieces(less[0], less[1], cutter, less[2], seed, backend)
+
+    for _ in range(_LEFT_OUT + 1):
+        try:
+            written = planned.written(choice)
+            result = (backend or OccBackend()).build(written.document, "part")
+            break
+        except OccError as error:
+            refused = written.owners.get(str(error.detail.get("step", "")))
+            less = None if refused is None else _without(planned, choice, [refused], cutter, judge)
+            if less is None:
+                return None
+            planned, choice, judge = less
+    else:
         return None
     pieces = solids(result.shape)
     if len(pieces) < 2:
@@ -223,14 +242,51 @@ def _in_its_pieces(planned: Any, choice: Any, cutter: str, judge: Any, seed: int
             return None
         asked = np.array([p if back is None else back.point(p) for p in inside], dtype=np.float64)
         sides = {int(side) for side in judge.part.classify(asked)}
-        if Side.IN not in sides or Side.OUT in sides:
+        if Side.OUT in sides:
             return None  # a piece where the spec has no material: OpenCascade's misreading, not the spec's part
+        if Side.IN not in sides:
+            # Nothing known of it: all within a later rounding's zone (a fuzz's block 0.05 mm across cut through by a
+            # pocket's rim).
+            return pared()
     if not _only_its_pieces(judge.view(ViewProxy(BrepView(result.shape)), "B-rep", seed)):
-        return None
+        return pared()
     by_size = sorted(range(len(pieces)), key=lambda k: -volume(pieces[k]))
     largest = set(_owners(result.names, written.owners, pieces[by_size[0]], cutter))
     smaller = {owner for k in by_size[1:] for owner in _owners(result.names, written.owners, pieces[k], cutter)}
+    entries = {found.item: PLAN[found.kind] for found in planned.items}
+    solid = {i for i in smaller if not (entries[i].taken or entries[i].rounding or entries[i].lettered or entries[i].threads)}
+    smaller = solid or smaller  # what is cut off is what has material, not what is cut into it or rounds it
     return Apart(cutter, len(pieces), tuple(sorted(smaller - largest)), tuple(sorted(smaller & largest)))
+
+
+def _without(planned: Any, choice: Any, keys: list[str], cutter: str, judge: Any) -> tuple[Any, Any, Any] | None:
+    """The plan, its choice and the judge of the spec without those of some planned items made after the ``cutter`` that
+    only take from the part or round it, and nothing left is of; None where there are none, or what is left doesn't
+    place."""
+    from forge_checks.judge import Judge
+    from forge_plan.planner import _depends_on, _plan
+    from forge_spec.placement import solve
+
+    first = min(n for n, found in enumerate(planned.items) if found.item == cutter)
+    after = [found for found in planned.items[first + 1:] if found.key in keys]
+    left = list(judge.spec.items)
+    for found in reversed(after):
+        entry = PLAN[found.kind]
+        if (entry.rounding or entry.threads or entry.taken) and not any(found.item in _depends_on(i) for i in left):
+            left = [i for i in left if i.id != found.item]
+    if len(left) == len(judge.spec.items):
+        return None
+    spec = replace(judge.spec, items=tuple(left))
+    layout = solve(spec)
+    if layout.issues:
+        return None
+    less = _plan(spec, layout, digest=None)
+    if less.gaps:
+        return None
+    names = {found.key: [c.name for c in found.constructions] for found in less.items}
+    chosen = {key: planned.planned(key).constructions[index].name for key, index in choice.items()}
+    kept = {key: names[key].index(name) for key, name in chosen.items() if name in names.get(key, ())}
+    return less, kept, Judge.of(spec)
 
 
 def parted(planned: Any, built: Any, judge: Any, seed: int = 1, *, backend: Any = None) -> Apart | None:

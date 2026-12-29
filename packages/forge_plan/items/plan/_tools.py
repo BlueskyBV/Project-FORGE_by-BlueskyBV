@@ -261,6 +261,13 @@ def _on_face(face: FlatFace, w: Vec) -> tuple[float, float]:
     return face.frame.on(w)
 
 
+def _as_the_face(face: FlatFace, parts: Footprint) -> Footprint:
+    """An outline along the part's axes (an item's as placed, turned with what it is on: ``placed_spec``) along the
+    face's own, turned from them, as the material under it is asked (a fuzz's pocket turned on a turned post's end, right
+    through the dome that stands on: 0.09 mm short of its far side, its outline turned twice)."""
+    return parts.turned(*_turn(-face.turn)) if face.turn != 0.0 and isinstance(parts, Shape) else parts
+
+
 def _through(item: Item) -> bool:
     return isinstance(end_of(item), ThroughAll)
 
@@ -276,7 +283,7 @@ def _cut_depth(item: Item, face: FlatFace, parts: Footprint, copy: Instance) -> 
         return end.depth.made_in("mm") if isinstance(end, Blind) else _mm(item, "depth")
     w = copy.origin
     p1, p2 = _on_face(face, w)
-    deep = face.most_material_under(parts, (p1, p2))
+    deep = face.most_material_under(_as_the_face(face, parts), (p1, p2))
     if deep <= 0.0:
         raise PlanError(
             "there is no material under its mouth to go through", item=item.id

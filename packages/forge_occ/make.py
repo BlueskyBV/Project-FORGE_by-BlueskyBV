@@ -145,7 +145,12 @@ def boolean(
     try:
         return _boolean(kind, arguments, tools, also_allowed, shared=shared)
     except BooleanFlagError as error:
+        from . import bounded
+
         for parts in REMADE:
+            # Tried first where OpenCascade can't end the build with itself (forge_occ.bounded).
+            if bounded.survived(kind, arguments, tools, also_allowed, parts) is not None:
+                continue
             with contextlib.suppress(BooleanFlagError):
                 return _on_remade(kind, arguments, tools, also_allowed, parts)
         raise error from None

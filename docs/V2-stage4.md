@@ -1116,7 +1116,7 @@ A fillet or a chamfer is one section all along an edge, wherever the two
 faces beside it are the same to each other all along it. That is so of a
 straight edge between two flat faces, and of a circle between two faces
 turned about its axis: flat ones square to it, rods' and holes' sides,
-cones', balls'. There Forge makes it itself (`forge_occ.sections`): the
+cones', balls', and sides that bulge (a ring's, a turned outline's arc). There Forge makes it itself (`forge_occ.sections`): the
 corner between the two faces and the round (or the bevel), pushed along the
 edge or turned about its axis, filled into the part where the edge is an
 inside one, taken from it where it is an outside one. No construction of the
@@ -1133,7 +1133,8 @@ What of it needs more than the section:
 - *Past an end.* What is taken goes on past an end in the air, out of the
   face it ends at (reckoned from that face: flat, or a rod's or a hole's
   side), and stops where something covers the rest of the edge. What is
-  filled goes up to that face and no further (cut to it), or a hair into what
+  filled goes up to that face and no further (cut to it), or square across where
+  the edge ends (beside a bore's rim its foot goes over), or a hair into what
   covers the rest of the edge. Its sides lie on the faces themselves, so it
   takes nothing of what stands past them; where OpenCascade can't make that
   sound, a little out past them.
@@ -1786,8 +1787,9 @@ it whatever was built.
 a word: valid, one solid, and not the spec's. Its judge finds that. Each
 construction is proven to make the same part, so another may be read right:
 a part held on its exact model is built again, one item at a time made
-another way, what the judge found wrong first
-(`forge_occ.planned.other_builds`, `forge_cli.again`; at most 8 builds),
+another way, what the judge found wrong first, then what is beside a point
+of the surface it missed, every such item's first other way before any's
+second (`forge_occ.planned.other_builds`, `forge_cli.again`; at most 8 builds),
 and the first the judge passes whole is the part. Where none is, the first
 build's findings stand. So too a part whose STEP, read back, is another:
 there the bodies whose seam (a rod's side's) or poles (a ball's) may lie
@@ -1818,11 +1820,14 @@ Faces on one surface are merged only where the merge leaves a sound solid
 
 **Every rounding is tried first in a worker process** (`forge_occ.bounded`):
 OpenCascade's fillet can run without end, or read memory not its own and
-take the whole build with it. There it is one way refused.
+take the whole build with it. There it is one way refused. So is each boolean
+made again of its solids remade (`bounded.survived`), which has died so too.
 
 **When no way is left, whether the draft can be made at all is asked** of the
 exact part and of the spec's own shape, never told from OpenCascade's
-refusal: the pieces the part comes apart into (`forge_occ.apart`); a body
+refusal: the pieces the part comes apart into (`forge_occ.apart`: asked without what is
+only rounded, threaded or cut after, where that is refused, or bounds what is
+known of a piece: it joins none); a body
 joined to what it doesn't meet (`apart.meets_nothing`, with how far clear); a
 cut whose material earlier cuts took (`spent`, with their names); a rounding
 none of whose edges is left, or without room for its round (`room`, with
@@ -1982,7 +1987,12 @@ alone (a diameter, a cone's angle) asks its tolerance there only: in the
 box round that surface, grown by 1 mm, where finer than the rest ask
 everywhere (13.10); so does the angle round a side of what is so near its axis
 that the exact part couldn't tell it for the file (a pocket in a rod a
-millimetre across). OpenCascade's mesh of a fillet's corner, where three
+millimetre across). A cone's angle asks no finer than a tenth of what the
+exact part tells it for the file at (`meshes.told`: a countersink 0.1 mm deep
+asked 0.00006 mm of its rod's side round it, a million triangles), and a size
+is told so where the file is as near the exact part there, however far it
+strays elsewhere. The mesh is checked as the file will hold it, its points in
+single precision (`export._as_filed`). OpenCascade's mesh of a fillet's corner, where three
 rounds meet, can cross itself; the part is then meshed without splitting
 inside its faces, which Forge splits itself, and then with its edges only as
 fine as the tolerance asks (`forge_occ.export._MANNERS`), the first that is
@@ -2733,7 +2743,9 @@ be; a difference's taken part, where its whole may be; so a rounding's
 pieces are its strips along the edges, not the body they are cut from,
 and a step of more than 256 pieces is held by its own box), grown by
 0.5 mm and the size itself (a wall's far face). The radius at a point is
-half the smallest size whose box holds it, never more than 0.5 mm; a size
+half the smallest size whose box holds it, never more than 0.5 mm; a prism
+long, thin and aslant (a hole 0.056 mm across and 30 mm long) has boxes round
+lengths of it (`csg.in_lengths`), its one box being half the part; a size
 whose item makes no solid holds everywhere. The check
 suite carries the radius everywhere (0.5 mm, or the sizes that hold
 everywhere) and the finer boxes, each with its item and radius
