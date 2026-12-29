@@ -6513,8 +6513,8 @@ each designed when it is reached:
    December 2026).* Of seeds 20000 to 20599, five ended held or refused
    (0.8%). The fuzz draws other mixes from seed 100,000 on (`v2_fuzz.MIXES`):
    roundings upon roundings of one item, drafts of ten to fifteen items, cuts
-   across cuts. Of the first 320 of those that round, five did (1.6%). By
-   cause:
+   across cuts. Of the first 900 of those that round, eleven did (1.2%); of
+   450 whose cuts cross and 120 long ones, none. By cause:
 
    - *A block rounded to half its width.* Its upright edges so (a common
      part: a link, a lug), a side of it is gone; its ends' edges, rounded or
@@ -6539,17 +6539,26 @@ each designed when it is reached:
      a ball, its upright edges bevelled too, 3 mm or wider (V2-stage4.md 5.16).
      And Forge's own rounds, stopped at a rod an edge runs in under, gave up
      where they had stopped at the edge's end (5.17).
-     A cone's narrower end bevelled whole, down to a point.
+     A cone's narrower end bevelled whole, down to a point. And a standing
+     outline's far rim, its side an arc, where a cone beside it reaches over
+     the bevel: the ring is taken from the outline's own tool before anything
+     is joined to it, as a body's own is (5.12).
    - *Refused, and not said.* A part one way of making left in pieces, its
-     pieces the spec's own, where OpenCascade had warned of another way.
+     pieces the spec's own, where OpenCascade had warned of another way. And
+     two edges of one open side of a hollowed block by two roundings, the first
+     a fillet: it takes the rim's inside corner too, and the second's inside
+     edge would run on round it (`_rim_runs_on`; UNABLE, V2-gaps.md, 4b.3).
+   - *An error.* A merge of faces that lie on one surface that OpenCascade
+     gave up on ended the build: the part is kept as it was, unmerged
+     (`forge_occ.make.unify`).
    - *Too slow.* The B-rep judge evaluated B-spline surfaces a point at a
      time (V2-stage4.md 13.2); the exit's generator and grade held every point
      to every solid's box (V2-stage4b-0d1.md 4).
 
    What still ends UNABLE: the floor's edges of a pocket rounded, where
    another cut from the side leaves bits of them a tenth of a millimetre long;
-   a joint with a ball bevelled 3 mm or wider round a foot whose upright edges
-   are rounded (V2-gaps.md, 4b.3).
+   a joint with a ball or a cone bevelled 3 mm or wider round a foot whose
+   upright edges are rounded (V2-gaps.md, 4b.3).
 
    Tests: `tests/test_v2_found_touching.py`.
 

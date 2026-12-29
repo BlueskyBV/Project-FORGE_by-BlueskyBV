@@ -27,7 +27,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from v2_occ import needs_occ
-from v2_short import THROUGH, ending, item, said
+from v2_short import THROUGH, ending, item, outline, said
 
 BLOCK = item("p", "block", length=30, width=20, height=16)
 
@@ -121,6 +121,19 @@ class BuiltTests(unittest.TestCase):
             with self.subTest(name):
                 outcome, why = ending([ball, post, *items])
                 self.assertEqual(outcome, "passed", why)
+
+    def test_a_standing_outlines_far_rim_a_cone_reaches_over(self) -> None:
+        """Its side an arc, so OpenCascade's own bevel isn't the definition's, and a cone beside it over some of the
+        bevel, so no ring can be taken from the part: taken from the outline's own tool."""
+        dome = item("d", "sphere", diameter=30, portion="upper_half")
+        turned = item("r", "revolution", on=("d", "-end"), place={"v": -1.84},
+                      profile=outline((0, 0), (4.9, 0), (4.9, 5.2, -7.74, 2.6), (0, 5.2)))  # fmt: skip
+        tube = item("t", "tube", outer_diameter=8.86, inner_diameter=5.88, length=4.56, on=("d", "-end"),
+                    place={"v": -1.06})  # fmt: skip
+        cone = item("c", "cone", base_diameter=1.87, top_diameter=1.31, length=2, on=("t", "+end"),
+                    place={"u": -3.48, "v": -1.23})  # fmt: skip
+        outcome, why = ending([dome, tube, turned, cone, rounded("b", 0.6, "r", "top", bevel=True)])
+        self.assertEqual(outcome, "passed", why)
 
     def test_an_edge_bevelled_down_to_a_joints_round(self) -> None:
         dome = item("d", "sphere", diameter=32, portion="upper_half")

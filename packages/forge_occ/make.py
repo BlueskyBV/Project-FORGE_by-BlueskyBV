@@ -374,7 +374,8 @@ def unify(shape: Any) -> Unified:
     Merging only tidies the faces; where OpenCascade's merge would leave an
     invalid solid (it can, at a face that only touches another at a point), or
     one it holds loosely (a fuzz's ball joined to a block, touching the
-    block's bottom from within: an arc merged with another, 12 mm off), the
+    block's bottom from within: an arc merged with another, 12 mm off), or
+    fails (a joint's bevel round a foot with rounded corners), the
     faces alone are merged, not their edges; and where that would too, the
     shape is kept as it was, valid, its faces unmerged.
     """
@@ -383,11 +384,14 @@ def unify(shape: Any) -> Unified:
     from .aftercheck import too_loose
 
     for edges_too in (True, False):
-        with boundary("merging faces on one surface"):
-            merger = ShapeUpgrade_UnifySameDomain(shape, edges_too, True, False)
-            merger.AllowInternalEdges(False)
-            merger.Build()
-            merged = tightened(merger.Shape())
+        try:
+            with boundary("merging faces on one surface"):
+                merger = ShapeUpgrade_UnifySameDomain(shape, edges_too, True, False)
+                merger.AllowInternalEdges(False)
+                merger.Build()
+                merged = tightened(merger.Shape())
+        except OccError:
+            continue
         if is_valid(merged) and not too_loose(loosest_tolerance(merged)):
             return Unified(merged, History(merger.History()))
         if too_loose(loosest_tolerance(shape)):  # it loosens the corners they share, in the shape given too

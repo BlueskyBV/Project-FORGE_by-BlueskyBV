@@ -263,6 +263,17 @@ def _inner_rims(chain: Chain, queries: Queries, target: Item, copy: Instance,
         lo[k] = hi[k] = outer.hi[k] if opened[0] == "+" else outer.lo[k]
         if taken_whole(hollow.lo, hollow.hi, opened, side, hollow.rounded):
             continue
+        # Past the hollow's wall at either end, where the rim's inside edge there was rounded (bevelled) before this one:
+        # the open face starts as much further out (a fuzz's block hollowed open at a side, its upright edges rounded
+        # 1.5 mm, then its bottom's bevelled).
+        along = "xyz".index(next(iter({*"xyz"} - {opened[1], side[1]})))
+        for end, out in (("-", -1.0), ("+", 1.0)):
+            pair = frozenset({opened, end + "xyz"[along]})
+            size = max((d.size for d in chain.rounded.get(key, []) if pair in d.pairs), default=0.0)
+            if out < 0.0:
+                lo[along] -= size
+            else:
+                hi[along] += size
         box_queries(queries, (lo[0], lo[1], lo[2]), (hi[0], hi[1], hi[2]), [(opened, side)],
                     {opened: names[opened], side: inner}, (), lambda w: _count(chain, w, key))  # fmt: skip
     # The hollow's own rounded corners, where its walls meet, round the ring's inside too.

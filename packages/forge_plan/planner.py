@@ -1197,7 +1197,8 @@ def _turned_early(ctx: Context, item: Item, part: str | None) -> Construction | 
     it or cut from it (5.9, 5.12): where another body lies over some of the rim, the round runs up to it, as the
     definitions say of an edge that ends there, and no ring runs into it. A fuzz's dome with a block beside it, over a
     third of its rim, the rim bevelled by OpenCascade with its leg round the ball a chord (V2-stage4b-0c.md 3.5,
-    revision 28, step 4's seventy-eighth part)."""
+    revision 28, step 4's seventy-eighth part). One standing on another has only its far end's rim made so, its near
+    end's being its joint (a fuzz's turned outline under a dome, a cone beside it reaching over its bevelled rim)."""
     edges, bevel = item.get("edges"), PLAN[item.kind].bevel
     value = item.get("size" if bevel else "radius")
     if (not isinstance(edges, EdgeSet) or edges.which == "joint" or not isinstance(value, Value) or part is not None
@@ -1210,12 +1211,12 @@ def _turned_early(ctx: Context, item: Item, part: str | None) -> Construction | 
         return None
     rings: set[tuple[tuple[tuple[float, ...], ...], ...]] = set()
     for copy in copies:
-        if copy.host is not None or copy.direction is not None:
+        if (copy.host is not None and edges.which != "top") or copy.direction is not None:
             return None
         entry = PLAN[target.kind]
         here = copy.local or copy  # a turned body's tool is made upright, its rings taken from it so, then turned
         found: Sequence[Sequence[Sequence[float]]] | None = (
-            entry.bevel_section(ctx, target, here, size, False, clear=False) if bevel else None)  # fmt: skip
+            entry.bevel_section(ctx, target, here, size, False, clear=False) if bevel and copy.host is None else None)  # fmt: skip
         found = found or entry.rim_sections(ctx, target, here, edges.which, size, bevel, clear=False)
         if found is None:
             return None

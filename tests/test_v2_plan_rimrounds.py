@@ -56,6 +56,12 @@ CASES: dict[str, tuple[Any, str | None]] = {
     "its bottom and its vertical edges by two": (
         lambda b: [_block(b), _round(b, "bottom"), _round(b, "vertical", "g"), _shell(b)],
         "Forge doesn't yet round, after a hollow, a rim's edges that run on smoothly into each other by two roundings"),
+    # Step 4's eighty-third part: two of the open side's own edges, the first's round taking the rim's inside corner.
+    "its vertical edges rounded, then its bottom ones bevelled, open at a side": (
+        lambda b: [_block(b), _round(b, "vertical"), _round(b, "bottom", "g", True), _shell(b)],
+        "Forge doesn't yet round, after a hollow, two edges of one open side by two roundings, the first a fillet"),
+    "open at the top": (
+        lambda b: [_block(b), _round(b, "vertical"), _round(b, "bottom", "g", True), _shell(b, "+z")], None),
     "every edge rounded, open at a side": (lambda b: [_block(b), _round(b, "all"), _shell(b)], None),
     "its vertical and its top edges, open at the top": (
         lambda b: [_block(b), _round(b, "vertical"), _round(b, "top", "g"), _shell(b, "+z")], None),

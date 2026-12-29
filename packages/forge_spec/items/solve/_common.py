@@ -428,6 +428,18 @@ def _rim_runs_on(item: Item, layout: Layout, walls: Mapping[str, float],
                            [*_item_values(rounding, "radius", "size"), *_item_values(before[1], "radius"),
                             *(_item_values(shell, "open") if shell is not None else [])])  # fmt: skip
             return
+    # Two of an open side's own edges, meeting at a corner of it, by two roundings: the first made, a fillet, takes the
+    # wall away at the rim's inside corner, and the other's inside edge runs on smoothly round where it did, a corner
+    # turned in (a fuzz's block hollowed open at a side, its upright edges rounded, its bottom ones bevelled).
+    for side in sorted(opened):
+        mine = sorted((rounds[e][0], next(iter(e - {side})), rounds[e][1]) for e in rounds if e & opened == {side})
+        for (_, a, first), (m, c, other) in ((x, y) for k, x in enumerate(mine) for y in mine[k + 1:]):
+            if first is not other and a[1] != c[1] and first.get("radius") is not None:
+                layout.issue("unable", pointer("items", m, "edges"),
+                             f"Forge doesn't yet round, after a hollow, two edges of one open side by two roundings, the "
+                             f"first a fillet: {first.id} rounds {item.id}'s {side}-{a} edge, round its open {side} side, "
+                             f"and {other.id} its {side}-{c} edge, whose inside edge runs on smoothly round the first's")  # fmt: skip
+                return
 
 
 def profiled(item: Item, base: Vec, up: str, axes: tuple[str, str], key: tuple[str, int], layout: Layout,
