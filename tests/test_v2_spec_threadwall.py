@@ -39,6 +39,17 @@ class ThreadWallTests(unittest.TestCase):
         self.assertEqual(said([self.ROD, item("h", "hole", on=("r", "-end"), diameter=12.9, depth=8, place={"x": 3.4}),
                                item("t", "thread", of="r", designation="M20", hand="right", length=20)]), [])  # fmt: skip
 
+    def test_at_its_foot_in_a_round_hollow(self) -> None:
+        """The hollow's wall rises either side of a rod's foot on it, as a bore's does (a fuzz's M3 rod in a shelled
+        cylinder, its groove cut into the wall, refused by OpenCascade)."""
+        tube = item("c", "cylinder", diameter=20, length=50, axis="x")
+        hollow = item("s", "shell", of="c", thickness=2, open=["+end"])
+        rod = item("r", "cylinder", diameter=3, length=4, on=("c", "inner side"), place={"angle": 135.0})
+        for long, asked in (({}, True), ({"length": 3.9}, True), ({"length": 3.8}, False)):  # it rises 0.143 mm
+            with self.subTest(long=long):
+                found = said([tube, hollow, rod, item("t", "thread", of="r", designation="M3", hand="right", **long)])
+                self.assertEqual(any("groove is cut round r" in f for f in found), asked, found)
+
     def test_down_to_its_joint(self) -> None:
         plate = item("p", "block", length=60, width=60, height=6)
         boss = item("b", "boss", diameter=16, height=20, on=("p", "+z"))

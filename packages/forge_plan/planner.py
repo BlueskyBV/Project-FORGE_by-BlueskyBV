@@ -569,7 +569,7 @@ def _rounding(ctx: Context, item: Item, part: str | None) -> Construction:
     return Construction("on_the_part", "4.7", write)
 
 
-def _sooner(ctx: Context, item: Item, part: str | None, ends: bool = True) -> Construction | None:
+def _sooner(ctx: Context, item: Item, part: str | None, ends: bool = True, joint: bool = True) -> Construction | None:
     """A rounding made as its definition's, but sooner: right after the last of the items it is of, their earlier
     roundings before it, before what was made since buried its edges or ran into its round (a fuzz's boss on a dome, their joint
     rounded once a tube had covered all of it but a short arc in its bore: OpenCascade made no fillet of what was left).
@@ -578,9 +578,11 @@ def _sooner(ctx: Context, item: Item, part: str | None, ends: bool = True) -> Co
     Not after its ``ends``: before the roundings of the ends' edges of the item whose vertical ones it rounds, too, which
     then run round its rounds: made first, each left its corner's mitre running smoothly on into the vertical edge there,
     and no kernel rounds the one without the other (a fuzz's post on a ball, its top's edges rounded 0.1 mm, its joint
-    bevelled, then its vertical ones rounded; the definitions leave how those meet to the corners' zones: 4.7)."""
+    bevelled, then its vertical ones rounded; the definitions leave how those meet to the corners' zones: 4.7). Or not
+    after its ``joint``'s, whose rounds leave the same mitres at its foot, but after its ends' (a fuzz's post on a ball,
+    its joint rounded 5.6 mm, its top bevelled 10 mm, which leaves nothing of its upright edges' bevels made first)."""
     edges = item.get("edges")
-    if not isinstance(edges, EdgeSet) or part is not None or not (ends or edges.which == "vertical"):
+    if not isinstance(edges, EdgeSet) or part is not None or not ((ends and joint) or edges.which == "vertical"):
         return None
     of = {edges.of} | ({edges.where_meets} if edges.where_meets else set())
     order = ctx.layout.order
@@ -590,17 +592,18 @@ def _sooner(ctx: Context, item: Item, part: str | None, ends: bool = True) -> Co
     along = {other.id for other in ctx.spec.items if other.id in order[:here]
              and isinstance(edges_ := other.get("edges"), EdgeSet)
              and {edges_.of, edges_.where_meets} & of and {edges_.of, edges_.where_meets} <= made_by_then}  # fmt: skip
-    if not ends:
+    if not (ends and joint):
         last_made = {other.id for other in ctx.spec.items if other.id in along
                      and isinstance(edges_ := other.get("edges"), EdgeSet)
-                     and edges_.of == edges.of and edges_.which in ("top", "bottom")}  # fmt: skip
+                     and edges_.of == edges.of and edges_.which in (("top", "bottom") if joint else ("joint",))}  # fmt: skip
         if not last_made:
             return None
         along -= last_made
     elif set(order[1 + last:here]) <= along:
         return None  # nothing was made since
     made = _rounding(ctx, item, part)
-    return Construction("sooner" if ends else "before its ends", "5.13", made.write, lambda chain: False, last=lambda chain: True,
+    name = "sooner" if ends and joint else "before its ends" if joint else "before its joint"
+    return Construction(name, "5.13", made.write, lambda chain: False, last=lambda chain: True,
                         after=frozenset(of), along=frozenset(along))  # fmt: skip
 
 
@@ -1295,7 +1298,7 @@ def _constructions(
         others = (_early(ctx, item, part) or _on_its_tool(ctx, item, part), _floor_turned(ctx, item), _regions(ctx, item, part),
                   _in_two(ctx, item, part), _joint_flared(ctx, item), *rims, _sooner(ctx, item, part),
                   *(_on_its_tool(ctx, item, part, only) for only in ("top", "bottom")),
-                  _sooner(ctx, item, part, ends=False), _first_of_all(ctx, item, part), _by_what_it_takes(ctx, item, part),
+                  _sooner(ctx, item, part, ends=False), _sooner(ctx, item, part, joint=False), _first_of_all(ctx, item, part), _by_what_it_takes(ctx, item, part),
                   _by_what_it_takes(ctx, item, part, beside=True), _turned_bevel(ctx, item, part, crowded=True))  # fmt: skip
         edges = item.get("edges")
         target = ctx.items.get(edges.of) if isinstance(edges, EdgeSet) and edges.which == "vertical" else None

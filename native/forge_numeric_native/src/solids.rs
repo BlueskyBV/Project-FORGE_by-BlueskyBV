@@ -9,6 +9,7 @@
 // `!(a < b)` is NumPy's `~(a < b)`: true where either isn't a number, as the Python has it.
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
+use std::collections::HashMap;
 use std::f64::consts::PI;
 use std::slice;
 
@@ -749,6 +750,10 @@ struct Leaf {
     /// Its box.
     lo: V3,
     hi: V3,
+    /// Its place in their order (`Oracle._ranks`): those that end every way, then the endless ones.
+    rank: usize,
+    /// Whether its surface's own cells cover what lies on it (`Oracle._covers`).
+    covers: bool,
 }
 
 struct Step {
@@ -766,6 +771,8 @@ struct Step {
 pub struct Part_ {
     steps: Vec<Step>,
     leaves: Vec<Leaf>,
+    /// Each leaf's place in their order, by which solid it is.
+    ranks: HashMap<i64, usize>,
     tree: Vec<Branch>,
     order: Vec<usize>,
 }
@@ -1082,7 +1089,24 @@ impl Reader<'_> {
                 let id = self.int();
                 let solid = self.solid();
                 let at = leaves.iter().position(|l| l.id == id).unwrap_or_else(|| {
-                    leaves.push(Leaf { solid, id, lo, hi });
+                    let ends = lo.iter().chain(&hi).all(|x| x.is_finite());
+                    let convex = matches!(
+                        solid,
+                        Solid::Prism { letters: false, .. }
+                            | Solid::Turned {
+                                revolved: false,
+                                ..
+                            }
+                            | Solid::Ball { .. }
+                    );
+                    leaves.push(Leaf {
+                        solid,
+                        id,
+                        lo,
+                        hi,
+                        rank: 0,
+                        covers: ends && convex,
+                    });
                     leaves.len() - 1
                 });
                 mine.push((at, clip));
@@ -1172,9 +1196,23 @@ pub unsafe extern "C" fn fsol_make(
     if from.bad || !sound || from.i != ni || from.f != nf {
         return std::ptr::null_mut();
     }
+    let ends = |l: &Leaf| l.lo.iter().chain(&l.hi).all(|x| x.is_finite());
+    let many = leaves.iter().filter(|l| ends(l)).count();
+    let (mut bounded, mut endless) = (0, many);
+    for leaf in &mut leaves {
+        let next = if ends(leaf) {
+            &mut bounded
+        } else {
+            &mut endless
+        };
+        leaf.rank = *next;
+        *next += 1;
+    }
+    let ranks = leaves.iter().map(|l| (l.id, l.rank)).collect();
     Box::into_raw(Box::new(Part_ {
         steps,
         leaves,
+        ranks,
         tree,
         order,
     }))
@@ -1886,7 +1924,8 @@ fn apart_revolved(
 }
 
 /// `oracle._near_other`: whether another solid's surface than its own (`owners`) comes within reach of each cell, other
-/// than lying on it all over.
+/// than lying on it all over (1), and whether it lies on one covered already (2). `out` holds 1 for each cell asked only
+/// the second.
 #[no_mangle]
 pub unsafe extern "C" fn fsol_near_other(
     part: *const Part_,
@@ -1897,7 +1936,7 @@ pub unsafe extern "C" fn fsol_near_other(
     owners: *const i64,
     bend: *const f64,
     n: usize,
-    out: *mut u8,
+    out: *mut i8,
 ) {
     let part = &*part;
     let (centres, normals) = (points(centres, n), points(normals, n));
@@ -1917,27 +1956,35 @@ pub unsafe extern "C" fn fsol_near_other(
                 reach: reach[k],
                 bend: bend[k],
             };
-            *o = u8::from(near_other(part, &cell, owners[k], &bd));
+            *o = near_other(part, &cell, owners[k], *o != 0, &bd);
         }
     });
 }
 
 #[inline]
-fn near_other(part: &Part_, cell: &Cell, owner: i64, bd: &Bounds) -> bool {
+fn near_other(part: &Part_, cell: &Cell, owner: i64, by: bool, bd: &Bounds) -> i8 {
     let known = cell.bend[0].is_finite() && cell.bend[1].is_finite();
+    let own = part.ranks.get(&owner).copied().unwrap_or(part.leaves.len());
+    let mut near = by;
+    if near && own == 0 {
+        return 1;
+    }
     for step in &part.steps {
         if outside2(cell.centre, &step.node.lo, &step.node.hi) > cell.reach * cell.reach {
             continue;
         }
         for &k in &step.leaves {
             let leaf = &part.leaves[k];
+            let covers = leaf.covers && leaf.rank < own;
             if leaf.id == owner
-                || outside2(cell.centre, &leaf.lo, &leaf.hi) > cell.reach * cell.reach * (1.0 + 1e-9)
+                || (near && !covers)
+                || outside2(cell.centre, &leaf.lo, &leaf.hi)
+                    > cell.reach * cell.reach * (1.0 + 1e-9)
             {
                 continue;
             }
             let d = leaf.solid.sd(cell.centre, bd);
-            if !(d.abs() <= cell.reach) {
+            if !(d.abs() <= if near { ON } else { cell.reach }) {
                 continue;
             }
             let plain = match &leaf.solid {
@@ -1948,12 +1995,15 @@ fn near_other(part: &Part_, cell: &Cell, owner: i64, bd: &Bounds) -> bool {
                 continue;
             }
             if d.abs() <= ON && lies_on(&leaf.solid, plain, cell, bd) {
+                if covers {
+                    return 2;
+                }
                 continue;
             }
-            return true;
+            near = true;
         }
     }
-    false
+    i8::from(near)
 }
 
 /// Whether a surface the cell's middle is on lies on the whole cell.
@@ -1994,7 +2044,10 @@ pub unsafe extern "C" fn fsol_faces(
     let (at, normals) = (points(p, n), points(normals, n));
     shared(n, [out], |first, [out]| {
         let bd = bounds();
-        for (o, (q, m)) in out.iter_mut().zip(at[first..].iter().zip(&normals[first..])) {
+        for (o, (q, m)) in out
+            .iter_mut()
+            .zip(at[first..].iter().zip(&normals[first..]))
+        {
             let ahead = [q[0] + OFF * m[0], q[1] + OFF * m[1], q[2] + OFF * m[2]];
             let behind = [q[0] - OFF * m[0], q[1] - OFF * m[1], q[2] - OFF * m[2]];
             *o = match (part.side(&ahead, &bd), part.side(&behind, &bd)) {

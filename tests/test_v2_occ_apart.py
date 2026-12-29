@@ -120,6 +120,30 @@ class OneWayInPiecesIsEnough(unittest.TestCase):
 
 
 @needs_occ
+class AskedBeforeOthersAreTried(unittest.TestCase):
+    def test_no_other_way_to_make_what_came_before(self) -> None:
+        """Every way to make the cut left it in pieces, and it comes apart as drafted: said so, no way to make the dome
+        and the boss before it tried again (a fuzz's five cuts through a ball: 64 builds before)."""
+        from forge_checks.judge import Judge
+        from forge_occ.apart import comes_apart
+        from forge_occ.planned import build_plan
+        from forge_plan import plan
+
+        confirmed = _locked(_case_5468())
+        planned, judge = plan(confirmed), Judge.of(confirmed.spec)
+        alone = build_plan(planned)
+        built = build_plan(planned, apart=lambda refused: comes_apart(planned, refused, judge))
+        assert built.gap is not None and alone.gap is not None
+        self.assertEqual((built.gap.item, built.apart.off), ("i1", ("i0",)))
+        self.assertIsNone(alone.apart)
+        self.assertLess(built.builds, alone.builds)
+        # Where it isn't told so, the search goes on as it did.
+        asked: list[str] = []
+        other = build_plan(planned, apart=lambda refused: asked.append(refused.gap.item if refused.gap else ""))
+        self.assertEqual((other.builds, asked), (alone.builds, ["i1"]))
+
+
+@needs_occ
 class SaidBeforeItIsBuilt(unittest.TestCase):
     def test_5468_ends_cant_before_any_code(self) -> None:
         from forge_cli.spec import run_spec

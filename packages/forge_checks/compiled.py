@@ -258,12 +258,12 @@ class Steps:
         return out
 
     def near_other(self, centres: Array, corners: Array, normals: Array, reach: Array, owners: Index,
-                   bend: Array) -> NDArray[np.bool_]:  # fmt: skip
-        """``oracle._near_other``."""
+                   bend: Array, near: NDArray[np.int8]) -> NDArray[np.int8]:  # fmt: skip
+        """``oracle._near_other``, ``near`` what is known of each cell already (its answers are put in it)."""
         given = [_f(centres), _f(corners), _f(normals), _f(reach), _i(owners), _f(bend)]
-        out = np.empty(len(centres), dtype=np.uint8)
+        out = np.ascontiguousarray(near, dtype=np.int8)
         self._lib.fsol_near_other(self._at, *(a.ctypes.data for a in given), len(out), out.ctypes.data)
-        return out.astype(bool)
+        return out
 
     def places(self, origins: Array, directions: Array, lengths: Array) -> tuple[Index, Array]:
         """``oracle._places``: every place each segment meets a surface, in order along each: (segment, distance)."""

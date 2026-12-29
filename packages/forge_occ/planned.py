@@ -29,7 +29,7 @@ shape.
 from __future__ import annotations
 
 import time
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -83,6 +83,8 @@ class PlannedBuild:
     #: For one its judge held, the ways it was then built that left it in pieces (:func:`other_builds`): the planned item
     #: made another way, and every item's choice.
     parted: tuple[tuple[str, Mapping[str, int]], ...] = ()
+    #: Why the part as drafted comes apart, where that was asked while it was built (``apart`` of :func:`build_plan`).
+    apart: Any = None
 
 
 def _joined(result: BuildResult, joins: Mapping[str, Sequence[str]]) -> None:
@@ -144,7 +146,7 @@ def _cuts_removed(result: BuildResult, parts: list[str], cuts: Mapping[str, str]
 
 
 class _Search:
-    def __init__(self, plan: Plan, cache: StepCache, most: int) -> None:
+    def __init__(self, plan: Plan, cache: StepCache, most: int, apart: Callable[[PlannedBuild], Any] | None = None) -> None:
         self.plan = plan
         self.cache = cache
         self.most = most
@@ -157,6 +159,8 @@ class _Search:
         #: nothing makes the later one so, their next last resorts are tried.
         self.passed: list[tuple[Mapping[str, int], str]] = []
         self.until = time.monotonic() + LONGEST
+        #: Whether the part as drafted comes apart, and the items it was asked of.
+        self.apart, self.asked = apart, set[str]()
 
     def spent(self) -> bool:
         """Whether it has been given its builds, or its time."""
@@ -196,11 +200,14 @@ class _Search:
                 choice = {**choice, refused: following}
                 result, refused = self.build(choice)
                 continue
+            told = self.in_pieces(choice, refused)
+            if told is not None:
+                return told
             found = self.search(choice, refused)
             if found is None:
                 if self.spent():
                     return self.out_of_builds(choice)
-                found = self.last_resort(choice, refused)
+                found = self.last_resort(choice, refused) or self.back(choice, refused)
             while found is None and self.passed and not self.spent():
                 before, earlier = self.passed.pop()
                 found = self.last_resort(before, earlier)
@@ -210,21 +217,32 @@ class _Search:
                 result = self.bridged(choice, refused)
                 if result is not None:
                     return self.done(result, choice, None)
-                why = self.refusals[-1].error.get("message", "OpenCascade refused it")
-                gap = Gap(
-                    self.plan.planned(refused).item,
-                    f"OpenCascade refused every way to make it: {why}",
-                )
-                return self.done(None, choice, gap)
+                return self.done(None, choice, self.gap_of(refused))
             result, choice, refused = found
         return self.done(result, choice, None)
+
+    def in_pieces(self, choice: Mapping[str, int], refused: str) -> PlannedBuild | None:
+        """The end of it, where every way to make the refused item left the part in pieces and the part as drafted comes
+        apart (asked once an item): no other way to make those before it joins them (a fuzz's four cuts through a ball
+        16 mm across, then six holes 6 mm wide, right through: 64 builds, 200 s, each of them two solids)."""
+        others = {k: v for k, v in choice.items() if k != refused}
+        mine = [r for r in self.refusals if r.item == refused and {k: v for k, v in r.choice.items() if k != refused} == others]
+        if self.apart is None or refused in self.asked or not mine or not all(split_refusal(r.error) for r in mine):
+            return None
+        self.asked.add(refused)
+        built = self.done(None, choice, self.gap_of(refused))
+        told = self.apart(built)
+        return None if told is None else replace(built, apart=told)
+
+    def gap_of(self, refused: str) -> Gap:
+        """The gap a refused item leaves, every way to make it refused: why the last was."""
+        why = self.refusals[-1].error.get("message", "OpenCascade refused it")
+        return Gap(self.plan.planned(refused).item, f"OpenCascade refused every way to make it: {why}")
 
     def bridged(self, choice: Mapping[str, int], refused: str) -> BuildResult | None:
         """The whole part, where every way to make the refused item left the part made so far in pieces and what is made
         after it joins them again: a cut right across a disc, a boss standing over it on both sides (a fuzz's slot).
         The part is one solid at the end; what its steps make on the way there is its own. None where it isn't."""
-        from .apart import split_refusal
-
         mine = [r for r in self.refusals if r.item == refused]
         if not mine or not all(split_refusal(r.error) for r in mine):
             return None
@@ -268,6 +286,27 @@ class _Search:
                 attempt = {**attempt, failed: ways[-1]}
         return None
 
+    def back(self, choice: Mapping[str, int], refused: str) -> tuple[BuildResult | None, dict[str, int], str | None] | None:
+        """Every way to make the refused item refused, with an item planned after it made some other way than its first,
+        before it (a post's upright edges bevelled on its own tool, and then its top, planned first, which has nothing
+        left to end on): that one by its next way, or its last ones, and what comes of it. None where none is so."""
+        keys = [planned.key for planned in self.plan.items]
+        at = keys.index(refused)
+        for key in reversed([key for key in keys[at + 1:] if key in choice]):
+            others = {k: v for k, v in choice.items() if k not in (key, refused)}
+            following = self.plan.next_choice({**others, key: choice[key]}, key)
+            if following is None:
+                found = self.last_resort(others, key)
+                if found is not None:
+                    return found
+                continue
+            if self.spent():
+                return None
+            attempt = {**others, key: following}
+            result, failed = self.build(attempt)
+            return result, attempt, failed
+        return None
+
     def out_of_builds(self, choice: Mapping[str, int]) -> PlannedBuild:
         last = self.refusals[-1]
         gap = Gap(
@@ -303,8 +342,11 @@ class _Search:
             for alternative in holding:
                 if alternative == current:
                     continue
-                tried = {**base, earlier: alternative}
-                for again in self.plan.applying(tried, refused):
+                fits = self.fitting({**base, earlier: alternative}, earlier, refused)
+                if fits is None:
+                    continue
+                tried, ways = fits
+                for again in ways:
                     if self.spent():
                         return None
                     attempt = {**tried, refused: again}
@@ -314,6 +356,19 @@ class _Search:
                     if failed is not None and keys.index(failed) > at:
                         return None, attempt, failed
         return None
+
+    def fitting(self, choice: dict[str, int], changed: str, refused: str) -> tuple[dict[str, int], list[int]] | None:
+        """``choice``, an earlier item's way ``changed`` in it, and the refused item's ways whose proof holds then. An
+        item between them whose own way's proof fails there (a fuzz's block on a ball made another way, which only the
+        ball as it was asked for) is made by its first that holds again. None where the plan can't be written so."""
+        while True:
+            try:
+                return choice, self.plan.applying(choice, refused)
+            except PlanError as error:
+                lost = [key for key in choice if key != changed and self.plan.planned(key).item == error.item]
+                if not lost:
+                    return None
+                choice = {key: index for key, index in choice.items() if key not in lost}
 
     def done(
         self, result: BuildResult | None, choice: Mapping[str, int], gap: Gap | None
@@ -340,13 +395,17 @@ class _Search:
 
 
 def build_plan(
-    plan: Plan, *, cache: StepCache | None = None, most: int = MOST
+    plan: Plan, *, cache: StepCache | None = None, most: int = MOST, apart: Callable[[PlannedBuild], Any] | None = None
 ) -> PlannedBuild:
     """Build a plan, each item's constructions tried in order where OpenCascade refuses one (section 8).
 
     A plan with gaps of its own (a region, an item with no construction) is
     built without them, for the preview, and its first gap is the build's:
     the run ends UNABLE for it whatever was built.
+
+    ``apart``: whether the part as drafted comes apart (:mod:`forge_occ.apart`), of a build refused at an item every way
+    of which left it in pieces: asked before the items made before it are tried other ways, and where it says so, that
+    is the end of it (:attr:`PlannedBuild.apart`).
     """
     if most < 1:
         raise ValueError("a plan is given one build at least")
@@ -358,7 +417,7 @@ def build_plan(
             plan.gaps[0] if plan.gaps else Gap("", "the spec makes nothing"),
             0,
         )
-    found = _Search(plan, cache or StepCache(), most).run()
+    found = _Search(plan, cache or StepCache(), most, apart).run()
     if plan.gaps and found.gap is None:
         return PlannedBuild(
             found.result,

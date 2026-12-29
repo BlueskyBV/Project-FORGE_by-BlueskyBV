@@ -94,7 +94,9 @@ digits went, so two cones on one surface weren't told to be one; and nothing
 bounded a torus beside a cell, as a turned outline is bounded (V2-stage4.md,
 13.11). Both are now, in both programs: a cone eight items are cut to, its end
 rounded 24 mm, was covered from 53 million cells, and is from 6 million (136 s,
-16 now).
+16 now). And a surface many of the steps' solids share, a ball's most of all,
+is covered once (13.12): 876,000 points of a ball with twelve lugs before,
+240,000 now, 18 s and 8.
 
 Begun of step 2, in NumPy (`forge_occ.evaluate`, `uvclass`): points and
 derivatives of any exact face, which are on it, and where rays cross it

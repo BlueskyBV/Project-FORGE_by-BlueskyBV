@@ -325,7 +325,7 @@ class Revolution(BodyPlan):
         chain.name(item.id, k, "side", Ref(tool, "side"))
         (_, _), (widest, top) = shape.box()
         lo, hi = _bounds_of_cylinder(add(w, u, -reach), u, max(widest, outer + spread[0]), reach + top)
-        return tool, lo, hi
+        return rims_early(chain, item, copy, tool), lo, hi
 
     def body_tool(
         self, chain: Chain, ctx: Context, item: Item, copy: Instance, dome_cut: bool

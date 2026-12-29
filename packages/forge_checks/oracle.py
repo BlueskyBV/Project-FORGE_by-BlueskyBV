@@ -569,6 +569,21 @@ class Oracle:
         return _fold(self, np.asarray(points, dtype=np.float64), form, reach)
 
     @functools.cached_property
+    def _ranks(self) -> dict[int, int]:
+        """Each solid of the steps (its ``id``), in the order they come: those whose whole surface is listed
+        (:func:`_surfaces`), then the endless ones, cut to their steps' boxes."""
+        every = {id(leaf): leaf for step in self.steps for leaf in leaves(step.node)}
+        ends = [key for key, leaf in every.items() if not _bounded(leaf)]
+        return {key: k for k, key in enumerate([key for key, leaf in every.items() if _bounded(leaf)] + ends)}
+
+    @functools.cached_property
+    def _covers(self) -> frozenset[int]:
+        """The convex solids (their ``id``) whose surface is listed whole: a cell with its middle and its corners on one,
+        and facing its way, lies all of it on it."""
+        return frozenset(id(leaf) for step in self.steps for leaf in leaves(step.node)
+                         if isinstance(leaf, (Prism, Frustum, Ball)) and not isinstance(leaf, LetterPrism) and _bounded(leaf))  # fmt: skip
+
+    @functools.cached_property
     def _held(self) -> list[compiled.Steps | None]:
         return []
 
@@ -1726,8 +1741,13 @@ class ExpectedTopology:
     unchecked: tuple[str, ...]
 
 
+def _bounded(leaf: Solid) -> bool:
+    """Whether a solid ends every way."""
+    return all(math.isfinite(x) for x in (*leaf.lo, *leaf.hi))
+
+
 def _surfaces(part: Oracle) -> tuple[Surface, ...]:
-    """Each solid's smooth pieces once, whatever number of steps it is in.
+    """Each solid's smooth pieces once, whatever number of steps it is in, or solids equal to it to the last digit.
 
     A bounded solid's pieces are its own; an endless one's are cut to the
     box of its step, so it is the same surface again only in a step with the
@@ -1736,10 +1756,7 @@ def _surfaces(part: Oracle) -> tuple[Surface, ...]:
     held: dict[tuple[object, ...], tuple[Solid, Vec, Vec, list[int]]] = {}
     for k, step in enumerate(part.steps):
         for leaf in leaves(step.node):
-            bounded = all(math.isfinite(x) for x in (*leaf.lo, *leaf.hi))
-            key: tuple[object, ...] = (
-                (id(leaf),) if bounded else (id(leaf), step.lo, step.hi)
-            )
+            key: tuple[object, ...] = (leaf,) if _bounded(leaf) else (leaf, step.lo, step.hi)
             if key not in held:
                 held[key] = (leaf, step.lo, step.hi, [])
             if k not in held[key][3]:
@@ -1782,6 +1799,10 @@ _NUDGE = 1e-6
 
 #: The solids whose signed distance is convex (convex solids): a complement's is concave.
 _CONVEX = (Prism, Frustum, Ball, Round, Halfspace)
+
+#: What is near a cell of a surface (:func:`_near_other`): nothing that divides it, another solid's surface, or it lies
+#: all of it on a surface whose own cells cover what of the part's surface is there.
+_CLEAR, _BY, _AGAIN = 0, 1, 2
 
 
 def _apart(
@@ -1911,8 +1932,10 @@ def _apart_revolved(
 
 
 def _near_other(part: Oracle, centres: Array, corners: Array, normals: Array, reach: Array,
-                owners: NDArray[np.int64], bend: Array) -> NDArray[np.bool_]:  # fmt: skip
-    """Whether another solid's surface comes within ``reach`` of each centre, other than lying on it all over the cell.
+                owners: NDArray[np.int64], bend: Array, by: NDArray[np.bool_] | None = None) -> NDArray[np.int8]:  # fmt: skip
+    """Whether another solid's surface comes within ``reach`` of each centre, other than lying on it all over the cell
+    (:data:`_BY`), and whether the cell lies on one covered already (:data:`_AGAIN`, whatever else is near it). ``by``:
+    the cells asked only the second, as if something were near them.
 
     ``corners`` are each cell's four corners (n, 4, 3); ``owners`` the
     ``id`` of the solid each cell is on. A surface on which the centre and
@@ -1921,11 +1944,15 @@ def _near_other(part: Oracle, centres: Array, corners: Array, normals: Array, re
     cell's reach too): it doesn't divide it. A cell whose ``bend`` (how far it strays from
     flat, two ways: :func:`_bend`; NaN if not known) is known is also clear
     of a surface the solid's convexity shows it misses (:func:`_apart`).
+
+    A cell lying on a convex solid's surface that comes before its own (:meth:`Oracle._covers`) is needed no more: each
+    of its points is on that surface, whose own cells cover it. A dome that fourteen things stand on, each cut to it,
+    was covered fifteen times over (V2-stage4.md, 13.12).
     """
-    near = np.zeros(len(centres), dtype=bool)
+    near = np.zeros(len(centres), dtype=np.int8) if by is None else np.asarray(by, dtype=np.int8) * np.int8(_BY)
     held_by = part._compiled
     if held_by is not None:
-        return held_by.near_other(centres, corners, normals, reach, owners, bend)
+        return held_by.near_other(centres, corners, normals, reach, owners, bend, near)
     rows_all, steps_all = [], []
     for rows, steps in part._tree.within(centres, reach):
         rows_all.append(rows)
@@ -1942,6 +1969,9 @@ def _near_other(part: Oracle, centres: Array, corners: Array, normals: Array, re
                 by_leaf[id(leaf)][1][:] |= by_step
             else:
                 by_leaf[id(leaf)] = (leaf, by_step.copy())
+    ranks = part._ranks
+    last = len(ranks)
+    own = np.array([ranks.get(int(key), last) for key in owners], dtype=np.int64)
     for key, (leaf, rows_near) in by_leaf.items():
         r = np.flatnonzero(rows_near & (owners != key))
         if not len(r):
@@ -1972,7 +2002,10 @@ def _near_other(part: Oracle, centres: Array, corners: Array, normals: Array, re
             if isinstance(plain, LetterPrism):  # (not convex: a gap of theirs may lie between the corners)
                 a, b, _ = plain.frame.local(centres[r])
                 on_it &= plain.shape.sd(a, b) < -reach[r]
-        near[r[~on_it]] = True
+            if key in part._covers:
+                near[r[on_it & (ranks[key] < own[r])]] = _AGAIN
+        rest = r[~on_it]
+        near[rest] = np.maximum(near[rest], _BY)
     return near
 
 
@@ -2283,23 +2316,14 @@ def _settle_cells(
     # Exactly ``finest`` where the radius there is the radius everywhere.
     small = wide <= np.where(local < resolution.radius, np.minimum(finest, local / _SPLIT), finest)
     fits = wide <= local * (1 + 1e-9)
-    asked = np.flatnonzero((where == 1) & fits & ~small)
-    near = np.zeros(len(u), dtype=bool)
-    near[asked] = _near_other(
-        part,
-        points[asked],
-        corners[asked],
-        normals[asked],
-        reach[asked] + OFF,
-        owner_of[which[asked]],
-        bend[asked],
-    )
-    decided = (where == 1) & fits & ~near
+    asked = (where == 1) & fits & ~small
+    near = _near_other(part, points, corners, normals, reach + OFF, owner_of[which], bend, ~asked)
+    decided = asked & (near == _CLEAR)
     # Only the cells kept if the surface is there are asked whether it is.
-    ending = np.flatnonzero(valid & (decided | small))
+    ending = np.flatnonzero(valid & (decided | small) & (near != _AGAIN))
     on, outward = _sides(part, points[ending], normals[ending])
     keep = ending[on]
-    split = ~decided & ~small
+    split = ~decided & ~small & (near != _AGAIN)
     # None of a cell's quarters is kept with all the part's surface farther from its middle than the cell reaches: a
     # rounded box's hollow has 336 surfaces, most of each buried in the others, and seven in eight of the cells split to
     # the finest beside one of those were for nothing (V2-stage4.md, 13.12).

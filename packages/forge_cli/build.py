@@ -273,7 +273,7 @@ def _build(run: _Run) -> str:
 
     started = time.perf_counter()
     planned = plan(confirmed)
-    built = build_plan(planned)
+    built = build_plan(planned, apart=lambda refused: _apart(run, planned, refused))
     run.timed("plan and build", started)
     run.build = _build_record(built)
     document = planned.document(built.choice) if built.result is not None else None
@@ -284,7 +284,7 @@ def _build(run: _Run) -> str:
     )
     if built.gap is not None:
         run.gap = {"item": built.gap.item, "why": built.gap.reason}
-        apart = _apart(run, planned, built)
+        apart = built.apart or _apart(run, planned, built)
         if apart is not None:  # not Forge's gap: the part as drafted comes apart, which no build makes one piece
             run.cant = apart
             return _finish(run, "CAN'T")

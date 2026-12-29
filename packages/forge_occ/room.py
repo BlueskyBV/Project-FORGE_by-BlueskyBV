@@ -129,12 +129,19 @@ def no_room(planned: Any, built: Any, judge: Any = None, *, backend: Any = None)
     post's upright edges, where its top's rounded ones meet over them), which
     has no room where it is made after it, as such are (4.7): that one's room
     (the eighty-second part)."""
-    found = _no_room(planned, built.choice, None if built.gap is None else built.gap.item, judge, backend)
+    choice = dict(built.choice)
+    if built.gap is not None:
+        # As its definitions' order has it: nothing planned after it made before it (a post's upright edges bevelled on
+        # its own tool, their bevels then in the way of its top's, which comes first).
+        keys = [found.key for found in planned.items]
+        at = max(n for n, found in enumerate(planned.items) if found.item == built.gap.item)
+        choice = {key: way for key, way in choice.items() if keys.index(key) <= at}
+    found = _no_room(planned, choice, None if built.gap is None else built.gap.item, judge, backend)
     if found is not None or built.gap is None or RUNS_ON not in built.gap.reason:
         return found
     for key, choice in {r.item: r.choice for r in built.refusals}.items():
         item = planned.planned(key).item
-        if item != built.gap.item:
+        if item != built.gap.item and planned.planned(key).kind == "fillet":  # (a bevel's mitres meet the edges at an angle)
             found = _no_room(planned, choice, item, None, backend)
             if isinstance(found, NoRoom):
                 return found

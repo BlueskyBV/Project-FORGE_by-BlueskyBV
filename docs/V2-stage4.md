@@ -995,7 +995,9 @@ OpenCascade makes no fillet of the short arc left; what else is rounded of
 those bodies goes before it only where all of it is made by then); so, and
 before the roundings of its item's ends too, where it is of its upright
 edges (`before its ends`: rounded first, each end leaves a mitre running
-smoothly on into the upright edge); on nothing but its items and what they
+smoothly on into the upright edge), or before its joint's and after its
+ends' (`before its joint`: the joint's round leaves the same mitres at the
+foot, and the ends' bevels, made last, may have nothing left of them); on nothing but its items and what they
 stand on, all else made after it (`first of all`: a rod's joint with a dome,
 where a second dome made before it covers some of the joint); as the
 regions of its edges (5.6) where a tool comes by one (a tube round a bevelled
@@ -1749,6 +1751,16 @@ class PlannedBuild:
    earlier item's constructions once; at most 64 builds), and deterministic,
    but for its time: after 15 minutes no further way is tried (a boolean can
    take a minute; one of the fuzz's plans took more than an hour).
+   An item between the two whose own way no longer holds, the earlier one
+   made otherwise, is made by its first that does (`_Search.fitting`).
+   Before any of that, where every way to make the refused item left the part
+   in pieces, whether the part as drafted comes apart is asked, once an item
+   (`build_plan`'s `apart`, the judge's: `forge_occ.apart`): where it does,
+   that is the end of it. Five cuts through a ball were built 64 ways, each
+   of them two solids: 200 s, then 35.
+   And an item planned after the refused one but made before it (early, 5.5)
+   may be what is in its way: it is made its next way, or its last ones
+   (`_Search.back`).
    An item gone back to so may have been built past since: its other last
    ways (5.13) are tried again with what is known now (`_Search.passed`).
    And where every way to make the refused item leaves the part in pieces,
@@ -2921,6 +2933,17 @@ solids far larger than it, so a tube 59 mm across had 44 million cells to
 start from, 630,000 points in the end, and ran out of memory (3.5 GB; 0.8
 after, in a quarter of the time). The same points are kept, in the same
 order.
+
+What stands on a ball is its prism outside the ball: of fourteen things on
+one, each has the whole ball's surface among its own, and all fifteen were
+covered. A cell lying on the surface of a convex solid that comes before its
+own is dropped, whatever its size (`oracle._near_other`, `_AGAIN`): its middle
+and its corners are on it and it faces that way, so all of it is, and that
+solid's own cells cover what of the part's surface is there. Solids equal to
+the last digit are listed once. A ball with twelve lugs on it, bevelled: 876,000
+points before, 240,000 now, in half the time; on parts of flat faces alone,
+the same points. No point dropped is farther than 0.71 of the radius from one
+kept (the promise is the radius).
 
 A sealed hollow can lie whole within the zones the definitions leave open (a
 block 30 mm across, every edge rounded 11, its wall 5.3): whether it is a

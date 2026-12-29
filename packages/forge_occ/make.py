@@ -435,11 +435,25 @@ class Rounded:
 #: each tried in turn. Approximated to 1e-4 mm, a box's sides' joint with a ball it stands on, rounded round its
 #: corners, left vertices there 2.9e-3 mm loose (1.4e-3 mm worked out again); approximated to 1e-8 mm, none loose
 #: (V2-stage4b-0c.md 3.5, revision 28, step 4's thirtieth part). A post's joint with a rod or a ball bevelled, 9e-4 mm
-#: and 1.9e-3 mm loose, approximated to 1e-8 mm makes none; to 1e-7 mm, 1.4e-7 mm and 1e-7 mm.
+#: and 1.9e-3 mm loose, approximated to 1e-8 mm makes none; to 1e-7 mm, 1.4e-7 mm and 1e-7 mm. And a post 27 mm
+#: across, its joint with a ball rounded 5.6 mm: 1.9e-3 mm loose, 3.1e-4 at 1e-7, 1.9e-4 at 1e-8, 6.7e-5 at 1e-9, and
+#: no looser than the post itself at 1e-10, its surfaces of no many more points and made as fast.
 _CLOSER: tuple[tuple[float, float, float, float, float, float], ...] = (
-    (1e-2, 1e-7, 1e-5, 1e-8, 1e-8, 1e-8),
     (1e-2, 1e-7, 1e-6, 1e-7, 1e-8, 1e-8),
+    (1e-2, 1e-7, 1e-5, 1e-10, 1e-10, 1e-7),
+    (1e-2, 1e-7, 1e-5, 1e-8, 1e-8, 1e-8),
 )
+#: A rounding holding what it makes no more loosely than this (mm), or than it held what it was given, is left at that.
+#: OpenCascade's own bevel leaves two in five at just the 1e-4 mm the after-check takes, and the same bevel approximated
+#: closer, in the same time, at 1e-7: the next operation on the first may be a hair looser yet, and refused (a fuzz's
+#: post on a ball, its top bevelled and then its upright edges: 1.03e-4 mm).
+_CLOSE = 1e-5
+
+
+def _held_close(made: float, before: float) -> bool:
+    return made <= max(_CLOSE, before * (1.0 + 1e-9))
+
+
 #: Where a face a chamfer splits goes (``TopOpeBRepBuild_HBuilder``): each read, as ``BRepFilletAPI_MakeChamfer`` does.
 _STATES = (TopAbs_OUT, TopAbs_IN, TopAbs_ON)
 
@@ -533,6 +547,7 @@ def round_edges(
     from .crossing import fitted_faces, patches_cross
 
     what = "a chamfer" if bevel else "a fillet"
+    before = loosest_tolerance(shape)
     with boundary(what, size=max(sizes)):
         # Tried first where it can neither hold the build up nor end it with itself (forge_occ.bounded).
         start = time.monotonic()
@@ -550,10 +565,10 @@ def round_edges(
             maker, unsound = None, maker
         cut_off = False
         for params in _CLOSER:
-            if maker is not None and not too_loose(loosest_tolerance(maker.Shape())):
+            if maker is not None and _held_close(loosest_tolerance(maker.Shape()), before):
                 break
             # Made again with its surfaces and curves approximated closer, kept where that is done and holds the solid
-            # closer: tried first where it can't hold the build up, and left out where it doesn't end in time, or
+            # closer (:data:`_CLOSE`): tried first where it can't hold the build up, and left out where it doesn't end in time, or
             # wouldn't be kept (forge_occ.bounded).
             trial = bounded.tried(shape, chosen, sizes, bevel, params, bounded.bound(took))
             cut_off = cut_off or (trial is not None and not trial.finished)

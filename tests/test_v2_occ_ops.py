@@ -41,6 +41,7 @@ try:
         boundary,
         edges,
         faces,
+        loosest_tolerance,
         plane_of,
         solids,
         vertices,
@@ -535,6 +536,14 @@ class FilletsAndChamfers(unittest.TestCase):
             4 * math.sin(math.pi / 3) / 2,
             places=12,
         )
+
+    def test_a_bevel_is_held_as_closely_as_what_it_is_made_on(self) -> None:
+        """OpenCascade's own bevel of a box's edge leaves it held at 1e-4 mm, just what the after-check takes: the next
+        operation on it might not. Approximated closer, at 1e-7."""
+        shape = BRepPrimAPI_MakeBox(40.0, 30.0, 10.0).Shape()
+        some = edges(shape)[:1]
+        self.assertGreater(loosest_tolerance(make._rounder(shape, some, [1.0], True, None).Shape()), 1e-5)
+        self.assertLess(loosest_tolerance(make.round_edges(shape, some, 1.0, bevel=True).shape), 2e-7)
 
     def test_tangent_edges_are_closed_over_and_said(self) -> None:
         outline = rectangle(20, 10, corner_radius=mm(3))

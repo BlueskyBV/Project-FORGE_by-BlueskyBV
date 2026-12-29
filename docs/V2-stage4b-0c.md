@@ -6513,8 +6513,9 @@ each designed when it is reached:
    December 2026).* Of seeds 20000 to 20599, five ended held or refused
    (0.8%). The fuzz draws other mixes from seed 100,000 on (`v2_fuzz.MIXES`):
    roundings upon roundings of one item, drafts of ten to fifteen items, cuts
-   across cuts. Of the first 900 of those that round, eleven did (1.2%); of
-   450 whose cuts cross and 120 long ones, none. By cause:
+   across cuts. Of the first 1200 of those that round, twelve did (1%); of
+   450 whose cuts cross and 120 long ones, none; of seeds 20600 to 20899,
+   two. By cause:
 
    - *A block rounded to half its width.* Its upright edges so (a common
      part: a link, a lug), a side of it is gone; its ends' edges, rounded or
@@ -6543,6 +6544,20 @@ each designed when it is reached:
      outline's far rim, its side an arc, where a cone beside it reaches over
      the bevel: the ring is taken from the outline's own tool before anything
      is joined to it, as a body's own is (5.12).
+   - *Held loosely.* A bevel OpenCascade makes by its own settings is held at
+     just the 1e-4 mm the after-check takes, and a joint's round past a
+     post's corners on a ball at 1e-3: made again approximated to 1e-10 mm,
+     neither is held more loosely than what it was made on (V2-stage3.md, 8.1).
+   - *Ways not tried.* A post on a ball, its joint rounded 5.6 mm, its top
+     bevelled 10 mm and then its upright edges: these before the joint's round
+     and after the top's (5.13). An item planned after the refused one made
+     some way before it, never gone back to; and a way chosen for an item
+     between, whose proof no longer held once an earlier one was made
+     otherwise, ended the build with an error (V2-stage4.md, 8).
+   - *A reason that was none.* "No room" said of a post's top, its upright
+     edges bevelled early, where in the draft's own order it has room
+     (`forge_occ.room`: as its definitions' order has it, nothing planned
+     after it made before it).
    - *Refused, and not said.* A part one way of making left in pieces, its
      pieces the spec's own, where OpenCascade had warned of another way. And
      two edges of one open side of a hollowed block by two roundings, the first
@@ -6551,7 +6566,12 @@ each designed when it is reached:
    - *An error.* A merge of faces that lie on one surface that OpenCascade
      gave up on ended the build: the part is kept as it was, unmerged
      (`forge_occ.make.unify`).
-   - *Too slow.* The B-rep judge evaluated B-spline surfaces a point at a
+   - *Not asked.* A thread down to its rod's foot on a round hollow's side: the
+     wall rises either side of it, as a bore's does, and the groove is cut
+     into it (`placement._round_the_hollow`).
+   - *Too slow.* Five cuts through a ball, the last cutting a block off it: 64
+     builds before the part was said to come apart (V2-stage4.md, 8). A
+     part's surface covered once for each thing standing on a ball (13.12). The B-rep judge evaluated B-spline surfaces a point at a
      time (V2-stage4.md 13.2); the exit's generator and grade held every point
      to every solid's box (V2-stage4b-0d1.md 4).
 

@@ -446,10 +446,17 @@ def _held_together(numbered: NumberedBrief, report: SpecReport, strict: bool, sa
     try:
         confirmed = lock(report, numbered, by="draft", strict=strict)
         planned = plan(confirmed)
-        built = build_plan(planned)
+        judges: list[Judge] = []
+
+        def why_apart(built: Any) -> Any:
+            if not judges:
+                judges.append(Judge.of(confirmed.spec))
+            return meets_nothing(planned, built) or comes_apart(planned, built, judges[0])
+
+        built = build_plan(planned, apart=why_apart)
         if built.gap is None:
             return report
-        apart = meets_nothing(planned, built) or comes_apart(planned, built, Judge.of(confirmed.spec))
+        apart = built.apart or why_apart(built)
     except Exception as error:  # not this check's to say: the build finds it, and says it
         say(f"It couldn't be built to see ({type(error).__name__}: {error}); forge build will say why.")
         return report

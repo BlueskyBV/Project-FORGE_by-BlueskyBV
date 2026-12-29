@@ -872,11 +872,11 @@ def ends(items: Sequence[dict[str, Any]], *, files: bool = False, judged: bool =
         out["outcome"], out["said"], out["why"] = "said", ["cant"], [f"cant: {why}"]
         return out
     timed("judge")
-    built = build_plan(planned)
+    built = build_plan(planned, apart=lambda b: meets_nothing(planned, b) or comes_apart(planned, b, judge))
     timed("build")
     out["made_by"] = dict(built.made_by)
     if built.gap is not None or built.result is None:
-        apart = meets_nothing(planned, built) or comes_apart(planned, built, judge)
+        apart = built.apart or meets_nothing(planned, built) or comes_apart(planned, built, judge)
         timed("apart")
         if apart is not None:
             out["outcome"], out["said"], out["why"] = "said", ["apart"], [apart.message()]

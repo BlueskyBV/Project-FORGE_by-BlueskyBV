@@ -4115,11 +4115,13 @@ _OUT = 1e-3
 def _inside_body(item: Item, copy: Instance, p: Vec, layout: Layout) -> bool:
     """Whether a point lies strictly inside a copy of a body or of what stands, as its kind makes it
     (``SolveKind.holds_point``): moved with what it stands on, where it is upright; a box turned in its face, within
-    its turned outline straight out of the face to its height (``prism``); hollowed, not in the box round its hollow;
+    its turned outline straight out of the face to its height (``prism``); hollowed, not in the box round its hollow,
+    but for what of that is round a round one (:func:`_round_the_hollow`);
     leaning, a round one along its lean. False where that isn't known here (a box leaning), said nothing of then."""
     if item.id in layout.shells:
         cavity = layout.cavities.get((item.id, copy.index))
-        if cavity is None or all(cavity[0][k] - EPS <= p[k] <= cavity[1][k] + EPS for k in range(3)):
+        if cavity is None or (all(cavity[0][k] - EPS <= p[k] <= cavity[1][k] + EPS for k in range(3))
+                              and not _round_the_hollow(item, copy, p, layout)):  # fmt: skip
             return False
     if copy.frame is not None:
         return copy.local is not None and _inside_body(item, copy.local, copy.frame.inverse().point(p), layout)
@@ -4155,6 +4157,23 @@ def _inside_body(item: Item, copy: Instance, p: Vec, layout: Layout) -> bool:
     (h1, h2), (q1, q2) = face.frame.on(o), face.frame.on(p)
     at = (q1 - h1, q2 - h2)
     return EPS < t < height[0] - EPS and outline.inside(at) and outline.distance(at) > EPS
+
+
+def _round_the_hollow(item: Item, copy: Instance, p: Vec, layout: Layout) -> bool:
+    """Whether a point in the box round a round hollow (a rod's, a ball's) lies outside it: in the wall, which rises
+    either side of what stands on the hollow's side (a fuzz's threaded rod there, its groove at its foot in the wall)."""
+    if copy.frame is not None or copy.direction is not None:
+        return False
+    faces = layout.faces.get((item.id, copy.index), {})
+    side, ball = faces.get("inner side"), faces.get("surface")
+    if isinstance(side, SideFace):
+        frame = side.upright().frame
+        o, n = frame.origin, frame.n
+        along = sum((p[k] - o[k]) * n[k] for k in range(3))
+        return fs.hypot(*(p[k] - o[k] - along * n[k] for k in range(3))) > side.radius + EPS
+    if isinstance(ball, BallFace) and ball.inner > 0.0:
+        return fs.hypot(*(p[k] - ball.centre[k] for k in range(3))) > ball.inner + EPS
+    return False
 
 
 def _in_a_cut(copy: Instance, layout: Layout) -> bool:

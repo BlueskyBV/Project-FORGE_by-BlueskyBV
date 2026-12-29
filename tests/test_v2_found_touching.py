@@ -12,6 +12,9 @@
   its foot.
 - A cone's narrower end bevelled whole, down to a point.
 - The rim of a pocket in an end a rounding takes whole.
+- A standing outline's far rim, its side an arc, a cone or a rib over it.
+- A post on a ball, its joint rounded, its top bevelled and then its upright
+  edges.
 - A block's upright edges rounded to half its width, a side of it gone: its
   other edges rounded and bevelled round the whole round, a post's joint, a
   hollow's rim; and what stands on the side that is gone, asked about.
@@ -133,6 +136,28 @@ class BuiltTests(unittest.TestCase):
         cone = item("c", "cone", base_diameter=1.87, top_diameter=1.31, length=2, on=("t", "+end"),
                     place={"u": -3.48, "v": -1.23})  # fmt: skip
         outcome, why = ending([dome, tube, turned, cone, rounded("b", 0.6, "r", "top", bevel=True)])
+        self.assertEqual(outcome, "passed", why)
+
+    def test_a_far_rim_on_a_ball(self) -> None:
+        """So too where the outline stands on a ball, its foot carried into it."""
+        ball = item("d", "sphere", diameter=30, portion="whole")
+        turned = item("r", "revolution", on=("d", "surface"), place={"latitude": 40.0, "angle": 50.0},
+                      profile=outline((0, 0), (4.9, 0), (4.9, 5.2, -7.74, 2.6), (0, 5.2)))  # fmt: skip
+        beside = item("w", "cylinder", on=("d", "surface"), diameter=5, length=8, place={"latitude": 62.0, "angle": 50.0})
+        for bevel in (False, True):
+            with self.subTest(bevel=bevel):
+                outcome, why = ending([ball, turned, beside, rounded("b", 0.6, "r", "top", bevel=bevel)])
+                self.assertEqual(outcome, "passed", why)
+
+    def test_upright_edges_bevelled_before_the_joints_round(self) -> None:
+        """A post on a ball: its joint's round leaves mitres that run on smoothly into its upright edges, which no bevel
+        goes without; and made first of all, their bevels leave nothing of the top's for its corners. So they are made
+        after the top's and before the joint's round, whose surfaces OpenCascade holds as closely as the post."""
+        ball = item("d", "sphere", diameter=53.333, portion="whole")
+        post = item("p", "block", length=27.043, width=22.536, height=45, on=("d", "surface"),
+                    place={"latitude": 73.7, "angle": 315.0})  # fmt: skip
+        outcome, why = ending([ball, post, rounded("j", 5.634, "p", "joint", "d"), rounded("t", 10, "p", "top", bevel=True),
+                               rounded("v", 2.77, "p", "vertical", bevel=True)])  # fmt: skip
         self.assertEqual(outcome, "passed", why)
 
     def test_an_edge_bevelled_down_to_a_joints_round(self) -> None:
