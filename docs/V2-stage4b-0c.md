@@ -6754,6 +6754,35 @@ each designed when it is reached:
    Tests: `tests/test_v2_found_pinched.py`, `tests/test_v2_found_files.py`,
    `tests/test_v2_occ_sections.py`; the drafts, with the fuzz's kept.
 
+86. *The table of plain combinations (designed and built 29 December 2026).*
+   Of its first 170, spread over all of it, five ended in an error, each on a
+   part a person asks for, and none a random draft had shown:
+
+   - *No mesh file.* A box or a tab standing on something, its upright edges
+     rounded and its top bevelled by as much: the round's corner comes to a
+     point, a cone's tip, where OpenCascade's mesher takes two points down one
+     line and the tip for a triangle, flat, and folds its neighbours over it.
+     Such a triangle and the one across its longest side are made two others
+     (`export._flat_ones_flipped`): one in fourteen of the table's.
+   - *An error.* What stands on a pocket's floor, its joint rounded and then its
+     other edges: the plan asked for the pocket's own material, which it has
+     none of, on the way to a way it wouldn't take.
+
+   And of the drafts kept from before: a ray OpenCascade can't cast (one of a
+   thousand from a dome's bevelled rim) ended the second kernel's comparison;
+   it meets nothing now. Whether a rounding's patches run through each other
+   was asked on a mesh of 607,670 triangles, 50 s and 3.8 GB, finer than any
+   file's; not past 300,000 (`crossing._MOST`).
+
+   *Measured once.* A part is measured by its build, its view, its judge and
+   each check of each file, and OpenCascade takes up to half a second each time
+   over a fitted face's box, area or volume; what it found is remembered by the
+   shape (`occt.Remembered`), as its volume was. So is the STEP file that shows
+   whether STEP holds a part: it is the one written. A post's joint with a rod,
+   rounded: 57 s, 31 now.
+
+   Tests: `tests/test_v2_found_plain.py`; the drafts, with the fuzz's kept.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

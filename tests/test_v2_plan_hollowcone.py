@@ -256,18 +256,17 @@ class ItsEndTouchingTheHollow(unittest.TestCase):
 
     @needs_occ
     def test_a_cut_that_removes_nothing_is_refused(self) -> None:
-        from types import SimpleNamespace
-
         from forge_occ.errors import AfterCheckError
-        from forge_occ.planned import _cuts_removed
+        from forge_occ.planned import _asked
         from forge_occ.products import SolidProduct
 
         missed = SolidProduct(None, None, notes=("removed nothing: the tools don't meet the body",))  # type: ignore[arg-type]
-        result = SimpleNamespace(products={"h.cut": missed, "s.cut": SolidProduct(None, None)})  # type: ignore[arg-type]
-        _cuts_removed(result, ["s.cut"], {"s.cut": "s"})  # type: ignore[arg-type]
-        _cuts_removed(result, ["h.cut"], {})  # type: ignore[arg-type]  # a step no item owns: the plan's own
+        made = {"h.cut": missed, "s.cut": SolidProduct(None, None)}  # type: ignore[arg-type]
+        asked = _asked(made, whole=(), joins={}, cuts={"s.cut", "h.cut"})
+        asked("s.cut")
+        _asked(made, whole=(), joins={}, cuts={"s.cut"})("h.cut")  # a step no item owns: the plan's own
         with self.assertRaises(AfterCheckError) as caught:
-            _cuts_removed(result, ["s.cut", "h.cut"], {"s.cut": "s", "h.cut": "h"})  # type: ignore[arg-type]
+            asked("h.cut")
         self.assertEqual(caught.exception.detail.get("step"), "h.cut")
 
     @needs_occ

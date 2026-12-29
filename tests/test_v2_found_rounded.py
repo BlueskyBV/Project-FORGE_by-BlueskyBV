@@ -246,17 +246,30 @@ class BuiltTests(unittest.TestCase):
 
     def test_patches_that_run_through_each_other(self) -> None:
         """A slot's rim on a dome, rounded: OpenCascade's rounds run through each other at its corners, which its own
-        check finds nothing wrong in, and no mesh of is sound. Refused; its flared mouth is what it should be."""
+        check finds nothing wrong in, and no mesh of is sound. Never taken: Forge's own sections make it, and its flared
+        mouth is what it should be too."""
+        from forge_occ.backend import OccBackend
         from forge_occ.crossing import fitted_faces, patches_cross
         from forge_occ.make import _rounder
+        from forge_occ.room import resolve_reference
+        from forge_plan import plan
         from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
 
         items = [item("d", "sphere", diameter=14, portion="upper_half"),
                  item("s", "slot", on=("d", "surface"), width=2.52, length=4.9, along="y", ends="square", depth=THROUGH,
                       place={"latitude": 76.6, "angle": 235.0}),
                  edges("f", 1, False, "s", "top")]  # fmt: skip
+        kept: dict[str, Any] = {}
+        document = plan(confirmed(items)).written({}).document
+        OccBackend().build(document, "part", kept=kept)
+        step = next(s for s in document.steps("part") if s.id.startswith("f."))
+        slotted = kept[step.inputs[0]]
+        rim = resolve_reference(slotted, step.references["edges"], tangent=True).edges
+        theirs = _rounder(slotted.shape, rim, [1.0] * len(rim), False, None).Shape()
+        self.assertTrue(patches_cross(fitted_faces(slotted.shape, theirs), theirs))
+        self.assertEqual(fitted_faces(slotted.shape, kept[step.id].shape), [])
         found = ways(items, "f")
-        self.assertNotIn("on_the_part", found)
+        self.assertTrue(found["on_the_part"], found)
         self.assertTrue(found["rim_flared"], found)
         self.passed(items)
         # A box rounded has no fitted face, and nothing to cross.

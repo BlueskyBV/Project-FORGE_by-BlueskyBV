@@ -814,9 +814,9 @@ class WhatHidesWhatIsAskedOfWhatIsNear(unittest.TestCase):
         holes = item(
             "h", "hole", on=on("plate", "-z"), diameter=a(2), depth=a(2), place=grid
         )
-        started = time.perf_counter()
+        started = time.process_time()  # its own: a machine others are using takes longer over it
         views, _ = views_of(big, posts, holes)
-        self.assertLess(time.perf_counter() - started, 10.0)
+        self.assertLess(time.process_time() - started, 15.0)
         self.assertEqual(len(circles(views, "top", "hidden")), 3000)
 
     def test_a_hole_far_wider_than_its_part_quickly(self) -> None:

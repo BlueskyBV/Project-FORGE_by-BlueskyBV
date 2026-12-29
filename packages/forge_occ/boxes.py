@@ -49,7 +49,7 @@ from OCP.TopAbs import TopAbs_OUT
 from OCP.TopoDS import TopoDS
 
 from .evaluate import surface_at
-from .occt import edges, faces, vertices
+from .occt import Remembered, edges, faces, vertices
 from .uvclass import ON as ON_FACE
 
 __all__ = ["add_face", "add_open_conics", "closed_form", "sure_box", "sure_face_box"]
@@ -64,8 +64,28 @@ def add_face(face: Any, box: Any, held: bool = True) -> None:
     extremes that lie on it. OpenCascade takes a ball's face's box from the whole of its parameters' rectangle, far
     past the face where its boundary isn't one of the ball's own circles (a ball made turned about its centre, then
     cut by a plane through it: forge_plan.seams; 20 mm across, 4.85 mm past the plane). ``held``: a ball's face's
-    corners grown by the tolerance they are held to; else the points alone."""
+    corners grown by the tolerance they are held to; else the points alone. A box that is searched for (a fitted
+    face's, a turned or a pushed outline's side's) is remembered (:data:`_SEARCHED`)."""
     surface = BRepAdaptor_Surface(face, True)
+    if surface.GetType() not in CLOSED_SURFACES:
+        box.Add(_SEARCHED.of(face, _searched))
+    else:
+        _add_found(face, surface, box, held)
+
+
+#: The boxes of the last faces asked for whose box is searched for (a box's joint with a bore, rounded: 22 s of the 68
+#: its files took, V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-sixth part).
+_SEARCHED = Remembered(256)
+
+
+def _searched(face: Any) -> Any:
+    box = Bnd_Box()
+    _add_found(face, BRepAdaptor_Surface(face, True), box, False)
+    return box
+
+
+def _add_found(face: Any, surface: BRepAdaptor_Surface, box: Any, held: bool) -> None:
+    """:func:`add_face`, found now."""
     if surface.GetType() != GeomAbs_Sphere:
         if surface.GetType() != GeomAbs_SurfaceOfRevolution:
             BRepBndLib.AddOptimal_s(face, box, False, False)

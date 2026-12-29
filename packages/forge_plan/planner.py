@@ -948,6 +948,7 @@ def _regions(ctx: Context, item: Item, part: str | None) -> Construction | None:
             or not box_like(standing)
             or {standing.id, meets.id, target.id} & hollowed
             or any(copy.direction is not None for copy in instances.get(standing.id, ()))
+            or PLAN[(meets if standing is target else target).kind].taken  # on a pocket's floor: all round it is the cut
         ):
             return None
         host_id = meets.id if standing is target else target.id

@@ -23,8 +23,9 @@ from __future__ import annotations
 
 import io
 import math
+import threading
 from collections import OrderedDict
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from importlib import metadata
 from typing import Any
@@ -35,6 +36,7 @@ from .errors import KernelMissingError, OperationError
 __all__ = [
     "OCCT_VERSION",
     "PIN",
+    "Remembered",
     "area_centroid",
     "boundary",
     "box_limits",
@@ -361,10 +363,34 @@ def _volume_properties(shape: TopoDS_Shape) -> GProp_GProps:
     return props
 
 
-#: Volumes already integrated, by the shape they are of (the same shape: its topology, place
-#: and orientation); a few hundred, the oldest forgotten first.
-_VOLUMES: OrderedDict[int, list[tuple[TopoDS_Shape, float]]] = OrderedDict()
-_REMEMBERED = 512
+class Remembered:
+    """What was found of the shapes last asked of, by the shape (its topology, place and orientation): the ``most`` last
+    asked, the oldest forgotten first. A part is measured by its build, its view, its judge and each file of it, and a
+    fitted face's box, area or volume takes OpenCascade tenths of a second each time."""
+
+    def __init__(self, most: int) -> None:
+        self._most = most
+        self._lock = threading.Lock()
+        self._found: OrderedDict[int, list[tuple[TopoDS_Shape, Any]]] = OrderedDict()
+
+    def of(self, shape: TopoDS_Shape, find: Callable[[TopoDS_Shape], Any]) -> Any:
+        """What was found of the shape, or what ``find`` finds of it now."""
+        key = hash(shape)
+        with self._lock:
+            for known, value in self._found.get(key, ()):
+                if known.IsEqual(shape):
+                    self._found.move_to_end(key)
+                    return value
+        value = find(shape)
+        with self._lock:
+            self._found.setdefault(key, []).append((shape, value))
+            self._found.move_to_end(key)
+            while len(self._found) > self._most:
+                self._found.popitem(last=False)
+        return value
+
+
+_VOLUMES, _AREAS = Remembered(512), Remembered(512)
 
 
 def volume(shape: TopoDS_Shape) -> float:
@@ -374,19 +400,14 @@ def volume(shape: TopoDS_Shape) -> float:
     build asks for the same shape's more than once (validation, the
     after-check, the trace), so each is remembered for the shape it is of.
     """
-    key = hash(shape)
-    for known, value in _VOLUMES.get(key, ()):
-        if known.IsEqual(shape):
-            _VOLUMES.move_to_end(key)
-            return value
-    value = float(_volume_properties(shape).Mass())
-    if not math.isfinite(value):
-        raise OperationError("a shape's volume came back as no number")
-    _VOLUMES.setdefault(key, []).append((shape, value))
-    _VOLUMES.move_to_end(key)
-    while len(_VOLUMES) > _REMEMBERED:
-        _VOLUMES.popitem(last=False)
-    return value
+
+    def find(shape: TopoDS_Shape) -> float:
+        value = float(_volume_properties(shape).Mass())
+        if not math.isfinite(value):
+            raise OperationError("a shape's volume came back as no number")
+        return value
+
+    return float(_VOLUMES.of(shape, find))
 
 
 def centroid(shape: TopoDS_Shape) -> tuple[float, float, float]:
@@ -395,10 +416,15 @@ def centroid(shape: TopoDS_Shape) -> tuple[float, float, float]:
 
 
 def surface_area(shape: TopoDS_Shape) -> float:
-    props = GProp_GProps()
-    with boundary("measuring an area"):
-        BRepGProp.SurfaceProperties_s(shape, props, INTEGRATION, False)
-    return float(props.Mass())
+    """The area of the shape's faces in mm² (integrated at :data:`INTEGRATION`), remembered as its volume is."""
+
+    def find(shape: TopoDS_Shape) -> float:
+        props = GProp_GProps()
+        with boundary("measuring an area"):
+            BRepGProp.SurfaceProperties_s(shape, props, INTEGRATION, False)
+        return float(props.Mass())
+
+    return float(_AREAS.of(shape, find))
 
 
 def area_centroid(shape: TopoDS_Shape) -> tuple[float, float, float]:

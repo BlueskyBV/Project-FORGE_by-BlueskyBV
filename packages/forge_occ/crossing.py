@@ -39,6 +39,12 @@ _TRIED = tuple((scale, *manner) for scale in (1.0, 0.25, 0.0625)
                for manner in ((False, 0.5), (False, 0.1), (True, 0.1)) if scale > 0.1 or manner == (False, 0.5))  # fmt: skip
 
 
+#: The most triangles a finer mesh is made of (about four times as many as one four times coarser): a part's file is no
+#: finer than that. (The rounds of a ball's joint 7 mm across, which every coarser mesh crossed: 607,670 triangles, 50 s
+#: and 3.8 GB, a runner's worker dead of it.)
+_MOST = 300_000
+
+
 def fitted_faces(before: Any, made: Any) -> list[Any]:
     """The faces of ``made``'s that ``before`` hasn't whose surface is fitted, a B-spline."""
     old = IndexedMap()
@@ -66,8 +72,12 @@ def patches_cross(fitted: list[Any], made: Any) -> bool:
     for face in faces(made):
         if any(corners.FindIndex(v) >= 1 for v in vertices(face)):
             builder.Add(around, face)
+    counts: dict[float, int] = {}
     for scale, controlled, angular in _TRIED:
+        if any(count * coarser / scale > _MOST for coarser, count in counts.items()):
+            break
         mesh, _, _ = _triangulate(around, DEFLECTION * scale, angular, controlled)
+        counts[scale] = min(len(mesh.faces), counts.get(scale, len(mesh.faces)))
         if not MeshView(mesh, source="mesh-file", deflection=0.0).crosses_itself():
             return False
     return True

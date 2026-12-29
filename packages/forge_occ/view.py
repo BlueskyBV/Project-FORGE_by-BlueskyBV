@@ -126,6 +126,7 @@ from .occt import (
     box_limits,
     edges,
     faces,
+    is_opencascades,
     plane_of,
     shells,
     solids,
@@ -725,17 +726,22 @@ class BrepView:
         return hits
 
     def first_hits(self, origins: Array, directions: Array) -> tuple[Array, Array]:
-        """How far ahead of each ray (unit ``directions``) it first meets the part's surface, and the outward normal of the face there; inf and NaN where it meets none."""
+        """How far ahead of each ray (unit ``directions``) it first meets the part's surface, and the outward normal of the face there; inf and NaN where it meets none, or OpenCascade can't cast it (30 of 60,000 from a dome's bevelled rim, a fuzz's)."""
         far = np.full(len(origins), math.inf)
         normals = np.full((len(origins), 3), math.nan)
         hits = self._intersector
         with boundary("casting rays"):
             for k, (o, d) in enumerate(zip(origins, directions, strict=True)):
-                hits.Perform(
-                    gp_Lin(gp_Pnt(*map(float, o)), gp_Dir(*map(float, d))),
-                    0.0,
-                    math.inf,
-                )
+                try:
+                    hits.Perform(
+                        gp_Lin(gp_Pnt(*map(float, o)), gp_Dir(*map(float, d))),
+                        0.0,
+                        math.inf,
+                    )
+                except Exception as error:
+                    if not is_opencascades(error):
+                        raise
+                    continue
                 first = 0
                 for i in range(1, hits.NbPnt() + 1):
                     t = float(hits.WParameter(i))

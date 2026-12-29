@@ -15,7 +15,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 from forge_numeric import vector as fv
@@ -35,7 +35,7 @@ from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
 from OCP.gp import gp_Pnt
 from OCP.GProp import GProp_GProps
 
-from .occt import INTEGRATION, boundary
+from .occt import INTEGRATION, Remembered, boundary
 
 __all__ = [
     "VOLUME_RELATIVE",
@@ -97,6 +97,14 @@ def properties(shape: Any) -> Properties:
     back from STEP may give far past the face (generated part 5980: a dome's face read back 2.9 mm under its base, the
     box 2 % of the part's size apart from the part written, its volume, area and centre the same to 2e-8).
     """
+    return cast(Properties, _PROPERTIES.of(shape, _properties))
+
+
+#: Of the last parts measured: a part and what is read back of it are measured by each check of its STEP file.
+_PROPERTIES = Remembered(16)
+
+
+def _properties(shape: Any) -> Properties:
     from .view import _box_of
 
     volume = GProp_GProps()

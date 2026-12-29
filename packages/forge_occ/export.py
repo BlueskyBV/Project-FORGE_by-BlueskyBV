@@ -94,7 +94,15 @@ from .errors import OperationError
 from .evaluate import surface_at
 from .geom import Motion
 from .measure import Properties, properties, surface_distance, volume_interval
-from .occt import boundary, copy, faces, is_valid, loosest_tolerance, solids
+from .occt import (
+    Remembered,
+    boundary,
+    copy,
+    faces,
+    is_valid,
+    loosest_tolerance,
+    solids,
+)
 from .view import BrepView, may_reach
 
 __all__ = [
@@ -453,11 +461,56 @@ def _triangulate(
         & (corners[:, 1] != corners[:, 2])
         & (corners[:, 2] != corners[:, 0])
     )
-    return (
-        Mesh(np.asarray(points), corners[keep]),
-        np.concatenate(owner)[keep],
-        np.concatenate(params)[keep],
-    )
+    return _flat_ones_flipped(np.asarray(points), corners[keep], np.concatenate(owner)[keep], np.concatenate(params)[keep])
+
+
+#: A triangle no higher than this share of its longest side is flat.
+_FLAT = 1e-9
+
+
+def _flat_ones_flipped(
+    points: Array, corners: NDArray[np.int64], owner: NDArray[np.int64], uv: Array
+) -> tuple[Mesh, NDArray[np.int64], Array]:
+    """The mesh without its flat triangles, three corners along one line: each and its neighbour across its longest side
+    made two others, of the same four corners, the flat one's middle corner joined to the neighbour's far one.
+
+    Where a cone comes to its tip the mesher, triangulating its parameters, takes two points of one line down it and the
+    tip, which is a whole edge there, for a triangle. A corner of a plain box, its upright edge rounded and its top
+    bevelled as much, is such a cone: no mesh of it was sound (one in fourteen of the plain combinations,
+    V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-sixth part)."""
+    corners, owner, uv = corners.copy(), owner.copy(), uv.copy()
+    for _ in range(_FLIPS):
+        at = points[corners]
+        sides = fv.norm(np.roll(at, -1, axis=1) - at, axis=2)
+        area = fv.norm(np.cross(at[:, 1] - at[:, 0], at[:, 2] - at[:, 0]), axis=1)
+        flat = np.flatnonzero(area <= _FLAT * fv.sq(sides.max(axis=1)))
+        if not len(flat):
+            break
+        near = np.flatnonzero(np.isin(owner, fv.distinct(owner[flat])))
+        beside = {(row[s], row[(s + 1) % 3]): n for n, row in zip(near.tolist(), corners[near].tolist(), strict=True)
+                  for s in range(3)}  # fmt: skip
+        changed: set[int] = set()
+        for n in flat.tolist():
+            k = int(np.argmax(sides[n]))  # its longest side, from its corner k to the next
+            i, j, m = (int(corners[n, (k + s) % 3]) for s in range(3))
+            other = beside.get((j, i))
+            if other is None or other in changed or n in changed or owner[other] != owner[n]:
+                continue
+            h = next(s for s in range(3) if int(corners[other, s]) == j and int(corners[other, (s + 1) % 3]) == i)
+            q = int(corners[other, (h + 2) % 3])
+            if q == m:
+                continue
+            uv_m, uv_j, uv_i, uv_q = uv[n, (k + 2) % 3].copy(), *(uv[other, (h + s) % 3].copy() for s in range(3))
+            corners[n], uv[n] = (m, i, q), (uv_m, uv_i, uv_q)
+            corners[other], uv[other] = (m, q, j), (uv_m, uv_q, uv_j)
+            changed |= {n, other}
+        if not changed:
+            break
+    return Mesh(points, corners), owner, uv
+
+
+#: The most rounds of :func:`_flat_ones_flipped`: a flat triangle's new neighbour may be flat too.
+_FLIPS = 64
 
 
 def _xyz(p: Any) -> Array:
@@ -1253,6 +1306,14 @@ def exchanged(shape: Any) -> Any:
     part 1749: 112 of its tolerances, 36 made finer), so writing a part
     would change the part written.
     """
+    return _EXCHANGED.of(shape, _exchanged)
+
+
+#: Of the last parts written: each is written to see whether STEP holds it, then to its file, and that is held to it.
+_EXCHANGED = Remembered(4)
+
+
+def _exchanged(shape: Any) -> Any:
     clear: float | None = None
     near: list[Any] = []
     for points in _SPLIT_POINTS:
@@ -1379,13 +1440,26 @@ def write_step(parts: Sequence[StepPart], instances: Sequence[StepInstance] = ()
     their wires turned against each other, though the split part was valid
     and its file read back loosely nowhere): then the parts as they are.
     """
-    from .aftercheck import too_loose
-    from .occt import loosest_tolerance
-
     if not parts:
         raise ValueError("a STEP file needs a part")
     if instances and not assembly:
         raise ValueError("an assembly needs a name")
+    if len(parts) == 1 and not instances:  # (a part alone: the bytes written of it under each name, in each unit)
+        written = _WRITTEN.of(parts[0].shape, lambda _: {})
+        if (parts[0].name, unit) not in written:
+            written[parts[0].name, unit] = _write_step(parts, instances, assembly, unit)
+        return bytes(written[parts[0].name, unit])
+    return _write_step(parts, instances, assembly, unit)
+
+
+#: The files of the last parts written alone: the one that shows STEP holds a part is the one it is given.
+_WRITTEN = Remembered(2)
+
+
+def _write_step(parts: Sequence[StepPart], instances: Sequence[StepInstance], assembly: str | None, unit: str) -> bytes:
+    from .aftercheck import too_loose
+    from .occt import loosest_tolerance
+
     at_least = max(loosest_tolerance(part.shape) for part in parts)
     split = [StepPart(part.name, exchanged(part.shape)) for part in parts]
     data = _step_bytes(split, instances, assembly, unit, at_least=at_least)
@@ -1617,7 +1691,7 @@ def check_step(data: bytes, parts: Sequence[StepPart], instances: Sequence[StepI
     """Read a STEP file back and hold it to what was written."""
     if b"SI_UNIT(.MILLI.,.METRE.)" not in data or b"CONVERSION_BASED_UNIT" in data:
         raise OperationError("the STEP file doesn't say millimetres")
-    found = read_step(data)
+    found = _read_back(data)
     if set(found.parts) != {p.name for p in parts}:
         raise OperationError("the STEP file read back has other parts", written=sorted(p.name for p in parts),
                              read=sorted(found.parts))  # fmt: skip
@@ -1660,6 +1734,19 @@ def check_step(data: bytes, parts: Sequence[StepPart], instances: Sequence[StepI
                 instance=written_instance.name,
             )
     return found, StepCheck(report, len(found.instances))
+
+
+#: The last file read back to be held to what was written, and what it holds: the same bytes hold the same.
+_READ: list[tuple[bytes, StepFile]] = []
+
+
+def _read_back(data: bytes) -> StepFile:
+    for known, found in list(_READ):
+        if known == data:
+            return found
+    found = read_step(data)
+    _READ[:] = [(data, found)]
+    return found
 
 
 def _same_motion(a: Motion, b: Motion) -> bool:
