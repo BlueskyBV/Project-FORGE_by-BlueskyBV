@@ -6539,8 +6539,12 @@ each designed when it is reached:
      a ball, its upright edges bevelled too, 3 mm or wider (V2-stage4.md 5.16).
      And Forge's own rounds, stopped at a rod an edge runs in under, gave up
      where they had stopped at the edge's end (5.17).
+     A cone's narrower end bevelled whole, down to a point.
+   - *Refused, and not said.* A part one way of making left in pieces, its
+     pieces the spec's own, where OpenCascade had warned of another way.
    - *Too slow.* The B-rep judge evaluated B-spline surfaces a point at a
-     time (V2-stage4.md 13.2).
+     time (V2-stage4.md 13.2); the exit's generator and grade held every point
+     to every solid's box (V2-stage4b-0d1.md 4).
 
    What still ends UNABLE: the floor's edges of a pocket rounded, where
    another cut from the side leaves bits of them a tenth of a millimetre long;

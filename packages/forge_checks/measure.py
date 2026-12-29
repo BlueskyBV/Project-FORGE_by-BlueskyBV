@@ -290,7 +290,7 @@ class Probe:
         for box in grown:
             lo, hi = np.asarray(box.lo), np.asarray(box.hi)
             inside |= np.all((self.points >= lo) & (self.points <= hi), axis=1)
-        met = np.isin(self.patch, np.unique(self.patch[inside]))
+        met = np.isin(self.patch, fv.distinct(self.patch[inside]))
         # As fine as it may be, where that much finer would be too many: a countersink's angle on a mesh, known to 1.08
         # degrees of the 1 it is held to, its mouth's broad face covered finely already, was left there.
         most = math.sqrt(min(MOST / max(squares, 1e-300), MOST_POINTS / max(int(met.sum()), 1)))

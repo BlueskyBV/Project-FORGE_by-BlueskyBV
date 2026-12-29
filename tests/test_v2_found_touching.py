@@ -10,6 +10,8 @@
   where the bevel stops at the joint's round.
 - A post's joint with a ball and its upright edges bevelled: eight walls round
   its foot.
+- A cone's narrower end bevelled whole, down to a point.
+- The rim of a pocket in an end a rounding takes whole.
 - A block's upright edges rounded to half its width, a side of it gone: its
   other edges rounded and bevelled round the whole round, a post's joint, a
   hollow's rim; and what stands on the side that is gone, asked about.
@@ -75,6 +77,14 @@ class ToldTests(unittest.TestCase):
                 found = said([NARROW, on, HALF])
                 self.assertTrue(found and "an edge that v rounds" in found[0], found)
 
+    def test_a_rim_beside_an_end_rounded_away(self) -> None:
+        # A hollowed rod's open end, all of it the round's of its rim: the pocket in it drafted first.
+        items = [item("c", "cylinder", diameter=32.84, length=26.667), rounded("f", 3.333, "c", "both"),
+                 item("p", "pocket", shape="circle", diameter=9, depth=8.9, on=("c", "+end"), place={}),
+                 rounded("r", 1.5, "p", "top", bevel=True),
+                 item("s", "shell", of="c", thickness=3.333, open=("+end",))]  # fmt: skip
+        self.assertTrue(said(items))
+
 
 @needs_occ
 class BuiltTests(unittest.TestCase):
@@ -92,6 +102,14 @@ class BuiltTests(unittest.TestCase):
         ):
             with self.subTest(name):
                 outcome, why = ending(items)
+                self.assertEqual(outcome, "passed", why)
+
+    def test_a_cones_end_bevelled_down_to_a_point(self) -> None:
+        for name, base, long in (("shallow", 48, 30), ("steep", 12, 30)):
+            cone = item("c", "cone", base_diameter=base, top_diameter=9.6, length=long)
+            with self.subTest(name):
+                outcome, why = ending([cone, rounded("b", 1, "c", "bottom", bevel=True),
+                                       rounded("t", 4.8, "c", "top", bevel=True)])  # fmt: skip
                 self.assertEqual(outcome, "passed", why)
 
     def test_a_bevelled_foots_joint_on_a_ball(self) -> None:

@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import itertools
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property, lru_cache
 
@@ -716,6 +716,8 @@ class Kept:
 
 
 Solid = Prism | Frustum | Pushed | Turned | Letters | Threaded | Corner | RingCorner | Kept
+#: More points than this are put in order before they are held to each solid's box.
+_MANY = 4096
 #: How much each solid's box is grown by before the points outside it are left out of its test (mm): more
 #: than an outline's own allowance for a point on its edge.
 _CULL = 1e-6
@@ -736,6 +738,12 @@ class Step:
     solid: Solid
     reach: tuple[float, float] = (0.0, 0.0)
 
+    @cached_property
+    def box(self) -> tuple[Array, Array]:
+        """The solid's box, grown by a micron: a point outside it is outside the solid."""
+        lo, hi = _bounds(self.solid)
+        return lo - _CULL, hi + _CULL
+
 
 @dataclass(frozen=True)
 class Truth:
@@ -752,22 +760,21 @@ class Truth:
 
     @cached_property
     def _boxes(self) -> tuple[tuple[Array, Array], ...]:
-        """Each step's solid's box, grown by a micron: a point outside it is outside the solid."""
-        return tuple((lo - _CULL, hi + _CULL) for lo, hi in (_bounds(s.solid) for s in self.steps))  # fmt: skip
+        """Each step's solid's box (:attr:`Step.box`)."""
+        return tuple(s.box for s in self.steps)
 
-    def _near(self, k: int, p: Array) -> NDArray[np.intp]:
-        """The points in step ``k``'s solid's box: only they can be in the solid."""
-        lo, hi = self._boxes[k]
-        return np.flatnonzero(np.all((p >= lo) & (p <= hi), axis=1))
+    @cached_property
+    def _corners(self) -> tuple[Array, Array]:
+        """The boxes' low corners, and their high ones."""
+        boxes = self._boxes
+        return (np.array([lo for lo, _ in boxes]).reshape(-1, 3), np.array([hi for _, hi in boxes]).reshape(-1, 3))
 
     def inside(self, points: Sequence[Sequence[float]] | Array) -> NDArray[np.bool_]:
         """Whether each point is in the part (on its surface counts as in)."""
         p = np.asarray(points, dtype=np.float64).reshape(-1, 3)
         found: NDArray[np.bool_] = np.zeros(len(p), dtype=bool)
-        for k, step in enumerate(self.steps):
-            near = self._near(k, p)
-            if not near.size:
-                continue
+        for k, near in _by_box(p, *self._corners):
+            step = self.steps[k]
             within = step.solid.contains(p[near])
             found[near] = found[near] | within if step.add else found[near] & ~within
         return found
@@ -776,12 +783,15 @@ class Truth:
         """Whether the truth doesn't say which side of the part each point is: in a thread's zone, or a rounding's."""
         p = np.asarray(points, dtype=np.float64).reshape(-1, 3)
         found: NDArray[np.bool_] = np.zeros(len(p), dtype=bool)
-        for k, step in enumerate(self.steps):
-            if isinstance(step.solid, Threaded):
-                near = self._near(k, p)
-                found[near] |= step.solid.contains(p[near])
-        for lo, hi in self.zones:
-            found |= np.all((p >= np.asarray(lo)) & (p <= np.asarray(hi)), axis=1)
+        if any(isinstance(step.solid, Threaded) for step in self.steps):
+            for k, near in _by_box(p, *self._corners):
+                solid = self.steps[k].solid
+                if isinstance(solid, Threaded):
+                    found[near] |= solid.contains(p[near])
+        if self.zones:
+            lo, hi = (np.array([zone[side] for zone in self.zones], dtype=np.float64) for side in (0, 1))
+            for _, near in _by_box(p, lo, hi):
+                found[near] = True
         return found
 
     def box(self) -> tuple[Array, Array]:
@@ -793,6 +803,31 @@ class Truth:
             a, b = _bounds(step.solid)
             lo, hi = np.minimum(lo, a), np.maximum(hi, b)
         return lo, hi
+
+
+def _by_box(p: Array, lo: Array, hi: Array) -> Iterator[tuple[int, NDArray[np.intp]]]:
+    """Each box (its corners a row of ``lo`` and of ``hi``) that holds any of the points, in turn, and those."""
+    if not len(p) or not len(lo):
+        return
+    ranked = np.ascontiguousarray(p.T)  # by coordinate
+    least, most = ranked.min(axis=1), ranked.max(axis=1)
+    meets = np.flatnonzero(np.all((lo <= most) & (hi >= least), axis=1))
+    many = len(p) > _MANY and len(meets) > 3
+    # Many points, in order along the way they are farthest spread: each box's are among those between its two ends.
+    axis = int(np.argmax(most - least))
+    order = np.argsort(ranked[axis], kind="stable") if many else np.zeros(0, dtype=np.intp)
+    ranked = ranked[:, order] if many else ranked
+    for k in meets.tolist():
+        first, last = (int(np.searchsorted(ranked[axis], lo[k, axis], "left")),
+                       int(np.searchsorted(ranked[axis], hi[k, axis], "right"))) if many else (0, len(p))  # fmt: skip
+        here = ranked[:, first:last]
+        held = np.ones(last - first, dtype=bool)
+        for j in range(3):
+            if lo[k, j] > least[j] or hi[k, j] < most[j]:
+                held &= (here[j] >= lo[k, j]) & (here[j] <= hi[k, j])
+        near = np.flatnonzero(held)
+        if len(near):
+            yield k, order[first + near] if many else near
 
 
 def bounds(solid: Solid) -> tuple[Array, Array]:

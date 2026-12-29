@@ -552,7 +552,7 @@ def deviations(shape: Any, triangles: Array, owner: NDArray[np.int64], uv: Array
     else:
         samples = _samples(triangles)
         params = fv.matmul(_WEIGHTS, uv)
-        for k in np.unique(owner):
+        for k in fv.distinct(owner):
             mine = owner == k
             within = float(each[k] if each.ndim else each) if least is None else float(least[mine].min())
             found = _face_deviation(TopoDS.Face(shape_faces[int(k)]), samples[mine].reshape(-1, 3),
@@ -669,7 +669,7 @@ def refine_each(shape: Any, mesh: Mesh, owner: NDArray[np.int64], uv: Array, eno
         samples = _samples(vertices[corners[which]])
         params = fv.matmul(_WEIGHTS, uv[which])
         least = held_to(which)
-        for k in np.unique(owner[which]):
+        for k in fv.distinct(owner[which]):
             mine = owner[which] == k
             found = _face_deviation(
                 shape_faces[int(k)],

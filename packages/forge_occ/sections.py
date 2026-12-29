@@ -313,9 +313,12 @@ def _section(along: _Along, size: float, bevel: bool, out: float) -> list[tuple[
     back = size if bevel else size / fs.tan(half)
     p1, p2 = (_add(k, d, back) for d in (d1, d2))
     if along.axis is not None:  # nor past the middle of its circle
-        if min(p1[0], p2[0]) < 1e-3:
+        inner = min(p1[0], p2[0])
+        if inner < 1e-3 and abs(inner) > 1e-6:
             return None
-        gap = min(gap, 0.25 * min(p1[0], p2[0]))
+        if inner < 1e-3:  # right to it: a cone's end bevelled whole, down to a point
+            p1, p2 = ((0.0 if p[0] == inner else p[0], p[1]) for p in (p1, p2))
+        gap = min(gap, 0.25 * inner) if inner >= 1e-3 else 0.0
     outer = _add(k, _add(n1, n2, 1.0), gap / max(1.0 + n1[0] * n2[0] + n1[1] * n2[1], 0.05))
     if bevel:
         # Its line on out past each face, so it crosses them.
@@ -329,7 +332,7 @@ def _section(along: _Along, size: float, bevel: bool, out: float) -> list[tuple[
         centre = _add(k, middle, size / fs.sin(half))
         arc = (*p2, *_add(centre, middle, -size))
         rows = [_add(p1, n1, gap), p1, arc, _add(p2, n2, gap), outer] if gap > 0.0 else [p1, arc, outer]
-    if along.axis is not None and min(r[0] for r in rows) < 1e-6:
+    if along.axis is not None and min(r[0] for r in rows) < (1e-6 if min(p1[0], p2[0]) > 0.0 else 0.0):
         return None  # past the middle of its circle
     return rows
 

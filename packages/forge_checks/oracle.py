@@ -504,7 +504,7 @@ class Oracle:
         order = np.lexsort((point_of, step_of))
         point_of, step_of = point_of[order], step_of[order]
         for index, first, last in _groups(step_of):
-            rows = np.unique(point_of[first:last])
+            rows = fv.distinct(point_of[first:last])
             step = self.steps[index]
             answers: list[NDArray[np.bool_]] = []
             for leaf in leaves(step.node):
@@ -1806,7 +1806,7 @@ def _apart(
     away. For a complement, the same of the solid it is the complement of.
     """
     solid = leaf.of if isinstance(leaf, Complement) else leaf
-    if isinstance(solid, Revolved):
+    if isinstance(solid, (Revolved, Torus)):
         return _apart_revolved(solid, centres, normals, reach, bend[:, 0])
     if isinstance(solid, LetterPrism):
         return _apart_letters(solid, centres, corners, reach, bend[:, 1])
@@ -1846,7 +1846,7 @@ def _apart_letters(solid: LetterPrism, centres: Array, corners: Array, reach: Ar
 
 
 def _apart_revolved(
-    solid: Revolved, centres: Array, normals: Array, reach: Array, bend: Array
+    solid: Revolved | Torus, centres: Array, normals: Array, reach: Array, bend: Array
 ) -> NDArray[np.bool_]:
     """Whether a solid of revolution's surface surely misses each cell, from its signed distance's convexity in its own half-plane.
 
@@ -1864,11 +1864,30 @@ def _apart_revolved(
     reach²/2(r0 - reach). Inside it: f is at its most over the rectangle
     of (r, z) the cell's points may have at one of its corners, r within
     the reach of r0 (and no less than 0), z within the reach times how far
-    the axis runs along the cell, and that bend, of z0.
+    the axis runs along the cell, and that bend, of z0. A torus is one of a
+    disc, what of it is this side of the axis where its tube crosses that
+    (all the solid is in the disc, and its surface is the disc's edge): a
+    rounding's, which meets the face it rounds up to tangent to it, the
+    cells either side of that line split to the finest far out from it
+    before.
     """
-    rho, z, ca, cb = solid._polar(centres)
-    g = solid.meridian.sd(rho, z)
-    _, _, _, g_r, g_z = solid.meridian.nearest2d(rho, z)
+    sd: Callable[[Array, Array], Array]
+    if isinstance(solid, Torus):
+        big, tube = solid.big, solid.r
+        rho, z, ca, cb = solid._meridian(centres)
+        length = fv.hypot(rho - big, z)
+        some = np.where(length > 0, length, 1.0)
+        g, g_r, g_z = length - tube, np.where(length > 0, (rho - big) / some, 1.0), z / some
+
+        def disc(r: Array, h: Array) -> Array:
+            return np.asarray(fv.hypot(r - big, h) - tube)
+
+        sd = disc
+    else:
+        sd = solid.meridian.sd
+        rho, z, ca, cb = solid._polar(centres)
+        g = sd(rho, z)
+        _, _, _, g_r, g_z = solid.meridian.nearest2d(rho, z)
     out = solid.frame.turn(ca, cb, np.zeros(len(ca)))
     w = np.asarray(solid.frame.w, dtype=np.float64)
     gradient = g_r[:, None] * out + g_z[:, None] * w
@@ -1884,7 +1903,7 @@ def _apart_revolved(
     rise = fv.norm(up, axis=1) * reach + bend
     r_lo, r_hi = np.maximum(rho - reach, 0.0), rho + reach
     deepest = np.max(
-        [solid.meridian.sd(r, z + dz) for r in (r_lo, r_hi) for dz in (-rise, rise)],
+        [sd(r, z + dz) for r in (r_lo, r_hi) for dz in (-rise, rise)],
         axis=0,
     )
     inside = (deepest < -ON) & (g < -ON)
@@ -1915,7 +1934,7 @@ def _near_other(part: Oracle, centres: Array, corners: Array, normals: Array, re
         return near
     rows_of, step_of = np.concatenate(rows_all), np.concatenate(steps_all)
     by_leaf: dict[int, tuple[Solid, NDArray[np.bool_]]] = {}
-    for k in np.unique(step_of):
+    for k in fv.distinct(step_of):
         by_step = np.zeros(len(centres), dtype=bool)
         by_step[rows_of[step_of == k]] = True
         for leaf in leaves(part.steps[int(k)].node):
@@ -2434,7 +2453,7 @@ def _served(
     if not candidates:
         return np.zeros(0, dtype=np.int64)
     on = _may_be_surface(part, np.array(candidates, dtype=float))
-    rows: NDArray[np.int64] = np.unique(np.array(owner, dtype=np.int64)[on])
+    rows: NDArray[np.int64] = fv.distinct(np.array(owner, dtype=np.int64)[on])
     return rows
 
 
@@ -2554,8 +2573,8 @@ def _touching(part: Oracle, points: Array) -> tuple[NDArray[np.bool_], Array, Ar
     spread = np.zeros(n)
     asked: dict[int, NDArray[np.bool_]] = {}
     for p, k in part._tree.within(points, np.full(n, 2 * ON)):
-        for index in np.unique(k).tolist():
-            near = np.unique(p[k == index])
+        for index in fv.distinct(k).tolist():
+            near = fv.distinct(p[k == index])
             for leaf in leaves(part.steps[index].node):
                 done = asked.setdefault(id(leaf), np.zeros(n, dtype=bool))
                 rows = near[~done[near]]
@@ -2604,7 +2623,7 @@ def _step_sets(
     slot[rows] = np.arange(len(rows))
     keep = (slot[point_of] >= 0) & allowed[step_of]
     width = max(len(allowed), 1)
-    key = np.unique(slot[point_of[keep]] * width + step_of[keep])
+    key = fv.distinct(slot[point_of[keep]] * width + step_of[keep])
     row_of, step = key // width, key % width  # by row, then step
     count = np.bincount(row_of, minlength=len(rows))
     start = np.concatenate([[0], np.cumsum(count)[:-1]]).astype(np.int64)
@@ -2922,7 +2941,7 @@ def _around(part: Oracle, centre: Array, u: Array, v: Array, radius: float) -> A
     found: list[Array] = []
     # Every step whose box comes within the circle's radius of its centre (and a hair more).
     for _, steps in part._tree.within(centre[None, :], np.array([radius + 1e-6])):
-        for k in np.unique(steps).tolist():
+        for k in fv.distinct(steps).tolist():
             for leaf in leaves(part.steps[k].node):
                 if id(leaf) not in seen:
                     seen.add(id(leaf))
@@ -3373,7 +3392,7 @@ def _voids_on_grid(
         )
         a = np.take(run, range(counts[axis] - 1), axis=axis)[edge]
         b = np.take(run, range(1, counts[axis]), axis=axis)[edge]
-        pairs = np.unique(np.minimum(a, b) * runs + np.maximum(a, b))
+        pairs = fv.distinct(np.minimum(a, b) * runs + np.maximum(a, b))
         _join(parent, pairs // runs, pairs % runs)
     # Air between grid points (a wedge where an overhang meets a face, a gap
     # between two items): joined to the grid points round it that a straight
@@ -3399,7 +3418,7 @@ def _voids_on_grid(
     def sealed_by() -> tuple[NDArray[np.int64], NDArray[np.int64]]:
         """Each run's piece of air, and the pieces the border doesn't reach."""
         root = _roots(parent, np.arange(runs, dtype=np.int64))
-        return root, np.setdiff1d(np.unique(root), np.unique(root[run[border & air]]))
+        return root, np.setdiff1d(fv.distinct(root), fv.distinct(root[run[border & air]]), assume_unique=True)
 
     root, sealed = sealed_by()
     if len(sealed):

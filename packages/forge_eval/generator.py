@@ -959,18 +959,40 @@ class _Cone:
         millimetre at a time and settled to a micron."""
         step, reach = 1e-2, 2.0 * (self.length + 2 * max(self.start_radius, self.end_radius))
         t = np.arange(0.0, reach, step)
-        found = np.zeros(len(points))
+        lo = np.zeros(len(points))
+        some = np.zeros(len(points), dtype=bool)
         for k, p in enumerate(points):
-            on = self.inside(p[None, :] + t[:, None] * way[None, :])
-            if not on.any():
-                continue
-            last = int(np.nonzero(on)[0][-1])
-            lo, hi = t[last], t[last] + step
-            for _ in range(14):
-                mid = (lo + hi) / 2
-                lo, hi = (mid, hi) if bool(self.inside((p + mid * way)[None, :])[0]) else (lo, mid)
-            found[k] = lo
-        return found
+            first, last = self._span(p, way, step)
+            on = np.flatnonzero(self.inside(p[None, :] + t[first:last, None] * way[None, :]))
+            if len(on):
+                lo[k], some[k] = t[first + int(on[-1])], True
+        hi = lo + step
+        for _ in range(14):
+            mid = (lo + hi) / 2
+            within = self.inside(points + mid[:, None] * way)
+            lo, hi = np.where(within, mid, lo), np.where(within, hi, mid)
+        return np.where(some, lo, 0.0)
+
+    def _span(self, p: Array, way: Array, step: float) -> tuple[int, int]:
+        """The steps along ``way`` from ``p`` between which alone it can be in the cone: between its ends, and no farther
+        from its axis than its wider one, a step more all round."""
+        n, d = self.frame.n, p - self.start
+        a0, a1 = float(fv.matmul(d, n)), float(fv.matmul(way, n))
+        r0, r1 = d - a0 * n, way - a1 * n
+        least, most = 0.0, math.inf
+        if abs(a1) > 1e-9:
+            ends = sorted(((-step - a0) / a1, (self.length + step - a0) / a1))
+            least, most = max(least, ends[0]), min(most, ends[1])
+        wide = max(self.start_radius, self.end_radius) + step
+        a, b, c = float(fv.matmul(r1, r1)), float(fv.matmul(r0, r1)), float(fv.matmul(r0, r0)) - wide * wide
+        if a > 1e-9:
+            if b * b < a * c:
+                return 0, 0
+            root = math.sqrt(b * b - a * c)
+            least, most = max(least, (-b - root) / a), min(most, (-b + root) / a)
+        if most < least:
+            return 0, 0
+        return max(int(least / step) - 1, 0), (1 << 40) if math.isinf(most) else int(most / step) + 2
 
 
 def _v(a: Any) -> Array:
@@ -3046,6 +3068,10 @@ _TOO_LITTLE_AIR = "{} through the next face comes out where there is too little 
 _WAY_WIDER = 0.1
 
 
+#: How many depths :func:`_comes_out_alike` asks at once.
+_DEPTHS = 40
+
+
 def _comes_out_alike(f: Feature, ways: Sequence[tuple[Array, Array, Array, Array]], radius: float,
                      part: _Part, first: int = 0) -> tuple[float, bool]:  # fmt: skip
     """How deep a hole through the next face goes from each of its copies' points (``ways``: each point, the way out of
@@ -3074,8 +3100,20 @@ def _comes_out_alike(f: Feature, ways: Sequence[tuple[Array, Array, Array, Array
             return not bool(np.any(so_far.inside(base - t * out)))
 
         t, step = 0.05, 0.05
-        while t <= reach and not clear(t):
-            t += step
+        while t <= reach:  # so many depths asked at once: the first it is clear at
+            depths = [t]
+            while len(depths) < _DEPTHS:
+                depths.append(depths[-1] + step)
+            # A few of the points first: most depths have one of those within it still.
+            left = np.arange(len(depths))
+            for some in (base[::_RIM_ASKED // 4], base):
+                if len(left):
+                    asked = some[None] - np.array(depths)[left, None, None] * out
+                    left = left[~so_far.inside(asked.reshape(-1, 3)).reshape(len(left), -1).any(axis=1)]
+            if len(left):
+                t = depths[int(left[0])]
+                break
+            t = depths[-1] + step
         if t > reach or t <= step:
             raise DoesNotFitError(f"{f.id} doesn't come out of what is made before it")
         low, high = t - step, t

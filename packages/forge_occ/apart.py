@@ -10,7 +10,8 @@ face round a boss 6.2 mm across standing there, cut the boss off the part;
 every way to build it was two solids, and the run ended UNABLE, as if Forge
 couldn't make what can't be made.
 
-So where every way to make the refused item was refused so, the part is
+So where a way to make the refused item was refused so (and none was
+made), the part is
 built once more, all of its steps and none refused, and judged as any build
 is (:class:`~forge_checks.judge.Judge`): where the finished part is more
 than one solid, a point well inside each lies in the part's material as the
@@ -108,6 +109,8 @@ class Unmet:
                 "joins the two")  # fmt: skip
 
 
+#: How many of the ways that left a part in pieces are held to the spec, at most.
+_ASKED = 2
 #: How near two solids are that only touch (mm), and how near where they do points are asked for one within both.
 _TOUCHING, _BY = 1e-6, (0.003, 0.03, 0.3)
 
@@ -186,10 +189,20 @@ def comes_apart(planned: Any, built: Any, judge: Any, seed: int = 1, *, backend:
     gap = built.gap
     if gap is None:
         return None
-    mine = [r for r in built.refusals if r.item == gap.item]
-    if not mine or not all(split_refusal(r.error) for r in mine):
-        return None
-    return _in_its_pieces(planned, built.choice, gap.item, judge, seed, backend)
+    # One way that left it in pieces is enough, whatever OpenCascade made of the others: its pieces are held to the spec
+    # (six holes round a ball, each right through it: made flush, OpenCascade's cut warned, V2-stage4b-0c.md 3.5,
+    # revision 28, step 4's eighty-second part).
+    choices: list[Any] = []
+    for refusal in built.refusals:
+        if refusal.item == gap.item and split_refusal(refusal.error):
+            choice = refusal.choice or built.choice
+            if choice not in choices:
+                choices.append(choice)
+    for choice in choices[:_ASKED]:
+        found = _in_its_pieces(planned, choice, gap.item, judge, seed, backend)
+        if found is not None:
+            return found
+    return None
 
 
 def _in_its_pieces(planned: Any, choice: Any, cutter: str, judge: Any, seed: int, backend: Any) -> Apart | None:

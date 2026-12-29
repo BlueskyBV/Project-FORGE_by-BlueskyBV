@@ -98,7 +98,6 @@ from OCP.GeomAbs import (
 from OCP.gp import gp_Dir, gp_Lin, gp_Pnt, gp_Pnt2d, gp_Vec
 from OCP.GProp import GProp_GProps
 from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
-from OCP.IntCurveSurface import IntCurveSurface_In, IntCurveSurface_Out
 from OCP.IntTools import IntTools_FClass2d
 from OCP.ShapeAnalysis import ShapeAnalysis_Surface
 from OCP.StdFail import StdFail_NotDone
@@ -132,6 +131,7 @@ from .occt import (
     surface_area,
     vertices,
 )
+from .rays import crossings
 from .speeds import Pieces, nodes, speeds
 from .uvclass import FINE, UNREAD, Boundary, in_face, on_grid, read
 from .uvclass import ON as ON_FACE
@@ -747,49 +747,11 @@ class BrepView:
 
         A ray is grazed where it meets a face on the face's boundary (an edge
         or a corner), runs along a face (no clear side), or OpenCascade's own
-        transition there disagrees with the side the normal gives.
+        transition there disagrees with the side the normal gives
+        (:mod:`~forge_occ.rays`).
         """
-        rays: list[int] = []
-        ts: list[float] = []
-        entering: list[bool] = []
-        grazed = np.zeros(len(origins), dtype=bool)
-        hits = self._intersector
-        with boundary("casting rays"):
-            for k, (o, d) in enumerate(zip(origins, directions, strict=True)):
-                way = np.asarray(d, dtype=np.float64)
-                hits.Perform(
-                    gp_Lin(gp_Pnt(*map(float, o)), gp_Dir(*map(float, way))),
-                    0.0,
-                    math.inf,
-                )
-                found: list[tuple[float, bool]] = []
-                for i in range(1, hits.NbPnt() + 1):
-                    t = float(hits.WParameter(i))
-                    if t <= 0.0:
-                        continue
-                    face = hits.Face(i)
-                    normal = _outward(
-                        face,
-                        BRepAdaptor_Surface(face, False),
-                        hits.UParameter(i),
-                        hits.VParameter(i),
-                    )
-                    along = float(fv.matmul(way, normal))
-                    transition = hits.Transition(i)
-                    told = transition in (IntCurveSurface_In, IntCurveSurface_Out)
-                    if hits.State(i) == TopAbs_ON or abs(along) <= 1e-9 or not told \
-                            or (transition == IntCurveSurface_In) != (along < 0.0):  # fmt: skip
-                        grazed[k] = True
-                    found.append((t, along < 0.0))
-                found.sort(key=lambda hit: hit[0])
-                for t, inward in found:
-                    rays.append(k)
-                    ts.append(t)
-                    entering.append(inward)
-        return Crossings(
-            np.asarray(rays, dtype=np.int64), np.asarray(ts, dtype=np.float64),
-            np.asarray(entering, dtype=bool), grazed,
-        )  # fmt: skip
+        return Crossings(*crossings(self._faces, self._surfaces, self._at, self._boundaries, self._face_boxes, origins,
+                                    directions, _feet, _outward))  # fmt: skip
 
     # --- volume, bounds -----------------------------------------------------------------
     def volume(self) -> Interval:
@@ -1402,7 +1364,7 @@ def _near_box(face: Any, at: SurfaceAt, pieces: Pieces, us: Array, vs: Array, bo
         on = on_grid(face, us[i0:i1], vs[j0:j1], strict=True, outline=outline)
         i, j = np.nonzero(on)
         found.append((i + i0) * len(vs) + (j + j0))
-    which = np.unique(np.concatenate(found))
+    which = found[0] if len(found) == 1 else fv.distinct(np.concatenate(found))
     return us[which // len(vs)], vs[which % len(vs)]
 
 

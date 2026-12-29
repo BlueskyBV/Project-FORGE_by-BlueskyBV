@@ -493,7 +493,7 @@ class MeshShape:
         crossing = self._self_intersections
         bad_vertices = self._bad_vertices()
         topology = Topology(
-            shells=len(np.unique(self._shells[distinct])) if distinct.any() else 0,
+            shells=len(fv.distinct(self._shells[distinct])) if distinct.any() else 0,
             solids=None,
             voids=None,
             open_edges=open_edges,
@@ -549,7 +549,7 @@ class MeshShape:
         of = self._edges.of_face
         for s in sorted(solids, key=lambda s: -volume[s]):
             mine = shell == s
-            chi = len(np.unique(f[mine])) - len(np.unique(of[mine])) + int(mine.sum())
+            chi = len(fv.distinct(f[mine].ravel())) - len(fv.distinct(of[mine].ravel())) + int(mine.sum())
             genus.append((2 - chi) // 2)
         return replace(
             topology,

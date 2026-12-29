@@ -158,18 +158,18 @@ class Boundary:
             vlo, vhi = min(vlo, top), max(vhi, top)
         return ulo - reach, uhi + reach, vlo - reach, vhi + reach
 
-    def _on_arc(self, k: int, u: Array, v: Array) -> Mask:
+    def _on_arc(self, k: int, u: Array, v: Array, near: float = ON) -> Mask:
         a, b, c = self.arc_a[k], self.arc_b[k], self.centre[k]
         ulo, uhi = min(a[0], b[0]), max(a[0], b[0])
         d = fv.hypot(u - c[0], v - c[1])
         along = (
-            (np.abs(d - self.radius[k]) <= ON)
+            (np.abs(d - self.radius[k]) <= near)
             & (u >= ulo)
             & (u <= uhi)
-            & (self.half[k] * (v - c[1]) >= -ON)
+            & (self.half[k] * (v - c[1]) >= -near)
         )
-        ends = (fv.hypot(u - a[0], v - a[1]) <= ON) | (
-            fv.hypot(u - b[0], v - b[1]) <= ON
+        ends = (fv.hypot(u - a[0], v - a[1]) <= near) | (
+            fv.hypot(u - b[0], v - b[1]) <= near
         )
         found: Mask = along | ends
         return found
@@ -208,11 +208,13 @@ class Boundary:
         return found, unsure & ~on
 
     # --- points anywhere -----------------------------------------------------------------
-    def points(self, u: Array, v: Array) -> tuple[Mask, Mask]:
+    def points(self, u: Array, v: Array, margin: float = 0.0) -> tuple[Mask, Mask]:
         """Each point (u[i], v[i]): on the face (inside it, or within :data:`ON` of an exact piece), and unsure.
 
         A point past the parameter box along a periodic direction is moved
         by a period into it first (as OpenCascade's classifier moves it).
+        With a ``margin``, every point so near any piece is unsure (a ray's
+        crossing by an edge, which the next face may count too, or neither).
         """
         u = np.array(u, dtype=np.float64).reshape(-1)
         v = np.array(v, dtype=np.float64).reshape(-1)
@@ -226,8 +228,9 @@ class Boundary:
                 x[past] = lo + np.mod(x[past] - lo, period)
         on = np.zeros(len(u), dtype=bool)
         unsure = np.zeros(len(u), dtype=bool)
+        wide = max(ON, margin)
         rows = np.flatnonzero(
-            (u >= u0 - ON) & (u <= u1 + ON) & (v >= v0 - ON) & (v <= v1 + ON)
+            (u >= u0 - wide) & (u <= u1 + wide) & (v >= v0 - wide) & (v <= v1 + wide)
         )
         if not len(rows):
             return on, unsure
@@ -240,28 +243,29 @@ class Boundary:
             above += np.bincount(point[higher], minlength=len(order))
         found_on = np.zeros(len(order), dtype=bool)
         found_unsure = np.zeros(len(order), dtype=bool)
-        least, most, reach = self._reaches()
+        least, most, reach = self._reaches(margin)
         first = np.searchsorted(su, least[:, 0], "left")
         for piece, m in _shared_out(np.maximum(np.searchsorted(su, most[:, 0], "right") - first, 0)):
             at = first[piece] + m
             level = (sv[at] >= least[piece, 1]) & (sv[at] <= most[piece, 1])
             piece, at = piece[level], at[level]
             near = _distances(su[at], sv[at], self.a[piece], self.b[piece]) <= reach[piece]
-            banded = self.band[piece] > 0
+            banded = (self.band[piece] > 0) | (margin > 0.0)
             found_unsure[at[near & banded]] = True
             found_on[at[near & ~banded]] = True
         for k in range(len(self.centre)):
-            lo_u, hi_u, lo_v, hi_v = self._arc_box(k, ON)
+            lo_u, hi_u, lo_v, hi_v = self._arc_box(k, wide)
             span = _span(lo_u, hi_u, su)
             pu, pv = su[span], sv[span]
-            found_on[span] |= (pv >= lo_v) & (pv <= hi_v) & self._on_arc(k, pu, pv)
+            (found_unsure if margin > 0.0 else found_on)[span] |= (
+                (pv >= lo_v) & (pv <= hi_v) & self._on_arc(k, pu, pv, wide))  # fmt: skip
         on[order] = (above % 2 == 1) | found_on
         unsure[order] = found_unsure & ~found_on
         return on, unsure
 
-    def _reaches(self) -> tuple[Array, Array, Array]:
+    def _reaches(self, margin: float = 0.0) -> tuple[Array, Array, Array]:
         """Each straight piece's box, grown by how near it a point is on the boundary, or unsure; and that."""
-        reach = np.where(self.band > 0, self.band, ON)
+        reach = np.maximum(np.where(self.band > 0, self.band, ON), margin)
         return np.minimum(self.a, self.b) - reach[:, None], np.maximum(self.a, self.b) + reach[:, None], reach
 
     def _crossers(self) -> list[tuple[Array, Array, Height]]:

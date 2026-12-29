@@ -116,6 +116,28 @@ class CompiledTests(unittest.TestCase):
 
                 self.assertGreater(len(self.same(covered)[0]), 1000)
 
+    def test_a_surface_others_lie_on_or_touch(self) -> None:
+        """A cone a post is cut to and whose end is rounded: its side lies on the post's own cone and the rounding's, and
+        meets the rounding's torus tangent to it. Only the cells by the post's edges, the end and that line are by
+        another surface; every one was, before the cones were told to be one and a torus bounded beside a cell."""
+        part = _part([item("a", "cone", base_diameter=80, top_diameter=60, length=80),
+                      item("p", "post", length=20, width=15, height=30, on=("a", "side"), place={"angle": 40.0}),
+                      item("f", "fillet", radius=24, edges=("a", "bottom"))])  # fmt: skip
+        surfaces, n, size = part.surfaces(), 3000, 0.5
+        rng, asked = np.random.default_rng(5), 0
+        for index, surface in enumerate(surfaces):
+            if not isinstance(surface.leaf, judge.Frustum) or type(surface.patch).__name__ != "ConePatch":
+                continue
+            asked += 1
+            u, v = (rng.uniform(size / 2, long - size / 2, n) for long in surface.patch.size)
+            wide = np.full(n, size)
+            at, normals, _, corners, bend = judge._cells_at(surfaces, np.full(n, index), u, v, wide, wide)
+            reach, owners = np.full(n, size / np.sqrt(2.0) + judge.OFF), np.full(n, id(surface.leaf))
+            near = self.same(lambda a=(at, corners, normals, reach, owners, bend): judge._near_other(part, *a))
+            self.assertLess(float(near.mean()), 0.2)
+            self.assertGreater(float(near.mean()), 0.005)
+        self.assertGreater(asked, 0)
+
     def test_shared_among_threads(self) -> None:
         part = _part(PARTS["a ball with what stands on it, and in it"])
         points = np.random.default_rng(3).uniform(-20.0, 40.0, (20_000, 3))

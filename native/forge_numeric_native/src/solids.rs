@@ -351,7 +351,7 @@ impl Shape {
     fn nearest(&self, a: f64, b: f64, bd: &Bounds) -> Edge {
         let (d, qa, qb, mut na, mut nb) = self.edge(a, b, bd);
         let inside = self.inside(a, b);
-        if !inside && d > 0.0 {
+        if !inside && d > ON {
             let (da, db) = (a - qa, b - qb);
             let length = hypot2(da, db);
             if length > 0.0 {
@@ -1765,7 +1765,31 @@ impl Solid {
                 section,
                 revolved: true,
                 ..
-            } => apart_revolved(frame, section, cell, bd),
+            } => apart_revolved(
+                frame,
+                &|r, z| section.sd(r, z, bd),
+                &|r, z| {
+                    let (_, _, _, g_r, g_z) = section.nearest(r, z, bd);
+                    (g_r, g_z)
+                },
+                cell,
+            ),
+            // A disc's, what of it is this side of the axis.
+            Solid::Torus {
+                frame,
+                big,
+                r: tube,
+                ..
+            } => apart_revolved(
+                frame,
+                &|r, z| hypot2(r - big, z) - tube,
+                &|r, z| {
+                    let length = hypot2(r - big, z);
+                    let some = if length > 0.0 { length } else { 1.0 };
+                    (if length > 0.0 { (r - big) / some } else { 1.0 }, z / some)
+                },
+                cell,
+            ),
             Solid::Prism {
                 frame,
                 shape,
@@ -1790,7 +1814,7 @@ impl Solid {
                     .iter()
                     .all(|&&t| low - t - cell.bend[1] > ON || high - t + cell.bend[1] < -ON)
             }
-            Solid::Torus { .. } | Solid::Complement(_) => false,
+            Solid::Complement(_) => false,
             _ => {
                 let g = self.sd(cell.centre, bd);
                 if g > ON {
@@ -1820,14 +1844,19 @@ fn flattened(way: &V3, normal: &V3) -> V3 {
     ]
 }
 
-/// `oracle._apart_revolved`.
+/// `oracle._apart_revolved`: `sd` the outline's signed distance, `slope` its gradient.
 #[inline]
-fn apart_revolved(frame: &Frame, meridian: &Shape, cell: &Cell, bd: &Bounds) -> bool {
+fn apart_revolved(
+    frame: &Frame,
+    sd: &dyn Fn(f64, f64) -> f64,
+    slope: &dyn Fn(f64, f64) -> (f64, f64),
+    cell: &Cell,
+) -> bool {
     let (rho, z, ca, cb) = polar(frame, cell.centre);
-    let g = meridian.sd(rho, z, bd);
+    let g = sd(rho, z);
     let (reach, bend) = (cell.reach, cell.bend[0]);
     if g > ON {
-        let (_, _, _, g_r, g_z) = meridian.nearest(rho, z, bd);
+        let (g_r, g_z) = slope(rho, z);
         let out = frame.turn(ca, cb, 0.0);
         let gradient = sum2(g_r, &out, g_z, &frame.w);
         let along = flattened(&gradient, cell.normal);
@@ -1850,7 +1879,7 @@ fn apart_revolved(frame: &Frame, meridian: &Shape, cell: &Cell, bd: &Bounds) -> 
     let mut deepest = f64::NEG_INFINITY;
     for r in [max(rho - reach, 0.0), rho + reach] {
         for dz in [-rise, rise] {
-            deepest = max(deepest, meridian.sd(r, z + dz, bd));
+            deepest = max(deepest, sd(r, z + dz));
         }
     }
     deepest < -ON

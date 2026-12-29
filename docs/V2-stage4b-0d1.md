@@ -3,7 +3,7 @@
 Status (28 December 2026): **step 1 built** (today's judge's hot paths ported
 to Rust, the same numbers), begun early, inside 4b.0c, because the broad
 fuzz that closes 4b.0c waits on the judge's own arithmetic and on little
-else. Steps 2 to 6 are not begun. Companion to
+else. Step 2 is begun (4); steps 3 to 6 are not. Companion to
 [V2-stage4b.md](V2-stage4b.md), 2.1 (4b.0d) and 2.2 items 4, 5, 9 and 24; the
 decisions are [ADR-0024](adr/0024-compiled-trust-core.md) and
 [ADR-0037](adr/0037-the-same-numbers-on-every-machine.md).
@@ -86,3 +86,23 @@ Measured on the build machine (2 cores, one thread), 28 December 2026:
 
 What is left of a part's time is OpenCascade's own building, the mesh judge
 and the nearest points on its faces: steps 2 and 3.
+
+A cone, a turned outline or a rounding's torus lying on, or tangent to,
+another's surface was split to the finest all round that: a point on an
+outline, off it by its last digits alone, had for its normal the way those
+digits went, so two cones on one surface weren't told to be one; and nothing
+bounded a torus beside a cell, as a turned outline is bounded (V2-stage4.md,
+13.11). Both are now, in both programs: a cone eight items are cut to, its end
+rounded 24 mm, was covered from 53 million cells, and is from 6 million (136 s,
+16 now).
+
+Begun of step 2, in NumPy (`forge_occ.evaluate`, `uvclass`): points and
+derivatives of any exact face, which are on it, and where rays cross it
+(`rays`), in arrays. And what the
+exit's own programs cost beside the judge, the same answers for less
+(`forge_eval.truth`: points put in order and held only to the boxes that meet
+theirs; a cut's way out asked at many depths at once): the generator's mutants
+of 40 parts 165 s before, 90 after, every draft, truth and mutant the same.
+Generated parts 0 to 23 through the exit harness, build, judge, grade and
+mutant, on the build machine with nothing else running: a median of 12 s. The
+speed gate asks 6 (ADR-0027).

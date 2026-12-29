@@ -118,20 +118,14 @@ def validate(shape: Any) -> float:
 def open_edges(shape: Any) -> int:
     """Edges that bound one face only (a seam, which bounds its face twice, and a degenerate edge excepted)."""
     around = TopTools_IndexedDataMapOfShapeListOfShape()
-    TopExp.MapShapesAndAncestors_s(shape, TopAbs_EDGE, TopAbs_FACE, around)
+    TopExp.MapShapesAndUniqueAncestors_s(shape, TopAbs_EDGE, TopAbs_FACE, around, False)
     count = 0
     for i in range(1, around.Extent() + 1):
-        edge = TopoDS.Edge(around.FindKey(i))
-        if BRep_Tool.Degenerated_s(edge):
+        adjacent = around.FindFromIndex(i)
+        if adjacent.Size() != 1:
             continue
-        adjacent: list[Any] = []
-        for face in around.FindFromIndex(i):
-            if not any(face.IsSame(f) for f in adjacent):
-                adjacent.append(face)
-        if len(adjacent) == 1 and not BRep_Tool.IsClosed_s(
-            edge, TopoDS.Face(adjacent[0])
-        ):
-            count += 1
+        edge = TopoDS.Edge(around.FindKey(i))
+        count += not (BRep_Tool.Degenerated_s(edge) or BRep_Tool.IsClosed_s(edge, TopoDS.Face(adjacent.First())))
     return count
 
 

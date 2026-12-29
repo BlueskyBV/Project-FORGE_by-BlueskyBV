@@ -66,6 +66,11 @@ SAME_VOLUME = 1e-6
 SAME_SURFACE = 1e-5
 #: The most points of one solid's surface asked whether they are on another's, and how many at a time.
 _STRAY_POINTS, _STRAY_BATCH = 256, 32
+#: How far round a point (mm) each truth is to be sure of it, for the two to be told apart by it (a ball so wide has more
+#: than :data:`SAME_VOLUME` in it); how many points are asked in each box, how many of those that differ are looked round,
+#: and the most steps only one of them has whose boxes are asked.
+CLEAR = 0.02
+_TOLD_POINTS, _TOLD_HELD, _OWN_STEPS = 4096, 64, 12
 #: Every this many seeds also runs the impossible part, the second kernel and the files.
 EVERY = 10
 #: The fewest parts each pair of kinds is drawn in, over the 10,000 (docs/V2-stage4.md, 12).
@@ -138,7 +143,9 @@ def _graded(shape: Any, truth: Any, seed: int) -> list[str]:
 def _changes_shape(one: Any, other: Any) -> bool:
     """Whether two truths are different solids: their symmetric difference has a volume (OpenCascade, exactly).
 
-    Shown different first where that is cheap and sure: their volumes differ
+    Shown different first where that is cheap and sure: a point clear within
+    one and clear of the other, by the definitions themselves
+    (:func:`_told_apart`); their volumes differ
     by more than the measure's own interval, or a point of either's surface
     is farther than :data:`SAME_SURFACE` from the other's (two equal solids
     have one surface). Only where neither shows it is the symmetric
@@ -152,6 +159,8 @@ def _changes_shape(one: Any, other: Any) -> bool:
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
     from v2_truth_occ import build
 
+    if _told_apart(one, other):
+        return True
     a, b = build(one), build(other)
     va, vb = volume(a), volume(b)
     if abs(va - vb) > VOLUME_RELATIVE * max(abs(va), abs(vb), 1.0):
@@ -161,6 +170,28 @@ def _changes_shape(one: Any, other: Any) -> bool:
     return any(
         volume(BRepAlgoAPI_Cut(x, y).Shape()) > SAME_VOLUME for x, y in ((a, b), (b, a))
     )
+
+
+def _told_apart(one: Any, other: Any) -> bool:
+    """Whether some point asked is in one truth and not in the other, each sure of it and :data:`CLEAR` round it: points
+    over both their boxes, and over the box of each step only one of them has. Finding none shows nothing."""
+    import numpy as np
+    from forge_eval.grade import _clear
+    from forge_eval.truth import bounds
+
+    (lo1, hi1), (lo2, hi2) = one.box(), other.box()
+    boxes = [(np.minimum(lo1, lo2), np.maximum(hi1, hi2))]
+    for mine, theirs in ((one.steps, other.steps), (other.steps, one.steps)):
+        boxes += [bounds(step.solid) for step in mine if step not in theirs][:_OWN_STEPS]
+    random = np.random.default_rng(PROBE_SEED)
+    for lo, hi in boxes[1:] + boxes[:1]:
+        points = random.uniform(lo, np.maximum(hi, lo + 1e-9), (_TOLD_POINTS, 3))
+        points = points[one.inside(points) != other.inside(points)][:_TOLD_HELD]
+        if len(points):
+            (mine, sure), (theirs, sure_too) = (_clear(truth, points, CLEAR) for truth in (one, other))
+            if np.any(sure & sure_too & (mine != theirs)):
+                return True
+    return False
 
 
 def _strays(shape: Any, other: Any) -> bool:

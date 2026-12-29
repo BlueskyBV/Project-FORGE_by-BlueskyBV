@@ -98,6 +98,28 @@ class BuiltItEndsCant(unittest.TestCase):
 
 
 @needs_occ
+class OneWayInPiecesIsEnough(unittest.TestCase):
+    def test_5468_where_another_way_was_refused_otherwise(self) -> None:
+        """Its pieces are held to the spec, so what OpenCascade made of the other ways is no matter (a fuzz's six holes
+        round a ball, whose flush cuts it warned of: V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-second part)."""
+        import dataclasses
+
+        from forge_checks.judge import Judge
+        from forge_occ.apart import comes_apart
+        from forge_occ.planned import Refusal, build_plan
+        from forge_plan import plan
+
+        confirmed = _locked(_case_5468())
+        planned, judge = plan(confirmed), Judge.of(confirmed.spec)
+        built = build_plan(planned)
+        assert built.gap is not None
+        warned = Refusal(built.gap.item, "flush", "i1.cut", {"message": "OpenCascade's subtract warned", "detail": {}})
+        found = comes_apart(planned, dataclasses.replace(built, refusals=(warned, *built.refusals, warned)), judge)
+        self.assertIsNotNone(found)
+        self.assertIsNone(comes_apart(planned, dataclasses.replace(built, refusals=(warned,)), judge))
+
+
+@needs_occ
 class SaidBeforeItIsBuilt(unittest.TestCase):
     def test_5468_ends_cant_before_any_code(self) -> None:
         from forge_cli.spec import run_spec

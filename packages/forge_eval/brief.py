@@ -22,6 +22,7 @@ it is and where it stands), so the brief is accounted for to the last word.
 
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
 from collections.abc import Sequence
 from typing import Any
 
@@ -103,12 +104,10 @@ class Writer:
         text = "".join(self._pieces)
         brief = number_words(text)
         words: dict[Mark, list[int]] = {}
+        starts, stops = [w.start for w in brief.words], [w.end for w in brief.words]  # each ascending
         for mark, runs in self._runs.items():
-            found = [
-                w.index
-                for w in brief.words
-                if any(a <= w.start and w.end <= b for a, b in runs)
-            ]
+            within = {k for a, b in runs for k in range(bisect_left(starts, a), bisect_right(stops, b))}
+            found = [brief.words[k].index for k in sorted(within)]
             if not found:
                 raise ValueError(
                     f"no whole word in {[text[a:b] for a, b in runs]!r}: {text!r}"

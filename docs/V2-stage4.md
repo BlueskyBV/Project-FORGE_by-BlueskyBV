@@ -1126,6 +1126,8 @@ planner's: every fillet step's own second try, where OpenCascade's
 
 What of it needs more than the section:
 
+- *To the middle.* A cone's end bevelled whole comes down to a point on its
+  axis: its section ends there.
 - *Past an end.* What is taken goes on past an end in the air, out of the
   face it ends at (reckoned from that face: flat, or a rod's or a hole's
   side), and stops where something covers the rest of the edge. What is
@@ -2520,7 +2522,7 @@ B-rep's distance to 170,000 points of the spec's surface one at a time
 B-rep's surface at the checks' radius; the oracle, the check suite and
 the rest a few seconds. At that rate the exit test would take weeks.
 
-### 13.2 Four changes, each exact
+### 13.2 Five changes, each exact
 
 1. **`near(points, t)`**, a new `GeometryView` question: whether each point
    is within its `t` of the surface (accounting's spec side asks only
@@ -2598,7 +2600,13 @@ the rest a few seconds. At that rate the exit test would take weeks.
    grouped by a signature, each member checked against its group's first
    step by step. The same answers as one at a time on every reference
    part's surface points and step corners.
-4. **Shared work:** the oracle, the placement and the check suite are made
+4. **Rays** (a B-rep's sides, on a part with no fitted face: three rays a
+   point) cross each plane, cylinder, cone and ball at once
+   (`forge_occ.rays`), every ray that meets its box, and are told on the
+   face by its boundary (2); OpenCascade is asked, a ray and a face at a
+   time, of any other. A crossing by an edge grazes, and its ray is cast
+   again elsewhere. The same sides on 49 fuzzed parts, a fifth of the time.
+5. **Shared work:** the oracle, the placement and the check suite are made
    once per spec and kept for its mutant, whose judging stops at its first
    FAIL.
 

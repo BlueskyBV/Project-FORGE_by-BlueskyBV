@@ -1376,7 +1376,7 @@ def _rounded_edges(spec: PartSpec, item: Item, face: FlatFace, host: tuple[str, 
                 band = _cone_band(side, abs(face.centre[axis] - side.start[axis]) < EPS, size, bevel)[0]
             left = _rounded_face(face, host[2], pairs, band, bevel,
                                  SPEC_CHECKS[body.kind].end_bands(body, host[2], size, bevel))  # fmt: skip
-            if left is not None:
+            if left is not None and max(left[0].half) > 0.0:  # (none of it left: as far as its whole edge runs in)
                 rounded, middle = left
                 found.append((other, list(Shape(tuple(_walls(rounded))).moved(*middle).pieces), 0.0))
                 continue

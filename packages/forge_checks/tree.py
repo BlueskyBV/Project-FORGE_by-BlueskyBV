@@ -80,7 +80,7 @@ def _segment_reduce(
     values: Array, start: Index, end: Index, size: int
 ) -> tuple[Array, Array]:
     """The least and greatest row of ``values`` within each disjoint range ``[start, end)``."""
-    cuts = np.unique(np.concatenate([start, end[end < size]]))
+    cuts = fv.distinct(np.concatenate([start, end[end < size]]))
     least = np.minimum.reduceat(values, cuts, axis=0)
     most = np.maximum.reduceat(values, cuts, axis=0)
     at = np.searchsorted(cuts, start)

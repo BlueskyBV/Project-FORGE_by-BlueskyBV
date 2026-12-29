@@ -238,11 +238,13 @@ class Shape2D:
 
         Outside, the normal is the way from the nearest point to the point (at
         a sharp corner, any way between its sides' normals); inside and on the
-        edge, the nearest piece's.
+        edge (within :data:`ON` of it, where the way from it is the last
+        digits' alone: two cones on one surface were told apart by it, and
+        their cells split to the finest), the nearest piece's.
         """
         d, qa, qb, na, nb = self.edge(a, b)
         inside = self.inside(a, b)
-        out = ~inside & (d > 0)
+        out = ~inside & (d > ON)
         da, db = a - qa, b - qb
         length = fv.hypot(da, db)
         safe = out & (length > 0)
