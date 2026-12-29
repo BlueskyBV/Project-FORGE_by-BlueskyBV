@@ -433,7 +433,8 @@ def _balls_at(found: Sequence[tuple[_Along, float]]) -> list[Any] | None:
 def _past(classifier: Any, beside: Any, along: _Along, size: float, end: int,
           rows: Sequence[Sequence[float]], others: Sequence[Any]) -> tuple[float, list[tuple[Any, bool]]] | None:  # fmt: skip
     """How far past an end of an edge its section goes on, and the faces there it stops at, each with whether what it is
-    kept to is that face's own material's side. None on a face it can't be cut to (:func:`_reach`).
+    kept to is that face's own material's side. None where what is filled ends on a face it can't be cut to
+    (:func:`_reach`).
 
     What is taken: far enough past where the edge ends in the air to be out of the face it ends on; where something
     covers the rest of it, up to that thing's face and no further (a post's upright edge, bevelled down to the ball it
@@ -457,8 +458,10 @@ def _past(classifier: Any, beside: Any, along: _Along, size: float, end: int,
     for other in _faces_at(ends, beside, along.edge):
         reach = _reach(other, from_, way)
         if reach is None:
-            if along.inside or covered:
+            if along.inside:
                 return None
+            if covered:  # as far as the edge goes: what is left beside a rod it runs in under is the judge's to tell
+                return 0.0, []
             past = max(past, 0.5 * size)  # across a little of its air
             continue
         if max(abs(x) for x in reach) < 1e-9 and _flat(other):

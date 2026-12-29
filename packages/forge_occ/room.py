@@ -52,7 +52,7 @@ from OCP.TopoDS import TopoDS
 from .backend import OccBackend
 from .errors import OccError
 from .occt import edges, plane_of, vertices
-from .refs import resolve_reference
+from .refs import RUNS_ON, resolve_reference
 
 __all__ = ["NoEdge", "NoRoom", "no_room"]
 
@@ -123,9 +123,28 @@ def no_room(planned: Any, built: Any, judge: Any = None, *, backend: Any = None)
     ``judge``, the spec's, is sure of none): made anyway, what it made
     isn't the definitions' (a fuzz's rod's end bevelled up to a ball's
     joint, rounded there before it: V2-stage4b-0c.md 3.5, revision 28, step
-    4's seventy-eighth part)."""
-    gap = built.gap
-    written = planned.written(built.choice)
+    4's seventy-eighth part).
+
+    One refused because its edges run on smoothly into another rounding's (a
+    post's upright edges, where its top's rounded ones meet over them), which
+    has no room where it is made after it, as such are (4.7): that one's room
+    (the eighty-second part)."""
+    found = _no_room(planned, built.choice, None if built.gap is None else built.gap.item, judge, backend)
+    if found is not None or built.gap is None or RUNS_ON not in built.gap.reason:
+        return found
+    for key, choice in {r.item: r.choice for r in built.refusals}.items():
+        item = planned.planned(key).item
+        if item != built.gap.item:
+            found = _no_room(planned, choice, item, None, backend)
+            if isinstance(found, NoRoom):
+                return found
+    return None
+
+
+def _no_room(planned: Any, choice: Mapping[str, int], gap: str | None, judge: Any,
+             backend: Any) -> NoRoom | NoEdge | None:  # fmt: skip
+    """:func:`no_room` of one build, made as ``choice`` says: where its ``gap`` (an item) is refused, or None."""
+    written = planned.written(choice)
     products: dict[str, Any] = {}
     refused = None
     try:
@@ -133,7 +152,7 @@ def no_room(planned: Any, built: Any, judge: Any = None, *, backend: Any = None)
     except OccError as error:
         refused = str(error.detail.get("step", ""))
         owner = written.owners.get(refused)
-        if gap is None or owner is None or planned.planned(owner).item != gap.item:
+        if gap is None or owner is None or planned.planned(owner).item != gap:
             return None
     else:
         if gap is not None:

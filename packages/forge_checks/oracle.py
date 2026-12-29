@@ -1049,6 +1049,9 @@ def _rounding(
             )
     except rounds.CannotMakeError as why:
         raise CannotMakeError(f"{item.id}: {why}") from None
+    joints = {other.id for other in making.items.values() if isinstance(joint := other.get("edges"), EdgeSet)
+              and joint.which == "joint" and target.id in (joint.of, joint.where_meets)}  # fmt: skip
+    filled = [step.node for step in making.steps if step.item in joints and step.adds and step.finish and step.form == BOTH]
     for result, (index, _, _, zones, within, own) in zip(results, jobs, strict=True):
         if own is not None:
             making.own.setdefault(own, []).append(result)
@@ -1064,7 +1067,7 @@ def _rounding(
             for at_start, sign in ((True, "-"), (False, "+")):
                 if any(a <= 1e-9 if at_start else b >= edge.span - 1e-9 for _, e, a, b in result.pieces if e is edge):
                     making.corners.setdefault((target.id, index), {})[(pair, sign + "xyz"[across])] = (item.kind, size)
-        found += _rounding_steps(item.id, index, result, zones, within)
+        found += _rounding_steps(item.id, index, result, zones, within, filled)
     if edges.which == "vertical" and ORACLE[target.kind].outline_rounded:
         _outline_corners(target, size, fillet, [(job[0], job[1]) for job in jobs], results, making)
     return found
@@ -1094,13 +1097,19 @@ def _outline_corners(target: Item, size: float, fillet: bool, jobs: Sequence[tup
 
 
 def _rounding_steps(
-    item: str, copy: int, result: rounds.Made, more: Sequence[Node], within: Node | None
+    item: str, copy: int, result: rounds.Made, more: Sequence[Node], within: Node | None, beside: Sequence[Node] = ()
 ) -> list[Step]:
     """A rounding's steps: its exact solids outside its zones, in both forms; its zones in one form.
 
     Taking away, the inner form loses all of what it rounds in a zone (all
     the part must hold there is the rest) and the outer form keeps it all;
-    filling, the outer form gains the whole zone.
+    filling, the outer form gains the whole zone. What it rounds is ``within``
+    the body whose edge it is, and, where it stops at the body's joint
+    rounded before it, what that joint's rounding filled ``beside`` the
+    body: which of the two runs round the other there isn't told either (a
+    fuzz's post, its joint rounded 0.55 mm and then its upright edges
+    bevelled 1.08: V2-stage4b-0c.md 3.5, revision 28, step 4's
+    eighty-second part).
     """
     zones = [*result.zones, *more]
     pieces = [*(node for node, *_ in result.pieces), *(corner.node() for corner in result.corners)]
@@ -1117,7 +1126,7 @@ def _rounding_steps(
         if result.fill:
             found.append(Step(item, copy, True, zone, OUTER, True))
         else:
-            taken = Inter((zone, within)) if within is not None else zone
+            taken = Inter((zone, Union((within, *beside)) if beside else within)) if within is not None else zone
             found.append(Step(item, copy, False, taken, INNER, True))
     return found
 
@@ -1172,10 +1181,11 @@ def _hollows(shell: Item, making: _Making) -> list[Step]:
                         )
                     )
                 first, second = (thickness if face is None else hollow.walls[face] for face in faces)
-                # Up to where a corner's ball rests, whose own reach goes on from there.
-                near = rounds.rounding_reach(
-                    edge, *_between_feet(moved_edge, a, b, result.corners), result.size, result.fillet, thickness,
-                    (first, second))  # fmt: skip
+                # Up to where a corner's ball rests, whose own reach goes on from there: all of the edge, where the balls
+                # at both its ends rest at one place (its rounding half as big as it is long).
+                start, end = _between_feet(moved_edge, a, b, result.corners)
+                near = rounds.rounding_reach(edge, start, end, result.size, result.fillet, thickness, (first, second)) if (
+                    end - start > 1e-9) else None  # fmt: skip
                 if near is not None:
                     reaches.append(near)
             for corner in result.corners:

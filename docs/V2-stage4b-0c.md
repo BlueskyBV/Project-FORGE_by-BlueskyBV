@@ -6509,6 +6509,46 @@ each designed when it is reached:
 
    Tests: `tests/test_v2_found_rounded.py`, `tests/test_v2_occ_sections.py`.
 
+82. *Seeds 20000 on, and a fuzz with mixes of its own (designed and built 28
+   December 2026).* Of seeds 20000 to 20599, five ended held or refused
+   (0.8%). The fuzz draws other mixes from seed 100,000 on (`v2_fuzz.MIXES`):
+   roundings upon roundings of one item, drafts of ten to fifteen items, cuts
+   across cuts. Of the first 320 of those that round, five did (1.6%). By
+   cause:
+
+   - *A block rounded to half its width.* Its upright edges so (a common
+     part: a link, a lug), a side of it is gone; its ends' edges, rounded or
+     bevelled after them, were still asked for along that side, and the two
+     arcs beside it as two edges where OpenCascade has one: refused, or
+     "no room" said. Made now (V2-stage4.md 4.7), a hollow's rim and a post's
+     joint too. What stands on, or is cut into, the side that is gone is asked
+     about, as it was where the rounding takes in a part of the side. Another
+     reading of the draft (its edges, another set) stopped the judge: the
+     hollow's reach from an edge whose corners' balls rest at one place.
+   - *The judge knew less than it might.* An upright edge below its top's
+     rounding: how its own runs was unsure at the top, and as far from there as
+     it runs surely, down to its foot. And where an upright edge's bevel,
+     twice as wide as its joint's round, stops at that round: which of the
+     two runs round the other there isn't told, and what the joint filled
+     there is as unsure as the body's own corner.
+   - *Not said.* Two slots a wall's width apart, one short, with round ends:
+     past the wall they share, the round leaves it at no angle. On one face,
+     or one from each side. And a rounding with no room where its edges run on
+     into another's, the other refused last.
+   - *A construction only for sharp corners.* The bevelled joint of a post on
+     a ball, its upright edges bevelled too, 3 mm or wider (V2-stage4.md 5.16).
+     And Forge's own rounds, stopped at a rod an edge runs in under, gave up
+     where they had stopped at the edge's end (5.17).
+   - *Too slow.* The B-rep judge evaluated B-spline surfaces a point at a
+     time (V2-stage4.md 13.2).
+
+   What still ends UNABLE: the floor's edges of a pocket rounded, where
+   another cut from the side leaves bits of them a tenth of a millimetre long;
+   a joint with a ball bevelled 3 mm or wider round a foot whose upright edges
+   are rounded (V2-gaps.md, 4b.3).
+
+   Tests: `tests/test_v2_found_touching.py`.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

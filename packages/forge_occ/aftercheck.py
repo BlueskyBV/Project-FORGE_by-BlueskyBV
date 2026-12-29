@@ -94,14 +94,11 @@ def validate(shape: Any) -> float:
         # threaded part, valid, and turned: V2-stage4b-0c.md 3.5, revision 28, step 4's eightieth part).
         with boundary("working out tolerances again"):
             BRepLib.UpdateTolerances_s(shape, True)
-    if not is_valid(shape):
-        raise InvalidResultError(
-            "the operation made an invalid solid (BRepCheck_Analyzer rejects it)"
-        )
-    if open_edges(shape):
-        raise InvalidResultError(
-            "the operation left a shell open", open_edges=open_edges(shape)
-        )
+        if not is_valid(shape):
+            raise InvalidResultError("the operation made an invalid solid (BRepCheck_Analyzer rejects it)")
+    left = open_edges(shape)
+    if left:
+        raise InvalidResultError("the operation left a shell open", open_edges=left)
     loosest = loosest_tolerance(shape)
     if too_loose(loosest):
         raise InvalidResultError(
@@ -113,11 +110,9 @@ def validate(shape: Any) -> float:
             raise InvalidResultError(
                 "the operation made a solid with no volume, or inside out", volume=v
             )
-    return (
-        volume(found[0])
-        if len(found) == 1 and found[0].IsSame(shape)
-        else volume(shape)
-    )
+    # Its solids', each measured already, where it is made of nothing else.
+    return math.fsum(volume(solid) for solid in found) if (
+        len(faces(shape)) == sum(len(faces(solid)) for solid in found)) else volume(shape)  # fmt: skip
 
 
 def open_edges(shape: Any) -> int:

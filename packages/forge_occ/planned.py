@@ -62,6 +62,8 @@ class Refusal:
     construction: str
     step: str
     error: dict[str, Any]
+    #: Every item's choice in the build it was refused in.
+    choice: Mapping[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -179,7 +181,7 @@ class _Search:
             if key is None:  # a step no item owns: the plan's own fault
                 raise
             name = written.made_by[key]
-            self.refusals.append(Refusal(key, name, step, error.as_dict()))
+            self.refusals.append(Refusal(key, name, step, error.as_dict(), dict(choice)))
             return None, key
 
     def run(self) -> PlannedBuild:

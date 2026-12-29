@@ -733,7 +733,8 @@ def check_rounding(
 def _rounded_face(face: FlatFace, name: str, pairs: list[tuple[str, str]], size: float, bevel: bool,
                   bands: tuple[float, float] | None = None) -> tuple[FlatFace, tuple[float, float]] | None:  # fmt: skip
     """A body's flat face as a rounding (a bevel) of its edges leaves it, made after what is on it, and where its old
-    centre is from the new one; None where it takes none of the face. A rectangle's side along a rounded edge is
+    centre is from the new one; None where it takes none of the face, and one of no size where it takes all of it
+    (a block's upright edges rounded to half its width: a fuzz's tab on the side they took). A rectangle's side along a rounded edge is
     ``size`` further in, a corner where a rounded edge square to it ends is rounded (bevelled) by ``size``, unless a
     side at that corner is further in already: the corner's round lies within that side's (a block's top edges
     bevelled, on its sides: generated part 3063's post, by its side's corner, was asked about for a bevel cut at the
@@ -748,21 +749,22 @@ def _rounded_face(face: FlatFace, name: str, pairs: list[tuple[str, str]], size:
         else:
             return None
         return None if left is None else (replace(face, profile=left), (0.0, 0.0))
+    nothing = replace(face, half=(0.0, 0.0), inner_radius=0.0)
     if bands is not None and face.shape in ("disc", "annulus") and any(name in pair for pair in pairs):
         outer = face.half[0] - bands[0]
         inner = face.inner_radius + bands[1] if face.shape == "annulus" else 0.0
-        return (replace(face, half=(outer, outer), inner_radius=inner), (0.0, 0.0)) if outer - inner > EPS else None
+        return replace(face, half=(outer, outer), inner_radius=inner) if outer - inner > EPS else nothing, (0.0, 0.0)
     if face.shape == "disc":
         if not any(name in pair for pair in pairs):
             return None
         r = face.half[0] - size
-        return (replace(face, half=(r, r)), (0.0, 0.0)) if r > EPS else None
+        return replace(face, half=(r, r)) if r > EPS else nothing, (0.0, 0.0)
     if face.shape == "annulus":  # a tube's end: its rim round its side further in, round its bore further out
         outer = face.half[0] - (size if (name, "side") in pairs else 0.0)
         inner = face.inner_radius + (size if (name, "bore") in pairs else 0.0)
         if outer == face.half[0] and inner == face.inner_radius:
             return None
-        return (replace(face, half=(outer, outer), inner_radius=inner), (0.0, 0.0)) if outer - inner > EPS else None
+        return replace(face, half=(outer, outer), inner_radius=inner) if outer - inner > EPS else nothing, (0.0, 0.0)
     if face.shape != "rect" or any(face.corners):
         return None
     a1, a2 = face.axes
@@ -784,7 +786,7 @@ def _rounded_face(face: FlatFace, name: str, pairs: list[tuple[str, str]], size:
             corners[(1 if first[0] == "+" else -1, 1 if second[0] == "+" else -1)] = size
     corners = {q: v for q, v in corners.items() if (0, q[0]) not in further and (1, q[1]) not in further}
     if hi[0] - lo[0] <= EPS or hi[1] - lo[1] <= EPS:
-        return None
+        return nothing, (0.0, 0.0)
     middle = ((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2)
     half = ((hi[0] - lo[0]) / 2, (hi[1] - lo[1]) / 2)
     if not corners and (lo[0], lo[1], hi[0], hi[1]) == (-face.half[0], -face.half[1], face.half[0], face.half[1]):

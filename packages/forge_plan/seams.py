@@ -27,17 +27,22 @@ own circles.
 
 from __future__ import annotations
 
+import functools
 import math
 from collections.abc import Sequence
 from typing import Any
 
+import numpy as np
 from forge_numeric import scalar as fs
+from forge_numeric import vector as fv
 from forge_spec.frames import Frame, Rigid
 from forge_spec.geometry import reach
+from numpy.typing import NDArray
 
 __all__ = ["CLEAR", "ball_motion", "cone_motion", "occ_first_axis"]
 
 Vec = tuple[float, float, float]
+Array = NDArray[np.float64]
 
 #: How far clear of a seam and a pole what is on the surface keeps, on it (mm).
 CLEAR = 1.0
@@ -137,9 +142,27 @@ def _clearance(on: Sequence[tuple[Vec, float]], pole: Vec, seam: Vec) -> float:
     return least
 
 
-def _candidates(up: Vec | None) -> list[tuple[Vec, Vec]]:
+def _clearances(on: Sequence[tuple[Vec, float]], candidates: Array) -> Array:
+    """:func:`_clearance` of each of many poles and seams (n, 2, 3) at once, the same numbers."""
+    pole, seam = candidates[:, 0], candidates[:, 1]
+    third = np.cross(pole, seam)
+    least = np.full(len(candidates), math.inf)
+
+    def dot(d: Vec, way: Array) -> Array:
+        return np.asarray(d[0] * way[:, 0] + d[1] * way[:, 1] + d[2] * way[:, 2])
+
+    for d, spread in on:
+        a, x, y = dot(d, pole), dot(d, seam), dot(d, third)
+        poles = np.minimum(fv.arccos(np.clip(a, -1.0, 1.0)), fv.arccos(np.clip(-a, -1.0, 1.0)))
+        along = np.where(x >= 0.0, fv.arcsin(np.minimum(1.0, np.abs(y))), poles)
+        least = np.minimum(least, np.minimum(poles, along) - spread)
+    return least
+
+
+@functools.lru_cache(maxsize=8)
+def _candidates(up: Vec | None) -> Array:
     """Its own way up and down where a plane square to ``up`` cuts it, and poles spread evenly over the ball (a
-    Fibonacci lattice), each with its seam turned evenly about it; only poles well out of the plane."""
+    Fibonacci lattice), each with its seam turned evenly about it (n, 2, 3); only poles well out of the plane."""
     found = []
     golden = math.pi * (3.0 - math.sqrt(5.0))  # the golden angle
     poles: list[Vec] = [] if up is None else [up, (-up[0], -up[1], -up[2])]  # its seam turned about its way up first
@@ -157,7 +180,9 @@ def _candidates(up: Vec | None) -> list[tuple[Vec, Vec]]:
         for j in range(_SEAMS):
             s, c = fs.sincos(2.0 * math.pi * j / _SEAMS)
             found.append((pole, (c * e1[0] + s * e2[0], c * e1[1] + s * e2[1], c * e1[2] + s * e2[2])))
-    return found
+    made = np.array(found, dtype=np.float64)
+    made.flags.writeable = False
+    return made
 
 
 def ball_motion(ctx: Any, ball: str, index: int, centre: Vec, radius: float, up: Vec | None = None) -> Rigid | None:
@@ -174,18 +199,21 @@ def ball_motion(ctx: Any, ball: str, index: int, centre: Vec, radius: float, up:
     if not on or _clearance(on, (0.0, 0.0, 1.0), (1.0, 0.0, 0.0)) >= 0.0:
         return None
     least = _clearance(on, (0.0, 0.0, 1.0), (1.0, 0.0, 0.0))
-    best: tuple[bool, float, float] | None = None
-    chosen = None
-    for pole, seam in _candidates(up):
-        found = _clearance(on, pole, seam)
-        # Clear of everything first; then as little out of its way up as that takes (where a plane cuts it, along one
-        # of its own circles where it stays up); then the most clear.
-        key = (found >= 0.0, abs(_dot(pole, up)) if up is not None and found >= 0.0 else 0.0, found)
-        if best is None or key > best:
-            best, chosen = key, (pole, seam)
-    if chosen is None or best is None or best[2] <= least:
+    candidates = _candidates(up)
+    if not len(candidates):
         return None
-    pole, seam = chosen
+    found = _clearances(on, candidates)
+    # Clear of everything first; then as little out of its way up as that takes (where a plane cuts it, along one of its
+    # own circles where it stays up); then the most clear; the first of those alike.
+    clear = found >= 0.0
+    if clear.any() and up is not None:
+        w = candidates[:, 0]
+        upright = np.abs(w[:, 0] * up[0] + w[:, 1] * up[1] + w[:, 2] * up[2])
+        clear &= upright == upright[clear].max()
+    chosen = int(np.argmax(np.where(clear, found, -math.inf) if clear.any() else found))
+    if float(found[chosen]) <= least:
+        return None
+    pole, seam = ((float(v[0]), float(v[1]), float(v[2])) for v in candidates[chosen])
     return Rigid.between(Frame(centre, (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
                          Frame(centre, seam, _cross(pole, seam), pole))  # fmt: skip
 

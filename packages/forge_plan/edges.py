@@ -39,14 +39,15 @@ from .errors import PlanError
 from .items.plan import PLAN
 from .items.plan._edges import (
     Queries,
-    _corner_where,
     _count,
     _crossing,
     _within,
     box_queries,
     circle_where,
+    corner_queries,
     followed,
     opposite,
+    taken_whole,
 )
 from .write import (
     Box,
@@ -260,6 +261,8 @@ def _inner_rims(chain: Chain, queries: Queries, target: Item, copy: Instance,
         lo, hi = list(hollow.lo), list(hollow.hi)
         k = "xyz".index(opened[1])
         lo[k] = hi[k] = outer.hi[k] if opened[0] == "+" else outer.lo[k]
+        if taken_whole(hollow.lo, hollow.hi, opened, side, hollow.rounded):
+            continue
         box_queries(queries, (lo[0], lo[1], lo[2]), (hi[0], hi[1], hi[2]), [(opened, side)],
                     {opened: names[opened], side: inner}, (), lambda w: _count(chain, w, key))  # fmt: skip
     # The hollow's own rounded corners, where its walls meet, round the ring's inside too.
@@ -273,20 +276,10 @@ def _inner_rims(chain: Chain, queries: Queries, target: Item, copy: Instance,
         k = "xyz".index(opened[1])
         lo[k] = hi[k] = outer.hi[k] if opened[0] == "+" else outer.lo[k]
         sides = [f for p in rims if opened in p for f in p if f != opened]
-        inner_names = {opened: names[opened], **{s: names[f"inner {s}"] for s in sides}}
-        for earlier in hollow.rounded:
-            for c1, c2 in ordered(earlier.pairs):
-                if c1 in sides and c2 in sides and c1[1] != c2[1]:
-                    where = _corner_where(
-                        (lo[0], lo[1], lo[2]),
-                        (hi[0], hi[1], hi[2]),
-                        opened,
-                        c1,
-                        c2,
-                        earlier,
-                    )
-                    queries.add(inner_names[opened], earlier.refs, where=where,
-                                count=_count(chain, where, key))  # fmt: skip
+        corners = [(opened, c1, c2, earlier) for earlier in hollow.rounded for c1, c2 in ordered(earlier.pairs)
+                   if c1 in sides and c2 in sides and c1[1] != c2[1]]  # fmt: skip
+        corner_queries(queries, (lo[0], lo[1], lo[2]), (hi[0], hi[1], hi[2]), corners, names,
+                       lambda w: _count(chain, w, key))  # fmt: skip
 
 
 # ----------------------------------------------------------------------

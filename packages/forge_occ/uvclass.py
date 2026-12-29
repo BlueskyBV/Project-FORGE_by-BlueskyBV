@@ -34,7 +34,7 @@ asker to settle, as :func:`in_face` does.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from itertools import pairwise
 from typing import Any
@@ -54,7 +54,9 @@ from OCP.TopAbs import TopAbs_EDGE, TopAbs_IN, TopAbs_OUT, TopAbs_REVERSED
 from OCP.TopExp import TopExp_Explorer
 from OCP.TopoDS import TopoDS
 
-__all__ = ["FINE", "ON", "Boundary", "in_face", "on_grid", "read"]
+from .evaluate import curve_at
+
+__all__ = ["FINE", "ON", "UNREAD", "Boundary", "in_face", "on_grid", "read"]
 
 Array = NDArray[np.float64]
 Mask = NDArray[np.bool_]
@@ -187,14 +189,16 @@ class Boundary:
             below = np.searchsorted(vs, height(piece, us[column]), "left")
             np.add.at(above, (column, np.zeros_like(column)), 1)
             np.add.at(above, (column, below), -1)
-        for k in range(len(self.a)):
-            reach = self.band[k] if self.band[k] > 0 else ON
-            a, b = self.a[k], self.b[k]
-            rows = _span(min(a[0], b[0]) - reach, max(a[0], b[0]) + reach, us)
-            cols = _span(min(a[1], b[1]) - reach, max(a[1], b[1]) + reach, vs)
-            if rows.start < rows.stop and cols.start < cols.stop:
-                near = _distance(us[rows][:, None], vs[cols][None, :], a, b) <= reach
-                (unsure if self.band[k] > 0 else on)[rows, cols] |= near
+        lo, hi, reach = self._reaches()
+        i0, i1 = np.searchsorted(us, lo[:, 0], "left"), np.searchsorted(us, hi[:, 0], "right")
+        j0, j1 = np.searchsorted(vs, lo[:, 1], "left"), np.searchsorted(vs, hi[:, 1], "right")
+        wide = np.maximum(j1 - j0, 0)
+        for piece, m in _shared_out(np.maximum(i1 - i0, 0) * wide):
+            i, j = i0[piece] + m // wide[piece], j0[piece] + m % wide[piece]
+            near = _distances(us[i], vs[j], self.a[piece], self.b[piece]) <= reach[piece]
+            banded = self.band[piece] > 0
+            unsure[i[near & banded], j[near & banded]] = True
+            on[i[near & ~banded], j[near & ~banded]] = True
         for k in range(len(self.centre)):
             u0, u1, v0, v1 = self._arc_box(k, ON)
             rows, cols = _span(u0, u1, us), _span(v0, v1, vs)
@@ -236,14 +240,16 @@ class Boundary:
             above += np.bincount(point[higher], minlength=len(order))
         found_on = np.zeros(len(order), dtype=bool)
         found_unsure = np.zeros(len(order), dtype=bool)
-        for k in range(len(self.a)):
-            reach = self.band[k] if self.band[k] > 0 else ON
-            a, b = self.a[k], self.b[k]
-            span = _span(min(a[0], b[0]) - reach, max(a[0], b[0]) + reach, su)
-            pu, pv = su[span], sv[span]
-            near = (pv >= min(a[1], b[1]) - reach) & (pv <= max(a[1], b[1]) + reach)
-            near &= _distance(pu, pv, a, b) <= reach
-            (found_unsure if self.band[k] > 0 else found_on)[span] |= near
+        least, most, reach = self._reaches()
+        first = np.searchsorted(su, least[:, 0], "left")
+        for piece, m in _shared_out(np.maximum(np.searchsorted(su, most[:, 0], "right") - first, 0)):
+            at = first[piece] + m
+            level = (sv[at] >= least[piece, 1]) & (sv[at] <= most[piece, 1])
+            piece, at = piece[level], at[level]
+            near = _distances(su[at], sv[at], self.a[piece], self.b[piece]) <= reach[piece]
+            banded = self.band[piece] > 0
+            found_unsure[at[near & banded]] = True
+            found_on[at[near & ~banded]] = True
         for k in range(len(self.centre)):
             lo_u, hi_u, lo_v, hi_v = self._arc_box(k, ON)
             span = _span(lo_u, hi_u, su)
@@ -252,6 +258,11 @@ class Boundary:
         on[order] = (above % 2 == 1) | found_on
         unsure[order] = found_unsure & ~found_on
         return on, unsure
+
+    def _reaches(self) -> tuple[Array, Array, Array]:
+        """Each straight piece's box, grown by how near it a point is on the boundary, or unsure; and that."""
+        reach = np.where(self.band > 0, self.band, ON)
+        return np.minimum(self.a, self.b) - reach[:, None], np.maximum(self.a, self.b) + reach[:, None], reach
 
     def _crossers(self) -> list[tuple[Array, Array, Height]]:
         return [
@@ -282,14 +293,30 @@ def _span(lo: float, hi: float, ascending: Array) -> slice:
     )
 
 
-def _distance(u: Array, v: Array, a: Array, b: Array) -> Array:
-    """Each point's distance to the segment a-b (``u`` and ``v`` broadcast together)."""
+#: How many points by pieces are held at once.
+_AT_ONCE = 1 << 20
+
+
+def _shared_out(counts: NDArray[np.int64]) -> Iterator[tuple[NDArray[np.int64], NDArray[np.int64]]]:
+    """Every piece with each of its ``counts`` (its index, and the count from nought), at most :data:`_AT_ONCE` or so
+    together."""
+    pieces = np.flatnonzero(counts)
+    if not len(pieces):
+        return
+    share = np.cumsum(counts[pieces]) // _AT_ONCE
+    for mine in np.split(pieces, np.flatnonzero(np.diff(share)) + 1):
+        each = counts[mine]
+        yield np.repeat(mine, each), np.arange(int(each.sum())) - np.repeat(np.cumsum(each) - each, each)
+
+
+def _distances(u: Array, v: Array, a: Array, b: Array) -> Array:
+    """Each point's distance to its own segment ``a[i]``-``b[i]``."""
     d = b - a
-    length2 = float(fv.matmul(d, d))
-    pu, pv = u - a[0], v - a[1]
-    t = np.clip((pu * d[0] + pv * d[1]) / length2, 0.0, 1.0) if length2 > 0 else 0.0
-    found: Array = fv.hypot(pu - t * d[0], pv - t * d[1])
-    return found
+    length2 = d[:, 0] * d[:, 0] + d[:, 1] * d[:, 1]
+    pu, pv = u - a[:, 0], v - a[:, 1]
+    along = (pu * d[:, 0] + pv * d[:, 1]) / np.where(length2 > 0, length2, 1.0)
+    t = np.where(length2 > 0, np.clip(along, 0.0, 1.0), 0.0)
+    return np.asarray(fv.hypot(pu - t * d[:, 0], pv - t * d[:, 1]))
 
 
 # --- reading a boundary ------------------------------------------------------------------
@@ -332,24 +359,30 @@ def _circle(found: _Pieces, curve: Any, t0: float, t1: float) -> None:
 
 
 def _follow(
-    found: _Pieces, curve: Any, t0: float, t1: float, scale: float, narrow: float
+    found: _Pieces, curve: Any, t0: float, t1: float, scale: float, narrow: float, a: Array, b: Array
 ) -> None:
-    """Any other curve: a polygon fine enough that its band is narrow beside the face (``narrow``, :data:`_NARROW` at first), each piece with the band."""
+    """Any other curve: a polygon fine enough that its band is narrow beside the face (``narrow``, :data:`_NARROW` at
+    first), each piece with the band; from ``a`` to ``b``, its ends as they are joined to the edges beside it (to the
+    last digit, or a ray between the two would cross the boundary an odd number of times)."""
     n = _FOLLOW
+    at = curve_at(curve).points
     while True:
         ts = np.linspace(t0, t1, n + 1)
-        points = np.array([_point(curve, float(t)) for t in ts])
+        points = at(ts)
+        points[0], points[-1] = a, b
         error = 0.0
         for share in (0.25, 0.5, 0.75):
-            between = np.array(
-                [_point(curve, float(t)) for t in ts[:-1] + share * (ts[1:] - ts[:-1])]
-            )
+            between = at(ts[:-1] + share * (ts[1:] - ts[:-1]))
             chord = points[:-1] + share * (points[1:] - points[:-1])
             error = max(error, float(np.max(fv.norm(between - chord, axis=1))))
         band = _BAND * error + ON
         if band <= narrow * scale or n >= _FOLLOW_MOST:
             break
-        n *= 2
+        # Twice as many leave a quarter of the error: as many at once as that takes, by powers of two.
+        while True:
+            n, error = 2 * n, error / 4.0
+            if _BAND * error + ON <= narrow * scale or n >= _FOLLOW_MOST:
+                break
     for pa, pb in pairwise(points):
         found.line(pa, pb, band)
 
@@ -408,7 +441,7 @@ def read(face: Any, narrow: float = _NARROW) -> Boundary | None:
             elif kind == GeomAbs_Circle:
                 _circle(found, curve, t0, t1)
             else:
-                _follow(found, curve, t0, t1, scale, narrow)
+                _follow(found, curve, t0, t1, scale, narrow, a, b)
         _close(found, starts, ends, scale)
     except _UnreadError:
         return None
@@ -428,7 +461,11 @@ def read(face: Any, narrow: float = _NARROW) -> Boundary | None:
 # --- a coverage's grid -------------------------------------------------------------------
 
 
-def on_grid(face: Any, us: Array, vs: Array, *, strict: bool = False) -> Mask:
+#: A face's boundary not read yet (None: it can't be).
+UNREAD: Any = object()
+
+
+def on_grid(face: Any, us: Array, vs: Array, *, strict: bool = False, outline: Boundary | None = UNREAD) -> Mask:
     """Whether each grid point (us[i], vs[j]) lies on the face, as a (len(us), len(vs)) array.
 
     On it: inside it, or on its boundary, where OpenCascade's classifier says
@@ -441,14 +478,15 @@ def on_grid(face: Any, us: Array, vs: Array, *, strict: bool = False) -> Mask:
     Its ON reaches as far as its own polygons of the boundary's curves are
     from them (a micrometre past a curve a boolean made, at a seam's end), so
     a point it calls ON may lie past the face's neighbour: a coverage, whose
-    edges are sampled on their own, asks so.
+    edges are sampled on their own, asks so. ``outline``: the face's boundary,
+    where it is read already (:func:`read`).
     """
     us, vs = np.asarray(us, dtype=np.float64), np.asarray(vs, dtype=np.float64)
     if np.any(np.diff(us) < 0) or np.any(np.diff(vs) < 0):
         raise ValueError("a grid's parameters must ascend")
     if not len(us) or not len(vs):
         return np.zeros((len(us), len(vs)), dtype=bool)
-    boundary = read(face)
+    boundary = read(face) if outline is UNREAD else outline
     if boundary is None:
         everywhere = np.ones((len(us), len(vs)), dtype=bool)
         return _by_opencascade(face, us, vs, everywhere, strict)

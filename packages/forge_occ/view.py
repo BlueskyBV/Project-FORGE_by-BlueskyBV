@@ -80,6 +80,7 @@ from OCP.collections import (
 )
 from OCP.collections import List_TopoDS_Shape as TopTools_ListOfShape
 from OCP.GCPnts import GCPnts_AbscissaPoint, GCPnts_UniformAbscissa
+from OCP.Geom2dAdaptor import Geom2dAdaptor_Curve
 from OCP.GeomAbs import (
     GeomAbs_BezierCurve,
     GeomAbs_BezierSurface,
@@ -116,6 +117,7 @@ from OCP.TopoDS import TopoDS
 
 from .aftercheck import open_edges
 from .boxes import add_face, sure_face_box
+from .evaluate import SurfaceAt, curve_at, surface_at
 from .make import compound
 from .measure import VOLUME_RELATIVE, volume_interval
 from .occt import (
@@ -131,7 +133,7 @@ from .occt import (
     vertices,
 )
 from .speeds import Pieces, nodes, speeds
-from .uvclass import FINE, Boundary, in_face, on_grid, read
+from .uvclass import FINE, UNREAD, Boundary, in_face, on_grid, read
 from .uvclass import ON as ON_FACE
 from .walk import Walk
 
@@ -258,8 +260,8 @@ class BrepView:
         return BrepView(made.Shape(), source=self.source)
 
     @cached_property
-    def _corners(self) -> TopTools_IndexedDataMapOfShapeListOfShape:
-        return _corner_reach(self.shape)
+    def _corners(self) -> _Corners:
+        return _Corners(self.shape)
 
     # --- classify, distance, crossings ----------------------------------------------
     @cached_property
@@ -703,6 +705,11 @@ class BrepView:
         return [read(face) for face in self._faces]
 
     @cached_property
+    def _at(self) -> list[SurfaceAt]:
+        """Each face's surface's points and derivatives, at many parameters at once."""
+        return [surface_at(BRepAdaptor_Surface(face, False)) for face in self._faces]
+
+    @cached_property
     def _intersector(self) -> Any:
         hits = IntCurvesFace_ShapeIntersector()
         hits.Load(self.shape, 1e-9)
@@ -789,6 +796,10 @@ class BrepView:
         return volume_interval(self.shape)
 
     def bounds(self) -> Box:
+        return self._bounds
+
+    @cached_property
+    def _bounds(self) -> Box:
         return _box_of(self.shape)
 
     # --- coverage -----------------------------------------------------------------------
@@ -815,7 +826,7 @@ class BrepView:
                 ):
                     continue
                 grid = None if within is None else self._grid(index, r)
-                p, n, tol = _cover_face(face, r, self._corners, within, grid)
+                p, n, tol = _cover_face(face, r, self._corners, within, grid, self._boundaries[index], self._at[index])
                 points.append(p)
                 normals.append(n)
                 patch.append(np.full(len(p), index, dtype=np.int64))
@@ -835,7 +846,7 @@ class BrepView:
         """What covering the face at ``r`` needs, whatever the box (made once: a part's finer boxes cover its faces many times)."""
         key = (index, r)
         if key not in self._grids:
-            self._grids[key] = _face_grid(self._faces[index], r, self._corners)
+            self._grids[key] = _face_grid(self._faces[index], r, self._corners, self._at[index])
         return self._grids[key]
 
     # --- topology -----------------------------------------------------------------------
@@ -1186,16 +1197,36 @@ def _at_singular(
     return inside
 
 
-def _corner_reach(shape: Any) -> TopTools_IndexedDataMapOfShapeListOfShape:
-    """Each vertex of the shape, and the edges that meet at it: how far an edge's end may be from the surfaces there."""
-    found = TopTools_IndexedDataMapOfShapeListOfShape()
-    TopExp.MapShapesAndAncestors_s(shape, TopAbs_VERTEX, TopAbs_EDGE, found)
-    return found
+class _Corners:
+    """Each vertex of a shape, and the tolerance of the loosest edge that meets at it: how far an edge's end may be from
+    the surfaces there; and each edge's samples, once worked out, for the face the other side of it."""
+
+    def __init__(self, shape: Any) -> None:
+        self.at = TopTools_IndexedDataMapOfShapeListOfShape()
+        TopExp.MapShapesAndAncestors_s(shape, TopAbs_VERTEX, TopAbs_EDGE, self.at)
+        self.loosest = [max((float(BRep_Tool.Tolerance_s(TopoDS.Edge(e))) for e in self.at.FindFromIndex(k)), default=0.0)
+                        for k in range(1, self.at.Extent() + 1)]  # fmt: skip
+        self.edges = TopTools_IndexedMapOfShape()
+        TopExp.MapShapes_s(shape, TopAbs_EDGE, self.edges)
+        self.samples: dict[tuple[int, float], tuple[Array, Array]] = {}
+
+    def along(self, edge: Any, r: float) -> tuple[Array, Array]:
+        """An edge's samples at ``r``: their parameters along it, and their places."""
+        k = self.edges.FindIndex(edge)
+        if not k:
+            return _along(edge, r)
+        if (k, r) not in self.samples:
+            self.samples[k, r] = _along(edge, r)
+        return self.samples[k, r]
 
 
-def _face_reach(
-    face: Any, corners: TopTools_IndexedDataMapOfShapeListOfShape | None
-) -> float:
+def _along(edge: Any, r: float) -> tuple[Array, Array]:
+    curve = BRepAdaptor_Curve(edge)
+    along = np.asarray(_by_length(curve, _CELL * r), dtype=np.float64)
+    return along, curve_at(curve, len(along)).points(along)
+
+
+def _face_reach(face: Any, corners: _Corners | None) -> float:
     """How far any point of a face may be from the part's true surface: its own tolerance, and its boundary's.
 
     A face is exactly on its surface, but where it ends is known only as well
@@ -1216,100 +1247,76 @@ def _face_reach(
     return found
 
 
-def _end_tolerance(
-    vertex: Any, corners: TopTools_IndexedDataMapOfShapeListOfShape | None
-) -> float:
+def _end_tolerance(vertex: Any, corners: _Corners | None) -> float:
     """How far an edge's end at ``vertex`` may be from the part's true surfaces: twice the vertex's tolerance (the end
     within it of the vertex, the vertex within it of every other edge's end) and the loosest edge meeting there (that
     edge's end within its tolerance of its faces)."""
     vertex_tol = float(BRep_Tool.Tolerance_s(vertex))
     edges = 0.0
     if corners is not None:
-        k = corners.FindIndex(vertex)
+        k = corners.at.FindIndex(vertex)
         if k:
-            edges = max((float(BRep_Tool.Tolerance_s(TopoDS.Edge(e))) for e in corners.FindFromIndex(k)),
-                        default=0.0)  # fmt: skip
+            edges = corners.loosest[k - 1]
     return 2.0 * vertex_tol + edges
 
 
 @dataclass(frozen=True)
 class _FaceGrid:
-    """What covering a face at one radius needs, whatever the box: its surface, its parameters' centre, its tolerance, its grid, and each edge's samples (the edge, its curve on the face, the samples' parameters and points)."""
+    """What covering a face at one radius needs, whatever the box: its surface, its parameters' centre, its tolerance, its grid, and each edge's samples (their parameters on the face, and their places)."""
 
     surface: Any
+    at: SurfaceAt
     centre: tuple[float, float]
     tolerance: float
     pieces: Pieces
     us: Array
     vs: Array
-    edges: tuple[tuple[Any, Any, Array, Array], ...]
+    edges: tuple[tuple[Array, Array], ...]
 
 
-def _face_grid(
-    face: Any, r: float, corners: TopTools_IndexedDataMapOfShapeListOfShape | None
-) -> _FaceGrid:
+def _face_grid(face: Any, r: float, corners: _Corners | None, at: SurfaceAt | None = None) -> _FaceGrid:
     surface = BRepAdaptor_Surface(face, False)
     u0, u1, v0, v1 = BRepTools.UVBounds_s(face)
     pieces = speeds(face, surface, (u0, u1, v0, v1), _CELL * r)
-    edges = []
-    explorer = TopExp_Explorer(face, TopAbs_EDGE)
-    while explorer.More():
-        edge = TopoDS.Edge(explorer.Current())
-        explorer.Next()
-        if BRep_Tool.Degenerated_s(edge):
-            continue
-        curve = BRepAdaptor_Curve(edge)
-        along = np.asarray(_by_length(curve, _CELL * r), dtype=np.float64)
-        at = np.array([_xyz(curve.Value(float(t))) for t in along]).reshape(-1, 3)
-        edges.append(
-            (curve, BRep_Tool.CurveOnSurface_s(edge, face, 0.0, 0.0), along, at)
-        )
     return _FaceGrid(
         surface,
+        surface_at(surface) if at is None else at,
         ((u0 + u1) / 2.0, (v0 + v1) / 2.0),
         _face_reach(face, corners),
         pieces,
         nodes(pieces.u, pieces.lu, _CELL * r),
         nodes(pieces.v, pieces.lv, _CELL * r),
-        tuple(edges),
+        tuple(_edge_samples(face, r, corners)),
     )
 
 
 def _cover_face(
     face: Any,
     r: float,
-    corners: TopTools_IndexedDataMapOfShapeListOfShape | None = None,
+    corners: _Corners | None = None,
     within: Box | None = None,
     grid: _FaceGrid | None = None,
+    outline: Boundary | None = UNREAD,
+    at: SurfaceAt | None = None,
 ) -> tuple[Array, Array, Array]:
     """Points on the face (its grid's points on it, and its edges' samples, their ends included), their outward normals
     and tolerances: each how far the face may be from the part's true surface (:func:`_face_reach`). ``within``: only
     the grid's points and the samples that may stand for a point of the face in the box (:func:`_near_box`), from the
-    face's ``grid`` at ``r`` where it is given (:func:`_face_grid`)."""
+    face's ``grid`` at ``r`` where it is given (:func:`_face_grid`). ``outline``: its boundary, and ``at`` its surface's
+    points, where they are read already."""
+    outline = read(face) if outline is UNREAD else outline
     if within is not None:
-        return _cover_near(
-            face, r, within, grid if grid is not None else _face_grid(face, r, corners)
-        )
-    surface = BRepAdaptor_Surface(face, False)
-    u0, u1, v0, v1 = BRepTools.UVBounds_s(face)
-    centre = ((u0 + u1) / 2.0, (v0 + v1) / 2.0)
-    face_tol = _face_reach(face, corners)
-    pieces = speeds(face, surface, (u0, u1, v0, v1), _CELL * r)
-    us, vs = (
-        nodes(pieces.u, pieces.lu, _CELL * r),
-        nodes(pieces.v, pieces.lv, _CELL * r),
-    )
+        return _cover_near(face, r, within, grid if grid is not None else _face_grid(face, r, corners, at), outline)
+    grid = _face_grid(face, r, corners, at)
+    us, vs = grid.us, grid.vs
     grid_u, grid_v = np.repeat(us, len(vs)), np.tile(vs, len(us))
     # OpenCascade's ON may reach past the face's neighbour: its edges, sampled below, stand for its boundary.
-    kept = on_grid(face, us, vs, strict=True).ravel()
-    grid_u, grid_v = grid_u[kept], grid_v[kept]
-    return _points_on(
-        face, surface, centre, face_tol, grid_u, grid_v, _edge_samples(face, r)
-    )
+    kept = on_grid(face, us, vs, strict=True, outline=outline).ravel()
+    return _points_on(face, grid, grid_u[kept], grid_v[kept], grid.edges)
 
 
-def _edge_samples(face: Any, r: float) -> list[tuple[Any, Any, list[float]]]:
-    """Each edge of the face (not degenerate): its curve, its curve on the face, and its samples' parameters, 0.6r apart."""
+def _edge_samples(face: Any, r: float, corners: _Corners | None) -> list[tuple[Array, Array]]:
+    """Each edge of the face (not degenerate): its samples, 0.6r apart, their parameters on the face and their places."""
     found = []
     explorer = TopExp_Explorer(face, TopAbs_EDGE)
     while explorer.More():
@@ -1317,92 +1324,59 @@ def _edge_samples(face: Any, r: float) -> list[tuple[Any, Any, list[float]]]:
         explorer.Next()
         if BRep_Tool.Degenerated_s(edge):
             continue
-        curve = BRepAdaptor_Curve(edge)
-        pcurve = BRep_Tool.CurveOnSurface_s(edge, face, 0.0, 0.0)
-        found.append((curve, pcurve, _by_length(curve, _CELL * r)))
+        along, places = _along(edge, r) if corners is None else corners.along(edge, r)
+        on_face = Geom2dAdaptor_Curve(BRep_Tool.CurveOnSurface_s(edge, face, 0.0, 0.0))
+        found.append((curve_at(on_face, len(along)).points(along), places))
     return found
 
 
 def _cover_near(
-    face: Any, r: float, within: Box, grid: _FaceGrid
+    face: Any, r: float, within: Box, grid: _FaceGrid, outline: Boundary | None
 ) -> tuple[Array, Array, Array]:
     """:func:`_cover_face` within a box, from the face's grid at ``r``."""
     grid_u, grid_v = _near_box(
-        face, grid.surface, grid.pieces, grid.us, grid.vs, within, _CELL * r
+        face, grid.at, grid.pieces, grid.us, grid.vs, within, _CELL * r, outline
     )
     # A point of the face in the box within 0.9r of a sample (the module's docstring): one within r of it.
     reach = within.grown(r)
     lo, hi = np.asarray(reach.lo), np.asarray(reach.hi)
     samples = []
-    for curve, pcurve, along, at in grid.edges:
+    for uv, at in grid.edges:
         inside = np.all((at >= lo) & (at <= hi), axis=1)
         if inside.any():
-            samples.append((curve, pcurve, along[inside].tolist()))
-    points, normals, tolerance = _points_on(
-        face, grid.surface, grid.centre, grid.tolerance, grid_u, grid_v, samples
-    )
+            samples.append((uv[inside], at[inside]))
+    points, normals, tolerance = _points_on(face, grid, grid_u, grid_v, samples)
     # The grid's points farther than r from the box stand for none of the face in it (a tube's side beside a box round a
     # hole 0.13 mm across down its wall, 31 mm long: 2.1 million of them, none within it).
     keep = np.all((points >= lo) & (points <= hi), axis=1)
     return points[keep], normals[keep], tolerance[keep]
 
 
-def _points_on(face: Any, surface: Any, centre: tuple[float, float], face_tol: float, grid_u: Array, grid_v: Array,
-               samples: list[tuple[Any, Any, list[float]]]) -> tuple[Array, Array, Array]:  # fmt: skip
+def _points_on(face: Any, grid: _FaceGrid, grid_u: Array, grid_v: Array,
+               samples: Sequence[tuple[Array, Array]]) -> tuple[Array, Array, Array]:  # fmt: skip
     """The grid's points at these parameters and the edges' samples: their places, outward normals and tolerances."""
-    found = _analytic(surface, grid_u, grid_v)
-    points: list[Array] = []
-    normals: list[Array] = []
-    if found is not None:
-        at, du, dv = found
-        cross = np.cross(du, dv)
-        size = fv.norm(cross, axis=1)
-        regular = size > _SINGULAR * np.maximum(
-            1.0, fv.norm(du, axis=1) * fv.norm(dv, axis=1)
-        )
-        unit_normals = cross / np.where(regular, size, 1.0)[:, None]
-        if face.Orientation() == TopAbs_REVERSED:
-            unit_normals = -unit_normals
-        for k in np.flatnonzero(
-            ~regular
-        ):  # a pole or an apex: its normal found as anywhere else's
-            unit_normals[k] = _outward(
-                face, surface, float(grid_u[k]), float(grid_v[k]), centre
-            )
-        points.append(np.asarray(at, dtype=np.float64).reshape(-1, 3))
-        normals.append(np.asarray(unit_normals, dtype=np.float64).reshape(-1, 3))
-    else:
-        p = gp_Pnt()
-        some: list[Array] = []
-        ways: list[Array] = []
-        for a, b in zip(grid_u.tolist(), grid_v.tolist(), strict=True):
-            surface.D0(a, b, p)
-            some.append(_xyz(p))
-            ways.append(_outward(face, surface, a, b, centre))
-        points.append(np.asarray(some, dtype=np.float64).reshape(-1, 3))
-        normals.append(np.asarray(ways, dtype=np.float64).reshape(-1, 3))
-    for curve, pcurve, along in samples:
-        some, ways = [], []
-        for t in along:
-            uv = pcurve.Value(t)
-            some.append(_xyz(curve.Value(t)))
-            ways.append(_outward(face, surface, uv.X(), uv.Y(), centre))
-        points.append(np.asarray(some, dtype=np.float64).reshape(-1, 3))
-        normals.append(np.asarray(ways, dtype=np.float64).reshape(-1, 3))
-    found_points = np.concatenate(points)
-    return (
-        found_points,
-        np.concatenate(normals),
-        np.full(len(found_points), float(face_tol)),
-    )
+    u = np.concatenate([grid_u, *(uv[:, 0] for uv, _ in samples)])
+    v = np.concatenate([grid_v, *(uv[:, 1] for uv, _ in samples)])
+    points, du, dv = grid.at.with_derivatives(u, v)
+    if samples:  # on their edges, which may be a tolerance off the surface
+        points = np.concatenate([points[: len(grid_u)], *(at for _, at in samples)])
+    cross = np.cross(du, dv)
+    size = fv.norm(cross, axis=1)
+    regular = size > _SINGULAR * np.maximum(1.0, fv.norm(du, axis=1) * fv.norm(dv, axis=1))
+    normals = np.asarray(cross / np.where(regular, size, 1.0)[:, None], dtype=np.float64).reshape(-1, 3)
+    if face.Orientation() == TopAbs_REVERSED:
+        normals = -normals
+    for k in np.flatnonzero(~regular):  # a pole or an apex: its normal found as anywhere else's
+        normals[k] = _outward(face, grid.surface, float(u[k]), float(v[k]), grid.centre)
+    return np.asarray(points, dtype=np.float64).reshape(-1, 3), normals, np.full(len(u), float(grid.tolerance))
 
 
 #: How many times :func:`_near_box` may halve a face's parameters' pieces looking for the box.
 _HALVINGS = 64
 
 
-def _near_box(face: Any, surface: Any, pieces: Pieces, us: Array, vs: Array, box: Box,
-              step: float) -> tuple[Array, Array]:  # fmt: skip
+def _near_box(face: Any, at: SurfaceAt, pieces: Pieces, us: Array, vs: Array, box: Box,
+              step: float, outline: Boundary | None) -> tuple[Array, Array]:  # fmt: skip
     """The points of the face's grid (``us`` by ``vs``, ``step`` by the speed bounds) on the face that may stand for a point of it in the box.
 
     Every point of the face in the box is in a piece of its parameters
@@ -1412,9 +1386,9 @@ def _near_box(face: Any, surface: Any, pieces: Pieces, us: Array, vs: Array, box
     it. Where a speed bound isn't finite, the whole grid.
     """
     enough = max(min(box.size) / 2.0, max(box.size) / 64.0, step)
-    kept_pieces = _pieces_near(surface, pieces, box, enough)
+    kept_pieces = _pieces_near(at, pieces, box, enough)
     if kept_pieces is None:
-        kept = on_grid(face, us, vs, strict=True)
+        kept = on_grid(face, us, vs, strict=True, outline=outline)
         i, j = np.nonzero(kept)
         return us[i], vs[j]
     if not len(kept_pieces):
@@ -1425,14 +1399,14 @@ def _near_box(face: Any, surface: Any, pieces: Pieces, us: Array, vs: Array, box
     for a, b in sorted(pairs):
         i0, i1 = _nodes_round(us, *runs_u[a])
         j0, j1 = _nodes_round(vs, *runs_v[b])
-        on = on_grid(face, us[i0:i1], vs[j0:j1], strict=True)
+        on = on_grid(face, us[i0:i1], vs[j0:j1], strict=True, outline=outline)
         i, j = np.nonzero(on)
         found.append((i + i0) * len(vs) + (j + j0))
     which = np.unique(np.concatenate(found))
     return us[which // len(vs)], vs[which % len(vs)]
 
 
-def _pieces_near(surface: Any, pieces: Pieces, box: Box, enough: float) -> Array | None:
+def _pieces_near(at: SurfaceAt, pieces: Pieces, box: Box, enough: float) -> Array | None:
     """The pieces of a surface's parameters (u0, u1, v0, v1) that may reach the box; None where a speed bound isn't finite.
 
     The parameters are halved, the way the surface runs farther: a piece's
@@ -1453,9 +1427,7 @@ def _pieces_near(surface: Any, pieces: Pieces, box: Box, enough: float) -> Array
         lv = _fastest_each(pieces.v, pieces.lv, left[:, 2], left[:, 3])
         run_u, run_v = lu * (left[:, 1] - left[:, 0]), lv * (left[:, 3] - left[:, 2])
         reach = (run_u + run_v) / 2.0
-        middle = _points_at(
-            surface, (left[:, 0] + left[:, 1]) / 2.0, (left[:, 2] + left[:, 3]) / 2.0
-        )
+        middle = at.points((left[:, 0] + left[:, 1]) / 2.0, (left[:, 2] + left[:, 3]) / 2.0)
         gap = fv.norm(np.maximum(np.maximum(lo - middle, middle - hi), 0.0), axis=1)
         meets = gap <= reach * (1.0 + 1e-9) + 1e-9
         left, reach, run_u, run_v = (
@@ -1487,9 +1459,7 @@ def may_reach(face: Any, box: Box) -> bool:
     surface = BRepAdaptor_Surface(face, False)
     u0, u1, v0, v1 = BRepTools.UVBounds_s(face)
     enough = max(max(box.size) / 4.0, 1e-6)
-    near = _pieces_near(
-        surface, speeds(face, surface, (u0, u1, v0, v1), enough), box, enough
-    )
+    near = _pieces_near(surface_at(surface), speeds(face, surface, (u0, u1, v0, v1), enough), box, enough)
     return near is None or bool(len(near))
 
 
@@ -1532,71 +1502,6 @@ def _nodes_round(nodes: Array, a: float, b: float) -> tuple[int, int]:
     return first, last + 1
 
 
-def _points_at(surface: Any, u: Array, v: Array) -> Array:
-    """The surface's points at many parameters."""
-    found = _analytic(surface, u, v)
-    if found is not None:
-        return found[0]
-    p = gp_Pnt()
-    out = np.empty((len(u), 3))
-    for k, (a, b) in enumerate(zip(u.tolist(), v.tolist(), strict=True)):
-        surface.D0(a, b, p)
-        out[k] = _xyz(p)
-    return out
-
-
-def _analytic(surface: Any, u: Array, v: Array) -> tuple[Array, Array, Array] | None:
-    """Points and both derivatives of an analytic surface at many parameters at once (OpenCascade's own parameterisations); None for any other surface."""
-    kind = surface.GetType()
-    if kind not in (
-        GeomAbs_Plane,
-        GeomAbs_Cylinder,
-        GeomAbs_Cone,
-        GeomAbs_Sphere,
-        GeomAbs_Torus,
-    ):
-        return None
-    geometry = {GeomAbs_Plane: surface.Plane, GeomAbs_Cylinder: surface.Cylinder, GeomAbs_Cone: surface.Cone,
-                GeomAbs_Sphere: surface.Sphere, GeomAbs_Torus: surface.Torus}[kind]()  # fmt: skip
-    frame = geometry.Position()
-    o, x, y, z = (_xyz(frame.Location()), _xyz(frame.XDirection()), _xyz(frame.YDirection()),
-                  _xyz(frame.Direction()))  # fmt: skip
-    cu, su = fv.cos(u)[:, None], fv.sin(u)[:, None]
-    radial, around = cu * x + su * y, -su * x + cu * y
-    if kind == GeomAbs_Plane:
-        return (
-            o + u[:, None] * x + v[:, None] * y,
-            np.tile(x, (len(u), 1)),
-            np.tile(y, (len(u), 1)),
-        )
-    if kind == GeomAbs_Cylinder:
-        r = geometry.Radius()
-        return o + r * radial + v[:, None] * z, r * around, np.tile(z, (len(u), 1))
-    if kind == GeomAbs_Cone:
-        r, a = geometry.RefRadius(), geometry.SemiAngle()
-        reach = (r + v * fs.sin(a))[:, None]
-        return (
-            o + reach * radial + (v * fs.cos(a))[:, None] * z,
-            reach * around,
-            fs.sin(a) * radial + fs.cos(a) * z,
-        )
-    cv, sv = fv.cos(v)[:, None], fv.sin(v)[:, None]
-    if kind == GeomAbs_Sphere:
-        r = geometry.Radius()
-        return (
-            o + r * cv * radial + r * sv * z,
-            r * cv * around,
-            r * (-sv * radial + cv * z),
-        )
-    big, small = geometry.MajorRadius(), geometry.MinorRadius()
-    reach = big + small * cv
-    return (
-        o + reach * radial + small * sv * z,
-        reach * around,
-        small * (-sv * radial + cv * z),
-    )
-
-
 def _by_length(curve: Any, spacing: float) -> list[float]:
     """Parameters along the curve at most ``spacing`` apart by length, its ends included.
 
@@ -1605,6 +1510,11 @@ def _by_length(curve: Any, spacing: float) -> list[float]:
     3500 read back from STEP), OpenCascade's division by length can't divide.
     """
     first, last = curve.FirstParameter(), curve.LastParameter()
+    kind = curve.GetType()
+    if kind in (GeomAbs_Line, GeomAbs_Circle):  # as fast all along
+        length = (last - first) * (float(curve.Circle().Radius()) if kind == GeomAbs_Circle else 1.0)
+        count = max(2, math.ceil(length / spacing) + 1)
+        return [first, *(first + (last - first) * (i / (count - 1)) for i in range(1, count - 1)), last]
     length = GCPnts_AbscissaPoint.Length_s(curve, first, last, 1e-9)
     count = max(2, math.ceil(length / spacing) + 1)
     if count == 2:
@@ -1796,6 +1706,10 @@ class _Halves:
         self.fitted = self.surface.GetType() in (GeomAbs_BSplineSurface, GeomAbs_BezierSurface)
 
     @cached_property
+    def at(self) -> SurfaceAt:
+        return surface_at(self.surface)
+
+    @cached_property
     def whole(self) -> Array:
         return np.array([list(BRepTools.UVBounds_s(self.face))])
 
@@ -1813,7 +1727,7 @@ class _Halves:
         run_u, run_v = (
             _fastest_each(breaks, bounds, pieces[:, at], pieces[:, at + 1]) * (pieces[:, at + 1] - pieces[:, at])
             for breaks, bounds, at in ((self.speeds.u, self.speeds.lu, 0), (self.speeds.v, self.speeds.lv, 2)))  # fmt: skip
-        middle = _points_at(self.surface, (pieces[:, 0] + pieces[:, 1]) / 2.0, (pieces[:, 2] + pieces[:, 3]) / 2.0)
+        middle = self.at.points((pieces[:, 0] + pieces[:, 1]) / 2.0, (pieces[:, 2] + pieces[:, 3]) / 2.0)
         return middle, (run_u + run_v) / 2.0, run_u >= run_v
 
     def apart_from(self, other: _Halves, reach: float) -> bool:

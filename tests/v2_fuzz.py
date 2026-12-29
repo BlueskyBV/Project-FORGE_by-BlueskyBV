@@ -26,6 +26,8 @@ and its second kernel agreed with, as the exit harness does.
 An item the spec checks have something to say of is mostly drawn again, so
 that a draft goes on to be built: a seed is one draft on any machine, but
 another where the checks change, so a fault's record keeps its draft.
+Seeds from 100,000 on draw more of one thing than the rest (:data:`MIXES`):
+roundings upon roundings of one item's edges, long drafts, cuts across cuts.
 Each seed's record is a line
 of ``records.jsonl`` in the output folder, run by the exit harness's own
 workers (a worker that dies or hangs is a fault of its seed, and the run
@@ -72,6 +74,26 @@ PROBE_SEED = 2026
 _ROUND = 0.35
 #: How many times an item is drawn before the draft goes on without it.
 _TRIES = 12
+_WHAT = ("standing", "cut", "rounding", "shell", "letters", "thread", "beside")
+
+
+@dataclass(frozen=True)
+class Mix:
+    """What a draft is mostly made of: how much of each of :data:`_WHAT`, how many items follow the first, and how often
+    a rounding is of the item last rounded."""
+
+    weights: tuple[float, ...] = (6, 7, 4, 1.6, 1.0, 1.0, 0.8)
+    lengths: tuple[int, ...] = (1, 2, 2, 3, 3, 4, 5, 6, 8)
+    again: float = 0.0
+
+
+#: The mix a seed draws from, by its hundred thousands; those past the last draw from the last.
+MIXES = (
+    Mix(),
+    Mix((3, 3, 12, 2, 0.2, 0.4, 0.2), (2, 3, 4, 4, 5, 6, 7), 0.6),
+    Mix(lengths=(9, 10, 11, 12, 14)),
+    Mix((3, 12, 3, 2, 0.5, 0.8, 0.5), (3, 4, 5, 6, 7)),
+)
 
 _NOUNS = {
     "block": "block", "cylinder": "rod", "tube": "tube", "cone": "cone", "extrusion": "extrusion",
@@ -156,6 +178,7 @@ class _Draw:
 
     def __init__(self, seed: int) -> None:
         self.r = random.Random(f"v2_fuzz {seed}")
+        self.mix = MIXES[min(seed // 100_000, len(MIXES) - 1)]
         self.made: list[_Drawn] = []
         self.n = 0
 
@@ -628,6 +651,9 @@ class _Draw:
         if not given:
             return None
         d = self.r.choice(given)
+        if self.mix.again and self.chance(self.mix.again):  # the item last rounded, again
+            last = next((m.item["edges"]["of"] for m in reversed(self.made) if m.item["kind"] in ("fillet", "chamfer")), None)
+            d = next((g for g in given if g.item["id"] == last), d)
         which = self.r.choice(d.edges)
         kind = self.r.choice(("fillet", "chamfer"))
         size = self.part_of(d.size, 0.02, 0.5)
@@ -722,12 +748,11 @@ class _Draw:
                 self.made[0].item["orientation"] = self.orientation()
             if _clean(self.items()):
                 break
-        for _ in range(self.r.choice((1, 2, 2, 3, 3, 4, 5, 6, 8))):
+        for _ in range(self.r.choice(self.mix.lengths)):
             before = self.made
             for _ in range(_TRIES):
                 self.made = copy.deepcopy(before)
-                what = self.r.choices(("standing", "cut", "rounding", "shell", "letters", "thread", "beside"),
-                                      (6, 7, 4, 1.6, 1.0, 1.0, 0.8))[0]  # fmt: skip
+                what = self.r.choices(_WHAT, self.mix.weights)[0]
                 found = self.beside(scale) if what == "beside" else getattr(self, what)()
                 if found is None:
                     continue

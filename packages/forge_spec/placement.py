@@ -129,6 +129,7 @@ from .items.solve._common import (
 from .items.solve.pattern import PATTERN_SOLVE
 from .lean import MOST, Lean, along_in, ellipse, lean_of, leaning, through_in
 from .outline import (
+    Line,
     Piece,
     Shape,
     boundary_within,
@@ -5737,6 +5738,35 @@ def _check_pinched(spec: PartSpec, layout: Layout, position: Mapping[str, int]) 
                                "they be clear of each other, or overlap by more?", values)  # fmt: skip
                 return
             open_.append(n)
+        if found.cuts and _pinched_coming_out(spec, layout, host, [p for p, cut in prints if cut], position):
+            return
+
+
+def _pinched_coming_out(spec: PartSpec, layout: Layout, host: tuple[str, int, str], cuts: Sequence[_Print],
+                        position: Mapping[str, int]) -> bool:  # fmt: skip
+    """Whether what is cut into a flat face touches what is cut into another and comes out on it, as two mouths there
+    do (:func:`_check_pinched`), and it is asked about: two slots, one from each end of a rod."""
+    from .items.checks._common import coming_out
+
+    face = layout.faces.get((host[0], host[1]), {}).get(host[2])
+    if not isinstance(face, FlatFace) or face.local is not None or not cuts:
+        return False
+    for other, inst, shapes in coming_out(spec, face, host, layout):
+        yours = [_anticlockwise(s) for s in shapes]
+        for here in cuts:
+            mine = [_anticlockwise(s) for s in _print_shapes(here)]
+            at = _pinch(mine, yours, False, here.item == other.id, along=False)
+            if at is None or any(p is not here and _strictly_in(at[:2], p) for p in cuts):
+                continue
+            item = layout.items[here.item]
+            layout.problem("question", pointer("items", position[here.item]),
+                           f"{here.item} copy {here.index + 1} and {other.id} copy {inst.index + 1}, which comes out on the "
+                           f"face it is cut into ({host[2]} of {host[0]}), just touch there, where the part would meet "
+                           "itself: should they be clear of each other, or overlap by more?",
+                           [*_item_values(item, *_outline_fields(item)), *_place_values(item),
+                            *_item_values(other, *_outline_fields(other)), *_place_values(other)])  # fmt: skip
+            return True
+    return False
 
 
 def _anticlockwise(shape: Shape) -> Shape:
@@ -5764,8 +5794,8 @@ def _pinch(mine: Sequence[Shape], yours: Sequence[Shape], same_side: bool, copie
            along: bool) -> tuple[float, float, bool] | None:  # fmt: skip
     """Where two prints' outlines touch so that the part would meet itself (:func:`_check_pinched`): their insides on the
     ``same_side`` there (a foot's and a mouth's) or on either side; ``along``, running along each other too, not only at
-    a point; ``copies``, two of one item's (two round ones are asked about already). The place, and whether they run
-    along each other there."""
+    a point, or else only where they part again at no angle (:func:`_cusp`); ``copies``, two of one item's (two round
+    ones are asked about already). The place, and whether they run along each other there."""
 
     def inner(at: tuple[float, float], shapes: Sequence[Shape], own: Shape) -> bool:
         return any(s is not own and (s.inside(at) or s.distance(at) <= 1e-6) for s in shapes)
@@ -5780,8 +5810,13 @@ def _pinch(mine: Sequence[Shape], yours: Sequence[Shape], same_side: bool, copie
                     if met is None:
                         continue
                     at, same, run = met
-                    if same is same_side and (along or not run) and not inner(at, mine, a) and not inner(at, yours, b):
+                    if same is not same_side or inner(at, mine, a) or inner(at, yours, b):
+                        continue
+                    if along or not run:
                         return at[0], at[1], run
+                    end = _cusp(p, q, mine, yours)
+                    if end is not None:
+                        return end[0], end[1], True
             for one, other, whose, theirs in ((a, b, mine, yours), (b, a, yours, mine)):
                 for n, before in enumerate(one.pieces):
                     after = one.pieces[(n + 1) % len(one.pieces)]
@@ -5792,6 +5827,30 @@ def _pinch(mine: Sequence[Shape], yours: Sequence[Shape], same_side: bool, copie
                                 not inner(at, theirs, other)):  # fmt: skip
                             return at[0], at[1], False
     return None
+
+
+def _cusp(p: Piece, q: Piece, mine: Sequence[Shape], yours: Sequence[Shape]) -> tuple[float, float] | None:
+    """Where two outlines that run along each other, side by side, part again at no angle: one of them turns off round
+    an end tangent to the line they share, and what is left between them starts from nothing there (a fuzz's slot,
+    round-ended, its short side on the wall of another beside it: V2-stage4b-0c.md 3.5, revision 28, step 4's
+    eighty-first part). None where neither does (at a corner), or they aren't straight."""
+    if not isinstance(p, Line) or not isinstance(q, Line):
+        return None
+    way = (p.b[0] - p.a[0], p.b[1] - p.a[1])
+    long = fs.hypot(*way)
+    way = (way[0] / long, way[1] / long)
+    ts = sorted((c[0] - p.a[0]) * way[0] + (c[1] - p.a[1]) * way[1] for c in (q.a, q.b))
+    for t, on in ((max(ts[0], 0.0), -1.0), (min(ts[1], long), 1.0)):
+        past = (p.a[0] + (t + on * _PARTED) * way[0], p.a[1] + (t + on * _PARTED) * way[1])
+        off = [min(s.distance(past) for s in shapes) for shapes in (mine, yours)]
+        if max(off) < 0.1 * _PARTED and max(off) > 0.0 and not any(
+                s.inside(past) and s.distance(past) > 1e-9 for s in (*mine, *yours)):  # fmt: skip
+            return p.a[0] + t * way[0], p.a[1] + t * way[1]
+    return None
+
+
+#: How far past where two outlines stop running along each other they are looked at (mm): :func:`_cusp`.
+_PARTED = 1e-3
 
 
 def _bore_points(inst: Instance, radius: float, depth: float) -> list[Vec]:

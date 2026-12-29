@@ -12,6 +12,7 @@ ascend is refused.
 
 from __future__ import annotations
 
+import math
 import unittest
 from typing import Any
 
@@ -151,6 +152,25 @@ class TheBoundary(unittest.TestCase):
         np.testing.assert_array_equal(found.a[0], [1.0, 1e-8])
         np.testing.assert_array_equal(found.b[0], [1.0, 0.0])
         self.assertGreater(found.band[0], 1e-8)
+
+    def test_every_chain_is_closed_to_the_last_digit(self) -> None:
+        """Each piece's end is another's start, exactly: a ray between two a last digit apart would cross the boundary an
+        odd number of times (a line of points off a ball's hole's wall, taken for its own: V2-stage4b-0c.md 3.5,
+        revision 28, step 4's eighty-second part)."""
+        part: Any = BRepPrimAPI_MakeSphere(7.0).Shape()
+        for tilt, turn, radius in ((0.81, 5.7, 0.75), (0.37, 5.69, 1.5), (0.57, 2.54, 3.5)):
+            way = gp_Dir(math.sin(tilt) * math.cos(turn), math.sin(tilt) * math.sin(turn), math.cos(tilt))
+            start = gp_Pnt(-20 * way.X(), -20 * way.Y(), -20 * way.Z())
+            part = BRepAlgoAPI_Cut(part, BRepPrimAPI_MakeCylinder(gp_Ax2(start, way), radius, 40.0).Shape()).Shape()
+        followed = 0
+        for n, face in enumerate(faces(part)):
+            found = uvclass.read(face)
+            assert found is not None
+            followed += int(np.any(found.band > 0))
+            ends = np.concatenate([found.a, found.b, found.arc_a, found.arc_b])
+            _, times = np.unique(ends, axis=0, return_counts=True)
+            self.assertTrue(np.all(times % 2 == 0), (n, int(np.sum(times % 2))))
+        self.assertGreater(followed, 3)
 
     def test_a_wide_gap_leaves_the_face_to_opencascade(self) -> None:
         starts = [np.array([0.0, 0.0]), np.array([1.0, 0.0])]

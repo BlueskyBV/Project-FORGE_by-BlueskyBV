@@ -46,7 +46,6 @@ import numpy as np
 from forge_checks.mesh import Mesh, MeshView
 from forge_checks.readers import MeshFileError, read_3mf, read_stl
 from forge_checks.view import Box
-from forge_numeric import scalar as fs
 from forge_numeric import vector as fv
 from numpy.typing import NDArray
 from OCP.BRep import BRep_Builder, BRep_Tool
@@ -92,6 +91,7 @@ from OCP.XCAFApp import XCAFApp_Application
 from OCP.XCAFDoc import XCAFDoc_DocumentTool
 
 from .errors import OperationError
+from .evaluate import surface_at
 from .geom import Motion
 from .measure import Properties, properties, surface_distance, volume_interval
 from .occt import boundary, copy, faces, is_valid, loosest_tolerance, solids
@@ -472,11 +472,7 @@ def _face_deviation(face: Any, samples: Array, uv: Array, enough: float) -> Arra
     surface = BRepAdaptor_Surface(face, False)
     if surface.GetType() in _ANALYTIC:
         return surface_distance(face, samples)
-    out = np.empty(len(samples))
-    p = gp_Pnt()
-    for k, (a, b) in enumerate(uv.tolist()):
-        surface.D0(a, b, p)
-        out[k] = fs.dist(samples[k], (p.X(), p.Y(), p.Z()))
+    out: Array = fv.norm(samples - surface_at(surface).points(uv[:, 0], uv[:, 1]), axis=1)
     far = np.flatnonzero(out > enough)
     if far.size:
         search = Extrema_GenLocateExtPS(surface, 1e-12, 1e-12)

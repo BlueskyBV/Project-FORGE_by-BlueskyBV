@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import numpy as np
 from OCP.Bnd import Bnd_Box
 from OCP.BRep import BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
@@ -45,6 +46,7 @@ from OCP.IntTools import IntTools_FClass2d
 from OCP.TopAbs import TopAbs_OUT
 from OCP.TopoDS import TopoDS
 
+from .evaluate import surface_at
 from .occt import edges, faces, vertices
 from .uvclass import ON as ON_FACE
 
@@ -98,7 +100,8 @@ def add_face(face: Any, box: Any, held: bool = True) -> None:
 
 
 #: Points a side of the grid a face's farthest points are looked for from, and how many times a step of it is halved.
-_LOOKED, _HALVED = 17, 40
+#: (a ten-millionth of the face's width at the last, past which a farthest point moves less than 1e-13 of it).
+_LOOKED, _HALVED = 17, 20
 
 
 def _add_extremes(face: Any, surface: Any, box: Any) -> None:
@@ -119,7 +122,7 @@ def _add_extremes(face: Any, surface: Any, box: Any) -> None:
 
     n = _LOOKED - 1
     grid = [(u0 + (u1 - u0) * i / n, v0 + (v1 - v0) * j / n) for i in range(_LOOKED) for j in range(_LOOKED)]
-    points = [at(u, v) for u, v in grid]
+    points = surface_at(surface).points(np.array([u for u, _ in grid]), np.array([v for _, v in grid])).tolist()
     for k in range(3):
         for sign in (-1.0, 1.0):
             start = next((i for i in sorted(range(len(grid)), key=lambda i: -sign * points[i][k]) if on(*grid[i])), None)

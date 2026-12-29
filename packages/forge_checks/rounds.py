@@ -878,14 +878,17 @@ def make(
                 zones.append(_ball(last, last.span, max(zone, turned + size / 10)))
         # Where it isn't known whether the edge is there: the whole stretch, and on past its ends as past a run's (a
         # fuzz's block standing out of a cone, 4 mm of its edge bare below where the cone's side goes over it: its bevel
-        # ran on beside the cone 12 mm).
+        # ran on beside the cone 12 mm); not where it is rounded on past them, which says how far that runs (a post's
+        # upright edges below its rounded top: how they are rounded at its foot, 14 mm down, wasn't known either).
+        surely = {(i, s_) for i, a, b, k in stretches if k == EDGE for s_ in (a, b)}
         for e_index, a, b, k in stretches:
             if k == UNSURE:
                 edge = chain.edges[e_index]
                 meets = touches(edge, size, fillet)
                 zones.append(_envelope(edge, sections[e_index], a, b))
-                zones += [_ball(edge, s_, max(zone, _runs_on(edge, s_, at_start, held, places, turns, fill, meets, zone) + size / 10))
-                          for s_, at_start in ((a, True), (b, False))]  # fmt: skip
+                for s_, at_start in ((a, True), (b, False)):
+                    past = 0.0 if (e_index, s_) in surely else _runs_on(edge, s_, at_start, held, places, turns, fill, meets, zone)
+                    zones.append(_ball(edge, s_, max(zone, past + size / 10)))
     # Each stop that isn't clean, or that another run stops at too (two rounded edges meeting at a corner).
     for at, (point, radius, clean) in enumerate(ends):
         sharing = [j for j, (other, _, _) in enumerate(ends) if j != at and float(fv.norm(point - other)) <= 1e-9]

@@ -387,7 +387,11 @@ edge the closure adds must be one the definition names (edges.md: where an
 earlier rounding has rounded a face's corners, the set "follows the face's
 edge as that rounding left it", so the compiler writes those arcs into the
 list too, between the face and the earlier rounding's `round` faces); an
-edge the closure adds that no query names is a refusal.
+edge the closure adds that no query names is a refusal. Where earlier
+roundings at both ends of an edge took all of it (a block's upright edges
+rounded to half its width: a side of it is gone), no query names it, and the
+arcs either side of it, of one circle, are one query: OpenCascade leaves
+them one edge.
 
 Per edge set:
 
@@ -1097,7 +1101,10 @@ walls' rounds: left to OpenCascade.
 
 Bevels longer than the foot leaves them meet nowhere on the ball: at a
 foot's corner, each runs down along its wall's circle, and where the two
-circles its size out don't cross, neither do the bevels. Asked
+circles its size out don't cross, neither do the bevels. Where the foot's own
+upright edges are bevelled, whichever is drafted first, its foot has eight
+walls, by fours of two (on a rod's side the four between are at a slant to
+it: left to OpenCascade). Asked
 (`_joint_by_rim`; a fuzz's 36 x 12 mm block on a dome 40 mm across, its
 joint bevelled 2 mm).
 
@@ -1805,7 +1812,8 @@ refusal: the pieces the part comes apart into (`forge_occ.apart`); a body
 joined to what it doesn't meet (`apart.meets_nothing`, with how far clear); a
 cut whose material earlier cuts took (`spent`, with their names); a rounding
 none of whose edges is left, or without room for its round (`room`, with
-what is in its way and the size that would fit); a part meeting itself with
+what is in its way and the size that would fit; asked too of a rounding
+whose edges a refused one runs on into); a part meeting itself with
 no thickness (`pinched`, with where). Each is a CAN'T that says so; otherwise
 the gap stands, and the run ends UNABLE. So too for a part its judge held,
 with what building it other ways came to: OpenCascade's fillet can drop what
@@ -2559,7 +2567,11 @@ the rest a few seconds. At that rate the exit test would take weeks.
    OpenCascade. A ball with one hole, its rim rounded 2 mm: 47,000 distances
    of 5 ms each, 258 s to judge its B-rep; 7.6 s so.
 2. **Covering a face** evaluates its surface for all its parameters at
-   once, in closed form for the analytic surfaces, and finds which grid
+   once, in closed form for the analytic surfaces, a B-spline's by its
+   spans' Bézier poles, one swept or turned by its curve's
+   (`forge_occ.evaluate`: a grid's points along u once for each u; within
+   1e-15 of OpenCascade's own, of the part's size), its edges' samples and
+   normals so too, and a mesh's departure from it; and finds which grid
    points are on the face all at once (`forge_occ.uvclass`): the face's
    boundary is read once in its parameters as pieces monotone in u
    (straight; circular arcs cut at their least and greatest u; any other
@@ -2569,7 +2581,11 @@ the rest a few seconds. At that rate the exit test would take weeks.
    thread's crest unsure all along it, generated part 171), each
    end joined to the nearest start so the chains close exactly, and each
    point classified by the parity of the pieces crossing the ray above it,
-   half-open in u so a vertex or a touching circle counts as it must. Within
+   half-open in u so a vertex or a touching circle counts as it must. A
+   B-spline's points are evaluated all at once (each span's Bézier poles),
+   and every point near a piece held to it at once: a quarter of a boundary's
+   reading and a tenth of a grid's answers, as they were one by one: three
+   M10 threads 49 mm long were judged in half the time. Within
    a followed curve's band OpenCascade's classifier is asked. Equal to
    OpenCascade's classifier at all 15 million grid points of generated
    parts 0 to 79 at two radii, and on every face of the zoo.

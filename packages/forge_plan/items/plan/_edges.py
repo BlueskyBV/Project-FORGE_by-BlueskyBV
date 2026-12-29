@@ -270,11 +270,48 @@ def box_queries(queries: Queries, lo: Vec, hi: Vec, pairs: Sequence[tuple[str, s
                 counted: Callable[[Mapping[str, Any]], tuple[int, int]]) -> None:  # fmt: skip
     """A box's edges, each between its two faces, and where an earlier rounding of a corner meets a face whose edges are rounded now, that corner's arc or bevel (edges.md)."""
     for f1, f2 in pairs:
+        if taken_whole(lo, hi, f1, f2, done):
+            continue
         where = _line_where(lo, hi, f1, f2)
         queries.add(names[f1], names[f2], where=where, count=counted(where))
-    for face, c1, c2, earlier in followed(pairs, done, names):
+    corner_queries(queries, lo, hi, followed(pairs, done, names), names, counted)
+
+
+def corner_queries(queries: Queries, lo: Vec, hi: Vec, corners: Sequence[tuple[str, str, str, Done]],
+                   names: Mapping[str, Sequence[Ref]],
+                   counted: Callable[[Mapping[str, Any]], tuple[int, int]]) -> None:  # fmt: skip
+    """Where earlier roundings of a box's corners meet faces whose edges are rounded now (:func:`followed`): each one's
+    arc or bevel there, and one arc round two of one circle, each as big as half the face is wide."""
+    arcs: list[tuple[str, tuple[Ref, ...], dict[str, Any]]] = []
+    for face, c1, c2, earlier in corners:
         where = _corner_where(lo, hi, face, c1, c2, earlier)
-        queries.add(names[face], earlier.refs, where=where, count=counted(where))
+        same = next((w for f, refs, w in arcs if f == face and refs == earlier.refs and _one_circle(w, where)), None)
+        if same is None:
+            arcs.append((face, earlier.refs, where))
+        else:
+            (a, b), (c, d) = same["within"], where["within"]
+            same["within"] = [[min(x, y) for x, y in zip(a, c, strict=True)], [max(x, y) for x, y in zip(b, d, strict=True)]]
+            same["arcs"] = same.get("arcs", 1) + 1
+    for face, refs, where in arcs:
+        more = where.pop("arcs", 1) - 1
+        least, most = counted(where)
+        queries.add(names[face], refs, where=where, count=(least, most + more))
+
+
+def _one_circle(a: Mapping[str, Any], b: Mapping[str, Any]) -> bool:
+    """Whether two corners' arcs are of one circle."""
+    if a["kind"] != "circle" or b["kind"] != "circle" or abs(a["radius_mm"] - b["radius_mm"]) > 1e-6:
+        return False
+    return bool(max(abs(x - y) for x, y in zip(a["centre"], b["centre"], strict=True)) <= 1e-6)
+
+
+def taken_whole(lo: Vec, hi: Vec, f1: str, f2: str, done: Sequence[Done]) -> bool:
+    """Whether earlier roundings at both ends of the box's edge between ``f1`` and ``f2`` took all of it: a block's
+    upright edges rounded to half its width, whose ends' edges are the two round sides' halves alone."""
+    k = "xyz".index(next(iter({*"xyz"} - {f1[1], f2[1]})))
+    taken = [max((d.size for d in done for pair in d.pairs if pair in (frozenset({f1, end}), frozenset({f2, end}))), default=0.0)
+             for end in ("+" + "xyz"[k], "-" + "xyz"[k])]  # fmt: skip
+    return min(taken) > 0.0 and sum(taken) >= hi[k] - lo[k] - _EXTENT
 
 
 def _corner_where(

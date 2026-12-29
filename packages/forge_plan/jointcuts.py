@@ -8,7 +8,8 @@ turned about its line (pushed along the rod), and what the joint bevelled leaves
 at a corner of the foot, where one wall's bevel runs into the next's. All of that but the bevels' own fill is in what
 stands there or in what it stands on already. The mirror image of a cut's rim's (:mod:`forge_plan.curvedrims`).
 OpenCascade made no bevel of many such joints where a wall meets the ball at a wide angle (a block 36 mm by 12 on a dome
-40 mm across, 2 mm: V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-first part).
+40 mm across, 2 mm: V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-first part), nor where the foot's own upright
+edges are bevelled (its eighty-second part): eight walls then, by fours of two.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from dataclasses import dataclass
 from forge_numeric import scalar as fs
 from forge_spec.draft import EdgeSet, Item
 from forge_spec.geometry import BallFace, SideFace
-from forge_spec.outline import Shape
+from forge_spec.outline import Shape, rounded
 from forge_spec.placement import Instance
 from forge_spec.values import Value
 
@@ -96,19 +97,31 @@ def joint_flares(ctx: Context, item: Item) -> tuple[Item, Item, list[Foot]] | No
             break
     else:
         return None
-    if any(_rounded(other, standing.id) for other in ctx.spec.items):
-        return None  # its upright edges are round: its foot's corners too
-    feet = [_foot(ctx, item, standing, copy, value.made_in("mm")) for copy in copies]
+    bevelled = _corners(ctx, standing.id)
+    if bevelled is None:
+        return None
+    feet = [_foot(ctx, item, standing, copy, value.made_in("mm"), bevelled) for copy in copies]
     found = [foot for foot in feet if foot is not None]
     return (standing, host, found) if len(found) == len(copies) else None
 
 
-def _rounded(other: Item, standing: str) -> bool:
-    edges = other.get("edges")
-    return isinstance(edges, EdgeSet) and edges.of == standing and edges.which in ("vertical", "all", "bottom")
+def _corners(ctx: Context, standing: str) -> float | None:
+    """How far a bevel of its upright edges cuts the corners of a foot (0 where they are sharp), whichever of the two is
+    drafted first: round its foot the joint's bevel runs round what is left (5.5); None where they are round, or
+    something else is."""
+    found = 0.0
+    for other in ctx.spec.items:
+        edges = other.get("edges")
+        if not isinstance(edges, EdgeSet) or edges.of != standing or edges.which not in ("vertical", "all", "bottom"):
+            continue
+        size = other.get("size")
+        if edges.which != "vertical" or found or not PLAN[other.kind].bevel or not isinstance(size, Value):
+            return None
+        found = size.made_in("mm")
+    return found
 
 
-def _foot(ctx: Context, item: Item, standing: Item, copy: Instance, size: float) -> Foot | None:
+def _foot(ctx: Context, item: Item, standing: Item, copy: Instance, size: float, bevelled: float) -> Foot | None:
     from forge_spec.items.checks import SPEC_CHECKS
     from forge_spec.items.solve import SOLVE
     from forge_spec.placement import curved_named, height_of, turned_outline
@@ -139,6 +152,11 @@ def _foot(ctx: Context, item: Item, standing: Item, copy: Instance, size: float)
         if sizes is None or sizes[2] > 0.0:
             return None
         foot = Shape.rect((0.0, 0.0), (sizes[0], sizes[1]))
+    if bevelled:
+        cut = rounded(foot, bevelled, True)
+        if cut is None:
+            return None
+        foot = cut
     walls, radius = mouth_walls(foot, size), face.radius
     found = None if walls is None else _sections(walls, size, radius, isinstance(face, SideFace))
     if found is None:

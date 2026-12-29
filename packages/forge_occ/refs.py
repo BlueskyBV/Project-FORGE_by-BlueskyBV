@@ -54,6 +54,9 @@ __all__ = [
     "resolve_reference",
 ]
 
+#: Why a rounding is refused whose edges run on into others (:func:`resolve_reference`).
+RUNS_ON = "edges meet the chosen ones smoothly and no query names them"
+
 LENGTH = 1e-6
 ANGLE = 1e-9
 
@@ -365,7 +368,7 @@ def resolve_reference(
         added = [e for e in closed if not any(e.IsSame(c) for c in chosen)]
         if added:
             raise RefError(
-                f"{len(added)} edges meet the chosen ones smoothly and no query names them: "
+                f"{len(added)} {RUNS_ON}: "
                 "rounding them would round what the spec doesn't ask",
                 pointer=reference.pointer, found=[describe_edge(e).summary() for e in added[:20]],
             )  # fmt: skip
