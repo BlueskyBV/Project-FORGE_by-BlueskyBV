@@ -1589,7 +1589,11 @@ def _self_intersections(shape: Any, shape_faces: list[Any]) -> int:
     and what meets there meets at it (generated part 3610 read back from
     STEP: a boss's rim touching a block's edge, the reader cut a loop
     5.5e-9 mm long into the block's edge there, held to 1.5e-7 mm, which
-    the rim and the boss's side pass through).
+    the rim and the boss's side pass through). Nor is one of an edge with
+    another, or with a face, at a corner the two share: leaving it tangent
+    to each other, they part only some hundred-thousandths of a millimetre
+    on (the joint of a box with a rod's side rounded round the box's bevelled
+    corner: V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-fourth part).
     """
     checker = BOPAlgo_CheckerSI()
     arguments = TopTools_ListOfShape()
@@ -1620,7 +1624,7 @@ def _self_intersections(shape: Any, shape_faces: list[Any]) -> int:
         found += sum(
             1
             for k in range(table.Size())
-            if not _at_a_point_edge(store, table.Value(k), points)
+            if not _at_a_point_edge(store, table.Value(k), points) and not _at_a_shared_corner(store, table.Value(k))
         )
     return int(found) + sum(1 for _ in touching(shape, shape_faces))
 
@@ -1659,6 +1663,11 @@ def touching(shape: Any, shape_faces: Sequence[Any]) -> Iterator[tuple[int, int,
             if (pieces[i].fitted or pieces[int(j)].fitted) and pieces[i].apart_from(pieces[int(j)], reach):
                 continue
             gap, at = _gap(shape_faces[i], shape_faces[int(j)])
+            if gap is None and pieces[i].apart_from(pieces[int(j)], reach):
+                # OpenCascade measures nothing between two surfaces as far apart all over (a hollowed box's rounded edge
+                # and its hollow's rounded corner, both about one line: V2-stage4b-0c.md 3.5, revision 28, step 4's
+                # eighty-fourth part).
+                continue
             if gap is None or gap <= reach:
                 yield i, int(j), at
 
@@ -1799,8 +1808,35 @@ def _at_a_point_edge(store: Any, met: Any, points: list[tuple[Array, float]]) ->
     edge and a face, have in common (its ends and middle, or the one point
     where they cross). Undecided (False) when none of that can be read.
     """
-    if not points:
+    there = _where_they_meet(store, met) if points else None
+    if there is None:
         return False
+    i, j = met.Indices()
+    held = _held_to(store.Shape(i)) + _held_to(store.Shape(j))
+    return any(
+        bool((fv.norm(there - middle, axis=1) <= reach + held).all())
+        for middle, reach in points
+    )
+
+
+#: How far from a corner two of its edges and faces still meeting is that corner's (mm): what an edge may be held to.
+_BY_ITS_CORNER = 1e-4
+
+
+def _at_a_shared_corner(store: Any, met: Any) -> bool:
+    """Whether a meeting the self-interference checker found lies wholly by a corner the two that meet there share."""
+    i, j = met.Indices()
+    mine, theirs = vertices(store.Shape(i)), vertices(store.Shape(j))
+    shared = [BRep_Tool.Pnt_s(TopoDS.Vertex(v)) for v in mine if any(v.IsSame(w) for w in theirs)]
+    there = _where_they_meet(store, met) if shared else None
+    return there is not None and any(
+        bool((fv.norm(there - np.array([p.X(), p.Y(), p.Z()]), axis=1) <= _BY_ITS_CORNER).all()) for p in shared)  # fmt: skip
+
+
+def _where_they_meet(store: Any, met: Any) -> Array | None:
+    """Where a meeting the self-interference checker found lies: a vertex in it, or the ends and the middle of what two
+    edges, or an edge and a face, have in common there (or the one point where they cross); None where none of that can
+    be read."""
     i, j = met.Indices()
     pieces = (store.Shape(i), store.Shape(j))
     there: list[Array] = []
@@ -1811,7 +1847,7 @@ def _at_a_point_edge(store: Any, met: Any, points: list[tuple[Array, float]]) ->
     if hasattr(met, "CommonPart"):
         part = met.CommonPart()
         if part.Edge1().IsNull():
-            return False
+            return None
         curve = BRepAdaptor_Curve(part.Edge1())
         if part.Type() == TopAbs_EDGE:
             first, last = part.Range1()
@@ -1819,18 +1855,11 @@ def _at_a_point_edge(store: Any, met: Any, points: list[tuple[Array, float]]) ->
         elif part.Type() == TopAbs_VERTEX:
             at = [part.VertexParameter1()]
         else:
-            return False
+            return None
         for t in at:
             p = curve.Value(float(t))
             there.append(np.array([p.X(), p.Y(), p.Z()]))
-    if not there:
-        return False
-    held = _held_to(pieces[0]) + _held_to(pieces[1])
-    found = np.array(there)
-    return any(
-        bool((fv.norm(found - middle, axis=1) <= reach + held).all())
-        for middle, reach in points
-    )
+    return np.array(there) if there else None
 
 
 def _joined_corners(

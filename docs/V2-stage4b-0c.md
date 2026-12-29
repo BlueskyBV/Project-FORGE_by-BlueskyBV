@@ -6648,6 +6648,54 @@ each designed when it is reached:
 
    Tests: `tests/test_v2_found_wide.py`; the drafts, with the fuzz's kept.
 
+84. *Ordinary parts (designed and built 29 December 2026).* The fuzz draws
+   every size and place evenly over a range, so a boss as wide as its block, a
+   wall flush with an edge, a pocket's top level with another's never came up,
+   and an ordinary box refused was found by accident (83). From seed 400,000
+   on it draws numbers as people write them, the few round ones in each range
+   (`v2_fuzz._Plain`), and roundings, hollows and cuts in every order. Of the
+   first 1,000, seven ended held or refused; what they and the last of the
+   wild ones showed, by cause:
+
+   - *An ordinary part held.* A box on a plate, every edge rounded, then
+     hollowed (or a rod, both its rims): the planner rounded the hollow's foot
+     as well, where the body is joined to the plate and has no edge. What is
+     hollowed follows only the edges that are there (`edges._off_its_face`).
+   - *Refused.* A box's joint and all its edges rounded, on a rod, a cone or a
+     ball, in one order or the other: each of the 48 is made now (V2-stage4.md
+     5.13, 5.15). A slot's or a pocket's rim on a ball, OpenCascade's patches
+     running through each other at its square corners: by Forge's own sections,
+     in seconds where it took minutes (5.17). A leaning rod on a moved tube,
+     hollowed, in the frame it stands upright in.
+   - *Not said.* A pocket all within another's hole, its wall just reaching that
+     one's top from within: OpenCascade leaves the line they touch along on the
+     hole's face, an edge of nothing (`make._touched_from_the_air`), and it is
+     then told that it cuts nothing. A piece standing on the very edge of the
+     rest; one a thread's groove cuts off, of which the spec says nothing but by
+     the thread; and one the first build was refused for and a later one hid
+     (`forge_occ.apart`).
+   - *Made wrong.* A tube standing over a plate's side, their bottoms flush, its
+     rims rounded: OpenCascade left the outer one as it was and said nothing.
+     An edge asked for is looked at once made. A post's upright edge ending in
+     the air over a slot, its round reaching over the slot's side: Forge's own
+     section ran on 0.4 mm down into that (`sections._something_past`).
+   - *Judged wrong.* A rounding through a cut that shaves the edge off
+     lengthwise went on past where the cut leaves nothing of it, under a dome
+     (`rounds._spent`). The line two walls touch along, where it comes out of a
+     face (`oracle._cusp_ends`). A rounded edge and its hollow's rounded corner
+     about one line: OpenCascade measures nothing between them. A joint's round
+     leaving a corner tangent to the edge beside it. A rim's zone on a ball that
+     falls away steeply. A thread all within what is told only in bounds of
+     another's rounding.
+   - *Too slow, or too much.* Whether a mesh crosses itself anywhere asked by
+     counting every crossing (100 s of 170,000 triangles, 0.6 now), and the
+     pairs of boxes still to open kept all at once (43 million: no memory left).
+
+   Three that ended UNABLE since the first wild ones are made: roundings on a
+   ball a hollow or a slot's rim crosses.
+
+   Tests: `tests/test_v2_found_ordinary.py`; the drafts, with the fuzz's kept.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

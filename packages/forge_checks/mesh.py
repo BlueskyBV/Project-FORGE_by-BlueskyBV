@@ -431,6 +431,14 @@ class MeshShape:
         costs no more than one. The rest are searched in a tree of their own
         (bad triangles have no part in it).
         """
+        return self._meetings()
+
+    def crosses_itself(self) -> bool:
+        """Whether any two good triangles meet where they aren't joined: as many as there are, at the first found."""
+        return self._meetings(at_most=1) > 0
+
+    def _meetings(self, at_most: float = math.inf) -> int:
+        """:meth:`_self_intersections`, no more looked for once ``at_most`` are found."""
         good = np.flatnonzero(self._good)
         if not good.size:
             return 0
@@ -445,6 +453,8 @@ class MeshShape:
         simple = simple_stars(self.mesh.vertices, faces, self._good)
         found = doubled
         for one, other in tree.touching(tree.box_lo, tree.box_hi):
+            if found >= at_most:
+                break
             found += int(
                 pairs_meet(
                     self.mesh.vertices, faces, rows[one], rows[other], simple
@@ -868,6 +878,10 @@ class MeshView:
 
     def topology(self) -> Topology:
         return self.shape.topology()
+
+    def crosses_itself(self) -> bool:
+        """Whether any two of its triangles meet where they aren't joined (:meth:`MeshShape.crosses_itself`)."""
+        return self.shape.crosses_itself()
 
     def classify(self, points: Array) -> NDArray[np.int8]:
         return self.shape.classify(points)

@@ -997,7 +997,10 @@ before the roundings of its item's ends too, where it is of its upright
 edges (`before its ends`: rounded first, each end leaves a mitre running
 smoothly on into the upright edge), or before its joint's and after its
 ends' (`before its joint`: the joint's round leaves the same mitres at the
-foot, and the ends' bevels, made last, may have nothing left of them); on nothing but its items and what they
+foot, and the ends' bevels, made last, may have nothing left of them; so all
+of a box's edges rounded at once); a joint's before the roundings of the
+upright edges that come down to it (`before its edges`: round a bevelled
+corner a cone's joint's bevel was held only loosely); on nothing but its items and what they
 stand on, all else made after it (`first of all`: a rod's joint with a dome,
 where a second dome made before it covers some of the joint); as the
 regions of its edges (5.6) where a tool comes by one (a tube round a bevelled
@@ -1083,7 +1086,11 @@ itself, that stretch isn't rounded, and the judge says so. So a second
 (`what_it_takes beside`): each body made since that comes by the edge is
 taken from what is lost first, for one that covers some of it. Either only
 where every rounding of the body made before is in its own tool (`holds`),
-or the tool would lose what the part has already lost.
+or the tool would lose what the part has already lost. Last of all, a third
+(`what_it_takes alone`): of the tool without them. What they took is gone
+already, and where one's end meets this one's edge the definitions leave the
+corner open: a post on a ball, its joint rounded 7.2 mm, its top bevelled,
+then its upright edges rounded 1 mm.
 
 ### 5.16 A joint flared
 
@@ -1132,14 +1139,20 @@ What of it needs more than the section:
   axis: its section ends there.
 - *Past an end.* What is taken goes on past an end in the air, out of the
   face it ends at (reckoned from that face: flat, or a rod's or a hole's
-  side), and stops where something covers the rest of the edge. What is
+  side), and stops where something covers the rest of the edge. An arc's end
+  is kept to its face only as far back as that crosses its section: it may
+  come back across the face's plane further on (a tube over a plate's side). What is
   filled goes up to that face and no further (cut to it), or square across where
   the edge ends (beside a bore's rim its foot goes over), or a hair into what
   covers the rest of the edge. Its sides lie on the faces themselves, so it
   takes nothing of what stands past them; where OpenCascade can't make that
   sound, a little out past them.
-- *Two edges at a corner that turns in* (a bracket's, seen along it): each
-  one's section runs on to the other's, and both take what is in both.
+- *Two edges at a corner that turns in* (a bracket's, seen along it; a
+  square-ended slot's rim on a ball, its edges arcs): each one's section runs
+  on to the other's face carried on past the corner, and past that both take
+  what is in both. On a ball it is there that OpenCascade's own patches run
+  through each other (5.18): a rim of 4 mm round an 11 mm slot was refused
+  after 200 s, and is made in one.
 - *Three straight edges at a corner*, all rounded: what is between their
   faces and the ball that rests against them. (Three bevels meet in a
   point, and take it between them: chamfer.md. OpenCascade cuts that point
@@ -1156,6 +1169,11 @@ going on round a foot's convex corner; roundings meeting that are of
 different sizes at a corner of three. Tested against OpenCascade's own,
 volume for volume, on boxes, brackets, rods, cones, balls, feet and pockets,
 and against numbers worked out by hand (`tests/test_v2_occ_sections.py`).
+It is tried before OpenCascade's own made again closer (each up to a
+minute), and each edge asked for is looked at once made: its middle in the
+air, or in the material that fills it. OpenCascade's subtract of two rims'
+rounds left one of them as it was, without a word; they are then taken one
+after another.
 
 ### 5.18 Patches that run through each other
 
@@ -1763,7 +1781,8 @@ class PlannedBuild:
    may be what is in its way: it is made its next way, or its last ones
    (`_Search.back`).
    An item gone back to so may have been built past since: its other last
-   ways (5.13) are tried again with what is known now (`_Search.passed`).
+   ways (5.13) are tried again with what is known now (`_Search.passed`);
+   and with the rest as they were when it was first refused.
    And where every way to make the refused item leaves the part in pieces,
    it is built on regardless: what is made after may join them again (a slot
    right across a disc, a boss standing over it on both sides), and the part

@@ -68,6 +68,6 @@ def patches_cross(fitted: list[Any], made: Any) -> bool:
             builder.Add(around, face)
     for scale, controlled, angular in _TRIED:
         mesh, _, _ = _triangulate(around, DEFLECTION * scale, angular, controlled)
-        if not MeshView(mesh, source="mesh-file", deflection=0.0).topology().self_intersections:
+        if not MeshView(mesh, source="mesh-file", deflection=0.0).crosses_itself():
             return False
     return True

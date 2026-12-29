@@ -504,10 +504,12 @@ class Tree:
                 yield np.concatenate(rays), np.concatenate(tris)
 
     def touching(self, lo: Array, hi: Array) -> Iterator[tuple[Index, Index]]:
-        """Every pair ``i < j`` of triangles whose boxes ``lo``, ``hi`` touch or overlap, in batches."""
-        one: Index = np.zeros(1, dtype=np.int64)
-        other: Index = np.zeros(1, dtype=np.int64)
-        while one.size:
+        """Every pair ``i < j`` of triangles whose boxes ``lo``, ``hi`` touch or overlap, in batches. The pairs of boxes
+        still to open are kept in blocks of :data:`_PAIRS` at most, the last made opened first: a million triangles all by
+        each other (a fuzz's ball under two cones' ends) had 43 million at once, and no memory left for them."""
+        todo: list[tuple[Index, Index]] = [(np.zeros(1, dtype=np.int64), np.zeros(1, dtype=np.int64))]
+        while todo:
+            one, other = todo.pop()
             meet = np.all(
                 (self.lo[one] <= self.hi[other]) & (self.lo[other] <= self.hi[one]),
                 axis=1,
@@ -538,6 +540,7 @@ class Tree:
             next_other += [fixed, fixed]
             one = np.concatenate(next_one)
             other = np.concatenate(next_other)
+            todo += [(one[at : at + _PAIRS], other[at : at + _PAIRS]) for at in range(0, len(one), _PAIRS)]
 
     def _leaf_pairs(self, one: Index, other: Index) -> tuple[Index, Index]:
         """The triangle pairs of each pair of leaves: within a leaf, each pair once."""

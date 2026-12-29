@@ -584,8 +584,14 @@ def _rim_band(
         radius = max(sizes.values()) / 2
     # The rim's curve on the side (the ball, the cone) falls back from the
     # mouth's point, along the way the cut goes, by at most its sagitta over
-    # the mouth (round a cone, at its narrowest under it, twice).
+    # the mouth (round a cone, at its narrowest under it, twice); and where two rounds meet past a corner of the mouth,
+    # each its size square to its wall and run out over the ball, as far again as that falls away there (a pocket nearly
+    # as wide as the ball, its corners' rounds meeting 5.7 mm from them, of 1.21: V2-stage4b-0c.md 3.5, revision 28,
+    # step 4's eighty-fourth part).
     sag = _sag_under(face, copy, radius)
+    if not isinstance(face, RoundCone) and (isinstance(face, RoundBall) or face.outward) and size < face.radius:
+        out = min((radius + math.sqrt(2.0) * size) * face.radius / (face.radius - size), face.radius)
+        sag = max(sag, _sag_under(face, copy, out) + size - reach)
     radius += reach
     u = np.asarray(copy.direction, dtype=float)
     near = Prism(

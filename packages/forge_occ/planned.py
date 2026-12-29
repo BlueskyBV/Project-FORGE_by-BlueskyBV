@@ -153,7 +153,8 @@ class _Search:
         self.builds = 0
         self.refusals: list[Refusal] = []
         self.backend = OccBackend()
-        #: The last resorts tried already, each once.
+        #: The last resorts tried already, each once with what else was chosen then; and which they were.
+        self.tried: set[tuple[str, int, tuple[tuple[str, int], ...]]] = set()
         self.resorted: set[tuple[str, int]] = set()
         #: The items a last resort got past, only to be refused at a later one: each with the choices before it. Where
         #: nothing makes the later one so, their next last resorts are tried.
@@ -259,9 +260,11 @@ class _Search:
         built, or refused at a later item, it is handed back; what it makes is the judge's alone to pass. Each is tried
         once; one refused so at an item before it (a block's bottom edges, its upright ones rounded early on its own
         tool), with that one by its last such way too."""
+        with_these = tuple(sorted((k, v) for k, v in choice.items() if k != refused))
         for index in self.plan.last_ways(choice, refused):
-            if (refused, index) in self.resorted:
+            if (refused, index, with_these) in self.tried:
                 continue
+            self.tried.add((refused, index, with_these))
             self.resorted.add((refused, index))
             attempt = {**choice, refused: index}
             again = {refused}
@@ -289,16 +292,20 @@ class _Search:
     def back(self, choice: Mapping[str, int], refused: str) -> tuple[BuildResult | None, dict[str, int], str | None] | None:
         """Every way to make the refused item refused, with an item planned after it made some other way than its first,
         before it (a post's upright edges bevelled on its own tool, and then its top, planned first, which has nothing
-        left to end on): that one by its next way, or its last ones, and what comes of it. None where none is so."""
+        left to end on): that one by its next way, or its last ones, and what comes of it; its last ones with the rest as
+        they were when it was first refused, too (its joint with a ball, rounded on the ball as it was, and on the ball
+        turned another way not). None where none is so."""
         keys = [planned.key for planned in self.plan.items]
         at = keys.index(refused)
         for key in reversed([key for key in keys[at + 1:] if key in choice]):
             others = {k: v for k, v in choice.items() if k not in (key, refused)}
             following = self.plan.next_choice({**others, key: choice[key]}, key)
             if following is None:
-                found = self.last_resort(others, key)
-                if found is not None:
-                    return found
+                first = next((r.choice for r in self.refusals if r.item == key), {})
+                for rest in (others, {k: v for k, v in first.items() if k not in (key, refused)}):
+                    found = self.last_resort(rest, key)
+                    if found is not None:
+                        return found
                 continue
             if self.spent():
                 return None

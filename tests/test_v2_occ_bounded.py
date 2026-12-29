@@ -65,7 +65,7 @@ class ARetryIsBounded(unittest.TestCase):
         self.assertLess(time.monotonic() - start, 60.0)
         self.assertIn("made closer, it ran past 3 s", str(said.exception))
         # Forge's own sections taken along the joint (forge_occ.sections) then make it, its ends square to the joint.
-        with mock.patch.object(bounded, "FLOOR", 3.0), mock.patch.object(bounded, "TIMES", 1.0):
+        with mock.patch.object(bounded, "tried", lambda *args: bounded.Tried(False)):
             made = round_edges(shape, foot, 0.4, bevel=True)
         self.assertTrue(is_valid(made.shape))
         added = volume(made.shape) - volume(shape)

@@ -43,6 +43,7 @@ where they do within both.
 from __future__ import annotations
 
 import contextlib
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from itertools import product
 from typing import Any
@@ -249,7 +250,7 @@ def _in_its_pieces(planned: Any, choice: Any, cutter: str, judge: Any, seed: int
             # pocket's rim).
             return pared()
     threads = {found.item for found in planned.items if PLAN[found.kind].threads}
-    if not _only_its_pieces(judge.view(ViewProxy(BrepView(result.shape)), "B-rep", seed), threads):
+    if not _only_its_pieces(judge.view(ViewProxy(BrepView(result.shape)), "B-rep", seed), threads, pieces):
         return pared()
     by_size = sorted(range(len(pieces)), key=lambda k: -volume(pieces[k]))
     largest = set(_owners(result.names, written.owners, pieces[by_size[0]], cutter))
@@ -307,19 +308,39 @@ def _without(planned: Any, choice: Any, keys: list[str], cutter: str, judge: Any
 
 def parted(planned: Any, built: Any, judge: Any, seed: int = 1, *, backend: Any = None) -> Apart | None:
     """Whether the spec's part comes apart, for one built, held by its judge and built again other ways, some of which
-    left it in pieces (``built.parted``: see the module)."""
-    for key, choice in built.parted:
-        found = _in_its_pieces(planned, choice, planned.planned(key).item, judge, seed, backend)
+    left it in pieces (``built.parted``: see the module); or whose own building was refused so, some way, before one
+    OpenCascade made one solid of without a word: those of the item no proven way was left for (``built.unproven``)
+    first, then the others', :data:`_ASKED` of them (a fuzz's post, its upright edges rounded to all but a rod over a hole
+    leaning in under its foot, which left it only its corners to stand on)."""
+    ways = [(planned.planned(key).item, choice) for key, choice in built.parted]
+    held = None if built.unproven is None else built.unproven.item
+    split = [r for r in built.refusals if split_refusal(r.error)]
+    asked: list[tuple[str, Any]] = []
+    for refusal in sorted(split, key=lambda r: r.item != held):
+        way = (refusal.item, refusal.choice or built.choice)
+        if way not in ways and way not in asked and (refusal.item == held or all(item != refusal.item for item, _ in asked)):
+            asked.append(way)
+    for item, choice in (*ways, *asked[:_ASKED]):
+        found = _in_its_pieces(planned, choice, item, judge, seed, backend)
         if found is not None:
             return found
     return None
 
 
-def _only_its_pieces(view: Any, threads: set[str]) -> bool:
+#: What differs in the topology of pieces that touch along a line or at a point, sharing an edge or a corner there.
+_TOUCH = ("bad_edges", "bad_vertices")
+
+
+def _only_its_pieces(view: Any, threads: set[str], pieces: Sequence[Any]) -> bool:
     """Whether the judge holds the part in pieces for nothing but how many solids it is (and so how many through-holes
     each has, where they add up to the spec's): every check, its faces accounted for, its volume and fresh probes
     passed. The pieces are then the spec's own shape. What of a thread (``threads``, the items) can't be told, too little of
-    its groove being left (where it starts: a boss's, most of it in a hole), isn't held against them."""
+    its groove being left (where it starts: a boss's, most of it in a hole), isn't held against them; nor is an edge or a
+    corner two of the ``pieces`` share, each of them sound alone (two slots crossing a block to leave a wall standing on
+    the edge of the rest: V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-fourth part)."""
+    from forge_checks.topology import DEFECTS
+
+    touch = {what for name, what in DEFECTS if name in _TOUCH}
     for found in view.held:
         untold = found.detector == "check" and found.item in threads and found.verdict.value == "inconclusive"
         if found.detector != "topology" and not untold:
@@ -327,6 +348,8 @@ def _only_its_pieces(view: Any, threads: set[str]) -> bool:
     topology = view.topology
     for difference in topology.findings:
         if difference.what == "solids":
+            continue
+        if difference.what in touch and all(BrepView(piece).topology().sound for piece in pieces):
             continue
         if difference.what == "through-holes" and sum(topology.built.genus) == sum(topology.expected.genus or ()):
             continue

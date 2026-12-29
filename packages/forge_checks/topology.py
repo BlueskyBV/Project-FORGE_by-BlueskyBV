@@ -37,10 +37,10 @@ from .classes import Verdict
 from .oracle import ExpectedTopology
 from .view import Topology
 
-__all__ = ["Finding", "TopologyCheck", "VolumeCheck", "judge_topology", "judge_volume"]
+__all__ = ["DEFECTS", "Finding", "TopologyCheck", "VolumeCheck", "judge_topology", "judge_volume"]
 
 #: A sound surface has none of these.
-_DEFECTS = (
+DEFECTS = (
     ("open_edges", "open edges (on one triangle)"),
     ("bad_edges", "edges on three triangles, or on two running the same way"),
     ("bad_vertices", "corners whose triangles don't make one fan"),
@@ -83,7 +83,7 @@ def judge_topology(expected: ExpectedTopology, built: Topology) -> TopologyCheck
     findings: list[Finding] = []
     if built.shells == 0:
         findings.append(Finding("surface", "a closed surface", "no surface at all"))
-    for name, what in _DEFECTS:
+    for name, what in DEFECTS:
         count = getattr(built, name)
         if count:
             findings.append(Finding(what, "none", str(count)))

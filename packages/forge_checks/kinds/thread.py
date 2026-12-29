@@ -127,7 +127,7 @@ class _Points:
     deflection: float
 
 
-def _points(helix: Helix, probe: Probe, margin: float) -> _Points | None:
+def _points(helix: Helix, probe: Probe, margin: float, zones: bool = True) -> _Points | None:
     w, e1, e2 = basis(helix.axis)
     reach = 2 * float(probe.deflection.max(initial=0.0)) + 0.1 * helix.depth
     window = probe.band(
@@ -138,7 +138,7 @@ def _points(helix: Helix, probe: Probe, margin: float) -> _Points | None:
     )
     points = window.points
     if helix.items:
-        points = points[~_on_others(helix, probe, points, reach)]
+        points = points[~_on_others(helix, probe, points, reach, zones=zones)]
     if len(points) < FEWEST * 10:
         return None
     d = points - np.asarray(helix.centre, dtype=np.float64)
@@ -148,7 +148,8 @@ def _points(helix: Helix, probe: Probe, margin: float) -> _Points | None:
     return _Points(s, theta, rho, float(window.deflection.max(initial=0.0)))
 
 
-def _on_others(helix: Helix, probe: Probe, points: Array, reach: float, cuts: bool = False) -> NDArray[np.bool_]:
+def _on_others(helix: Helix, probe: Probe, points: Array, reach: float, cuts: bool = False,
+               zones: bool = True) -> NDArray[np.bool_]:  # fmt: skip
     """Which points are within ``reach`` of the surface of what a step of an item other than the thread's own and its rod's makes (a rod standing in a pocket, all within what the pocket takes away, is not near it); ``cuts``: of what it cuts away alone, its rim's round with it (a line down a rod enters it again in the round of a hole across it: a fuzz's, 0.7 mm past the hole).
 
     What is cut into the threaded stretch (a hole across the rod, a flat, a
@@ -159,14 +160,14 @@ def _on_others(helix: Helix, probe: Probe, points: Array, reach: float, cuts: bo
     bounds what such a step makes by a zone (a hole's rim rounded on the
     rod's side: in one form of the part alone), all of the zone is its own,
     its surface there being nowhere known (an M8 rod, a hole 2.4 mm across
-    through it, its rims rounded 0.4: the rounds 0.29 mm off the profile).
+    through it, its rims rounded 0.4: the rounds 0.29 mm off the profile); not where ``zones`` is off.
     """
     near = np.zeros(len(points), dtype=bool)
     if not len(points):
         return near
     lo, hi = points.min(axis=0) - reach, points.max(axis=0) + reach
     for step in probe.part.steps:
-        if step.item in helix.items or (cuts and step.adds):
+        if step.item in helix.items or (cuts and step.adds) or (step.form != BOTH and not zones):
             continue
         if any(step.lo[i] > hi[i] or step.hi[i] < lo[i] for i in range(3)):
             continue
@@ -262,6 +263,12 @@ def measure(
     if isinstance(target, Length):
         return _length(helix, nominal, probe)
     points = _points(helix, probe, margin)
+    if points is not None:
+        return _measured(target, tolerance, points)
+    # All of it where something else's shape is known only within bounds (a boss on a ball whose joint with another ball
+    # is rounded 5 mm: what that adds is told only within 20 mm of the joint): held with what is built there, which is the
+    # thread's or that one's; on the profile, all of it is the thread's, and off it, some may be the other's.
+    points = _points(helix, probe, margin, zones=False)
     if points is None:
         return Measurement(
             None,
@@ -269,6 +276,16 @@ def measure(
             "no built thread between its minor and major cylinders",
             missing=True,
         )
+    found = _measured(target, tolerance, points)
+    held = found.verdict is Verdict.PASS or (found.value is not None and tolerance is not None and (
+        found.value.lo >= nominal - tolerance.minus and found.value.hi <= nominal + tolerance.plus))  # fmt: skip
+    return found if held else Measurement(
+        None, found.found, f"within the bounds of another item's shape alone: {found.reason}", missing=False)  # fmt: skip
+
+
+def _measured(target: Profile | Pitch | Hand, tolerance: Tolerance | None, points: _Points) -> Measurement:
+    """A thread's profile, hand or pitch on the points built between its minor and major cylinders."""
+    helix = target.helix
     u_radial = points.deflection * _FLANK
     if isinstance(target, Profile):
         _, worst = _best_start(points, helix, helix.pitch, helix.hand)

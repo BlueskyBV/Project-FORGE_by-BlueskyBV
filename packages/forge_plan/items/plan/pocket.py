@@ -72,10 +72,16 @@ def _pocket(
         d = _mm(item, "diameter")
         parts: tuple[Part, ...] = (disc(d / 2),)
         depth = _cut_depth(item, face, parts, copy)
-        tool, _, floor = _extrude_into(chain, item, k, face, w, depth, "profile_circle",
-                                       {"diameter": length(d)}, mouth, far)  # fmt: skip
-        chain.name(item.id, k, "wall", Ref(tool, "side"))
-        chain.name(item.id, k, "bottom", Ref(tool, floor))
+        if chain.turning is not None:  # as a hole is, a cylinder with its seam elsewhere (5.7)
+            into = neg(unit(face.normal))
+            tool = chain.cylinder(_id(item.id, k, "cut"), add(w, into, -mouth), into, d, mouth + depth + far, item=item.id)
+            chain.name(item.id, k, "wall", Ref(tool, "lateral"))
+            chain.name(item.id, k, "bottom", Ref(tool, "top"))
+        else:
+            tool, _, floor = _extrude_into(chain, item, k, face, w, depth, "profile_circle",
+                                           {"diameter": length(d)}, mouth, far)  # fmt: skip
+            chain.name(item.id, k, "wall", Ref(tool, "side"))
+            chain.name(item.id, k, "bottom", Ref(tool, floor))
         chain.cut_box(Box(*_footprint_box(face, w, (d / 2, d / 2), depth), item.id, k))
         return tool
     long, wide = _mm(item, "length"), _mm(item, "width")

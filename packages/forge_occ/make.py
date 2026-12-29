@@ -302,8 +302,9 @@ def _boolean(kind: str, arguments: Sequence[Any], tools: Sequence[Any], also_all
         made = op.Shape()
         # What a solid joined to another it touches from within leaves on its face, an edge of nothing (a rod in a block
         # as wide as it: a line down each of the block's two sides, and a shell open there by every check), goes: the
-        # faces stay. Of a cut the line is where the part meets itself (two holes side by side: forge_occ.pinched).
-        if kind == "union":
+        # faces stay. Of a cut the line is where the part meets itself (two holes side by side: forge_occ.pinched), or
+        # where a tool only touches a wall already there from the air's side.
+        if kind == "union" or (kind == "subtract" and _touched_from_the_air(made)):
             BRepTools.RemoveInternals_s(made)
         history = History(op.History())
         clean = _specks_gone(made)
@@ -316,6 +317,52 @@ def _boolean(kind: str, arguments: Sequence[Any], tools: Sequence[Any], also_all
                     set(_alerts(also, Message_Gravity.Message_Warning)) - ALLOWED_WARNINGS.keys()):  # fmt: skip
                 common = also.Shape()
         return Boolean(tightened(made), history, warnings, common)
+
+
+#: How far behind a face what a line on it is of is asked (mm): :func:`_touched_from_the_air`.
+_BEHIND = 1e-3
+
+
+def _touched_from_the_air(made: Any) -> bool:
+    """Whether a cut left lines on faces, edges of nothing, and each is where its tool only touched that face from the
+    air's side, material behind it as before (a round pocket within a hexagonal hole, its wall just reaching the hole's
+    top: V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-fourth part): they say nothing of the part. Where a tool
+    comes up to a face from behind, the part is of no thickness there."""
+    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+    from OCP.BRepGProp import BRepGProp_Face
+    from OCP.gp import gp_Pnt, gp_Vec
+    from OCP.TopAbs import TopAbs_INTERNAL
+
+    lines = [(edge, face) for face in faces(made) for edge in _of_a_face(face) if edge.Orientation() == TopAbs_INTERNAL]
+    if not lines:
+        return False
+    classifier = BRepClass3d_SolidClassifier(made)
+    for edge, face in lines:
+        first, last = BRep_Tool.Range_s(TopoDS.Edge(edge))
+        flat = BRep_Tool.CurveOnSurface_s(TopoDS.Edge(edge), TopoDS.Face(face), 0.0, 0.0)
+        if flat is None:
+            return False
+        for share in (0.25, 0.5, 0.75):
+            uv, at, out = flat.Value(first + share * (last - first)), gp_Pnt(), gp_Vec()
+            BRepGProp_Face(TopoDS.Face(face)).Normal(uv.X(), uv.Y(), at, out)
+            if out.Magnitude() <= 0.0:
+                return False
+            classifier.Perform(at.Translated(out.Normalized().Multiplied(-_BEHIND)), 1e-7)
+            if classifier.State() != TopAbs_IN:
+                return False
+    return True
+
+
+def _of_a_face(face: Any) -> list[Any]:
+    """A face's edges, each as often as it is in it and the way round it is there."""
+    from OCP.TopAbs import TopAbs_EDGE
+    from OCP.TopExp import TopExp_Explorer
+
+    found, explorer = [], TopExp_Explorer(face, TopAbs_EDGE)
+    while explorer.More():
+        found.append(explorer.Current())
+        explorer.Next()
+    return found
 
 
 #: A ring round a speck is no longer than this (mm): :func:`_specks_gone`.
@@ -568,6 +615,14 @@ def round_edges(
         unsound = None  # one made, and no valid solid: only where nothing closer is made is it given, to be refused
         if maker is not None and not is_valid(maker.Shape()):
             maker, unsound = None, maker
+        # Fitted, a surface is close to what the definitions say; by its section, where it has one, it is that itself: and
+        # sooner than OpenCascade's own made again.
+        fitted = [] if maker is None else fitted_faces(shape, maker.Shape())
+        by_sections = maker is None or bool(fitted) or too_loose(loosest_tolerance(maker.Shape()))
+        if by_sections:
+            own = _by_sections(shape, chosen, sizes, bevel)
+            if own is not None:
+                return own
         cut_off = False
         for params in _CLOSER:
             if maker is not None and _held_close(loosest_tolerance(maker.Shape()), before):
@@ -584,9 +639,8 @@ def round_edges(
             if closer.IsDone() and is_valid(closer.Shape()) and (maker is None
                                     or loosest_tolerance(closer.Shape()) < loosest_tolerance(maker.Shape())):  # fmt: skip
                 maker = closer
-        # Fitted, a surface is close to what the definitions say; by its section, where it has one, it is that itself.
         fitted = [] if maker is None else fitted_faces(shape, maker.Shape())
-        if maker is None or fitted or too_loose(loosest_tolerance(maker.Shape())):
+        if not by_sections and (maker is None or fitted or too_loose(loosest_tolerance(maker.Shape()))):
             own = _by_sections(shape, chosen, sizes, bevel)
             if own is not None:
                 return own

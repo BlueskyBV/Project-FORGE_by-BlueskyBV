@@ -381,12 +381,14 @@ def _item_constructions(ctx: Context, item: Item) -> tuple[Construction, ...]:
         # too: its definition's end touches the face it first comes out of, by what that means.
         found = [found[i ^ 1] for i in range(len(found))]
     if PLAN[item.kind].goes_round_side or (PLAN[item.kind].round_section and _stands_round(ctx, item)) \
-            or (PLAN[item.kind].flat_round and _cut_into_curved(ctx, item)):  # fmt: skip
+            or (PLAN[item.kind].flat_round and (_cut_into_curved(ctx, item) or any(
+                PLAN[item.kind].round_mouth(ctx, item, copy) for copy in ctx.layout.instances.get(item.id, [])))):  # fmt: skip
         # A hole, or a round body standing round a side or on a cone's side (V2-stage4b-0c.md 3.5, revision 28, step
         # 4's fortieth part: a socket round a rod at 10.5 degrees, its union warned of a self-intersection), or a
         # pocket cut into a round side, a ball or a cone (its forty-fourth part: a fuzz's round pocket on each of four
-        # balls round a tube, OpenCascade holding the part 1.05e-4 mm loosely): its definition's, its round tools
-        # turned about their axes, last.
+        # balls round a tube, OpenCascade holding the part 1.05e-4 mm loosely), or a round pocket in any face (its
+        # eighty-fourth: one in a pocket's floor in a moved tube's side, a shell left open): its definition's, its round
+        # tools turned about their axes, last.
         definition = found[0] if found[0].name == "flush" else found[1]
         found.append(_turned(definition, PLAN[item.kind].turned_by(ctx, item)))
     poles = PLAN[item.kind].poles_on(ctx, item)
@@ -580,9 +582,14 @@ def _sooner(ctx: Context, item: Item, part: str | None, ends: bool = True, joint
     and no kernel rounds the one without the other (a fuzz's post on a ball, its top's edges rounded 0.1 mm, its joint
     bevelled, then its vertical ones rounded; the definitions leave how those meet to the corners' zones: 4.7). Or not
     after its ``joint``'s, whose rounds leave the same mitres at its foot, but after its ends' (a fuzz's post on a ball,
-    its joint rounded 5.6 mm, its top bevelled 10 mm, which leaves nothing of its upright edges' bevels made first)."""
+    its joint rounded 5.6 mm, its top bevelled 10 mm, which leaves nothing of its upright edges' bevels made first); so
+    all its edges at once, its upright ones among them (a box on a cone's side, its joint rounded, then every edge
+    bevelled: V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-fourth part). A joint's, neither: before the roundings
+    of the upright edges that come down to it (such a box's, bevelled first, the joint's bevel held only loosely)."""
     edges = item.get("edges")
-    if not isinstance(edges, EdgeSet) or part is not None or not ((ends and joint) or edges.which == "vertical"):
+    if not isinstance(edges, EdgeSet) or part is not None or not (
+            (ends and joint) or edges.which == ("joint" if not (ends or joint) else "vertical")
+            or (edges.which == "all" and ends)):  # fmt: skip
         return None
     of = {edges.of} | ({edges.where_meets} if edges.where_meets else set())
     order = ctx.layout.order
@@ -593,16 +600,17 @@ def _sooner(ctx: Context, item: Item, part: str | None, ends: bool = True, joint
              and isinstance(edges_ := other.get("edges"), EdgeSet)
              and {edges_.of, edges_.where_meets} & of and {edges_.of, edges_.where_meets} <= made_by_then}  # fmt: skip
     if not (ends and joint):
+        those = ("vertical", "all") if not (ends or joint) else ("top", "bottom") if joint else ("joint",)
         last_made = {other.id for other in ctx.spec.items if other.id in along
                      and isinstance(edges_ := other.get("edges"), EdgeSet)
-                     and edges_.of == edges.of and edges_.which in (("top", "bottom") if joint else ("joint",))}  # fmt: skip
+                     and edges_.of in (of if not (ends or joint) else {edges.of}) and edges_.which in those}  # fmt: skip
         if not last_made:
             return None
         along -= last_made
     elif set(order[1 + last:here]) <= along:
         return None  # nothing was made since
     made = _rounding(ctx, item, part)
-    name = "sooner" if ends and joint else "before its ends" if joint else "before its joint"
+    name = "sooner" if ends and joint else "before its ends" if joint else "before its joint" if ends else "before its edges"
     return Construction(name, "5.13", made.write, lambda chain: False, last=lambda chain: True,
                         after=frozenset(of), along=frozenset(along))  # fmt: skip
 
@@ -675,7 +683,8 @@ def _in_two(ctx: Context, item: Item, part: str | None) -> Construction | None:
     return Construction("in_two", "5.10", write, applies)
 
 
-def _by_what_it_takes(ctx: Context, item: Item, part: str | None, beside: bool = False) -> Construction | None:
+def _by_what_it_takes(ctx: Context, item: Item, part: str | None, beside: bool = False,
+                      alone: bool = False) -> Construction | None:  # fmt: skip
     """A rounding of a body's own edges as what it takes away (5.15): made on the body's own tool, and what that loses
     taken from the part. Where another body comes through the corner rounded, no kernel's fillet runs through it, and the
     definitions take what of it lies in the corner, no more (a fuzz's rod through a dome's side, down into the round of
@@ -683,7 +692,12 @@ def _by_what_it_takes(ctx: Context, item: Item, part: str | None, beside: bool =
 
     ``beside``: less what the other bodies joined there are: where they bury some of the edge, nothing of theirs is
     taken, and the round ends at their sides (a fuzz's tube in a block as wide as it, its base's rim bevelled where it
-    comes out of the block's sides: OpenCascade ran no bevel up to them)."""
+    comes out of the block's sides: OpenCascade ran no bevel up to them).
+
+    ``alone``: of its own tool without the earlier roundings of it that were made on the part: what they took is gone
+    already, and where one's ends meet this one's the definitions leave the corner open (a post on a ball, its joint
+    rounded 7.2 mm, its top bevelled, then its upright edges rounded 1: V2-stage4b-0c.md 3.5, revision 28, step 4's
+    eighty-fourth part). Last of all."""
     edges = item.get("edges")
     if not isinstance(edges, EdgeSet) or edges.which == "joint" or part is not None:
         return None
@@ -727,14 +741,14 @@ def _by_what_it_takes(ctx: Context, item: Item, part: str | None, beside: bool =
             return False
         # Its own tool with every earlier rounding of it: one made on the part isn't in it (a fuzz's block, its top edges
         # bevelled, then its upright ones, then its bottom ones so, of a tool the others weren't made on).
+        missing = False
         for copy in copies:
             pieces = chain.own_tools.get((target.id, copy.index), ())
             done = {made.step for made in chain.rounded.get((target.id, copy.index), ())}
-            if len(pieces) == 1 and not done <= chain.made_of(pieces[0]):
-                return False
-        return unrounded(chain, target, copies, edges.which, item.id)
+            missing = missing or (len(pieces) == 1 and not done <= chain.made_of(pieces[0]))
+        return missing == alone and unrounded(chain, target, copies, edges.which, item.id)
 
-    return Construction("what_it_takes" + (" beside" if beside else ""), "5.15", write, lambda chain: False,
+    return Construction("what_it_takes" + (" beside" if beside else " alone" if alone else ""), "5.15", write, lambda chain: False,
                         last=holds)  # fmt: skip
 
 
@@ -1300,8 +1314,10 @@ def _constructions(
         others = (_early(ctx, item, part) or _on_its_tool(ctx, item, part), _floor_turned(ctx, item), _regions(ctx, item, part),
                   _in_two(ctx, item, part), _joint_flared(ctx, item), *rims, _sooner(ctx, item, part),
                   *(_on_its_tool(ctx, item, part, only) for only in ("top", "bottom")),
-                  _sooner(ctx, item, part, ends=False), _sooner(ctx, item, part, joint=False), _first_of_all(ctx, item, part), _by_what_it_takes(ctx, item, part),
-                  _by_what_it_takes(ctx, item, part, beside=True), _turned_bevel(ctx, item, part, crowded=True))  # fmt: skip
+                  _sooner(ctx, item, part, ends=False), _sooner(ctx, item, part, joint=False),
+                  _sooner(ctx, item, part, ends=False, joint=False), _first_of_all(ctx, item, part), _by_what_it_takes(ctx, item, part),
+                  _by_what_it_takes(ctx, item, part, beside=True), _turned_bevel(ctx, item, part, crowded=True),
+                  _by_what_it_takes(ctx, item, part, alone=True))  # fmt: skip
         edges = item.get("edges")
         target = ctx.items.get(edges.of) if isinstance(edges, EdgeSet) and edges.which == "vertical" else None
         if target is not None and others[0] is not None and PLAN[target.kind].round_corners(target):

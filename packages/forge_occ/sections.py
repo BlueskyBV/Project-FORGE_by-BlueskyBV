@@ -141,21 +141,21 @@ def tools_along(shape: Any, chosen: Sequence[Any], sizes: Sequence[float], bevel
             return None
         ends = [0.0, 0.0]
         walls: list[list[tuple[Any, bool]]] = [[], []]
+        back = [0.0, 0.0]
         if along.axis is None or along.t1 - along.t0 < 2 * math.pi - 1e-9:
             for k in (0, 1):
                 past = _past(classifier, beside, along, size, k, rows, [a.edge for a, _ in found if a is not along])
                 if past is None:
                     return None
-                ends[k] = past[0]
-                walls[k] = past[1]
+                ends[k], walls[k], back[k] = past
         t0, t1 = along.t0 - ends[0] / along.scale, along.t1 + ends[1] / along.scale
         parts = [(t0, t1, [*walls[0], *walls[1]])]
         if along.axis is not None and parts[0][2]:
-            # An arc may come back across the faces it ends on: each is what its own end's stretch is kept to, twice its
-            # size along it, the rest swept whole (a tube standing over a plate's side, its rim running in under the
-            # side one end and out past the plate's corner the other).
-            by = min(2.0 * size / along.scale, (along.t1 - along.t0) / 3)
-            a, b = (along.t0 + by if walls[0] else t0), (along.t1 - by if walls[1] else t1)
+            # An arc may come back across the faces it ends on: each is what its own end's stretch is kept to, as far back
+            # along it as it crosses the section, the rest swept whole (a tube standing over a plate's side, its rim running
+            # in under the side one end and out past the plate's corner the other).
+            by = [min(b / along.scale, (along.t1 - along.t0) / 2.5) for b in back]
+            a, b = (along.t0 + by[0] if walls[0] else t0), (along.t1 - by[1] if walls[1] else t1)
             parts = [(a, b, []), *([(t0, a, walls[0])] if walls[0] else []), *([(b, t1, walls[1])] if walls[1] else [])]
         for a, b, kept in parts:
             tool = _swept(along, rows, a, b)
@@ -483,9 +483,9 @@ def _balls_at(found: Sequence[tuple[_Along, float]]) -> list[Any] | None:
 
 
 def _past(classifier: Any, beside: Any, along: _Along, size: float, end: int,
-          rows: Sequence[Sequence[float]], others: Sequence[Any]) -> tuple[float, list[tuple[Any, bool]]] | None:  # fmt: skip
-    """How far past an end of an edge its section goes on, and the faces there it stops at, each with whether what it is
-    kept to is that face's own material's side. None where what is filled ends on a face it can't be cut to
+          rows: Sequence[Sequence[float]], others: Sequence[Any]) -> tuple[float, list[tuple[Any, bool]], float] | None:  # fmt: skip
+    """How far past an end of an edge its section goes on, the faces there it stops at, each with whether what it is
+    kept to is that face's own material's side, and how far back from the end they cross it. None where what is filled ends on a face it can't be cut to
     (:func:`_reach`).
 
     What is taken: far enough past where the edge ends in the air to be out of the face it ends on; where something
@@ -494,6 +494,17 @@ def _past(classifier: Any, beside: Any, along: _Along, size: float, end: int,
     the face it ends on in the air; a hair past the face of what covers the rest of it. Where one of the ``others`` goes
     on from a corner that turns in, what both take there is :func:`_turned_in`'s."""
     t, sign = (along.t0, -1.0) if end == 0 else (along.t1, 1.0)
+    past: float
+    walls: list[tuple[Any, bool]]
+    back = 2.0 * size
+
+    def crossed(face: Any) -> list[float] | None:
+        """:func:`_reach`, along the edge itself: an arc's points nearer its axis than it is turn as far on for less of
+        the way."""
+        found = _reach(face, from_, way)
+        if found is None or along.axis is None:
+            return found
+        return [x * along.scale / max(r[0], 0.1 * along.scale) for x, r in zip(found, rows, strict=True)]
     way = sign * along.way(t)
     step = min(0.02 * size, 0.01)
     inward = _unit2(_add(along.into[0], along.into[1], 1.0))
@@ -502,32 +513,77 @@ def _past(classifier: Any, beside: Any, along: _Along, size: float, end: int,
     covered = classifier.State() == TopAbs_IN
     corner = along.at(t, along.corner)
     ends = [v for v in _vertices(along.edge) if float(fv.norm(_xyz(BRep_Tool.Pnt_s(v)) - corner)) < 1e-6]
-    if covered and any(v.IsSame(w) for edge in others for w in _vertices(edge) for v in ends):
-        return (_OUT * size if along.inside else 0.0), []
     from_ = [along.at(t, (r[0], r[1])) for r in rows]
-    past = _OUT * size if along.inside == covered else 0.0 if covered or along.inside else 2 * _OUT * size
-    walls: list[tuple[Any, bool]] = []
+    on = [edge for edge in others if any(v.IsSame(w) for w in _vertices(edge) for v in ends)]
+    if covered and on:
+        if along.inside:
+            return _OUT * size, [], back
+        if any(_goes_on(edge, corner, way) for edge in on):
+            return 0.0, [], back  # straight on into the other's, or smoothly round
+        # Up to the face the other's edge is of, or its plane carried on past the corner, where that isn't square across
+        # this one's end (a slot's square corner on a ball, a triangle's): past it both take what is taken.
+        past, walls = 0.0, []
+        for other in _faces_at(ends, beside, along.edge):
+            reach = crossed(other)
+            if reach is None:
+                return None
+            if max(abs(x) for x in reach) > 1e-9 or not _flat(other):
+                past, back = max(past, 1.05 * max(reach) + _OUT * size), max(back, size - 1.05 * min(reach))
+                walls.append((other, False))
+        return past, walls, back
+    past, walls = _OUT * size if along.inside == covered else 0.0 if covered or along.inside else 2 * _OUT * size, []
     for other in _faces_at(ends, beside, along.edge):
-        reach = _reach(other, from_, way)
+        reach = crossed(other)
         if reach is None:
             if along.inside and covered:
                 return None
             if along.inside:  # flush with where the edge ends: beside a bore's rim, say, the foot's side going on over it
                 continue
             if covered:  # as far as the edge goes: what is left beside a rod it runs in under is the judge's to tell
-                return 0.0, []
+                return 0.0, [], back
             past = max(past, 0.5 * size)  # across a little of its air
             continue
         if max(abs(x) for x in reach) < 1e-9 and _flat(other):
             continue  # square across the edge
         if covered and not along.inside and along.axis is not None and min(reach) < -2.0 * size:
-            return 0.0, []  # so aslant that it crosses the section far back along the edge: as far as the edge goes
-        past = max(past, min(max(reach), 10 * size) + _OUT * size)
+            return 0.0, [], back  # so aslant that it crosses the section far back along the edge: as far as the edge goes
+        past, back = max(past, min(max(reach), 10 * size) + _OUT * size), max(back, size - 1.05 * min(reach))
         if along.inside != covered:
             walls.append((other, along.inside))
     if covered and len(walls) > 1:
         return None  # over an edge of what covers it
-    return past, walls
+    if not covered and not along.inside and _something_past(classifier, along, size, t, way, past):
+        # In the air at the edge itself, but not all across its section: no further than the face it ends on (a post's
+        # upright edge over a slot's mouth, rounded 8 mm out over the slot's side, and 0.8 mm down into it).
+        ended = [face for face in _faces_at(ends, beside, along.edge) if crossed(face) is not None]
+        square = [face for face in ended if _flat(face) and max(abs(x) for x in crossed(face) or [0.0]) < 1e-9]
+        return (0.0, [], back) if len(square) == len(ended) else (past, [(face, True) for face in ended], back)
+    return past, walls, back
+
+
+def _something_past(classifier: Any, along: _Along, size: float, t: float, way: Array, past: float) -> bool:
+    """Whether there is material past an edge's end, anywhere across what its rounding takes there (along the section's
+    two legs, a hair within them)."""
+    (d1, d2), hair = along.into, 0.02 * size
+    for mine, other in ((d1, d2), (d2, d1)):
+        for share in (0.1, 0.3, 0.5, 0.7, 0.9):
+            p = along.at(t, _add(_add(along.corner, mine, share * size), other, hair))
+            for on in (min(0.1 * past, 0.01), 0.9 * past):
+                classifier.Perform(_pnt(p + on * way), 1e-9)
+                if classifier.State() == TopAbs_IN:
+                    return True
+    return False
+
+
+def _goes_on(edge: Any, at: Array, way: Array) -> bool:
+    """Whether an edge leaves a corner of its own the way ``way`` goes."""
+    curve = BRepAdaptor_Curve(TopoDS.Edge(edge))
+    for t, sign in ((curve.FirstParameter(), 1.0), (curve.LastParameter(), -1.0)):
+        p, d = gp_Pnt(), gp_Vec()
+        curve.D1(t, p, d)
+        if float(fv.norm(_xyz(p) - at)) < 1e-6 and d.Magnitude() > 0.0:
+            return sign * float(fv.dot(_unit(_xyz(d)), way)) > 1.0 - 1e-6
+    return False
 
 
 def _flat(face: Any) -> bool:
@@ -688,10 +744,15 @@ def _outward(shape: Any) -> Any:
     return solid
 
 
+#: How far past a corner that turns in an arc's round is taken on for the other's to stop it (radians): short of where
+#: their two circles meet again.
+_ON_ROUND = 1.0
+
+
 def _turned_in(found: Sequence[tuple[_Along, float]], bevel: bool, beside: Any, out: float) -> list[Any] | None:
     """Where two of the edges meet at a corner that turns in (an outline's, its side edge there an inside one), what both
-    take run on past it: each one's round goes on to the other's, and there is no more of either. None where one of
-    them is round."""
+    take run on past it: each one's round goes on to the other's, and there is no more of either (a square-ended slot's
+    rim on a ball, its edges arcs, as on a flat face). None where what is filled goes on round one."""
     mitres = []
     for i, (a, size_a) in enumerate(found):
         for b, size_b in found[:i]:
@@ -713,7 +774,7 @@ def _turned_in(found: Sequence[tuple[_Along, float]], bevel: bool, beside: Any, 
                 _, e1, e2 = a.place(end_a)
                 if float(fv.dot(into[0] * e1 + into[1] * e2, way_b)) > 0.0:
                     continue  # it turns out: what each takes meets the other's there
-                if a.axis is not None or b.axis is not None or (a.inside and not bevel):
+                if a.inside and not bevel:
                     return None  # (round the corner of a foot, the ball goes on round: not made here)
                 pieces = []
                 for x, size, end in ((a, size_a, end_a), (b, size_b, end_b)):
@@ -721,7 +782,8 @@ def _turned_in(found: Sequence[tuple[_Along, float]], bevel: bool, beside: Any, 
                     if rows is None:
                         return None
                     far = 4.0 * max(size_a, size_b) / math.sqrt(max((1.0 + abs(turn)) / 2, 0.01))
-                    t = (end, end + far / x.scale) if end == x.t1 else (end - far / x.scale, end)
+                    on = far / x.scale if x.axis is None else min(far / x.scale, _ON_ROUND)
+                    t = (end, end + on) if end == x.t1 else (end - on, end)
                     pieces.append(_swept(x, rows, *t))
                 if any(p is None for p in pieces):
                     return None
