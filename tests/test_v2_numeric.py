@@ -561,6 +561,16 @@ class TheNewcomersAreNumPys(unittest.TestCase):
 
 
 class EqualRows(unittest.TestCase):
+    def test_points_in_a_box(self) -> None:
+        rng = np.random.default_rng(5)
+        lo, hi = np.array([-0.5, 0.0, -0.25]), np.array([0.25, 0.75, 0.5])
+        for count in (0, 7, 199, 200, 5000):
+            points = np.round(rng.uniform(-1.0, 1.0, (count, 3)) * 8) / 8  # many on its sides
+            points[::50] = np.nan
+            for strictly, inside in ((False, (points >= lo) & (points <= hi)), (True, (points > lo) & (points < hi))):
+                found = fv.in_box(points, lo, hi, strictly=strictly)
+                self.assertTrue(np.array_equal(found, np.flatnonzero(inside.all(axis=1))), (count, strictly))
+
     def test_the_first_of_each_and_how_many(self) -> None:
         rng = np.random.default_rng(4)
         some = np.array([[0.0, -0.0], [-0.0, 0.0], [1.0, 2.0], [2.0, 1.0], [1.0, 2.0]])

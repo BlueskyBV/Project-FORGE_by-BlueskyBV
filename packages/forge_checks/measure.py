@@ -250,9 +250,7 @@ class Probe:
             spans.append((b - a, k, a, b))
         _, k, a, b = min(spans)
         rows = self._along[k][0][a:b]
-        p = self.points[rows]
-        inside = np.all((p >= lo) & (p <= hi), axis=1)
-        return np.sort(rows[inside])
+        return np.sort(rows[fv.in_box(self.points[rows], lo, hi)])
 
     def _near_line(self, a: Array, b: Array, reach: float) -> NDArray[np.int64]:
         """:meth:`_near` the box round the segment from ``a`` to ``b``, grown by ``reach`` (a little more, for rounding)."""
@@ -297,7 +295,7 @@ class Probe:
         inside = np.zeros(len(self.points), dtype=bool)
         for box in grown:
             lo, hi = np.asarray(box.lo), np.asarray(box.hi)
-            inside |= np.all((self.points >= lo) & (self.points <= hi), axis=1)
+            inside[fv.in_box(self.points, lo, hi)] = True
         met = np.isin(self.patch, fv.distinct(self.patch[inside]))
         # As fine as it may be, where that much finer would be too many: a countersink's angle on a mesh, known to 1.08
         # degrees of the 1 it is held to, its mouth's broad face covered finely already, was left there.

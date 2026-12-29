@@ -45,6 +45,7 @@ __all__ = [
     "exp",
     "first_rows",
     "hypot",
+    "in_box",
     "interp",
     "inv",
     "log",
@@ -825,6 +826,21 @@ def distinct(x: NDArray[Any]) -> NDArray[Any]:
     takes thirty times as long as sorting them."""
     ranked = np.sort(x)
     return np.asarray(ranked[np.concatenate([[True], ranked[1:] != ranked[:-1]])]) if len(ranked) else ranked
+
+
+def in_box(points: Array, lo: Any, hi: Any, *, strictly: bool = False) -> NDArray[np.int64]:
+    """The rows of the points (n, 3) in the box from ``lo`` to ``hi``, ascending; ``strictly``: not those on its sides.
+    Of many points, an axis at a time, each asked only of those within it along the ones before."""
+    rows: NDArray[np.int64] | None = None
+    if len(points) < 200:
+        inside = (points > lo) & (points < hi) if strictly else (points >= lo) & (points <= hi)
+        return np.flatnonzero(inside.all(axis=1))
+    for k in range(3):
+        along = points[:, k] if rows is None else points[rows, k]
+        keep = (along > lo[k]) & (along < hi[k]) if strictly else (along >= lo[k]) & (along <= hi[k])
+        rows = np.flatnonzero(keep) if rows is None else rows[keep]
+    assert rows is not None
+    return rows
 
 
 _MIX, _SHIFT = np.uint64(0xBF58476D1CE4E5B9), np.uint64(31)

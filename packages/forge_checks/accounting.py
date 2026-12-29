@@ -327,19 +327,18 @@ def _nearby_greatest(
     """For each query, the greatest of ``values`` at the ``points`` within ``reach`` of it (or a little farther); 0 if none.
 
     The points are put in cubes of side ``reach``; a query takes the greatest
-    over the 27 cubes round its own, which hold every point within ``reach``.
+    over the 27 cubes round its own, which hold every point within ``reach``:
+    each cube's greatest is given to the 27 round it once, and a query then
+    looks up its own alone.
     """
     found = np.zeros(len(queries))
     if not len(points) or not len(queries):
         return found
     cubes = _Cubes(points, reach)
-    greatest = np.zeros(len(cubes.code))
-    np.maximum.at(greatest, cubes.slot, values)
+    greatest = cubes.greatest(values)
     for k in _shares(len(queries)):
-        home, best = np.floor(queries[k] / reach).astype(np.int64), found[k]
-        for step in _NEIGHBOURS:
-            at, hit = cubes.find(home + step)
-            best[hit] = np.maximum(best[hit], greatest[at[hit]])
+        at, hit = cubes.find(np.floor(queries[k] / reach).astype(np.int64))
+        found[k] = np.where(hit, greatest[at], 0.0)
     return found
 
 
@@ -350,19 +349,34 @@ _NEIGHBOURS = np.array(
 
 
 class _Cubes:
-    """Points put in cubes of a side: which cubes hold any, numbered in order, and each point's."""
+    """Points put in cubes of a side: every cube that holds one or is beside one that does, numbered in order."""
 
     def __init__(self, points: Array, side: float) -> None:
         cells = np.floor(points / side).astype(np.int64)
-        self.lo = cells.min(axis=0)
-        self.span = cells.max(axis=0) - self.lo + 1
+        self.lo = cells.min(axis=0) - 1
+        self.span = cells.max(axis=0) - self.lo + 2
         if math.prod(int(x) for x in self.span) >= 2**62:
             raise ValueError(
                 f"cubes of {side:g} mm are too small for a part this large"
             )
         code = _code(cells - self.lo, self.span)
-        self.code, slot = np.unique(code, return_inverse=True)
-        self.slot: NDArray[np.int64] = slot.reshape(-1)
+        #: The points in their cubes' order, and where each cube's begin among them.
+        self._order = np.argsort(code, kind="stable")
+        ranked = code[self._order]
+        self._starts = np.flatnonzero(np.concatenate([[True], ranked[1:] != ranked[:-1]]))
+        # A cube's neighbours' numbers are its own and a step's: none of theirs is past the span's edge.
+        steps = _code(_NEIGHBOURS, self.span)
+        round_it = (ranked[self._starts][:, None] + steps).reshape(-1)
+        self._round = np.argsort(round_it, kind="stable")
+        ranked = round_it[self._round]
+        self._firsts = np.flatnonzero(np.concatenate([[True], ranked[1:] != ranked[:-1]]))
+        self.code = ranked[self._firsts]
+
+    def greatest(self, values: Array) -> Array:
+        """For each cube, the greatest of ``values`` (one a point) in it and the 26 round it; none less than 0."""
+        own = np.maximum.reduceat(values[self._order], self._starts)
+        given = np.repeat(own, len(_NEIGHBOURS))[self._round]
+        return np.maximum(np.maximum.reduceat(given, self._firsts), 0.0)
 
     def find(
         self, wanted: NDArray[np.int64]

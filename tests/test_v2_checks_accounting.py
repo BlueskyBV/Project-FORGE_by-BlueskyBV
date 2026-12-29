@@ -103,6 +103,20 @@ def misses_within(found: Accounting, side: str, lo: Array, hi: Array) -> bool:
 
 
 class SpecPointsTolerances(unittest.TestCase):
+    def test_the_greatest_near_each_is_that_of_the_cubes_round_it(self) -> None:
+        from forge_checks.accounting import _nearby_greatest
+
+        rng = np.random.default_rng(11)
+        for spread, reach in ((4.0, 0.7), (40.0, 1.3), (0.4, 1.0)):
+            points, values = rng.uniform(-spread, spread, (300, 3)), rng.uniform(0.0, 1.0, 300)
+            queries = np.concatenate([rng.uniform(-spread - 3 * reach, spread + 3 * reach, (400, 3)), points[:50]])
+            cubes, homes = (np.floor(p / reach).astype(np.int64) for p in (points, queries))
+            beside = np.abs(homes[:, None] - cubes[None]).max(axis=2) <= 1
+            with self.subTest(spread=spread):
+                self.assertTrue(0 < beside.any(axis=1).sum() < len(queries))
+                np.testing.assert_array_equal(_nearby_greatest(points, values, queries, reach),
+                                              np.where(beside, values[None], 0.0).max(axis=1))  # fmt: skip
+
     def test_only_the_built_points_above_the_floor_are_looked_for(self) -> None:
         """Each spec point's tolerance is what every built point near it makes it, though only those above the floor are searched."""
         from forge_checks.accounting import (

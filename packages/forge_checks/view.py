@@ -451,12 +451,7 @@ def covered(view: ViewProxy, resolution: Resolution) -> Coverage:
     for piece in pieces:
         keep = np.ones(len(piece.points), dtype=bool)
         for k in np.flatnonzero(radii < piece.radius):
-            deep = np.all(
-                (piece.points > lo[k] + piece.radius)
-                & (piece.points < hi[k] - piece.radius),
-                axis=1,
-            )
-            keep &= ~deep
+            keep[fv.in_box(piece.points, lo[k] + piece.radius, hi[k] - piece.radius, strictly=True)] = False
         kept.append(keep)
     points = np.concatenate([p.points[k] for p, k in zip(pieces, kept, strict=True)])
     patch = np.concatenate([p.patch[k] for p, k in zip(pieces, kept, strict=True)])

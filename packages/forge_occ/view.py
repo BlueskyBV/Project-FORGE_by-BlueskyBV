@@ -1319,13 +1319,13 @@ def _cover_near(
     lo, hi = np.asarray(reach.lo), np.asarray(reach.hi)
     samples = []
     for uv, at in grid.edges:
-        inside = np.all((at >= lo) & (at <= hi), axis=1)
-        if inside.any():
+        inside = fv.in_box(at, lo, hi)
+        if len(inside):
             samples.append((uv[inside], at[inside]))
     points, normals, tolerance = _points_on(face, grid, grid_u, grid_v, samples)
     # The grid's points farther than r from the box stand for none of the face in it (a tube's side beside a box round a
     # hole 0.13 mm across down its wall, 31 mm long: 2.1 million of them, none within it).
-    keep = np.all((points >= lo) & (points <= hi), axis=1)
+    keep = fv.in_box(points, lo, hi)
     return points[keep], normals[keep], tolerance[keep]
 
 

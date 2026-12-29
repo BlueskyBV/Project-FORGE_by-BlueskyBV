@@ -1142,7 +1142,7 @@ def _cover_at(shape: MeshShape, resolution: Resolution, deflection: float | Arra
             points = _placed(shape, weight, owner)
             keep = np.ones(len(points), dtype=bool)
             for k in np.flatnonzero(finer < r):
-                keep &= ~np.all((points > low[k] + r) & (points < top[k] - r), axis=1)
+                keep[fv.in_box(points, low[k] + r, top[k] - r, strictly=True)] = False
             weights.append(weight[keep])
             owners.append(owner[keep])
     if max(reached) > resolution.radius:
@@ -1216,8 +1216,8 @@ def _rows_near(
     w[m, (k[of] + 1) % 3] = share * (1.0 - t[row])
     w[m, (k[of] + 2) % 3] = t[row]
     places = w[:, :1] * at[of, 0] + w[:, 1:2] * at[of, 1] + w[:, 2:] * at[of, 2]
-    near = np.all((places >= lo) & (places <= hi), axis=1)
-    return ((w[near], faces[of[near]]) if near.any() else None), reached
+    near = fv.in_box(places, lo, hi)
+    return ((w[near], faces[of[near]]) if len(near) else None), reached
 
 
 def _rows(
