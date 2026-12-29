@@ -503,6 +503,54 @@ class Tree:
             if rays:
                 yield np.concatenate(rays), np.concatenate(tris)
 
+    def crossings(self, origins: Array, directions: Array, pad: float, a: Array, b: Array, c: Array,
+                  shells: tuple[Index, Index] | None = None,
+                  ) -> tuple[Index, Index, Array, NDArray[np.bool_], NDArray[np.bool_]] | None:  # fmt: skip
+        """Every triangle (corners ``a``, ``b``, ``c``) each ray (a unit direction) crosses ahead of its origin, by the
+        ray, then how far on, then the triangle: the ray, the triangle, how far on, and whether it meets the triangle's
+        front; and which rays graze one (:func:`~.triangles.ray_hits`, of :meth:`along`'s pairs). ``shells``: each
+        triangle's and each ray's, a ray's own left out. By the library alone: None without it."""
+        lib = fv.library()
+        if lib is None:
+            return None
+        held, at = self._held(a, b, c, c)
+        starts, ways = _rows(origins), _rows(directions)
+        own = None if shells is None else tuple(np.ascontiguousarray(x, dtype=np.int64) for x in shells)
+        mine, whose = (None, None) if own is None else (x.ctypes.data for x in own)
+        grazed = np.zeros(len(starts), dtype=np.uint8)
+        room = 8 * len(starts) + 64
+        while True:
+            ray, tri = np.empty(room, dtype=np.int64), np.empty(room, dtype=np.int64)
+            t, front = np.empty(room), np.empty(room, dtype=np.uint8)
+            out = np.array([x.ctypes.data for x in (ray, tri, t, front)], dtype=np.uintp)
+            found = lib.ftri_rays(at.ctypes.data, len(self.left), len(self.order), len(starts), starts.ctypes.data,
+                                  ways.ctypes.data, float(pad), mine, whose, room, out.ctypes.data, grazed.ctypes.data)  # fmt: skip
+            if found <= room:
+                del held, own
+                return ray[:found].copy(), tri[:found].copy(), t[:found].copy(), front[:found] != 0, grazed != 0
+            room = found
+
+    def open_pairs(self, vertices: Array, faces: Index, simple: NDArray[np.bool_]) -> tuple[Index, Index] | None:
+        """The pairs ``i < j`` of triangles whose boxes touch that aren't surely apart but where they are joined, in
+        order: what :func:`~.intersect.pairs_meet` has still to decide of :meth:`touching`'s. ``faces``: each triangle's
+        corners among ``vertices``; ``simple``: the corners whose fans are proved. By the library alone: None without it."""
+        lib = fv.library()
+        if lib is None or not len(faces):
+            return None
+        held, at = self._held()
+        known = np.append(at, np.uintp(len(self.left)))
+        points, corners = _rows(vertices), np.ascontiguousarray(faces, dtype=np.int64)
+        marked = np.ascontiguousarray(simple, dtype=np.uint8)
+        room = 4096
+        while True:
+            pairs = np.empty((room, 2), dtype=np.int64)
+            found = lib.ftri_open(known.ctypes.data, len(corners), points.ctypes.data, len(points), corners.ctypes.data,
+                                  marked.ctypes.data, room, pairs.ctypes.data)  # fmt: skip
+            if found <= room:
+                del held
+                return pairs[:found, 0].copy(), pairs[:found, 1].copy()
+            room = found
+
     def touching(self, lo: Array, hi: Array) -> Iterator[tuple[Index, Index]]:
         """Every pair ``i < j`` of triangles whose boxes ``lo``, ``hi`` touch or overlap, in batches. The pairs of boxes
         still to open are kept in blocks of :data:`_PAIRS` at most, the last made opened first: a million triangles all by

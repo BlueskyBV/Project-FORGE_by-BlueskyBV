@@ -194,7 +194,7 @@ def _round(bevel: bool) -> Callable[[Context], Product]:
         query = ctx.references["edges"]
         chosen = resolve_reference(part, query, tangent=True)
         try:
-            made = round_edges(part.shape, chosen.edges, size, bevel=bevel)
+            made = round_edges(part.shape, chosen.edges, size, bevel=bevel, alone=ctx.forgiving)
         except OccError as error:
             raise ctx.fail(error) from error
         role = "bevel" if bevel else "round"

@@ -150,7 +150,7 @@ def tools_along(shape: Any, chosen: Sequence[Any], sizes: Sequence[float], bevel
                 ends[k], walls[k], back[k] = past
         t0, t1 = along.t0 - ends[0] / along.scale, along.t1 + ends[1] / along.scale
         parts = [(t0, t1, [*walls[0], *walls[1]])]
-        if along.axis is not None and parts[0][2]:
+        if parts[0][2] and (along.axis is not None or any(w and not b for w, b in zip(walls, back, strict=True))):
             # An arc may come back across the faces it ends on: each is what its own end's stretch is kept to, as far back
             # along it as it crosses the section, the rest swept whole (a tube standing over a plate's side, its rim running
             # in under the side one end and out past the plate's corner the other).
@@ -569,8 +569,20 @@ def _past(classifier: Any, beside: Any, along: _Along, size: float, end: int,
                 walls.append((other, False))
         return past, walls, back
     past, walls = _OUT * size if along.inside == covered else 0.0 if covered or along.inside else 2 * _OUT * size, []
+    # What is filled goes on round a corner that turns out as far as the other's does. The face the other's is on, aslant
+    # across this one's end, takes nothing of it (a post on a ball, its corners cut off at 45°: each side's fill was cut
+    # off so too, and between them were what both fill past it, and air); it goes on past the end up to there.
+    mine = _faces_of(along.edge, beside)
+    theirs = [f for edge in on if any(f.IsSame(g) for f in _faces_of(edge, beside) for g in mine)
+              for f in _faces_of(edge, beside)] if along.inside and not covered else []  # fmt: skip
+    round_it, sides = 0.0, []
     for other in _faces_at(ends, beside, along.edge):
         reach = crossed(other)
+        if any(other.IsSame(f) for f in theirs):
+            if reach is not None and max(reach) > 1e-9:
+                round_it = max(1.05 * max(reach) + _OUT * size, round_it)
+                sides.append((other, True))
+            continue
         if reach is None:
             if along.inside and covered:
                 return None
@@ -589,6 +601,8 @@ def _past(classifier: Any, beside: Any, along: _Along, size: float, end: int,
             walls.append((other, along.inside))
     if covered and len(walls) > 1:
         return None  # over an edge of what covers it
+    if sides and not walls:
+        return round_it, sides, 0.0
     if not covered and not along.inside and _something_past(classifier, along, size, t, way, past):
         # In the air at the edge itself, but not all across its section: no further than the face it ends on (a post's
         # upright edge over a slot's mouth, rounded 8 mm out over the slot's side, and 0.8 mm down into it).

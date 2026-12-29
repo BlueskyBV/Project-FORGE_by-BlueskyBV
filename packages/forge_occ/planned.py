@@ -29,7 +29,7 @@ shape.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Container, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -256,6 +256,8 @@ class _Search:
                 choice = {k: v for k, v in choice.items() if k != refused}
                 result, refused = self.build(choice)
                 continue
+            if found is None and self.forgiven is None and not self.spent():
+                found = self.each_alone(refused)
             if found is None:
                 break
             result, choice, refused = found
@@ -294,6 +296,22 @@ class _Search:
         return bool(mine) and all(
             (warnings := error.get("detail", {}).get("warnings")) and FORGIVEN.issuperset(warnings) for error in mine)
 
+    def each_alone(self, refused: str) -> tuple[BuildResult | None, dict[str, int], str | None] | None:
+        """A rounding refused every way to make it, its edges made each alone (:func:`~forge_occ.make.round_edges`) in the
+        ways that were refused where they may be: the first of them made, or refused at an item after it. What it makes is
+        the judge's to pass."""
+        ways = [r.choice for r in self.refusals if r.item == refused and r.error.get("detail", {}).get("alone")]
+        self.forgiven = Gap(self.plan.planned(refused).item,
+                            "OpenCascade made nothing sound of its edges together, and the judge holds each made alone")  # fmt: skip
+        for choice in ways:
+            if self.spent():
+                break
+            result, failed = self.build(choice)
+            if result is not None or failed != refused:
+                return result, dict(choice), failed
+        self.forgiven = None
+        return None
+
     def split(self, refused: str) -> bool:
         """Whether every way tried to make an item left the part made so far in pieces."""
         mine = [r for r in self.refusals if r.item == refused]
@@ -307,7 +325,7 @@ class _Search:
         once; one refused so at an item before it (a block's bottom edges, its upright ones rounded early on its own
         tool), with that one by its last such way too."""
         with_these = tuple(sorted((k, v) for k, v in choice.items() if k != refused))
-        for index in self.plan.last_ways(choice, refused):
+        for index in _ways(self.plan, choice, refused, last=True):
             if (refused, index, with_these) in self.tried:
                 continue
             self.tried.add((refused, index, with_these))
@@ -328,7 +346,7 @@ class _Search:
                 if order.index(failed) > order.index(refused):
                     self.passed.append((dict(choice), refused))
                     return None, attempt, failed
-                ways = self.plan.last_ways(attempt, failed)
+                ways = _ways(self.plan, attempt, failed, last=True)
                 if not ways:
                     break
                 again.add(failed)
@@ -345,7 +363,7 @@ class _Search:
         at = keys.index(refused)
         for key in reversed([key for key in keys[at + 1:] if key in choice]):
             others = {k: v for k, v in choice.items() if k not in (key, refused)}
-            following = self.plan.next_choice({**others, key: choice[key]}, key)
+            following = next((i for i in _ways(self.plan, {**others, key: choice[key]}, key) if i > choice[key]), None)
             if following is None:
                 first = next((r.choice for r in self.refusals if r.item == key), {})
                 for rest in (others, {k: v for k, v in first.items() if k not in (key, refused)}):
@@ -393,7 +411,7 @@ class _Search:
         ]
         for earlier in reversed(meeting):
             base = {k: v for k, v in choice.items() if k != refused}
-            holding = self.plan.applying(base, earlier)
+            holding = _ways(self.plan, base, earlier)
             current = base.get(earlier, holding[0] if holding else -1)
             for alternative in holding:
                 if alternative == current:
@@ -446,27 +464,23 @@ class _Search:
     def done(
         self, result: BuildResult | None, choice: Mapping[str, int], gap: Gap | None
     ) -> PlannedBuild:
-        made_by = dict(self.plan.written(choice).made_by)
-        unproven = None if result is None or not self.resorted else self.unproven(choice)
+        written = self.plan.written(choice)
+        unproven = None if result is None or not self.resorted else self.unproven(choice, written.chain.unproven)
         if result is not None and unproven is None:
             unproven = self.forgiven
         return PlannedBuild(
-            result, dict(choice), tuple(self.refusals), gap, self.builds, made_by, unproven,
+            result, dict(choice), tuple(self.refusals), gap, self.builds, dict(written.made_by), unproven,
             forgiving=self.forgiven is not None,
         )  # fmt: skip
 
-    def unproven(self, choice: Mapping[str, int]) -> Gap | None:
-        """The first item made by a way whose proof doesn't hold, every way whose proof does refused; None if none is."""
-        before: dict[str, int] = {}
+    def unproven(self, choice: Mapping[str, int], unproven: Container[str]) -> Gap | None:
+        """The first item made by a way whose proof doesn't hold (``unproven``: those, as the part was made), every way
+        whose proof does refused; None if none is."""
         for planned in self.plan.items:
-            index = choice.get(planned.key)
-            if index is None:
-                continue
-            if (planned.key, index) in self.resorted and index in self.plan.last_ways(before, planned.key):
+            if planned.key in unproven and (planned.key, choice.get(planned.key)) in self.resorted:
                 why = next((r.error.get("message", "") for r in self.refusals if r.item == planned.key), "")
                 return Gap(planned.item, "OpenCascade refused every way to make it that is surely the definition's "
                                          f"({why or 'refused'}), and the judge holds what it makes another way")  # fmt: skip
-            before[planned.key] = index
         return None
 
 
@@ -567,6 +581,22 @@ def other_builds(
             parted.append((key, choice))
 
 
+def _ways(plan: Plan, choice: Mapping[str, int], key: str, last: bool = False) -> list[int]:
+    """The ways to make a planned item whose proof holds on the part made so far with ``choice`` (``last``: the last ways,
+    whose doesn't). One made before it whose own way fails without it (a rib's top rounded of its tool alone, its upright
+    edges bevelled before it only as they were first made: the table's 509099) is made by its first that holds."""
+    if last:
+        choice = {k: v for k, v in choice.items() if k != key}
+    while True:
+        try:
+            return plan.last_ways(choice, key) if last else plan.applying(choice, key)
+        except PlanError as error:
+            held = {k: v for k, v in choice.items() if plan.planned(k).item != error.item}
+            if len(held) == len(choice):
+                return []
+            choice = held
+
+
 def _whole(plan: Plan, choice: Mapping[str, int]) -> dict[str, int] | None:
     """The way every item is made with ``choice``; None where the plan can't be written so."""
     try:
@@ -585,6 +615,6 @@ def _other_ways(plan: Plan, made: Mapping[str, int], groups: Sequence[Sequence[s
         ways = []
         for key in group:
             before = {k: made[k] for k in keys[: keys.index(key)]}
-            ways.append([i for i in (*plan.applying(before, key), *plan.last_ways(before, key)) if i != made[key]])
+            ways.append([i for i in (*_ways(plan, before, key), *_ways(plan, before, key, last=True)) if i != made[key]])
         for turn in range(max(map(len, ways), default=0)):
             yield from ((key, mine[turn]) for key, mine in zip(group, ways, strict=True) if turn < len(mine))

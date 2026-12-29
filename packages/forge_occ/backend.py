@@ -129,7 +129,7 @@ class OccBackend:
         """The component built; each step's product put in ``kept``, where given, as it is made: what a build refused
         had come to. ``asked``, where given, is asked of each step then (its product in ``kept``), and refuses it by
         raising: no step after it is made. ``forgiving``: a boolean's warnings taken that a last resort may
-        (:data:`~forge_occ.make.FORGIVEN`)."""
+        (:data:`~forge_occ.make.FORGIVEN`), and a rounding's edges made each alone where together they aren't."""
         part = document.component(component)
         where = {"component": component}
         try:
@@ -201,7 +201,7 @@ class OccBackend:
             input_ids=step.inputs, references=step.references, forgiving=forgiving,
         )  # fmt: skip
         key = step_key(
-            identity=f"{BACKEND_IDENTITY} forgiving" if forgiving and step.op in _BOOLEANS else BACKEND_IDENTITY, op=step.op, step=step.id, role=step.publishes_as, params=params,
+            identity=f"{BACKEND_IDENTITY} forgiving" if forgiving and step.op in _FORGIVEN else BACKEND_IDENTITY, op=step.op, step=step.id, role=step.publishes_as, params=params,
             references=step.references, inputs=[keys[i] for i in step.inputs], v1=_v1_envelopes(context),
         )  # fmt: skip
         if cache is not None and step.op not in _NOT_CACHED:
@@ -271,6 +271,8 @@ def _buried(error: RefError, traces: list[Trace]) -> RefError:
 _FROM_V1 = frozenset({"hole", "bend"})
 #: The operations made again of their solids remade, where what they make isn't sound.
 _BOOLEANS = frozenset({"union", "subtract", "intersect"})
+#: The operations a last resort may make otherwise (:attr:`~.products.Context.forgiving`).
+_FORGIVEN = _BOOLEANS | {"fillet", "chamfer"}
 #: The operations that make no solid (datums, profiles): nothing worth caching.
 _NOT_CACHED = frozenset(SKETCH_BUILDERS)
 

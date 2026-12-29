@@ -204,7 +204,9 @@ def _open_faces(shell: Item | None) -> set[str]:
 
 def rounded_early(chain: Chain, item: Item, copy: Instance, tool: str, only: Early | None = None) -> str:
     """One copy's finished tool, each rounding of its own edges that is made early (5.5; or ``only`` one) made on it by a
-    fillet's (a chamfer's) own step, before it is joined: the edges as they are named on the part, on the tool alone."""
+    fillet's (a chamfer's) own step, before it is joined: the edges as they are named on the part, on the tool alone.
+    ``only`` one, made late (5.15), names nothing an earlier rounding made on the part, which the tool hasn't."""
+    key = (item.id, copy.index)
     for early in chain.early.get(item.id, []) if only is None else [only]:
         if not early.own:
             continue
@@ -213,7 +215,13 @@ def rounded_early(chain: Chain, item: Item, copy: Instance, tool: str, only: Ear
         if PLAN[item.kind].rimmed_cut:  # a pocket's floor's edge: its tool's own, which leaves the corner filled
             _cut_rims(chain, queries, item, early.which, [copy], {})
         else:
+            earlier = chain.rounded.get(key, [])
+            if only is not None and earlier:
+                of_it = chain.made_of(tool)
+                chain.rounded[key] = [made for made in earlier if made.step in of_it]
             pairs = _own(chain, queries, item, copy, early.which, None, None)
+            if earlier:
+                chain.rounded[key] = earlier
         if not queries.found:
             raise PlanError("it names no edge the item has", item=early.rounding)
         op, name = ("chamfer", "distance") if early.bevel else ("fillet", "radius")
@@ -222,7 +230,7 @@ def rounded_early(chain: Chain, item: Item, copy: Instance, tool: str, only: Ear
                           {name: length(early.size), "edges": {"queries": queries.found, "at_least": 1}},
                           item=early.rounding, inputs=(tool,))  # fmt: skip
         chain.planning = planning
-        chain.rounded.setdefault((item.id, copy.index), []).append(
+        chain.rounded.setdefault(key, []).append(
             Done(tool, early.bevel, early.size, pairs, rounding=early.rounding))  # fmt: skip
         chain.made_early.add((early.rounding, copy.index))
     return tool

@@ -150,6 +150,11 @@ class SectionTests(unittest.TestCase):
         post = item("a", "post", length=20, width=12, height=20, on=("p", "+z"), place={})
         part, _, own = made([PLATE, post, rounding(2, True, "a", "joint", "p")])
         self.assertAlmostEqual(volume(own) - volume(part), 2 * 2 / 2 * 2 * (20 + 12) + 4 * 2**3 / 3, places=6)
+        # Its corners cut off first, each side's end is aslant to the next: the bevel goes on round there too.
+        cut = item("c", "chamfer", edges=("a", "vertical"), size=3)
+        part, _, own = made([PLATE, post, cut, rounding(2, True, "a", "joint", "p")])
+        round_it = 2 * (14 + 6) + 4 * 3 * math.sqrt(2)
+        self.assertAlmostEqual(volume(own) - volume(part), 2 * 2 / 2 * round_it + 8 * 2**3 / 3 * math.tan(math.pi / 8), places=6)
         rod = item("a", "cylinder", diameter=20, length=30)
         part, _, own = made([rod, rounding(2, True, "a", "top")])
         self.assertAlmostEqual(volume(part) - volume(own), 2 * math.pi * 2 * (10 - 2 / 3), places=6)

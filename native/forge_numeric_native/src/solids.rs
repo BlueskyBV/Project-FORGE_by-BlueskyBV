@@ -2466,6 +2466,28 @@ pub(crate) fn shared<T: Send, const K: usize>(
     });
 }
 
+/// What `work` gathers of each stretch of `0..n`, on as many threads as are allowed, in the stretches' order.
+pub(crate) fn gathered<T: Send>(
+    n: usize,
+    work: impl Fn(std::ops::Range<usize>, &mut Vec<T>) + Sync,
+) -> Vec<T> {
+    let threads = THREADS.load(Ordering::Relaxed).min(n / EACH).max(1);
+    let each = n.div_ceil(threads).max(1);
+    let mut found: Vec<Vec<T>> = (0..threads).map(|_| Vec::new()).collect();
+    std::thread::scope(|scope| {
+        for (k, mine) in found.iter_mut().enumerate() {
+            let (first, last) = ((k * each).min(n), ((k + 1) * each).min(n));
+            let work = &work;
+            if k + 1 < threads {
+                scope.spawn(move || work(first..last, mine));
+            } else {
+                work(first..last, mine);
+            }
+        }
+    });
+    found.into_iter().flatten().collect()
+}
+
 /// `Resolution.at`: the least radius anywhere within reach of each point, of `radius` and the finer boxes' (`lo`, `hi`,
 /// `radii`, `boxes` of them) that come that near.
 #[no_mangle]

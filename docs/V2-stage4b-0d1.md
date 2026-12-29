@@ -107,6 +107,12 @@ have a triangle nearer than its box. Held to the NumPy by
 `tests/test_v2_checks_tree.py` on soups, a flat grid whose points are as near
 several, and points a tenth of a micrometre off. The second kernel's
 comparison asks it four times over: 22 s of a small part before, 16 after.
+So are whether a mesh meets itself (`Tree.open_pairs`: of every two triangles
+whose boxes touch, those that the floating-point proofs of
+`forge_checks.intersect` leave open, which alone are then decided exactly: a
+file of 600,000 triangles, 40 s before and 5 after) and the rays its sides and
+its depths are told by (`Tree.crossings`), each held to the NumPy to the bit or,
+of the first, to the exact answer on soups of whole numbers.
 In NumPy (`forge_occ.evaluate`, `uvclass`): points and
 derivatives of any exact face, which are on it, and where rays cross it
 (`rays`), in arrays. And what the

@@ -11,7 +11,7 @@
 use std::cmp::Ordering;
 use std::slice;
 
-use super::solids::{dot, less, norm, outside2, shared, V3};
+use super::solids::{dot, gathered, less, norm, outside2, shared, V3};
 
 /// `triangles._SLACK`: how far rounding may move a side's test of a point.
 const SLACK: f64 = 16.0 / 9007199254740992.0;
@@ -356,4 +356,413 @@ pub unsafe extern "C" fn ftri_build(
         level = below;
     }
     made
+}
+
+/// Two to the minus fifty-third: half the gap past one (`predicates._EPSILON`).
+const EPSILON: f64 = 1.0 / 9007199254740992.0;
+/// `predicates._O3D_BOUND`, `predicates._O2D_BOUND`: how far, as a share of its terms' sizes, rounding may move a sign's.
+const O3D: f64 = (7.0 + 56.0 * EPSILON) * EPSILON;
+const O2D: f64 = (3.0 + 16.0 * EPSILON) * EPSILON;
+
+type V2 = [f64; 2];
+
+fn sure(determinant: f64, permanent: f64, bound: f64) -> Option<i8> {
+    if determinant.abs() > bound * permanent || permanent == 0.0 {
+        return Some(i8::from(determinant > 0.0) - i8::from(determinant < 0.0));
+    }
+    None
+}
+
+/// `predicates.orient3d_filtered`: which side of the plane through `a`, `b`, `c` a point is on; None where rounding may
+/// have it wrong.
+#[inline]
+fn side(a: &V3, b: &V3, c: &V3, d: &V3) -> Option<i8> {
+    let (ad, bd, cd) = (less(a, d), less(b, d), less(c, d));
+    let (bc, cb) = (bd[0] * cd[1], cd[0] * bd[1]);
+    let (ca, ac) = (cd[0] * ad[1], ad[0] * cd[1]);
+    let (ab, ba) = (ad[0] * bd[1], bd[0] * ad[1]);
+    let determinant = ad[2] * (bc - cb) + bd[2] * (ca - ac) + cd[2] * (ab - ba);
+    let permanent = (bc.abs() + cb.abs()) * ad[2].abs()
+        + (ca.abs() + ac.abs()) * bd[2].abs()
+        + (ab.abs() + ba.abs()) * cd[2].abs();
+    sure(determinant, permanent, O3D)
+}
+
+/// `predicates.orient2d_filtered`: which way `a`, `b`, `c` turn.
+#[inline]
+fn turn(a: &V2, b: &V2, c: &V2) -> Option<i8> {
+    let left = (a[0] - c[0]) * (b[1] - c[1]);
+    let right = (a[1] - c[1]) * (b[0] - c[0]);
+    sure(left - right, left.abs() + right.abs(), O2D)
+}
+
+/// `intersect._sure_one_side`: the points surely strictly on one side of the plane through `a`, `b`, `c`.
+fn one_side(a: &V3, b: &V3, c: &V3, points: &[&V3]) -> bool {
+    let first = side(a, b, c, points[0]);
+    matches!(first, Some(s) if s != 0) && points[1..].iter().all(|x| side(a, b, c, x) == first)
+}
+
+/// `intersect._axis_float`: the axis a triangle's normal is closest to.
+fn axis_of(a: &V3, b: &V3, c: &V3) -> usize {
+    let (p, q) = (less(b, a), less(c, a));
+    let normal = [
+        (p[1] * q[2] - p[2] * q[1]).abs(),
+        (p[2] * q[0] - p[0] * q[2]).abs(),
+        (p[0] * q[1] - p[1] * q[0]).abs(),
+    ];
+    let mut axis = 0;
+    for k in 1..3 {
+        if normal[k] > normal[axis] {
+            axis = k;
+        }
+    }
+    axis
+}
+
+fn flat(p: &V3, axis: usize) -> V2 {
+    [p[(axis + 1) % 3], p[(axis + 2) % 3]]
+}
+
+/// `intersect._sure_parted_by`: seen in 2D, `own` surely strictly on one side of the line, `others` across it.
+fn parted(p: &V2, q: &V2, own: &[&V2], others: &[&V2]) -> bool {
+    let Some(first) = turn(p, q, own[0]) else {
+        return false;
+    };
+    first != 0
+        && own[1..].iter().all(|x| turn(p, q, x) == Some(first))
+        && others.iter().all(|x| turn(p, q, x) == Some(-first))
+}
+
+/// `intersect._sure_apart_2d`: two triangles seen along an axis, a line through a side of one parting them.
+fn apart_seen(one: [&V3; 3], other: [&V3; 3], axis: usize) -> bool {
+    let (f, g) = (one.map(|x| flat(x, axis)), other.map(|x| flat(x, axis)));
+    [(&f, &g), (&g, &f)].iter().any(|(mine, theirs)| {
+        (0..3).any(|k| {
+            let (p, q, r) = (&mine[k], &mine[(k + 1) % 3], &mine[(k + 2) % 3]);
+            parted(p, q, &[r], &[&theirs[0], &theirs[1], &theirs[2]])
+        })
+    })
+}
+
+/// `intersect._sure_apart`: two triangles with no corner in common, surely apart.
+fn apart(one: [&V3; 3], other: [&V3; 3]) -> bool {
+    one_side(one[0], one[1], one[2], &other)
+        || one_side(other[0], other[1], other[2], &one)
+        || apart_seen(one, other, axis_of(one[0], one[1], one[2]))
+        || apart_seen(one, other, axis_of(other[0], other[1], other[2]))
+}
+
+/// `intersect._sure_apart_at_corner`: two triangles with one corner in common, surely meeting nowhere else.
+fn apart_at_corner(v: &V3, p1: &V3, q1: &V3, p2: &V3, q2: &V3) -> bool {
+    if one_side(v, p1, q1, &[p2, q2]) || one_side(v, p2, q2, &[p1, q1]) {
+        return true;
+    }
+    let axis = axis_of(v, p1, q1);
+    let [v, p1, q1, p2, q2] = [v, p1, q1, p2, q2].map(|x| flat(x, axis));
+    parted(&v, &p1, &[&q1], &[&p2, &q2])
+        || parted(&v, &q1, &[&p1], &[&p2, &q2])
+        || parted(&v, &p2, &[&q2], &[&p1, &q1])
+        || parted(&v, &q2, &[&p2], &[&p1, &q1])
+}
+
+/// `intersect._sure_apart_along_side`: two triangles with a side in common, surely meeting only along it.
+fn apart_along_side(u: &V3, w: &V3, c1: &V3, c2: &V3) -> bool {
+    if matches!(side(u, w, c1, c2), Some(s) if s != 0) {
+        return true;
+    }
+    let axis = axis_of(u, w, c1);
+    parted(
+        &flat(u, axis),
+        &flat(w, axis),
+        &[&flat(c1, axis)],
+        &[&flat(c2, axis)],
+    )
+}
+
+/// Whether two triangles of a mesh, by their corners' numbers, surely meet only where they are joined: the proofs
+/// `intersect.pairs_meet` tries before it decides exactly. `simple`: the corners whose fans are proved.
+fn surely_apart(vertices: &[V3], one: &[i64; 3], other: &[i64; 3], simple: &[u8]) -> bool {
+    let at = |k: i64| &vertices[k as usize];
+    // Each corner of the one that the other has too, and where.
+    let mut both = [(0usize, 0usize); 3];
+    let mut n = 0;
+    for (i, a) in one.iter().enumerate() {
+        if let Some(j) = other.iter().position(|b| a == b) {
+            both[n] = (i, j);
+            n += 1;
+        }
+    }
+    match n {
+        0 => apart(one.map(at), other.map(at)),
+        1 => {
+            let (i, j) = both[0];
+            simple[one[i] as usize] != 0
+                || apart_at_corner(
+                    at(one[i]),
+                    at(one[(i + 1) % 3]),
+                    at(one[(i + 2) % 3]),
+                    at(other[(j + 1) % 3]),
+                    at(other[(j + 2) % 3]),
+                )
+        }
+        2 => {
+            let i = 3 - both[0].0 - both[1].0;
+            let j = 3 - both[0].1 - both[1].1;
+            apart_along_side(
+                at(one[(i + 1) % 3]),
+                at(one[(i + 2) % 3]),
+                at(one[i]),
+                at(other[j]),
+            )
+        }
+        _ => false,
+    }
+}
+
+/// `mesh.MeshShape._meetings`' pairs still to be decided: of every two triangles whose boxes touch, those not surely
+/// meeting only where they are joined, in the triangles' order (`one < other`, by the tree's numbers). `faces`: each of
+/// the tree's triangles' corners. As many as there is `room` for are written, and how many there are is returned.
+#[no_mangle]
+pub unsafe extern "C" fn ftri_open(
+    at: *const usize,
+    boxes: usize,
+    vertices: *const V3,
+    corners: usize,
+    faces: *const [i64; 3],
+    simple: *const u8,
+    room: usize,
+    out: *mut [i64; 2],
+) -> usize {
+    let at = slice::from_raw_parts(at, 10);
+    let nodes = at[9];
+    let rows = |k: usize, n: usize| slice::from_raw_parts(at[k] as *const V3, n);
+    let whole = |k: usize, n: usize| slice::from_raw_parts(at[k] as *const i64, n);
+    let (lo, hi) = (rows(0, nodes), rows(1, nodes));
+    let (left, right) = (whole(2, nodes), whole(3, nodes));
+    let (start, count) = (whole(4, nodes), whole(5, nodes));
+    let order = whole(6, boxes);
+    let (box_lo, box_hi) = (rows(7, boxes), rows(8, boxes));
+    let vertices = slice::from_raw_parts(vertices, corners);
+    let faces = slice::from_raw_parts(faces, boxes);
+    let simple = slice::from_raw_parts(simple, corners);
+    let touch = |a: &V3, b: &V3, c: &V3, d: &V3| (0..3).all(|k| a[k] <= d[k] && c[k] <= b[k]);
+    let found = gathered(boxes, |mine, found: &mut Vec<[i64; 2]>| {
+        let mut waiting: Vec<usize> = Vec::new();
+        let mut others: Vec<i64> = Vec::new();
+        for one in mine {
+            let (l, h) = (&box_lo[one], &box_hi[one]);
+            others.clear();
+            waiting.clear();
+            waiting.push(0);
+            while let Some(node) = waiting.pop() {
+                if !touch(l, h, &lo[node], &hi[node]) {
+                    continue;
+                }
+                if left[node] >= 0 {
+                    waiting.push(right[node] as usize);
+                    waiting.push(left[node] as usize);
+                    continue;
+                }
+                let first = start[node] as usize;
+                for &other in &order[first..first + count[node] as usize] {
+                    let j = other as usize;
+                    if j > one
+                        && touch(l, h, &box_lo[j], &box_hi[j])
+                        && !surely_apart(vertices, &faces[one], &faces[j], simple)
+                    {
+                        others.push(other);
+                    }
+                }
+            }
+            others.sort_unstable();
+            found.extend(others.iter().map(|&j| [one as i64, j]));
+        }
+    });
+    let out = slice::from_raw_parts_mut(out, room);
+    for (o, pair) in out.iter_mut().zip(&found) {
+        *o = *pair;
+    }
+    found.len()
+}
+
+/// A ray and a triangle it crosses ahead (or, `row` less than nothing, that it grazes one).
+struct Crossing {
+    ray: usize,
+    row: i64,
+    t: f64,
+    front: bool,
+}
+
+/// `triangles.ray_hits`, one ray: which axis it goes along most, and how the others are sheared along it.
+struct Ray<'a> {
+    from: &'a V3,
+    way: &'a V3,
+    axes: [usize; 3],
+    shear: V3,
+}
+
+impl<'a> Ray<'a> {
+    fn new(from: &'a V3, way: &'a V3) -> Self {
+        let mut k = 0;
+        for n in 1..3 {
+            if way[n].abs() > way[k].abs() {
+                k = n;
+            }
+        }
+        let dz = way[k];
+        let (mut kx, mut ky) = ((k + 1) % 3, (k + 2) % 3);
+        if dz < 0.0 {
+            std::mem::swap(&mut kx, &mut ky);
+        }
+        Ray {
+            from,
+            way,
+            axes: [kx, ky, k],
+            shear: [way[kx] / dz, way[ky] / dz, 1.0 / dz],
+        }
+    }
+
+    #[inline]
+    fn sheared(&self, corner: &V3) -> V3 {
+        let local = less(corner, self.from);
+        let ([kx, ky, k], [sx, sy, sz]) = (self.axes, self.shear);
+        let z = local[k];
+        [local[kx] - sx * z, local[ky] - sy * z, sz * z]
+    }
+
+    /// Whether it crosses the triangle ahead, how far on, whether it grazes it, and whether it meets its front.
+    #[inline]
+    fn hits(&self, a: &V3, b: &V3, c: &V3) -> (bool, f64, bool, bool) {
+        let ([ax, ay, az], [bx, by, bz], [cx, cy, cz]) =
+            (self.sheared(a), self.sheared(b), self.sheared(c));
+        let u = cx * by - cy * bx;
+        let v = ax * cy - ay * cx;
+        let w = bx * ay - by * ax;
+        let negative = u < 0.0 || v < 0.0 || w < 0.0;
+        let positive = u > 0.0 || v > 0.0 || w > 0.0;
+        if negative && positive {
+            return (false, 0.0, false, false);
+        }
+        let det = u + v + w;
+        let t = (u * az + v * bz + w * cz) / det;
+        let edge = u == 0.0 || v == 0.0 || w == 0.0;
+        (
+            det != 0.0 && t > 0.0,
+            t,
+            det == 0.0 || (edge && t > 0.0),
+            det > 0.0,
+        )
+    }
+
+    /// `tree.reached`: whether it may reach a box, widened by `pad`, ahead of its origin.
+    #[inline]
+    fn reaches(&self, lo: &V3, hi: &V3, pad: f64) -> bool {
+        let (mut enter, mut leave) = (f64::NEG_INFINITY, f64::INFINITY);
+        for k in 0..3 {
+            let (l, h, o, d) = (lo[k] - pad, hi[k] + pad, self.from[k], self.way[k]);
+            if d == 0.0 {
+                if !(l <= o && o <= h) {
+                    return false;
+                }
+                continue;
+            }
+            let (t1, t2) = ((l - o) / d, (h - o) / d);
+            enter = enter.max(t1.min(t2));
+            leave = leave.min(t1.max(t2));
+        }
+        leave >= enter && leave >= 0.0
+    }
+}
+
+/// `mesh.MeshShape._cast`: every crossing ahead of each ray, by the ray, then how far on, then the triangle's number;
+/// and in `grazed` each ray that meets a triangle exactly on a side or a corner, or lies in its plane. `mine`, `whose`:
+/// each triangle's shell and each ray's own, whose crossings are left out; or neither. As many as there is `room` for
+/// are written, and how many there are is returned.
+#[no_mangle]
+pub unsafe extern "C" fn ftri_rays(
+    at: *const usize,
+    nodes: usize,
+    boxes: usize,
+    rays: usize,
+    from: *const V3,
+    ways: *const V3,
+    pad: f64,
+    mine: *const i64,
+    whose: *const i64,
+    room: usize,
+    out: *const usize,
+    grazed: *mut u8,
+) -> usize {
+    let s = searched(at, nodes, boxes);
+    let from = slice::from_raw_parts(from, rays);
+    let ways = slice::from_raw_parts(ways, rays);
+    let own = (!mine.is_null()).then(|| {
+        (
+            slice::from_raw_parts(mine, boxes),
+            slice::from_raw_parts(whose, rays),
+        )
+    });
+    let found = gathered(rays, |these, found: &mut Vec<Crossing>| {
+        let mut waiting: Vec<usize> = Vec::new();
+        for ray in these {
+            let line = Ray::new(&from[ray], &ways[ray]);
+            let first = found.len();
+            let mut touched = false;
+            waiting.clear();
+            waiting.push(0);
+            while let Some(node) = waiting.pop() {
+                if !line.reaches(&s.lo[node], &s.hi[node], pad) {
+                    continue;
+                }
+                if s.left[node] >= 0 {
+                    waiting.push(s.right[node] as usize);
+                    waiting.push(s.left[node] as usize);
+                    continue;
+                }
+                let start = s.start[node] as usize;
+                for &row in &s.order[start..start + s.count[node] as usize] {
+                    let k = row as usize;
+                    if own.is_some_and(|(mine, whose)| mine[k] == whose[ray]) {
+                        continue;
+                    }
+                    let (hit, t, touch, front) =
+                        line.hits(&s.corners[0][k], &s.corners[1][k], &s.corners[2][k]);
+                    touched |= touch;
+                    if hit {
+                        found.push(Crossing { ray, row, t, front });
+                    }
+                }
+            }
+            found[first..].sort_unstable_by(|a, b| a.t.total_cmp(&b.t).then(a.row.cmp(&b.row)));
+            if touched {
+                found.push(Crossing {
+                    ray,
+                    row: -1,
+                    t: 0.0,
+                    front: false,
+                });
+            }
+        }
+    });
+    let out = slice::from_raw_parts(out, 4);
+    let ray = slice::from_raw_parts_mut(out[0] as *mut i64, room);
+    let row = slice::from_raw_parts_mut(out[1] as *mut i64, room);
+    let t = slice::from_raw_parts_mut(out[2] as *mut f64, room);
+    let front = slice::from_raw_parts_mut(out[3] as *mut u8, room);
+    let grazed = slice::from_raw_parts_mut(grazed, rays);
+    let mut n = 0;
+    for hit in &found {
+        if hit.row < 0 {
+            grazed[hit.ray] = 1;
+            continue;
+        }
+        if n < room {
+            ray[n] = hit.ray as i64;
+            row[n] = hit.row;
+            t[n] = hit.t;
+            front[n] = u8::from(hit.front);
+        }
+        n += 1;
+    }
+    n
 }

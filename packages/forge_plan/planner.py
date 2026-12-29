@@ -195,9 +195,11 @@ class Plan:
             if planned.key in choice:
                 index = choice[planned.key]
                 construction = self.chosen(choice, planned.key)
-                if not (construction.applies(chain) or construction.last(chain)):
-                    raise PlanError(f"its construction {construction.name!r} doesn't apply here",
-                                    item=planned.item)  # fmt: skip
+                if not construction.applies(chain):
+                    if not construction.last(chain):
+                        raise PlanError(f"its construction {construction.name!r} doesn't apply here",
+                                        item=planned.item)  # fmt: skip
+                    chain.unproven.add(planned.key)
             else:
                 index = _first_holding(planned, chain)
                 construction = planned.constructions[index]

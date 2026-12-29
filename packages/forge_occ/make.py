@@ -45,6 +45,7 @@ from .occt import (
     shells,
     solids,
     tightened,
+    volume,
 )
 
 __all__ = [
@@ -600,8 +601,12 @@ def round_edges(
     size: float | Sequence[float],
     *,
     bevel: bool = False,
+    alone: bool = False,
 ) -> Rounded:
-    """A fillet of radius ``size`` (or a chamfer of distance ``size``) on ``chosen`` edges of ``shape``; one size, or one an edge."""
+    """A fillet of radius ``size`` (or a chamfer of distance ``size``) on ``chosen`` edges of ``shape``; one size, or one an edge.
+
+    ``alone``: a last resort, where nothing sound is made of them together, each made on its own
+    (:func:`_each_alone`); asked without it, the refusal says whether they may be (its detail's ``alone``)."""
     chosen = list(chosen)
     if not chosen:
         raise OperationError("no edges to round")
@@ -662,8 +667,15 @@ def round_edges(
             own = _by_sections(shape, chosen, sizes, bevel)
             if own is not None:
                 return own
-        if maker is not None and patches_cross(fitted, maker.Shape()):
-            raise OperationError(f"OpenCascade made {what} of {max(sizes):g} mm here with faces that run through each other")
+        crossed = maker is not None and patches_cross(fitted, maker.Shape())
+        if alone and (crossed or maker is None):
+            own = _each_alone(shape, chosen, sizes, bevel)
+            if own is not None:
+                return own
+        may_be = {"alone": True} if not alone and _two_at_most(chosen) else {}
+        if crossed:
+            raise OperationError(f"OpenCascade made {what} of {max(sizes):g} mm here with faces that run through each other",
+                                 **may_be)  # fmt: skip
         maker = unsound if maker is None else maker
         if maker is None:
             why = ""
@@ -671,7 +683,7 @@ def round_edges(
                 why = " (it died making it)" if first.died else f" (it ran past {bounded.FIRST:g} s)"
             elif cut_off:
                 why = f" (made closer, it ran past {bounded.bound(took):g} s)"
-            raise OperationError(f"OpenCascade could not make {what} of {max(sizes):g} mm here{why}")
+            raise OperationError(f"OpenCascade could not make {what} of {max(sizes):g} mm here{why}", **may_be)
         rounded: list[Any] = []
         each_size: list[float] = []
         new: list[Any] = []
@@ -739,6 +751,65 @@ def _by_sections(shape: Any, chosen: Sequence[Any], sizes: Sequence[float], beve
                 and not open_edges(made) and not too_loose(loosest_tolerance(made))):  # fmt: skip
             return Rounded(made, history, tuple(chosen), (), tuple(sizes))
     return None
+
+
+def _two_at_most(chosen: Sequence[Any]) -> bool:
+    """Whether several edges are chosen, and no more than two of them meet at a corner."""
+    corners: dict[int, int] = {}
+    index = IndexedMap()
+    for edge in chosen:
+        for vertex in vertices_of(edge):
+            at = index.Add(vertex)
+            corners[at] = corners.get(at, 0) + 1
+    return len(chosen) > 1 and max(corners.values(), default=0) < 3
+
+
+def _each_alone(shape: Any, chosen: Sequence[Any], sizes: Sequence[float], bevel: bool) -> Rounded | None:
+    """The edges rounded each on its own, and what every one of them takes (or fills) taken together: what the
+    definitions say of two that meet at a corner. OpenCascade closes such a corner with a patch of its own, which may
+    run through the rounds beside it or not be made at all (a hexagonal pocket's mouth in a rod's side: the table of
+    plain combinations' 501443); an edge alone it runs on past its end, through what is there. None where three of them
+    meet at a corner (a ball's, not theirs), where some are taken and some filled, or where it isn't sound either."""
+    from . import bounded
+    from .aftercheck import open_edges, too_loose
+    from .crossing import fitted_faces, patches_cross
+
+    if not _two_at_most(chosen):
+        return None
+    tools: list[Any] = []
+    kinds: set[str] = set()
+    left = list(zip(chosen, sizes, strict=True))
+    try:
+        while left:
+            edge, size = left[0]
+            trial = bounded.tried(shape, [edge], [size], bevel, None, bounded.FIRST)
+            if trial is not None and not trial.done:
+                return None
+            maker = _rounder(shape, [edge], [size], bevel, None)
+            if not maker.IsDone() or not is_valid(maker.Shape()):
+                return None
+            run = [maker.Edge(1, n) for n in range(1, maker.NbEdges(1) + 1)]  # it goes on along what is smooth with it
+            if any(s != size and e.IsSame(x) for e, s in left for x in run):
+                return None
+            left = [(e, s) for e, s in left[1:] if not any(e.IsSame(x) for x in run)]
+            kind = "union" if volume(maker.Shape()) > volume(shape) else "subtract"
+            whole, less = (maker.Shape(), shape) if kind == "union" else (shape, maker.Shape())
+            kinds.add(kind)
+            tools += solids(boolean("subtract", [whole], [less]).shape)
+        if len(kinds) != 1 or not tools:
+            return None
+        (kind,) = kinds
+        done = boolean(kind, [shape], tools)
+        merged = unify(done.shape)
+        if not _took(merged.shape, chosen, kind == "union"):
+            return None
+    except OccError:
+        return None
+    made = merged.shape
+    if (len(solids(made)) != len(solids(shape)) or not is_valid(made) or open_edges(made) or too_loose(loosest_tolerance(made))
+            or patches_cross(fitted_faces(shape, made), made)):  # fmt: skip
+        return None
+    return Rounded(made, History(_Twice(done.history, merged.history)), tuple(chosen), (), tuple(sizes))
 
 
 def _took(made: Any, rounded: Sequence[Any], inside: bool) -> bool:

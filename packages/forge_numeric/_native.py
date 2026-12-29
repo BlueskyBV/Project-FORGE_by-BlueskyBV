@@ -46,6 +46,8 @@ _TRIANGLES: dict[str, tuple[list[Any], Any]] = {
     "ftri_build": ([_P, _P, _N, _N, _P, _P, _P, _P, _P, _P, _P], _N),
     "ftri_nearest": ([_P, _N, _N, _P, _P, _N, _P], None),
     "ftri_near": ([_P, _N, _N, _P, _P, _P, _N, _P], None),
+    "ftri_open": ([_P, _N, _P, _N, _P, _P, _N, _P], _N),
+    "ftri_rays": ([_P, _N, _N, _N, _P, _P, _D, _P, _P, _N, _P, _P], _N),
 }
 
 

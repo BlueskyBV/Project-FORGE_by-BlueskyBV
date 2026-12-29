@@ -51,6 +51,7 @@ the feature it lies on.
 from __future__ import annotations
 
 import math
+from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from functools import cached_property
 
@@ -454,7 +455,8 @@ class MeshShape:
         )
         simple = simple_stars(self.mesh.vertices, faces, self._good)
         found = doubled
-        for one, other in tree.touching(tree.box_lo, tree.box_hi):
+        left = tree.open_pairs(self.mesh.vertices, faces[rows], simple)
+        for one, other in tree.touching(tree.box_lo, tree.box_hi) if left is None else _in_batches(*left):
             if found >= at_most:
                 break
             found += int(
@@ -607,6 +609,23 @@ class MeshShape:
         tree, rows = self._searched()
         reach = self._reach + float(np.abs(origins).max(initial=0.0)) * math.sqrt(3.0)
         pad = 1e-9 * (1.0 + reach)
+        a, b, c = (x[rows] for x in self._corners)
+        whole = tree.crossings(origins, directions, pad, a, b, c, None if skip is None else (skip[0][rows], skip[1]))
+        if whole is not None:
+            ray, entry, t, entering, grazed = whole
+            face = rows[entry]
+        else:
+            ray, face, t, entering, grazed = self._crossed(origins, directions, pad, skip)
+        # Two crossings of one ray closer than rounding can tell apart: a graze.
+        scale = DISTANCE_ERROR * (reach + np.abs(t))
+        close = (ray[1:] == ray[:-1]) & (t[1:] - t[:-1] <= scale[1:] + scale[:-1])
+        grazed[ray[1:][close]] = True
+        return _Hits(ray, face, t, entering, grazed)
+
+    def _crossed(self, origins: Array, directions: Array, pad: float,
+                 skip: tuple[Index, Index] | None) -> tuple[Index, Index, Array, Bools, Bools]:  # fmt: skip
+        """:meth:`~.tree.Tree.crossings`, by faces, in NumPy."""
+        tree, rows = self._searched()
         grazed = np.zeros(len(origins), dtype=bool)
         found: list[tuple[Index, Index, Array, Bools]] = []
         for ray, entry in tree.along(origins, directions, pad):
@@ -624,13 +643,8 @@ class MeshShape:
             if found
             else (none, none, np.zeros(0), np.zeros(0, dtype=bool))
         )
-        order = np.lexsort((t, ray))
-        ray, face, t, entering = ray[order], face[order], t[order], entering[order]
-        # Two crossings of one ray closer than rounding can tell apart: a graze.
-        scale = DISTANCE_ERROR * (reach + np.abs(t))
-        close = (ray[1:] == ray[:-1]) & (t[1:] - t[:-1] <= scale[1:] + scale[:-1])
-        grazed[ray[1:][close]] = True
-        return _Hits(ray, face, t, entering, grazed)
+        order = np.lexsort((face, t, ray))
+        return ray[order], face[order], t[order], entering[order], grazed
 
     # --- the questions ------------------------------------------------------------
 
@@ -943,6 +957,11 @@ class MeshView:
 # --- coverage -------------------------------------------------------------------------
 
 
+def _in_batches(one: Index, other: Index) -> Iterator[tuple[Index, Index]]:
+    for start in range(0, len(one), _PIECES):
+        yield one[start : start + _PIECES], other[start : start + _PIECES]
+
+
 def _first_of_each(points: Array) -> Index:
     """The index of the first of each set of exactly equal rows, in order."""
     return fv.first_rows(points)[0]
@@ -1138,8 +1157,9 @@ def _rows_near(
     point of the triangles in the box is within the radius of one.
 
     A point of a triangle is within ``gap`` of the row below it, and the place there within half of ``spacing`` of a
-    point of that row: so the points kept are those within the two of the box, looked for among the rows, and along
-    each, no farther than the box's corners reach across the triangle and along its longest side. The rows are the
+    point of that row: so the points kept are those within the two of the box, looked for among the rows no farther
+    across the triangle than the box's corners reach, and along each, from where it comes into the box to where it
+    leaves it. The rows are the
     triangle's own whatever the box: two boxes over one place give the same points. (Split in four, and four again,
     until its pieces were as small as the box, a needle along a hole 0.056 mm across and 30 mm long came to 740 in each
     of eighty boxes, and a file's coverage filled the memory: V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-fifth
@@ -1157,10 +1177,8 @@ def _rows_near(
     up = rise - foot[:, None] * way
     height = _norms(up)
     up = up / np.where(height > 0, height, 1.0)[:, None]
-    # How far up each triangle and along its longest side the box's corners are.
-    middle, half = (lo + hi) / 2.0 - first, (hi - lo) / 2.0
-    high, wide = fv.dot(middle, up), fv.matmul(np.abs(up), half)
-    along, long = fv.dot(middle, way), fv.matmul(np.abs(way), half)
+    # How far up each triangle the box's corners are.
+    high, wide = fv.dot((lo + hi) / 2.0 - first, up), fv.matmul(np.abs(up), (hi - lo) / 2.0)
     last = np.where(length > 0, np.floor(height / gap), 0.0)
     j0 = np.clip(np.floor((high - wide) / gap), 0.0, last).astype(np.int64)
     j1 = np.clip(np.ceil((high + wide) / gap), 0.0, last).astype(np.int64)
@@ -1174,9 +1192,20 @@ def _rows_near(
     # Where the row starts along the longest side, and its points a step apart.
     start, step = foot[tri] * t, width / count
     apart = np.where(step > 0, step, 1.0)
-    i0 = np.clip(np.floor((along[tri] - long[tri] - start) / apart), 0, count).astype(np.int64)
-    i1 = np.clip(np.ceil((along[tri] + long[tri] - start) / apart), 0, count).astype(np.int64)
-    points = i1 - i0 + 1
+    # Where it comes into the box and where it leaves it, in steps of its points; one more either way, for rounding.
+    into, out = np.full(len(tri), -np.inf), np.full(len(tri), np.inf)
+    for k_ in range(3):
+        here = first[tri, k_] + start * way[tri, k_] + t * height[tri] * up[tri, k_]
+        goes = way[tri, k_] * apart
+        slow = np.abs(goes) < 1e-300
+        with np.errstate(divide="ignore", invalid="ignore"):
+            one, two = (lo[k_] - here) / goes, (hi[k_] - here) / goes
+        missed = slow & ((here < lo[k_] - gap) | (here > hi[k_] + gap))
+        into = np.maximum(into, np.where(slow, np.where(missed, np.inf, -np.inf), np.minimum(one, two)))
+        out = np.minimum(out, np.where(slow, np.where(missed, -np.inf, np.inf), np.maximum(one, two)))
+    i0 = np.clip(np.floor(into) - 1.0, 0, count + 1).astype(np.int64)
+    i1 = np.clip(np.ceil(out) + 1.0, -1, count).astype(np.int64)
+    points = np.maximum(i1 - i0 + 1, 0)
     row = np.repeat(np.arange(len(tri)), points)
     i = i0[row] + np.arange(len(row)) - np.repeat(np.cumsum(points) - points, points)
     share, of = i / count[row], tri[row]

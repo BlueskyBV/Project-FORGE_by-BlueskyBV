@@ -6783,6 +6783,38 @@ each designed when it is reached:
 
    Tests: `tests/test_v2_found_plain.py`; the drafts, with the fuzz's kept.
 
+87. *The whole table (designed and built 29 December 2026).* All 9,232 of the
+   table of plain combinations, each judged, built, exported and read again:
+   9,213 passed or were said to need something else, 19 didn't.
+
+   - *Eight in error.* A rib or a tab, its upright edges bevelled and then its
+     top rounded, on a pocket's floor or a leaning boss: OpenCascade makes
+     neither with the other. The last way tried makes the second on the item's
+     own tool, which the first was never made on, and named the first's faces
+     among those its edges end at; it names only what that tool is made of
+     (`edges.rounded_early`). Two more had such a last way made after one that
+     goes before its place, and were asked whether it holds on the part as it
+     was without that one; what a build was made by is noted as it is written
+     (`write.Chain.unproven`), and a way before which another fails is asked
+     with that one made by its first that holds (`planned._ways`).
+   - *Eight refused.* A hexagonal pocket's mouth in a rod's or a tube's side,
+     rounded: at each corner OpenCascade puts a patch between the two rounds,
+     and it runs through them. Alone, each edge's round is sound, and runs on
+     past its end through what is there: where nothing else makes the edges of
+     a rounding, no more than two of them meeting at a corner, each is made
+     alone and what they take (or fill) is taken together
+     (`make._each_alone`), which is what the definitions say of two that meet.
+     The judge alone passes it, as any last way.
+   - *Three whose skin no mesher could take.* A post on a ball, its corners cut
+     off, its joint bevelled: Forge's own sections ended each side's fill at the
+     next side's plane, aslant, and then filled what both fill past the corner,
+     with a wedge of air between, twice a corner. Each goes to its own end, and
+     past it as far as the next side's plane where that is further (a box's in a
+     bore); a foot's volume is worked out by hand
+     (`tests/test_v2_occ_sections.py`).
+
+   Tests: `tests/test_v2_found_plain.py`; the drafts, with the fuzz's kept.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

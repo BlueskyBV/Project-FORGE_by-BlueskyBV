@@ -290,6 +290,8 @@ class Chain:
     own_tools: dict[tuple[str, int], tuple[str, ...]] = field(default_factory=dict)
     #: Each rounding made early, on each copy (by its index).
     made_early: set[tuple[str, int]] = field(default_factory=set)
+    #: The planned items made by a last way (5.13): one whose proof doesn't hold on the part as it was when it was made.
+    unproven: set[str] = field(default_factory=set)
     #: A dome's rim bevelled turned round its axis (5.9) before its hollow, by its copy: the bevel's size (its hollow
     #: keeps the wall's thickness inside it: ``forge_plan.items.plan.sphere._offset_bevel``).
     turned_rims: dict[tuple[str, int], float] = field(default_factory=dict)

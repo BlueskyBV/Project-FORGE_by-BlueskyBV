@@ -14,6 +14,8 @@ import math
 import unittest
 
 import numpy as np
+from forge_checks.intersect import pairs_meet
+from forge_checks.mesh import Mesh, MeshShape, box_mesh
 from forge_checks.tree import FEW, LEAF, Tree
 from forge_checks.triangles import (
     DISTANCE_ERROR,
@@ -298,6 +300,85 @@ class SearchesFindWhatBruteForceFinds(unittest.TestCase):
                 for one, other in zip(*answers, strict=True):
                     self.assertEqual(one.dtype, other.dtype)
                     self.assertTrue(np.array_equal(one, other))
+
+    def test_the_pairs_left_open_are_those_that_may_meet(self) -> None:
+        """Of every two triangles whose boxes touch, those the library leaves to be decided: every pair that meets where
+        it isn't joined among them, few of those that don't, and each only once. Soups of whole numbers, whose triangles
+        lie in one plane, touch and share corners; and a ball's, thousands of neighbours and none left."""
+        if fv.library() is None:
+            self.skipTest("no compiled twin here")
+        rng = np.random.default_rng(12)
+        meeting = 0
+        for size, spread in ((60, 3), (200, 6), (400, 12), (1500, 40)):
+            vertices = rng.integers(0, spread, size=(size, 3)).astype(np.float64)
+            faces = rng.integers(0, size, size=(size, 3))
+            a, b, c = (vertices[faces[:, k]] for k in range(3))
+            whole = (np.cross(b - a, c - a) != 0.0).any(axis=1)  # with area, so three corners of its own
+            _, first = np.unique(np.sort(faces, axis=1), axis=0, return_index=True)
+            faces = faces[np.intersect1d(np.flatnonzero(whole), first)]
+            corners = vertices[faces]
+            tree = Tree.build(corners.min(axis=1), corners.max(axis=1))
+            simple = np.zeros(size, dtype=bool)
+            found = tree.open_pairs(vertices, faces, simple)
+            assert found is not None
+            one, other = found
+            self.assertTrue(np.all(one < other))
+            self.assertTrue(np.array_equal(np.lexsort((other, one)), np.arange(len(one))))
+            left = set(zip(one.tolist(), other.tolist(), strict=True))
+            self.assertEqual(len(left), len(one))
+            touching = [np.concatenate(x) for x in zip(*tree.touching(tree.box_lo, tree.box_hi), strict=True)]
+            meets = pairs_meet(vertices, faces, *touching)
+            expected = {(int(i), int(j)) for i, j in zip(touching[0][meets], touching[1][meets], strict=True)}
+            self.assertLessEqual(expected, left)
+            self.assertEqual(int(pairs_meet(vertices, faces, one, other).sum()), len(expected))
+            meeting += len(expected)
+        self.assertGreater(meeting, 1000)
+        ball = box_mesh((0, 0, 0), (1, 1, 1))
+        for _ in range(5):  # each triangle in four, put out onto the ball
+            a, b, c = (ball.vertices[ball.faces[:, k]] for k in range(3))
+            ab, bc, ca = (a + b) / 2, (b + c) / 2, (c + a) / 2
+            ball = Mesh.from_triangles(np.concatenate([np.stack(t, axis=1) for t in (
+                (a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca))]))  # fmt: skip
+        out = ball.vertices - 0.5
+        out /= np.sqrt((out * out).sum(axis=1))[:, None]
+        corners = out[ball.faces]
+        tree = Tree.build(corners.min(axis=1), corners.max(axis=1))
+        found = tree.open_pairs(out, ball.faces, np.zeros(len(out), dtype=bool))
+        assert found is not None
+        self.assertEqual(len(ball.faces), 12288)
+        self.assertEqual(len(found[0]), 0)
+
+    @unittest.skipIf(fv.library() is None, "no compiled library here")
+    def test_rays_cast_by_the_library_are_numpy_s(self) -> None:
+        """Through a flat grid along the axes (every one through a side, a corner or two triangles' own), a soup and two
+        boxes one in the other, each ray's own shell left out or not: the same crossings, in the same order, to the bit."""
+        rng = np.random.default_rng(14)
+        inner, outer = box_mesh((-1, -1, -1), (1, 1, 1)), box_mesh((-3, -3, -3), (3, 3, 3))
+        nested = Mesh(np.concatenate([inner.vertices, outer.vertices]),
+                      np.concatenate([inner.faces, outer.faces + len(inner.vertices)]))  # fmt: skip
+        shell = np.repeat([0, 1], [len(inner.faces), len(outer.faces)])
+        for name, mesh in (("a grid", Mesh.from_triangles(_grid(12))), ("a soup", Mesh.from_triangles(soup(8, 900))),
+                           ("two boxes", nested)):  # fmt: skip
+            shape = MeshShape(mesh)
+            whole = np.stack(np.meshgrid(*[np.arange(-4, 13)] * 2, [-7.0, 0.0], indexing="ij"), axis=-1).reshape(-1, 3) * 1.0
+            origins = np.concatenate([whole, rng.uniform(-60, 60, (1500, 3)), whole + np.array([0.25, 0.75, 0.0])])
+            ways = rng.normal(size=origins.shape)
+            ways /= np.sqrt((ways * ways).sum(axis=1))[:, None]
+            axis = np.arange(len(whole)) % 6
+            ways[: len(whole)] = np.concatenate([np.eye(3), -np.eye(3)])[axis]
+            ways[-len(whole) :] = [0.0, 0.0, 1.0]
+            skips = [None] if name != "two boxes" else [None, (shell, rng.integers(0, 2, len(origins)))]
+            for skip in skips:
+                with self.subTest(name, skip=skip is not None):
+                    found = [shape._cast(origins, ways, skip)]
+                    with fv.numpy_twin():
+                        found.append(MeshShape(mesh)._cast(origins, ways, skip))
+                    for field in dataclasses.fields(found[0]):
+                        one, other = (getattr(x, field.name) for x in found)
+                        self.assertEqual(one.dtype, other.dtype, field.name)
+                        self.assertTrue(np.array_equal(one, other), field.name)
+                    self.assertGreater(len(found[0].ray), 100)
+                    self.assertEqual(bool(found[0].grazed.any()), name != "a soup")
 
     def test_one_triangle(self) -> None:
         t = np.array([[[0, 0, 0], [1, 0, 0], [0, 1, 0]]], dtype=np.float64)

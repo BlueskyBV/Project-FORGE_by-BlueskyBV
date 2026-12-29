@@ -1,10 +1,17 @@
 """V2: what the table of plain combinations found (`v2_grid`, the fuzz's seeds from 500,000: V2-stage4b-0c.md 3.5,
-revision 28, step 4's eighty-sixth part), each cut down to what made it so.
+revision 28, step 4's eighty-sixth part and eighty-seventh), each cut down to what made it so.
 
 - Files: a corner whose upright edge is rounded as much as its top is
   bevelled, a cone's tip, no mesh of which was sound.
 - Built: what stands on a pocket's floor, its joint rounded and then its other
   edges, in error where the plan asked for the pocket's own material.
+- A rib's edges rounded one way and then the other, refused both together: in
+  error where the last way tried named an edge its own tool hasn't, or was
+  proven on the part as it was before what is made sooner.
+- A hexagonal pocket's mouth in a rod's side, rounded: OpenCascade's rounds
+  ran through each other at its corners; each made alone, they don't.
+- A post on a ball, its corners cut off, its joint bevelled: what Forge's own
+  sections filled was cut off aslant at each corner, with air between.
 - Asked once: what OpenCascade measures of a shape, remembered by the shape.
 """
 
@@ -45,6 +52,56 @@ class FoundTests(unittest.TestCase):
         for bevel, which in ((False, "all"), (True, "vertical")):
             with self.subTest(which=which, bevel=bevel):
                 self.passes(plate, pocket, box, edges("r", False, 1.9, "x", "joint", "k"), edges("t", bevel, 1.9, "x", which))
+
+
+    def test_a_ribs_top_and_then_its_upright_edges(self) -> None:
+        plate = item("h", "block", length=40, width=40, height=18)
+        pocket = item("k", "pocket", on=("h", "+z"), shape="rectangle", length=30, width=26, depth=6, place={})
+        rib = item("x", "rib", length=11, thickness=5, height=7, along="u", on=("k", "bottom"), place={})
+        self.passes(plate, pocket, rib, edges("r", True, 1.9, "x", "vertical"), edges("t", False, 1.9, "x", "top"))
+        plate = item("h", "block", length=40, width=30, height=10)
+        boss = item("b", "boss", diameter=18, height=12, on=("h", "+z"), tilt=20.0, tilt_towards="+u", place={})
+        rib = item("x", "rib", length=11, thickness=5, height=7, along="u", on=("b", "+end"), place={})
+        self.passes(plate, boss, rib, edges("r", False, 1.9, "x", "top"), edges("t", True, 1.9, "x", "vertical"))
+
+    def test_a_hexagonal_pockets_mouth_in_a_rods_side(self) -> None:
+        rod = item("h", "cylinder", diameter=30, length=40)
+        pocket = item("x", "pocket", on=("h", "side"), shape="hexagon", across_flats=7, depth=4, place={"angle": 30.0})
+        self.passes(rod, pocket, edges("r", False, 1, "x", "top"), files=True)
+
+    def test_a_joint_on_a_ball_its_corners_cut_off(self) -> None:
+        ball = item("h", "sphere", diameter=36, portion="whole")
+        box = item("x", "block", length=9, width=7, height=8, on=("h", "surface"), place={"latitude": 30.0, "angle": 20.0})
+        self.passes(ball, box, edges("r", True, 1.9, "x", "vertical"), edges("t", True, 1.9, "x", "joint", "h"), files=True)
+
+
+@needs_occ
+class EachAloneTests(unittest.TestCase):
+    def test_what_each_takes_together(self) -> None:
+        """Two edges of a box that meet at a corner, each rounded alone: as both together, but for what is past the
+        corner; not three that meet there, whose ball is none of theirs."""
+        from forge_occ.make import _each_alone, round_edges
+        from forge_occ.occt import edges as edges_of
+        from forge_occ.occt import vertices, volume
+        from OCP.BRep import BRep_Tool
+        from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+        from OCP.TopoDS import TopoDS
+
+        box = BRepPrimAPI_MakeBox(20.0, 16.0, 10.0).Shape()
+
+        def at_corner(edge: Any) -> bool:
+            return any(BRep_Tool.Pnt_s(TopoDS.Vertex(v)).XYZ().Modulus() < 1e-9 for v in vertices(edge))
+
+        three = [e for e in edges_of(box) if at_corner(e)]
+        self.assertEqual(len(three), 3)
+        for bevel in (True, False):
+            with self.subTest(bevel=bevel):
+                self.assertIsNone(_each_alone(box, three, [2.0] * 3, bevel))
+                own = _each_alone(box, three[:2], [2.0] * 2, bevel)
+                assert own is not None
+                self.assertAlmostEqual(volume(own.shape), volume(round_edges(box, three[:2], 2.0, bevel=bevel).shape), places=6)
+                self.assertEqual(own.sizes, (2.0, 2.0))
+        self.assertIsNone(_each_alone(box, three[:1], [2.0], False))  # one is alone already
 
 
 @needs_occ
