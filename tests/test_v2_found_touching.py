@@ -160,6 +160,32 @@ class BuiltTests(unittest.TestCase):
                                rounded("v", 2.77, "p", "vertical", bevel=True)])  # fmt: skip
         self.assertEqual(outcome, "passed", why)
 
+    def test_a_cut_through_the_next_face_by_a_corner_left_open(self) -> None:
+        """Where it comes out is within what two wide bevels' corner leaves open: the preview's depth is held to the
+        depths the judge can't rule out."""
+        block = item("p", "block", length=16.44, width=35, height=25)
+        items = [block, rounded("t", 7.36, "p", "top", bevel=True), item("s", "shell", of="p", thickness=2.055, open=[]),
+                 item("c", "slot", on=("p", "+x"), width=6.6, length=7.46, along="u", ends="round",
+                      depth={"through_next": True, "from": {"assumed": "so"}}, place={"u": -3.09})]  # fmt: skip
+        outcome, why = ending(items)
+        self.assertEqual(outcome, "passed", why)
+
+    def test_a_cut_on_the_line_of_an_outlines_edge(self) -> None:
+        """Its point, asked what is under it, lies on an edge of what its face's item stands on: a point on no face, not
+        a disc of no size; and one well on it goes on through both."""
+        from forge_spec.items.checks._common import material_of_cut
+        from forge_spec.placement import solve
+        from v2_short import confirmed
+
+        wedge = item("w", "extrusion", length=20, profile=outline((-6, -11), (6, -11), (6, 11)))
+        boss = item("b", "cylinder", on=("w", "+end"), diameter=10, length=2)
+        for v, deep in ((-11.0, 2.0), (-8.0, 22.0)):
+            with self.subTest(v=v):
+                spec = confirmed([wedge, {**boss, **item("b", "cylinder", place={"u": 2.0, "v": v})},
+                                  item("c", "pocket", on=("b", "+end"), shape="hexagon", across_flats=2, depth=THROUGH)]).spec  # fmt: skip
+                cut = next(i for i in spec.items if i.id == "c")
+                self.assertAlmostEqual(material_of_cut(cut, solve(spec)) or 0.0, deep)
+
     def test_an_edge_bevelled_down_to_a_joints_round(self) -> None:
         dome = item("d", "sphere", diameter=32, portion="upper_half")
         post = item("p", "post", length=5.78, width=6.05, height=13.28, on=("d", "-end"),

@@ -13,9 +13,9 @@ Halving by count, not by space, keeps the tree shallow where a mesh is dense
 Searches go down the tree for many points or rays at once, as a frontier of
 (query, node) pairs, so NumPy does the work:
 
-- :meth:`Tree.nearest`: each point's nearest triangle, exactly: a first guess
-  by walking down to the nearer child, then every node that could hold
-  something nearer;
+- :meth:`Tree.nearest`: each point's nearest triangle, exactly, and of those
+  as near the lowest-numbered: a first guess by walking down to the nearer
+  child, then every node that could hold something as near;
 - :meth:`Tree.within`: every triangle whose box is within a given distance
   of a point (what the mesh view uses to find near-ties);
 - :meth:`Tree.along`: every triangle whose box a ray passes through or
@@ -23,7 +23,9 @@ Searches go down the tree for many points or rays at once, as a frontier of
 - :meth:`Tree.touching`: every pair of triangles whose boxes touch.
 
 The last two hand their pairs on in batches, so a million-triangle mesh never
-needs them all in memory at once.
+needs them all in memory at once. The library, where a machine has it, builds
+the tree and searches it for the nearest and the near (``triangles.rs``,
+V2-stage4b-0d1.md): the same answers, as the tests hold.
 
 >>> import numpy as np
 >>> corners = np.array([[[0, 0, 0], [1, 0, 0], [0, 1, 0]], [[5, 0, 0], [6, 0, 0], [5, 1, 0]]], float)
@@ -39,12 +41,13 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 from forge_numeric import vector as fv
 from numpy.typing import NDArray
 
-from .triangles import closest_points
+from .triangles import DISTANCE_ERROR, closest_points
 
 __all__ = ["FEW", "LEAF", "Nearest", "Tree", "reached"]
 
@@ -66,6 +69,14 @@ FEW = 32
 
 Array = NDArray[np.float64]
 Index = NDArray[np.int64]
+
+
+#: What the library says of a point's nearest triangle.
+_FOUND = np.dtype([("d2", np.float64), ("point", np.float64, 3), ("triangle", np.int64), ("region", np.int64)])
+
+
+def _rows(x: Array) -> Array:
+    return np.ascontiguousarray(x, dtype=np.float64)
 
 
 def _ranges(start: Index, count: Index) -> tuple[Index, Index]:
@@ -101,11 +112,13 @@ class _Search:
     """One nearest search: each point's best so far, and how to better it."""
 
     def __init__(
-        self, points: Array, corners: tuple[Array, Array, Array, Array], tree: Tree
+        self, points: Array, corners: tuple[Array, Array, Array, Array], tree: Tree, slack: Array
     ) -> None:
-        self.points, self.corners, self.tree = points, corners, tree
+        self.points, self.corners, self.tree, self.slack = points, corners, tree, slack
         n = len(points)
         self.best = np.full(n, np.inf)
+        #: How far each point is looked, squared: its best so far, and what rounding may take off a triangle's distance.
+        self.reach2 = np.full(n, np.inf)
         self.triangle = np.full(n, -1, dtype=np.int64)
         self.point = np.full((n, 3), np.nan)
         self.region = np.full(n, -1, dtype=np.int8)
@@ -121,7 +134,7 @@ class _Search:
         gap = np.maximum(
             np.maximum(tree.box_lo[tri] - here, here - tree.box_hi[tri]), 0.0
         )
-        close = fv.dot(gap, gap) <= self.best[who] * (1.0 + 1e-9)
+        close = fv.dot(gap, gap) <= self.reach2[who]
         tri, who, here = tri[close], who[close], here[close]
         if not tri.size:
             return
@@ -138,9 +151,10 @@ class _Search:
         np.minimum.at(first, slot[tied], tri[tied])
         pick = np.flatnonzero(tied & (tri == first[slot]))
         winner = who[pick]
-        nearer = d2[pick] < self.best[winner]
+        nearer = (d2[pick] < self.best[winner]) | ((d2[pick] == self.best[winner]) & (tri[pick] < self.triangle[winner]))
         winner, pick = winner[nearer], pick[nearer]
         self.best[winner] = d2[pick]
+        self.reach2[winner] = fv.sq(np.sqrt(d2[pick]) + self.slack[winner])
         self.triangle[winner] = tri[pick]
         self.point[winner] = q[pick]
         self.region[winner] = r[pick]
@@ -165,7 +179,7 @@ class _Search:
         node = np.zeros(len(rows), dtype=np.int64)
         bound = tree._box_distance2(points[query], node)
         while query.size:
-            keep = bound <= self.best[query] * (1.0 + 1e-9)
+            keep = bound <= self.reach2[query]
             query, node, bound = query[keep], node[keep], bound[keep]
             if not query.size:
                 break
@@ -230,6 +244,17 @@ class Tree:
     def build(cls, lo: Array, hi: Array) -> Tree:
         """The tree over boxes ``lo``, ``hi`` (one row per triangle; none may be NaN)."""
         size = len(lo)
+        lib = fv.library()
+        if lib is not None and size and np.isfinite(lo).all() and np.isfinite(hi).all():
+            lo, hi = _rows(lo), _rows(hi)
+            corners = [np.empty((2 * size, 3)) for _ in range(2)]
+            links = [np.empty(2 * size, dtype=np.int64) for _ in range(4)]
+            order: Index = np.empty(size, dtype=np.int64)
+            made = lib.ftri_build(lo.ctypes.data, hi.ctypes.data, size, LEAF, *(x.ctypes.data for x in (*corners, *links)),
+                                  order.ctypes.data)  # fmt: skip
+            nlo, nhi = (x[:made].copy() for x in corners)
+            left, right, first, many = (x[:made].copy() for x in links)
+            return cls(nlo, nhi, left, right, first, many, order, lo, hi)
         centre = (lo + hi) * 0.5
         order = np.arange(size, dtype=np.int64)
         node_lo: list[Array] = []
@@ -282,6 +307,13 @@ class Tree:
             box_hi=hi,
         )
 
+    def _held(self, *corners: Array) -> tuple[list[Any], NDArray[np.uintp]]:
+        """The tree's arrays and the triangles' for the library: what keeps them, and where each is."""
+        held = [_rows(self.lo), _rows(self.hi), *(np.ascontiguousarray(x, dtype=np.int64) for x in (
+            self.left, self.right, self.start, self.count, self.order)), _rows(self.box_lo), _rows(self.box_hi),
+            *(_rows(x) for x in corners)]  # fmt: skip
+        return held, np.array([x.ctypes.data for x in held], dtype=np.uintp)
+
     def _box_distance2(self, points: Array, nodes: Index) -> Array:
         gap = np.maximum(
             np.maximum(self.lo[nodes] - points, points - self.hi[nodes]), 0.0
@@ -299,7 +331,19 @@ class Tree:
         far shrinks before far-off nodes are reached, and the pairs waiting are
         never more than the points times a few.
         """
-        search = _Search(points, (a, b, c, normal), self)
+        # Past the best so far, by as much as rounding may have a triangle nearer than its box.
+        far = float(fv.norm(np.maximum(np.abs(self.lo[0]), np.abs(self.hi[0]))))
+        slack = 2.0 * DISTANCE_ERROR * (np.sqrt(fv.dot(points, points)) + far)
+        lib = fv.library()
+        if lib is not None and len(points):
+            out = np.empty(len(points), dtype=_FOUND)
+            p, room = _rows(points), np.ascontiguousarray(slack)
+            held, at = self._held(a, b, c, normal)
+            lib.ftri_nearest(at.ctypes.data, len(self.left), len(self.order), p.ctypes.data, room.ctypes.data, len(p),
+                             out.ctypes.data)  # fmt: skip
+            del held
+            return Nearest(np.sqrt(out["d2"]), out["triangle"].copy(), out["point"].copy(), out["region"].astype(np.int8))
+        search = _Search(points, (a, b, c, normal), self, slack)
         for first in range(0, len(points), _BATCH):
             rows = np.arange(first, min(len(points), first + _BATCH), dtype=np.int64)
             search.run(rows)
@@ -328,6 +372,15 @@ class Tree:
         out = np.zeros(len(points), dtype=bool)
         # Boxes are compared squared: a little wider, so that rounding leaves out no triangle the measure takes.
         reach = tolerances * (1.0 + 1e-9) + 1e-12
+        lib = fv.library()
+        if lib is not None and len(points):
+            told = np.empty(len(points), dtype=np.uint8)
+            p, r, t = _rows(points), np.ascontiguousarray(reach), np.ascontiguousarray(tolerances, dtype=np.float64)
+            held, at = self._held(a, b, c, normal)
+            lib.ftri_near(at.ctypes.data, len(self.left), len(self.order), p.ctypes.data, r.ctypes.data, t.ctypes.data,
+                          len(p), told.ctypes.data)  # fmt: skip
+            del held
+            return told.astype(bool)
         for who, tri in self.within(points, reach):
             left = ~out[who]
             who, tri = who[left], tri[left]

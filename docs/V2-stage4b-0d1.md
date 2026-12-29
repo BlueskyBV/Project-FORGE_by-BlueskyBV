@@ -98,7 +98,16 @@ rounded 24 mm, was covered from 53 million cells, and is from 6 million (136 s,
 is covered once (13.12): 876,000 points of a ball with twelve lugs before,
 240,000 now, 18 s and 8.
 
-Begun of step 2, in NumPy (`forge_occ.evaluate`, `uvclass`): points and
+Begun of step 2. Compiled: the tree of boxes over a mesh's triangles, each
+point's nearest triangle in it, and whether one is within a tolerance
+(`native/forge_numeric_native/src/triangles.rs`; `forge_checks.tree` calls it).
+What each answer is no longer depends on the way down the tree: of triangles
+as near, the lowest-numbered, looked for as far past the best as rounding may
+have a triangle nearer than its box. Held to the NumPy by
+`tests/test_v2_checks_tree.py` on soups, a flat grid whose points are as near
+several, and points a tenth of a micrometre off. The second kernel's
+comparison asks it four times over: 22 s of a small part before, 16 after.
+In NumPy (`forge_occ.evaluate`, `uvclass`): points and
 derivatives of any exact face, which are on it, and where rays cross it
 (`rays`), in arrays. And what the
 exit's own programs cost beside the judge, the same answers for less
@@ -108,3 +117,17 @@ of 40 parts 165 s before, 90 after, every draft, truth and mutant the same.
 Generated parts 0 to 23 through the exit harness, build, judge, grade and
 mutant, on the build machine with nothing else running: a median of 12 s. The
 speed gate asks 6 (ADR-0027).
+
+## 5. The second kernel beside the rest
+
+Holding the two kernels' parts together takes a small part's `forge build` as
+long as its three files, and neither waits for the other. Where a machine has
+two cores or more, `forge build` starts a process for it with the build
+(`forge_occ.beside`), asks it once the part is judged, and reads its answer
+once the files are made: the same document, the exact part made again from it
+there, and its digest given back with the answer. An answer of any other part
+isn't taken, nor is there one where the process ended without: then the
+question is asked in the build's own process, as it was
+(`tests/test_v2_occ_beside.py`: the same verdict and record either way). A part
+of three items: 19 s before, 14 after, on two cores. What is left of it is
+V1's own field and its meshes, which stay as they are.

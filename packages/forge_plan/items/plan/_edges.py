@@ -300,7 +300,7 @@ def corner_queries(queries: Queries, lo: Vec, hi: Vec, corners: Sequence[tuple[s
 
 def _one_circle(a: Mapping[str, Any], b: Mapping[str, Any]) -> bool:
     """Whether two corners' arcs are of one circle."""
-    if a["kind"] != "circle" or b["kind"] != "circle" or abs(a["radius_mm"] - b["radius_mm"]) > 1e-6:
+    if "radius_mm" not in a or "radius_mm" not in b or abs(a["radius_mm"] - b["radius_mm"]) > 1e-6:
         return False
     return bool(max(abs(x - y) for x, y in zip(a["centre"], b["centre"], strict=True)) <= 1e-6)
 

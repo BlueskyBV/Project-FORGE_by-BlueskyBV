@@ -6513,9 +6513,9 @@ each designed when it is reached:
    December 2026).* Of seeds 20000 to 20599, five ended held or refused
    (0.8%). The fuzz draws other mixes from seed 100,000 on (`v2_fuzz.MIXES`):
    roundings upon roundings of one item, drafts of ten to fifteen items, cuts
-   across cuts. Of the first 1200 of those that round, twelve did (1%); of
-   450 whose cuts cross and 120 long ones, none; of seeds 20600 to 20899,
-   two. By cause:
+   across cuts. Of the first 1300 of those that round, thirteen did (1%); of
+   450 whose cuts cross, none; of the first 210 long ones, one; of seeds
+   20600 to 20899, two. By cause:
 
    - *A block rounded to half its width.* Its upright edges so (a common
      part: a link, a lug), a side of it is gone; its ends' edges, rounded or
@@ -6565,7 +6565,12 @@ each designed when it is reached:
      edge would run on round it (`_rim_runs_on`; UNABLE, V2-gaps.md, 4b.3).
    - *An error.* A merge of faces that lie on one surface that OpenCascade
      gave up on ended the build: the part is kept as it was, unmerged
-     (`forge_occ.make.unify`).
+     (`forge_occ.make.unify`). A cut whose point lies on the line of an edge
+     of what its face's item stands on, taken for a disc of no size; and what
+     is under a cut's point, asked so, was its face's item's own material
+     alone. And a slot through the next face, coming out by the corner two
+     7 mm bevels leave open: the preview's depth, which was right, is held to
+     the depths the judge can't rule out now (`place._comes_out`).
    - *Not asked.* A thread down to its rod's foot on a round hollow's side: the
      wall rises either side of it, as a bore's does, and the groove is cut
      into it (`placement._round_the_hollow`).

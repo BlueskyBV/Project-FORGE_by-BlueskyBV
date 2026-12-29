@@ -8,6 +8,8 @@ near, and on the triangles themselves.
 
 from __future__ import annotations
 
+import contextlib
+import dataclasses
 import math
 import unittest
 
@@ -19,6 +21,7 @@ from forge_checks.triangles import (
     ray_hits,
     unit_normals,
 )
+from forge_numeric import vector as fv
 from numpy.typing import NDArray
 from v2_exact import distance2, exact
 
@@ -43,6 +46,15 @@ def soup(seed: int, count: int) -> Array:
         axis=1, keepdims=True
     )  # the box centre stays near the centre
     return np.asarray(centres[:, None, :] + offsets, dtype=np.float64)
+
+
+def _grid(n: int) -> Array:
+    """A flat grid of squares, each cut in two: every point over a side or a corner is as near several."""
+    at = np.stack(np.meshgrid(np.arange(n), np.arange(n), indexing="ij"), axis=-1).reshape(-1, 2).astype(float)
+    corner = np.concatenate([at, np.zeros((len(at), 1))], axis=1)
+    x, y = np.array([1.0, 0, 0]), np.array([0, 1.0, 0])
+    return np.concatenate([np.stack([corner, corner + x, corner + x + y], axis=1),
+                           np.stack([corner, corner + x + y, corner + y], axis=1)])  # fmt: skip
 
 
 def boxes(t: Array) -> tuple[Array, Array]:
@@ -262,6 +274,30 @@ class SearchesFindWhatBruteForceFinds(unittest.TestCase):
         meet = np.all((lo[:, None] <= hi[None]) & (lo[None] <= hi[:, None]), axis=2)
         want = {(a, b) for a, b in zip(*np.nonzero(np.triu(meet, 1)), strict=True)}
         self.assertEqual(got, {(int(a), int(b)) for a, b in want})
+
+    @unittest.skipIf(fv.library() is None, "no compiled library here")
+    def test_the_library_s_answers_are_numpy_s(self) -> None:
+        rng = np.random.default_rng(9)
+        for name, t in (("a soup", soup(5, 2000)), ("one centre", np.repeat(soup(6, 60)[:1], 40, axis=0)),
+                        ("a grid, its triangles sharing sides", _grid(25)), ("few", soup(7, 60)[:3])):  # fmt: skip
+            a, b, c = t[:, 0], t[:, 1], t[:, 2]
+            normal = unit_normals(a, b, c)
+            on = t[rng.integers(0, len(t), 400)]
+            points = np.concatenate([rng.uniform(-80, 80, (400, 3)), on[:, 0], (on[:, 0] + on[:, 1]) / 2, on.mean(axis=1),
+                                     on.mean(axis=1) + rng.normal(size=(400, 3)) * 1e-7])  # fmt: skip
+            tolerances = rng.uniform(0.0, 5.0, len(points))
+            answers = []
+            for asked in (contextlib.nullcontext(), fv.numpy_twin()):
+                with asked:
+                    tree = Tree.build(*boxes(t))
+                    near = tree.nearest(points, a, b, c, normal)
+                    answers.append([*(getattr(tree, f.name) for f in dataclasses.fields(tree)),
+                                    *(getattr(near, f.name) for f in dataclasses.fields(near)),
+                                    tree.near(points, tolerances, a, b, c, normal)])  # fmt: skip
+            with self.subTest(name):
+                for one, other in zip(*answers, strict=True):
+                    self.assertEqual(one.dtype, other.dtype)
+                    self.assertTrue(np.array_equal(one, other))
 
     def test_one_triangle(self) -> None:
         t = np.array([[[0, 0, 0], [1, 0, 0], [0, 1, 0]]], dtype=np.float64)

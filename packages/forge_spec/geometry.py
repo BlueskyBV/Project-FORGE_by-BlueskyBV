@@ -1314,7 +1314,7 @@ def _touching(
 def outline_meets_face(
     face: FlatFace, parts: Sequence[Part], p1: float, p2: float
 ) -> bool:
-    """Whether an outline at (p1, p2) shares some area with the face (overhang allowed).
+    """Whether an outline at (p1, p2) shares some area with the face (overhang allowed); a point, whether it is on it.
 
     Exact for rectangular faces, discs and rings; a rectangle's rounded corners
     read as the face's outline is (a round-ended tab's flat side: a tube on it
@@ -1323,6 +1323,10 @@ def outline_meets_face(
     for part in parts:
         c1, c2 = part.centre[0] + p1, part.centre[1] + p2
         h1, h2 = part.half
+        if part.disc and h1 <= EPS:  # a point (a cut's own): on the face, off its edge
+            if _in_face(face, (c1, c2)):
+                return True
+            continue
         if face.shape == "profile" or (face.shape == "rect" and any(face.corners)):
             piece = (
                 Shape.disc((c1, c2), h1)

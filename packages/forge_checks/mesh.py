@@ -435,9 +435,7 @@ class MeshShape:
         if not good.size:
             return 0
         faces = self.mesh.faces
-        _, first, copies = np.unique(
-            np.sort(faces[good], axis=1), axis=0, return_index=True, return_counts=True
-        )
+        first, copies = fv.first_rows(np.sort(faces[good], axis=1))
         doubled = int((copies * (copies - 1) // 2).sum())
         rows = good[first]
         a, b, c = (x[rows] for x in self._corners)
@@ -918,11 +916,7 @@ class MeshView:
 
 def _first_of_each(points: Array) -> Index:
     """The index of the first of each set of exactly equal rows, in order."""
-    ranked = np.lexsort((points[:, 2], points[:, 1], points[:, 0]))
-    new = np.ones(len(ranked), dtype=bool)
-    new[1:] = (points[ranked][1:] != points[ranked][:-1]).any(axis=1)
-    # Of equal rows, the lexsort (stable) puts the earliest first.
-    return np.sort(ranked[new])
+    return fv.first_rows(points)[0]
 
 
 def _regions(weights: Array) -> NDArray[np.int8]:

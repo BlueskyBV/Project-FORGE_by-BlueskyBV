@@ -43,6 +43,7 @@ __all__ = [
     "dot",
     "eigh",
     "exp",
+    "first_rows",
     "hypot",
     "interp",
     "inv",
@@ -824,6 +825,34 @@ def distinct(x: NDArray[Any]) -> NDArray[Any]:
     takes thirty times as long as sorting them."""
     ranked = np.sort(x)
     return np.asarray(ranked[np.concatenate([[True], ranked[1:] != ranked[:-1]])]) if len(ranked) else ranked
+
+
+_MIX, _SHIFT = np.uint64(0xBF58476D1CE4E5B9), np.uint64(31)
+
+
+def first_rows(table: NDArray[Any]) -> tuple[NDArray[np.int64], NDArray[np.int64]]:
+    """The first of each set of equal rows, ascending, and how many of each: ``np.unique(table, axis=0)``'s place, which
+    sorts whole rows and takes ten times as long as sorting one hash of each. Rows sharing a hash are held to each other;
+    should two of them differ, the rows are sorted after all."""
+    if not len(table):
+        return np.zeros(0, dtype=np.int64), np.zeros(0, dtype=np.int64)
+    x = np.ascontiguousarray(table)
+    bits = (x + 0.0).view(np.uint64) if x.dtype == np.float64 else x.astype(np.int64).view(np.uint64)  # (-0.0 is 0.0)
+    mixed = np.full(len(x), 0xCBF29CE484222325, dtype=np.uint64)
+    for column in bits.T:
+        mixed = (mixed ^ column) * _MIX
+        mixed ^= mixed >> _SHIFT
+    ranked = np.argsort(mixed)
+    new = np.ones(len(x), dtype=bool)
+    new[1:] = mixed[ranked[1:]] != mixed[ranked[:-1]]
+    same = np.flatnonzero(~new)
+    if len(same) and (x[ranked[same]] != x[ranked[same - 1]]).any():
+        _, first, count = np.unique(x, axis=0, return_index=True, return_counts=True)
+    else:
+        starts = np.flatnonzero(new)
+        first, count = np.minimum.reduceat(ranked, starts), np.diff(np.append(starts, len(x)))
+    order = np.argsort(first)
+    return first[order].astype(np.int64), count[order].astype(np.int64)
 
 
 def normal(

@@ -14,6 +14,7 @@ import hashlib
 import math
 import unittest
 from typing import ClassVar
+from unittest import mock
 
 import numpy as np
 from forge_numeric import scalar as fs
@@ -557,6 +558,26 @@ class TheNewcomersAreNumPys(unittest.TestCase):
         self.assertAlmostEqual(
             float(np.mean(np.abs(z - 1.0) < 2.0)), 0.6827, delta=0.005
         )
+
+
+class EqualRows(unittest.TestCase):
+    def test_the_first_of_each_and_how_many(self) -> None:
+        rng = np.random.default_rng(4)
+        some = np.array([[0.0, -0.0], [-0.0, 0.0], [1.0, 2.0], [2.0, 1.0], [1.0, 2.0]])
+        for name, table in (("signs of nought", some), ("many", np.round(rng.uniform(-3, 3, (20000, 3)), 1)),
+                            ("integers", rng.integers(0, 40, (5000, 2))), ("one", some[:1])):  # fmt: skip
+            with self.subTest(name):
+                _, first, count = np.unique(table, axis=0, return_index=True, return_counts=True)
+                order = np.argsort(first)
+                found = fv.first_rows(table)
+                self.assertEqual(found[0].tolist(), first[order].tolist())
+                self.assertEqual(found[1].tolist(), count[order].tolist())
+        self.assertEqual([len(x) for x in fv.first_rows(np.zeros((0, 3)))], [0, 0])
+
+    def test_rows_that_share_a_hash(self) -> None:
+        with mock.patch.object(fv, "_MIX", np.uint64(0)):
+            first, count = fv.first_rows(np.array([[3.0, 1.0], [2.0, 5.0], [3.0, 1.0]]))
+        self.assertEqual((first.tolist(), count.tolist()), ([0, 1], [2, 1]))
 
 
 class TheCompiledTwinIsNumPysBitForBit(unittest.TestCase):

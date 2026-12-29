@@ -3048,7 +3048,13 @@ def _comes_out(item: Item, base: Any, n: Any, shape: Any, layout: _Layout, all_o
     and at it: what is in the part last may be the point between two cuts'
     rims, which no point of ``base`` is near (a fuzz's two holes 0.67 mm
     apart up through a dome: V2-stage4b-0c.md 3.5, revision 28, step 4's
-    seventy-eighth part)."""
+    seventy-eighth part).
+
+    Found deeper, it may be where the definitions leave the shape open (a
+    corner two bevels meet at) that it isn't out: the preview's depth then
+    lies between where it is out of all but that, and out of that too (a
+    fuzz's slot into a block bevelled 7 mm and hollowed: the eighty-second
+    part)."""
     import numpy as np
     from forge_numeric import vector as fv
 
@@ -3061,23 +3067,28 @@ def _comes_out(item: Item, base: Any, n: Any, shape: Any, layout: _Layout, all_o
     corners = np.array([[(shape.lo, shape.hi)[(k >> j) & 1][j] for j in range(3)] for k in range(8)])
     reach = float(np.max(fv.matmul(base[0] - corners, n))) + _NEXT_STEP
 
-    def out(t: np.ndarray) -> np.ndarray:  # whether the mouth, ``t`` in, is out of the part all across
+    def out(t: np.ndarray, open_too: bool) -> np.ndarray:  # whether the mouth, ``t`` in, is out of the part all across
         points = (base[None, :, :] - t[:, None, None] * n[None, None, :]).reshape(-1, 3)
-        return np.all(shape.classify(points).reshape(len(t), len(base)) == Side.OUT, axis=1)
+        sides = shape.classify(points).reshape(len(t), len(base))
+        return np.all((sides == Side.OUT) | (open_too & (sides == Side.UNKNOWN)), axis=1)
 
     ts = _NEXT_STEP * np.arange(1, int(reach / _NEXT_STEP) + 2)
-    clear = out(ts)
-    if not clear.any():
-        raise PlaceError(item.id, "it doesn't come out of the part")
-    k = int(np.argmax(clear))
-    if k == 0 and out(np.array([_NEXT_LEAST]))[0]:
-        raise PlaceError(item.id, "there is no material under its mouth to cut through")
-    # A wall thinner than a step (a fuzz's slot in a rib's end, 0.049 mm of it before another slot): out by the first.
-    low, high = float(ts[k - 1]) if k > 0 else _NEXT_LEAST, float(ts[k])
-    while high - low > _NEXT_CLOSE:
-        middle = (low + high) / 2
-        low, high = (low, middle) if out(np.array([middle]))[0] else (middle, high)
-    found = high
+
+    def first(open_too: bool = False) -> float:
+        clear = out(ts, open_too)
+        if not clear.any():
+            raise PlaceError(item.id, "it doesn't come out of the part")
+        k = int(np.argmax(clear))
+        if k == 0 and out(np.array([_NEXT_LEAST]), open_too)[0]:
+            raise PlaceError(item.id, "there is no material under its mouth to cut through")
+        # A wall thinner than a step (a fuzz's slot in a rib's end, 0.049 mm of it before another slot): out by the first.
+        low, high = float(ts[k - 1]) if k > 0 else _NEXT_LEAST, float(ts[k])
+        while high - low > _NEXT_CLOSE:
+            middle = (low + high) / 2
+            low, high = (low, middle) if out(np.array([middle]), open_too)[0] else (middle, high)
+        return high
+
+    found = first()
     reaches = end_of(item).reaches if isinstance(end_of(item), ThroughNext) else None  # type: ignore[union-attr]
     if reaches is not None:
         band = general(found)
@@ -3085,6 +3096,8 @@ def _comes_out(item: Item, base: Any, n: Any, shape: Any, layout: _Layout, all_o
             finely = all_over()
             if not out_at(finely, reaches - band.plus) and out_at(finely, reaches + 2 * TOL):
                 return float(reaches)
+        if reaches - found < -band.minus - TOL and first(open_too=True) <= reaches + band.minus + TOL:
+            return float(reaches)
         if not -band.minus - TOL <= reaches - found <= band.plus + TOL:
             raise PlaceError(item.id, f"the preview found it comes out {reaches:g} mm in; on the oracle's shape it "
                              f"comes out {found:.6g} mm in")  # fmt: skip

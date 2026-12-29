@@ -456,10 +456,7 @@ def covered(view: ViewProxy, resolution: Resolution) -> Coverage:
         kept.append(keep)
     points = np.concatenate([p.points[k] for p, k in zip(pieces, kept, strict=True)])
     patch = np.concatenate([p.patch[k] for p, k in zip(pieces, kept, strict=True)])
-    _, first = np.unique(
-        np.column_stack([points, patch.astype(np.float64)]), axis=0, return_index=True
-    )
-    once = np.sort(first)
+    once, _ = fv.first_rows(np.column_stack([points, patch.astype(np.float64)]))
     return Coverage(
         points[once],
         np.concatenate([p.normals[k] for p, k in zip(pieces, kept, strict=True)])[once],

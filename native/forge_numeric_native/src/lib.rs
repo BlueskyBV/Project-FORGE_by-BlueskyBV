@@ -39,6 +39,7 @@
 use std::slice;
 
 mod solids;
+mod triangles;
 
 /// The interface's version: the loader refuses any other.
 const ABI: u64 = 7;

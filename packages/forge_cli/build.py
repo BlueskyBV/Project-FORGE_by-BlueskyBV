@@ -188,6 +188,8 @@ class _Run:
     seed: int
     formats: tuple[str, ...]
     say: Say
+    #: The second kernel's own process, where it is asked beside the rest.
+    other: Any = None
     seconds: dict[str, float] = field(default_factory=dict)
     held: list[dict[str, Any]] = field(default_factory=list)
     views: list[Any] = field(default_factory=list)
@@ -211,8 +213,9 @@ class _Run:
 
 
 def run_build(source: Path, *, out: Path | None = None, formats: Sequence[str] = FORMATS, seed: int | None = None,
-              sealer: Any = None, say: Say = print) -> int:  # fmt: skip
-    """Build and judge a confirmed spec (see the module's docstring); the exit code."""
+              sealer: Any = None, say: Say = print, beside: bool = False) -> int:  # fmt: skip
+    """Build and judge a confirmed spec (see the module's docstring); the exit code. ``beside``: the second kernel asked
+    in a process of its own while the files are made (:mod:`forge_occ.beside`), the same answer sooner."""
     try:
         confirmed = read_confirmed(source, sealer)
         run_folder = source if source.is_dir() else source.parent
@@ -231,6 +234,10 @@ def run_build(source: Path, *, out: Path | None = None, formats: Sequence[str] =
     say(f"Spec     : {spec.name!r}, {len(spec.items)} item(s), digest {confirmed.spec.digest[:12]}…, "
         + ("confirmed by a person, sealed" if confirmed.by_person else confirmed.why_draft))  # fmt: skip
     say(f"Build    : {folder}")
+    if beside:
+        from forge_occ.beside import SecondKernel
+
+        run.other = SecondKernel()
     try:
         ending = _build(run)
     except Exception as error:  # Forge's own error: said, recorded, exit 2
@@ -243,6 +250,9 @@ def run_build(source: Path, *, out: Path | None = None, formats: Sequence[str] =
             "No verdict: Forge's own error stopped the build (record/error.json says what)."
         )
         return EXIT_ERROR
+    finally:
+        if run.other is not None:
+            run.other.stop()
     return ENDINGS[ending]
 
 
@@ -336,10 +346,23 @@ def _build(run: _Run) -> str:
             return _finish(run, "UNABLE")
     assert built.result is not None
     if planned.turns:  # the whole part turned (schema 1.12): the two kernels held together on it as drafted
-        _agreement(run, planned.upright().document(built.choice), None)
+        asked, alike = planned.upright().document(built.choice), None
     else:
-        _agreement(run, document, built.result)
-    _files(run, built.result.shape, file_stem(confirmed.spec.name))
+        asked, alike = document, built.result
+    if run.other is not None:
+        from forge_checks import compiled
+
+        cores = os.process_cpu_count() or 1
+        run.other.ask(asked, "part", None if alike is None else alike.shape, max(1, cores // 2))
+        before = compiled.threads(max(1, cores - cores // 2))  # half the machine's each
+        try:
+            _files(run, built.result.shape, file_stem(confirmed.spec.name))
+        finally:
+            compiled.threads(before)
+        _agreement(run, asked, alike, run.other)
+    else:
+        _agreement(run, asked, alike)
+        _files(run, built.result.shape, file_stem(confirmed.spec.name))
     if run.held:
         return _finish(run, "HELD")
     if not run.confirmed.by_person:
@@ -438,16 +461,19 @@ def _judge_brep(run: _Run, shape: Any) -> Any:
     return _judged(run, ViewProxy(BrepView(shape)), "B-rep")
 
 
-def _agreement(run: _Run, document: Any, result: Any) -> None:
+def _agreement(run: _Run, document: Any, result: Any, other: Any = None) -> None:
     """The second kernel's opinion: the implicit kernel builds the document down-converted, and the two parts are held
     together; the exact part built afresh from the document where ``result`` is None (the part turned, held together
     as drafted: a rigid turn changes neither's shape, and the implicit kernel's grid runs along the part's axes,
-    generated part 7080's pocket turned 68.5 degrees putting one point of 66,392 on its other side)."""
+    generated part 7080's pocket turned 68.5 degrees putting one point of 66,392 on its other side). ``other``: asked
+    already, beside the rest (:class:`forge_occ.beside.SecondKernel`); asked here where that gave no answer."""
     from forge_occ.agreement import agree
 
     started = time.perf_counter()
     try:
-        report = agree(document, "part", exact=result)
+        report = None if other is None else other.answer()
+        if report is None:
+            report = agree(document, "part", exact=result)
     except (
         Exception
     ) as error:  # the second kernel's failure holds the part, it doesn't stop the run
@@ -844,8 +870,9 @@ def command_build(args: argparse.Namespace) -> int:
         sealer = None
     out = Path(args.out) if args.out else None
     return run_build(
-        Path(args.source), out=out, formats=args.formats, seed=args.seed, sealer=sealer
-    )
+        Path(args.source), out=out, formats=args.formats, seed=args.seed, sealer=sealer,
+        beside=(os.process_cpu_count() or 1) > 1,
+    )  # fmt: skip
 
 
 def add_build_parser(subparsers: Any) -> argparse.ArgumentParser:

@@ -41,6 +41,12 @@ _SOLIDS: dict[str, tuple[list[Any], Any]] = {
     "fsol_places_take": ([_P, _P, _P], None),
     "fsol_around": ([_P, _P, _P, _P, _D, _P, _N], _N),
 }
+#: The mesh judge's tree of triangles (``src/triangles.rs``), which :mod:`forge_checks.tree` calls.
+_TRIANGLES: dict[str, tuple[list[Any], Any]] = {
+    "ftri_build": ([_P, _P, _N, _N, _P, _P, _P, _P, _P, _P, _P], _N),
+    "ftri_nearest": ([_P, _N, _N, _P, _P, _N, _P], None),
+    "ftri_near": ([_P, _N, _N, _P, _P, _P, _N, _P], None),
+}
 
 
 def _array_entries(lib: Any) -> Any:
@@ -66,7 +72,7 @@ def _array_entries(lib: Any) -> Any:
         f.restype = _N
     lib.fnum_matmul.argtypes = [_P, _P, _P, _N, _N, _N]
     lib.fnum_matmul.restype = None
-    for name, (argtypes, restype) in _SOLIDS.items():
+    for name, (argtypes, restype) in {**_SOLIDS, **_TRIANGLES}.items():
         f = getattr(lib, name)
         f.argtypes, f.restype = argtypes, restype
     return lib

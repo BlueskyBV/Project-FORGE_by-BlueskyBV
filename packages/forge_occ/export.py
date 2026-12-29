@@ -197,14 +197,18 @@ def triangles_meet(triangles: Array, box: Box) -> NDArray[np.bool_]:
     half = (hi - lo) / 2.0
     corners = triangles - (lo + hi) / 2.0
     edges = np.roll(corners, -1, axis=1) - corners
-    axes = [np.broadcast_to(np.eye(3)[i], (len(corners), 3)) for i in range(3)]
-    axes.append(np.cross(edges[:, 0], edges[:, 1]))
+    # The box's own axes first, and the rest of only those they don't separate: most triangles are far from a small box.
+    meets = np.asarray(np.all((corners.min(axis=1) <= half) & (corners.max(axis=1) >= -half), axis=1))
+    near = np.flatnonzero(meets)
+    corners, edges = corners[near], edges[near]
+    axes = [np.cross(edges[:, 0], edges[:, 1])]
     axes += [np.cross(np.eye(3)[i], edges[:, j]) for i in range(3) for j in range(3)]
-    meets = np.ones(len(corners), dtype=bool)
+    left = np.ones(len(near), dtype=bool)
     for axis in axes:
         on = np.sum(corners * axis[:, None, :], axis=2)
         reach = np.sum(half * np.abs(axis), axis=1)
-        meets &= (on.min(axis=1) <= reach) & (on.max(axis=1) >= -reach)
+        left &= (on.min(axis=1) <= reach) & (on.max(axis=1) >= -reach)
+    meets[near] = left
     return meets
 
 

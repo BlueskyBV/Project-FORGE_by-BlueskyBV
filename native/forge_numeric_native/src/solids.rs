@@ -15,7 +15,7 @@ use std::slice;
 
 use super::{acos1, asin1, atan2_1, bounds, cbrt1, exp1, hypot2, log1, sincos1, Bounds};
 
-type V3 = [f64; 3];
+pub(crate) type V3 = [f64; 3];
 
 /// A point this close to a surface is on it (`shapes.ON`).
 const ON: f64 = 1e-9;
@@ -70,23 +70,23 @@ fn modulo(x: f64, m: f64) -> f64 {
 }
 
 #[inline(always)]
-fn dot(a: &V3, b: &V3) -> f64 {
+pub(crate) fn dot(a: &V3, b: &V3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 #[inline(always)]
-fn norm(a: &V3) -> f64 {
+pub(crate) fn norm(a: &V3) -> f64 {
     dot(a, a).sqrt()
 }
 
 #[inline(always)]
-fn less(a: &V3, b: &V3) -> V3 {
+pub(crate) fn less(a: &V3, b: &V3) -> V3 {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
 /// How far a point is outside a box, squared: 0 within it.
 #[inline(always)]
-fn outside2(p: &V3, lo: &V3, hi: &V3) -> f64 {
+pub(crate) fn outside2(p: &V3, lo: &V3, hi: &V3) -> f64 {
     let g = [
         max(max(lo[0] - p[0], p[0] - hi[0]), 0.0),
         max(max(lo[1] - p[1], p[1] - hi[1]), 0.0),
@@ -2433,7 +2433,7 @@ pub extern "C" fn fsol_threads(n: usize) -> usize {
 
 /// `work` on each share of `out`'s arrays (each `n` long), with where the share starts: on as many threads as are
 /// allowed. Each point's answer is its own, so it is the same however they are shared.
-fn shared<T: Send, const K: usize>(
+pub(crate) fn shared<T: Send, const K: usize>(
     n: usize,
     out: [&mut [T]; K],
     work: impl Fn(usize, [&mut [T]; K]) + Sync,
