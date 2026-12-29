@@ -446,9 +446,9 @@ def _trimmed(step: Step, zones: Sequence[tuple[Any, Any]]) -> Step | None:
 def _balls(steps: Sequence[Step], sag: float) -> list[Any]:
     """What the ball of one rounding takes from each corner of a box all three of whose edges it rounds (fillet.md): the
     truth leaves a zone there, whose straight runs :func:`_trimmed` stops short, and the judge knows the ball. The
-    corner out to where the runs stop, less the hull of the ball's own points and of each run's section, and less what
-    is behind each face past where the ball touches it (no point of the hull is behind one: its sides from there would
-    run on tangent to the ball, far off it: 0.0074 mm off a ball of 2.326 mm, a reference part's, of 0.0014)."""
+    corner out to where the runs stop, less the hull of the ball's own points and of each run's section (no point of it
+    behind a face past where the ball touches that: its sides from there would run on tangent to the ball, far off it:
+    0.0074 mm off a ball of 2.326 mm, a reference part's, of 0.0014; what is taken behind the faces is air)."""
     found = []
     runs = [s for s in steps if isinstance(s.solid, Corner) and s.solid.round_ and not s.add]
     ends = [(tuple(np.round(np.asarray(s.solid.start) + t * s.solid.length * np.asarray(s.solid.along), 9) + 0.0), 1 - 2 * t, s)
@@ -477,10 +477,6 @@ def _balls(steps: Sequence[Step], sag: float) -> list[Any]:
                    for z in (0.0, past) if (x, y, z).count(0.0) < 2]  # fmt: skip
         points += [middle - size * w for w in ways]
         kept = m3().Manifold.hull_points(np.asarray(points))
-        for w in range(3):
-            u, v = ways[(w + 1) % 3], ways[(w + 2) % 3]
-            behind = [p + x * u + y * v + z * ways[w] for x in (size, past) for y in (size, past) for z in (-2 * BEHIND, size)]
-            kept = kept + m3().Manifold.hull_points(np.asarray(behind))
         whole = _placed(m3().Manifold.cube([far + 2 * BEHIND] * 3), p - BEHIND * sum(ways), *(
             ways if float(np.dot(np.cross(ways[0], ways[1]), ways[2])) > 0 else (ways[1], ways[0], ways[2])))  # fmt: skip
         found.append(whole - kept)

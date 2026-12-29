@@ -33,8 +33,9 @@ rounded (the material, or for an inside edge the air) on one side of each.
   edge. Where it is the corner (material on the corner's side of both
   faces and nowhere else round it), the edge is rounded; where a cut has
   taken the corner away, rounding it takes nothing, so the rounding runs on
-  through and is cut off by the cut's walls as the cut found it; where
-  something stands over the edge, there is no edge to round, and the
+  through and is cut off by the cut's walls as the cut found it (as far as
+  they leave some of what it rounds, where none of the edge is left beyond
+  the cut: :func:`_spent`); where something stands over the edge, there is no edge to round, and the
   rounding stops (in a zone). The places along an edge where this can
   change are where it crosses the surface of some solid of the shape made
   so far, found exactly: along a straight edge
@@ -525,7 +526,26 @@ def _pieces(
     stretch is only bounded (``UNSURE``). The places are where the edge, or
     either of those lines, crosses a surface of the shape made so far.
     """
-    lines = [edge.corner(), *meets]
+    cuts = _crossed(edge, [edge.corner(), *meets], places, turns)
+    span = edge.length if isinstance(edge, StraightEdge) else edge.sweep
+    scale = 1.0 if isinstance(edge, StraightEdge) else edge.rho
+    ends = [0.0, *sorted(t for t in cuts if 0 < t < span), span]
+    middles = [(a + b) / 2 for a, b in pairwise(ends)]
+    kinds = _what(held, edge, middles, fill)
+    edged = [p for p, kind in enumerate(kinds) if kind == EDGE]
+    faced = np.ones(len(edged), dtype=bool)
+    for side, meet in ((1, meets[0]), (2, meets[1])):
+        faced &= _faced(held, edge, [middles[p] for p in edged], side, meet, fill)
+    for p, ok in zip(edged, faced, strict=True):
+        if not ok:
+            kinds[p] = UNSURE
+    found = [(a, b, kind) for (a, b), kind in zip(pairwise(ends), kinds, strict=True)]
+    return _tidy(found, scale)
+
+
+def _crossed(edge: Edge, lines: Sequence[Point], places: Places, turns: Turns) -> list[float]:
+    """Where along an edge the lines beside it through the section's points ``lines`` cross a surface of the shape made
+    so far."""
     cuts: list[float] = []
     for c in lines:
         if isinstance(edge, StraightEdge):
@@ -541,20 +561,7 @@ def _pieces(
             middle = np.asarray(edge.centre) + c[1] * np.asarray(edge.axis)
             angles = turns(middle, np.asarray(edge.u), np.asarray(edge.v), c[0])
             cuts += [float(t) for t in np.mod(angles - edge.start, 2 * math.pi)]
-    span = edge.length if isinstance(edge, StraightEdge) else edge.sweep
-    scale = 1.0 if isinstance(edge, StraightEdge) else edge.rho
-    ends = [0.0, *sorted(t for t in cuts if 0 < t < span), span]
-    middles = [(a + b) / 2 for a, b in pairwise(ends)]
-    kinds = _what(held, edge, middles, fill)
-    edged = [p for p, kind in enumerate(kinds) if kind == EDGE]
-    faced = np.ones(len(edged), dtype=bool)
-    for side, meet in ((1, meets[0]), (2, meets[1])):
-        faced &= _faced(held, edge, [middles[p] for p in edged], side, meet, fill)
-    for p, ok in zip(edged, faced, strict=True):
-        if not ok:
-            kinds[p] = UNSURE
-    found = [(a, b, kind) for (a, b), kind in zip(pairwise(ends), kinds, strict=True)]
-    return _tidy(found, scale)
+    return cuts
 
 
 def _faced(
@@ -839,6 +846,7 @@ def make(
             whole = False
         through: set[int] = set()
         for run in runs:
+            run, spent = _spent(run, stretches, chain, sections, held, places, turns, size, fillet, whole)
             for i in run:
                 e_index, a, b, _ = stretches[i]
                 edge = chain.edges[e_index]
@@ -849,6 +857,8 @@ def make(
             if whole:
                 continue
             for i, at_start in ((run[0], True), (run[-1], False)):
+                if at_start in spent:
+                    continue  # it ends in the air, nothing of what it rounds there
                 e_index, a, b, _ = stretches[i]
                 edge = chain.edges[e_index]
                 s_ = a if at_start else b
@@ -900,6 +910,77 @@ def make(
                 Ball((float(point[0]), float(point[1]), float(point[2])), radius)
             )
     return Made(tuple(pieces), tuple(zones), fill, size, fillet, edged, tuple(corner for corner, _ in corners))
+
+
+def _spent(run: list[int], stretches: list[tuple[int, float, float, str]], chain: Chain, sections: Sequence[Section],
+           held: Held, places: Places, turns: Turns, size: float, fillet: bool, whole: bool) -> tuple[list[int], set[bool]]:  # fmt: skip
+    """A run that starts or ends through a cut, stopped where the cut first leaves nothing of what it rounds: beyond
+    there none of the edge is left for it to round, and what is left beside the cut is no corner's (a hole down through
+    a block and a dome over it, along the block's edge 0.08 mm in from it: the edge bare past the dome is rounded 0.1 mm,
+    and what the hole leaves of the corner under the dome isn't: V2-stage4b-0c.md 3.5, revision 28, step 4's
+    eighty-fourth part); or where something stands over either face where the rounding meets it, as where something
+    stands over the edge itself. The run, its first or last stretch cut short in ``stretches``, and which of its ends
+    (its start: True) are where nothing is left."""
+    spent: set[bool] = set()
+    if whole:
+        return run, spent
+    for at_start in (True, False):
+        inward = run if at_start else run[::-1]
+        first = next(n for n, i in enumerate(inward) if stretches[i][3] == EDGE)
+        for n in range(first - 1, -1, -1):  # from the edge that is left outward
+            e_index, a, b, kind = stretches[inward[n]]
+            edge = chain.edges[e_index]
+            meets = touches(edge, size, fillet)
+            cuts = sorted(t for t in _crossed(edge, [edge.corner(), *meets], places, turns) if a < t < b)
+            parts = list(pairwise([a, *cuts, b]))
+            stop = None
+            for s, t in parts[::-1] if at_start else parts:
+                if _none_left(edge, (s + t) / 2, sections[e_index], meets, held):
+                    stop = (s + t) / 2
+                    spent.add(at_start)
+                elif _covered(edge, (s + t) / 2, meets, held):
+                    stop = t if at_start else s
+                if stop is not None:
+                    break
+            if stop is not None:
+                if stop not in (a, b):
+                    stretches[inward[n]] = (e_index, stop, b, kind) if at_start else (e_index, a, stop, kind)
+                elif stop == (b if at_start else a):
+                    n += 1  # none of this stretch
+                run = inward[n:] if at_start else inward[n:][::-1]
+                break
+    return run, spent
+
+
+def _covered(edge: Edge, s: float, meets: tuple[Point, Point], held: Held) -> bool:
+    """Whether something stands over either face where a rounding meets it, at ``s`` along its edge."""
+    point, e1, e2 = edge.at(s)
+    k = edge.corner()
+    points, ways = [], []
+    for boundary, meet in zip((edge.b1, edge.b2), meets, strict=True):
+        n = _normal_at(boundary, meet)
+        points.append(point + (meet[0] - k[0]) * e1 + (meet[1] - k[1]) * e2)
+        ways.append([n[0] * e1 + n[1] * e2])
+    inner, _, known = held(np.array(points), np.array(ways), True)
+    return bool(np.any(inner[:, 0] & known))
+
+
+def _none_left(edge: Edge, s: float, sec: Section, meets: tuple[Point, Point], held: Held) -> bool:
+    """Whether none of what a rounding rounds is left in its section at ``s`` along an edge: no material at the corner,
+    along its two faces to where the rounding meets them, on the rounding, nor between."""
+    k, (t1, t2) = edge.corner(), meets
+    if sec.circle is None:
+        across = [(t1[0] + f * (t2[0] - t1[0]), t1[1] + f * (t2[1] - t1[1])) for f in (0.25, 0.5, 0.75)]
+    else:
+        centre, radius = sec.circle
+        out = [_unit2(*(f * (a - c) + (1 - f) * (b - c) for a, b, c in zip(t1, t2, centre, strict=True))) for f in (0.25, 0.5, 0.75)]
+        across = [(centre[0] + radius * x, centre[1] + radius * y) for x, y in out]
+    at = [k, *((k[0] + f * (p[0] - k[0]), k[1] + f * (p[1] - k[1])) for p in (t1, t2, *across) for f in (0.25, 0.5, 0.75, 1.0))]
+    point, e1, e2 = edge.at(s)
+    _, ways = _quadrants(edge, s)
+    points = np.array([point + (x - k[0]) * e1 + (y - k[1]) * e2 for x, y in at])
+    inner, outer, known = held(points, np.repeat(ways[None, :, :], len(points), axis=0), True)
+    return bool(np.all(known)) and not (bool(np.any(inner)) or bool(np.any(outer)))
 
 
 def _leaving(edge: Edge, s: float, forward: bool) -> Array:

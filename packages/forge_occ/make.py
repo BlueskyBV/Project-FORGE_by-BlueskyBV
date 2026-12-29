@@ -647,17 +647,42 @@ def _by_sections(shape: Any, chosen: Sequence[Any], sizes: Sequence[float], beve
                 tools = tools_along(made, [e for e, _ in now], [s for _, s in now], bevel, out)
                 if tools is None:
                     return None
-                done = boolean(kind, [made], tools)
-                # A fill ends flush with the face it ends at: one with it, their edge between them gone.
-                merged = unify(done.shape)
-                made, then = merged.shape, History(_Twice(done.history, merged.history))
-                history = then if history is None else History(_Twice(history, then))
+                # All at once; or, where OpenCascade left one out without a word, one after another.
+                for sets in ([tools], [[tool] for tool in tools]):
+                    after, then_ = made, history
+                    for some in sets:
+                        done = boolean(kind, [after], some)
+                        # A fill ends flush with the face it ends at: one with it, their edge between them gone.
+                        merged = unify(done.shape)
+                        after, then = merged.shape, History(_Twice(done.history, merged.history))
+                        then_ = then if then_ is None else History(_Twice(then_, then))
+                    if _took(after, [e for e, _ in now], kind == "union"):
+                        break
+                else:
+                    raise OperationError("a rounding made by its sections left some of its edges as they were")
+                made, history = after, then_
         except OccError:
             continue
         if (history is not None and len(solids(made)) == len(solids(shape)) and is_valid(made)
                 and not open_edges(made) and not too_loose(loosest_tolerance(made))):  # fmt: skip
             return Rounded(made, history, tuple(chosen), (), tuple(sizes))
     return None
+
+
+def _took(made: Any, rounded: Sequence[Any], inside: bool) -> bool:
+    """Whether each edge rounded is gone, its middle in the material an inside one's fill put there, or in the air an
+    outside one's cut left. OpenCascade's subtract of two arcs' rounds left one of them out without a word (the outer rim
+    of a tube standing over a plate's side, their bottoms flush, its bore's rounded with it: V2-stage4b-0c.md 3.5,
+    revision 28, step 4's eighty-fourth part)."""
+    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+
+    classifier = BRepClass3d_SolidClassifier(made)
+    for edge in rounded:
+        curve = BRepAdaptor_Curve(TopoDS.Edge(edge))
+        classifier.Perform(curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2), 1e-7)
+        if classifier.State() != (TopAbs_IN if inside else TopAbs_OUT):
+            return False
+    return True
 
 
 def _left_after(shape: Any, made: Any, history: History, filled: Sequence[tuple[Any, float]],
@@ -807,17 +832,27 @@ def round_fitted(
             return Fitted(made, tuple(attempt), tuple(sizes))
     # Last, as many edges as round together, each by the most it takes: an edge that stops the rest
     # rounding (where three blends meet at a corner OpenCascade can't make) is left sharp. Each set of
-    # edges joined through corners is settled alone (its largest subset that rounds), then all together.
+    # edges joined through corners is settled alone (its largest subset that rounds), then all together; where
+    # they won't, each set in turn by its largest that rounds with those before it (one Forge's own sections
+    # round alone, beside one only OpenCascade rounds).
     picked: list[int] = []
+    settled: list[list[int]] = []
     for cluster in _clusters(chosen):
         live = [k for k in cluster if sizes[k] > 0.0]
         for subset in _subsets(live, sizes):
             if _rounds(shape, chosen, sizes, subset, bevel) is not None:
+                settled.append(subset)
                 picked.extend(subset)
                 break
     together = _rounds(shape, chosen, sizes, sorted(picked), bevel) if picked else None
     if together is None:
         picked = []
+        for largest in sorted(settled, key=lambda s: (-len(s), -sum(sizes[k] for k in s))):
+            for subset in _subsets(largest, sizes):
+                found = _rounds(shape, chosen, sizes, sorted([*picked, *subset]), bevel)
+                if found is not None:
+                    picked, together = [*picked, *subset], found
+                    break
     final = tuple(sizes[k] if k in picked else 0.0 for k in range(len(chosen)))
     return Fitted(together, final, tuple(sizes))
 

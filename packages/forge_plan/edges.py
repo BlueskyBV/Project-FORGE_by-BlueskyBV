@@ -31,7 +31,15 @@ from typing import Any
 
 from forge_numeric import scalar as fs
 from forge_spec.draft import EdgeSet, Faces, Item
-from forge_spec.geometry import BallFace, ConeFace, Face, FlatFace, SideFace
+from forge_spec.geometry import (
+    BallFace,
+    ConeFace,
+    Face,
+    FlatFace,
+    SideFace,
+    edge_on_face,
+)
+from forge_spec.outline import Line, Shape
 from forge_spec.placement import Instance, Layout
 from forge_spec.schema import DIRECTIONS
 
@@ -145,11 +153,46 @@ def edge_reference(chain: Chain, rounding: Item, *, items: Mapping[str, Item],
         _cut_rims(chain, queries, target, edges.which, copies[target.id], faces or {}, layout)
     else:
         for copy in copies[target.id]:
-            named[(target.id, copy.index)] = _own(chain, queries, target, copy, edges.which,
-                                                  shells.get(target.id), part)  # fmt: skip
+            pairs = _own(chain, queries, target, copy, edges.which, shells.get(target.id), part)
+            named[(target.id, copy.index)] = _off_its_face(target, copy, pairs, faces or {})
     if not queries.found:
         raise PlanError("it names no edge the part has", item=rounding.id)
     return {"queries": queries.found, "at_least": 1}, named
+
+
+def _off_its_face(item: Item, copy: Instance, pairs: frozenset[frozenset[str]],
+                  faces: Mapping[tuple[str, int], Mapping[str, Face]]) -> frozenset[frozenset[str]]:  # fmt: skip
+    """The edges a rounding rounds of those its edge set names: not a foot's where all of the edge is over the face it
+    stands on, joined to it, with no edge there (edges.md). What follows them (its hollow's corners: shell.md) is then
+    left square there: a box on a plate, every edge rounded, or a rod, both its rims, then hollowed (V2-stage4b-0c.md
+    3.5, revision 28, step 4's eighty-fourth part)."""
+    from .items.plan._tools import turn_of
+
+    entry = PLAN[item.kind]
+    box_like = entry.box_like(item)
+    if copy.host is None or copy.direction is not None or not (box_like or entry.round_section):
+        return pairs
+    face = faces.get(copy.host[:2], {}).get(copy.host[2])
+    here = copy.local or copy
+    foot = opposite(_rises(here)) if box_like else "-end"
+    if not isinstance(face, FlatFace) or not any(foot in pair for pair in pairs):
+        return pairs
+    face = face.upright()
+    at = face.frame.on(here.origin)
+    if not box_like:  # a rod's, a tube's or a cone's rims (a ball's, a turned outline's own ends aren't told so)
+        return frozenset(pair for pair in pairs if foot not in pair or not pair <= {foot, "side", "bore"} or not all(
+            edge_on_face(face, Shape.disc(at, entry.rim_radius(item, foot, side)).pieces[0]) for side in pair if side != foot))  # fmt: skip
+    halves, _ = entry.section(item, face.axes)
+    c, s = turn_of(item) or (1.0, 0.0)
+
+    def joined(side: str) -> bool:
+        n = face.axes.index(side[1])
+        out = halves[side[1]] * (1.0 if side[0] == "+" else -1.0)
+        ends = [(out, along) if n == 0 else (along, out) for along in (-halves[face.axes[1 - n]], halves[face.axes[1 - n]])]
+        a, b = ((at[0] + c * u - s * v, at[1] + s * u + c * v) for u, v in ends)
+        return edge_on_face(face, Line(a, b))
+
+    return frozenset(pair for pair in pairs if foot not in pair or not all(joined(f) for f in pair if f != foot))
 
 
 def _open_faces(shell: Item | None) -> set[str]:

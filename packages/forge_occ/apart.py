@@ -244,11 +244,12 @@ def _in_its_pieces(planned: Any, choice: Any, cutter: str, judge: Any, seed: int
         sides = {int(side) for side in judge.part.classify(asked)}
         if Side.OUT in sides:
             return None  # a piece where the spec has no material: OpenCascade's misreading, not the spec's part
-        if Side.IN not in sides:
+        if Side.IN not in sides and not _of_a_thread(judge, asked):
             # Nothing known of it: all within a later rounding's zone (a fuzz's block 0.05 mm across cut through by a
             # pocket's rim).
             return pared()
-    if not _only_its_pieces(judge.view(ViewProxy(BrepView(result.shape)), "B-rep", seed)):
+    threads = {found.item for found in planned.items if PLAN[found.kind].threads}
+    if not _only_its_pieces(judge.view(ViewProxy(BrepView(result.shape)), "B-rep", seed), threads):
         return pared()
     by_size = sorted(range(len(pieces)), key=lambda k: -volume(pieces[k]))
     largest = set(_owners(result.names, written.owners, pieces[by_size[0]], cutter))
@@ -257,6 +258,21 @@ def _in_its_pieces(planned: Any, choice: Any, cutter: str, judge: Any, seed: int
     solid = {i for i in smaller if not (entries[i].taken or entries[i].rounding or entries[i].lettered or entries[i].threads)}
     smaller = solid or smaller  # what is cut off is what has material, not what is cut into it or rounds it
     return Apart(cutter, len(pieces), tuple(sorted(smaller - largest)), tuple(sorted(smaller & largest)))
+
+
+def _of_a_thread(judge: Any, points: np.ndarray) -> bool:
+    """Whether a piece's points, none of them known to be in the spec's part, are in it but for its threads: what a
+    thread leaves between its minor and major cylinders the spec's shape doesn't say (its helix may start anywhere round),
+    and the thread's own checks hold it. A piece all of ridges, or of a sliver a groove cuts off (a boss's side beside a
+    hole, a rod's between two: V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-fourth part), is so the part's own."""
+    from forge_checks.oracle import oracle
+    from forge_checks.place import place
+
+    left = tuple(i for i in judge.spec.items if not PLAN[i.kind].threads)
+    if len(left) == len(judge.spec.items):
+        return False
+    spec = replace(judge.spec, items=left)
+    return Side.IN in {int(side) for side in oracle(spec, place(spec)).classify(points)}
 
 
 def _without(planned: Any, choice: Any, keys: list[str], cutter: str, judge: Any) -> tuple[Any, Any, Any] | None:
@@ -299,12 +315,15 @@ def parted(planned: Any, built: Any, judge: Any, seed: int = 1, *, backend: Any 
     return None
 
 
-def _only_its_pieces(view: Any) -> bool:
+def _only_its_pieces(view: Any, threads: set[str]) -> bool:
     """Whether the judge holds the part in pieces for nothing but how many solids it is (and so how many through-holes
     each has, where they add up to the spec's): every check, its faces accounted for, its volume and fresh probes
-    passed. The pieces are then the spec's own shape."""
-    if any(found.detector != "topology" for found in view.held):
-        return False
+    passed. The pieces are then the spec's own shape. What of a thread (``threads``, the items) can't be told, too little of
+    its groove being left (where it starts: a boss's, most of it in a hole), isn't held against them."""
+    for found in view.held:
+        untold = found.detector == "check" and found.item in threads and found.verdict.value == "inconclusive"
+        if found.detector != "topology" and not untold:
+            return False
     topology = view.topology
     for difference in topology.findings:
         if difference.what == "solids":

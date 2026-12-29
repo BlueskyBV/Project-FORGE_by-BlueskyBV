@@ -38,8 +38,9 @@ def _cylinder(chain: Chain, shell: Item, body: Item, copy: Instance, cavity: tup
     key = (body.id, copy.index)
     t = _mm(shell, "thickness")
     # Standing round a side, on a ball or on a cone, made upright and moved (V2-stage4b-0c.md 3.5, revision 28, step 4's
-    # thirty-sixth part): its hollow made as it stands upright, then moved with it.
-    moved = key in chain.motions and copy.local is not None and copy.direction is None
+    # thirty-sixth part), or on any item so moved, leaning there or not (its eighty-fourth): its hollow made as it stands
+    # upright, then moved with it.
+    moved = key in chain.motions and copy.local is not None
     o, u = (copy.local.origin, copy.local.normal) if moved and copy.local is not None else (copy.origin, copy.normal)
     walls = _walls(shell, {"+end": "-end", "-end": "+end"})
     walls["side"] = t

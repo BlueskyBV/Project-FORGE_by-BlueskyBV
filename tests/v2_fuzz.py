@@ -27,7 +27,8 @@ An item the spec checks have something to say of is mostly drawn again, so
 that a draft goes on to be built: a seed is one draft on any machine, but
 another where the checks change, so a fault's record keeps its draft.
 Seeds from 100,000 on draw more of one thing than the rest (:data:`MIXES`):
-roundings upon roundings of one item's edges, long drafts, cuts across cuts.
+roundings upon roundings of one item's edges, long drafts, cuts across cuts, and
+ordinary parts, their sizes and places round numbers that fall together.
 Each seed's record is a line
 of ``records.jsonl`` in the output folder, run by the exit harness's own
 workers (a worker that dies or hangs is a fault of its seed, and the run
@@ -79,12 +80,13 @@ _WHAT = ("standing", "cut", "rounding", "shell", "letters", "thread", "beside")
 
 @dataclass(frozen=True)
 class Mix:
-    """What a draft is mostly made of: how much of each of :data:`_WHAT`, how many items follow the first, and how often
-    a rounding is of the item last rounded."""
+    """What a draft is mostly made of: how much of each of :data:`_WHAT`, how many items follow the first, how often
+    a rounding is of the item last rounded, and whether its sizes are ``plain`` (:class:`_Plain`)."""
 
     weights: tuple[float, ...] = (6, 7, 4, 1.6, 1.0, 1.0, 0.8)
     lengths: tuple[int, ...] = (1, 2, 2, 3, 3, 4, 5, 6, 8)
     again: float = 0.0
+    plain: bool = False
 
 
 #: The mix a seed draws from, by its hundred thousands; those past the last draw from the last.
@@ -93,6 +95,7 @@ MIXES = (
     Mix((3, 3, 12, 2, 0.2, 0.4, 0.2), (2, 3, 4, 4, 5, 6, 7), 0.6),
     Mix(lengths=(9, 10, 11, 12, 14)),
     Mix((3, 12, 3, 2, 0.5, 0.8, 0.5), (3, 4, 5, 6, 7)),
+    Mix((5, 6, 6, 2.5, 0.4, 0.8, 0.2), (2, 3, 4, 5, 6, 7), 0.3, plain=True),
 )
 
 _NOUNS = {
@@ -173,12 +176,28 @@ class _Drawn:
     hollow: tuple[float, float, float] | None = None  # the box or rod a shell may hollow
 
 
+class _Plain(random.Random):
+    """Numbers as people write them: of a range, one of the few round ones in it, so that sizes and places fall together
+    as a person's do (a boss as wide as its block, a bore through a slot's middle, two walls flush), which numbers drawn
+    evenly never do."""
+
+    _STEPS = (100.0, 50.0, 20.0, 10.0, 5.0, 2.0, 1.0, 0.5, 0.25, 0.1, 0.05, 0.02, 0.01)
+
+    def uniform(self, a: float, b: float) -> float:
+        lo, hi = min(a, b), max(a, b)
+        for step in self._STEPS:
+            first, last = math.ceil(lo / step - 1e-9), math.floor(hi / step + 1e-9)
+            if last - first >= 2:
+                return round(self.randint(first, last) * step, 3)
+        return super().uniform(a, b)
+
+
 class _Draw:
     """One draft, drawn."""
 
     def __init__(self, seed: int) -> None:
-        self.r = random.Random(f"v2_fuzz {seed}")
         self.mix = MIXES[min(seed // 100_000, len(MIXES) - 1)]
+        self.r = (_Plain if self.mix.plain else random.Random)(f"v2_fuzz {seed}")
         self.made: list[_Drawn] = []
         self.n = 0
 

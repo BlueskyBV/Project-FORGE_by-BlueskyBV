@@ -50,17 +50,32 @@ def _rod_over_a_rim() -> tuple[Any, list[Any]]:
 @needs_occ
 class ARetryIsBounded(unittest.TestCase):
     def test_one_that_never_ends_is_cut_off(self) -> None:
-        from forge_occ import bounded
+        from forge_occ import bounded, make
         from forge_occ.errors import OperationError
         from forge_occ.make import round_edges
+        from forge_occ.occt import is_valid, volume
 
         shape, foot = _rod_over_a_rim()
         self.assertEqual(len(foot), 2)
         start = time.monotonic()
-        with mock.patch.object(bounded, "FLOOR", 3.0), self.assertRaises(OperationError) as said:
+        with (mock.patch.object(bounded, "FLOOR", 3.0), mock.patch.object(bounded, "TIMES", 1.0),
+              mock.patch.object(make, "_by_sections", lambda *args: None),
+              self.assertRaises(OperationError) as said):  # fmt: skip
             round_edges(shape, foot, 0.4, bevel=True)
         self.assertLess(time.monotonic() - start, 60.0)
         self.assertIn("made closer, it ran past 3 s", str(said.exception))
+        # Forge's own sections taken along the joint (forge_occ.sections) then make it, its ends square to the joint.
+        with mock.patch.object(bounded, "FLOOR", 3.0), mock.patch.object(bounded, "TIMES", 1.0):
+            made = round_edges(shape, foot, 0.4, bevel=True)
+        self.assertTrue(is_valid(made.shape))
+        added = volume(made.shape) - volume(shape)
+
+        def beside(out: float) -> float:
+            """What it adds ``out`` mm off the standing rod, all the way round within the end's rim."""
+            r = 2.5 + out
+            return (0.4 - out) * r * 2 * (math.pi - math.acos((6.335**2 - 5.5**2 - r * r) / (2 * 5.5 * r)))
+
+        self.assertAlmostEqual(added, sum(beside(0.4 * (k + 0.5) / 200) for k in range(200)) * 0.4 / 200, delta=0.0005)
 
     def test_one_that_ends_is_made_as_before(self) -> None:
         """The fillet of the same edges, held loosely at first, is made closer: alike tried in the worker first and

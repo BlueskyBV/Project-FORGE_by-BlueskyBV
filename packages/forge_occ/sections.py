@@ -140,18 +140,28 @@ def tools_along(shape: Any, chosen: Sequence[Any], sizes: Sequence[float], bevel
         if rows is None:
             return None
         ends = [0.0, 0.0]
-        walls: list[tuple[Any, bool]] = []
+        walls: list[list[tuple[Any, bool]]] = [[], []]
         if along.axis is None or along.t1 - along.t0 < 2 * math.pi - 1e-9:
             for k in (0, 1):
                 past = _past(classifier, beside, along, size, k, rows, [a.edge for a, _ in found if a is not along])
                 if past is None:
                     return None
                 ends[k] = past[0]
-                walls += past[1]
-        tool = _swept(along, rows, along.t0 - ends[0] / along.scale, along.t1 + ends[1] / along.scale)
-        if tool is None or (tool := _within(tool, walls)) is None:
-            return None
-        tools.append(tool)
+                walls[k] = past[1]
+        t0, t1 = along.t0 - ends[0] / along.scale, along.t1 + ends[1] / along.scale
+        parts = [(t0, t1, [*walls[0], *walls[1]])]
+        if along.axis is not None and parts[0][2]:
+            # An arc may come back across the faces it ends on: each is what its own end's stretch is kept to, twice its
+            # size along it, the rest swept whole (a tube standing over a plate's side, its rim running in under the
+            # side one end and out past the plate's corner the other).
+            by = min(2.0 * size / along.scale, (along.t1 - along.t0) / 3)
+            a, b = (along.t0 + by if walls[0] else t0), (along.t1 - by if walls[1] else t1)
+            parts = [(a, b, []), *([(t0, a, walls[0])] if walls[0] else []), *([(b, t1, walls[1])] if walls[1] else [])]
+        for a, b, kept in parts:
+            tool = _swept(along, rows, a, b)
+            if tool is None or (tool := _within(tool, kept)) is None:
+                return None
+            tools.append(tool)
     for more in (_turned_in(found, bevel, beside, out), [] if bevel else _balls_at(found)):
         if more is None:
             return None
@@ -510,6 +520,8 @@ def _past(classifier: Any, beside: Any, along: _Along, size: float, end: int,
             continue
         if max(abs(x) for x in reach) < 1e-9 and _flat(other):
             continue  # square across the edge
+        if covered and not along.inside and along.axis is not None and min(reach) < -2.0 * size:
+            return 0.0, []  # so aslant that it crosses the section far back along the edge: as far as the edge goes
         past = max(past, min(max(reach), 10 * size) + _OUT * size)
         if along.inside != covered:
             walls.append((other, along.inside))

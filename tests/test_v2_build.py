@@ -281,7 +281,11 @@ class FilesNamesAndTolerances(unittest.TestCase):
         found = export_tolerance(SimpleNamespace(checks=[countersink(2.0)]))
         self.assertEqual(found.linear, 0.01)
         ((box, need),) = found.finer
-        self.assertAlmostEqual(need, max(min(long, 0.01), 0.0005))
+        # No finer than the exact part tells the angle for the file at (meshes.told): a tenth of what half its band moves
+        # the cone's far end by, 2√2 mm along its side.
+        told = 2.0 * math.sqrt(2.0) * math.tan(math.radians(0.5)) / 10.0
+        self.assertLess(long, told)
+        self.assertAlmostEqual(need, told)
         reach = cone_reach(countersink(2.0).target, Tolerance(1.0, 1.0))
         self.assertTrue(0.05 < reach < 1.0, reach)
         for got, want in zip((*box.lo, *box.hi), (-5.0, -5.0, 3.0, 5.0, 5.0, 5.0), strict=True):

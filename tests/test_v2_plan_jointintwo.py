@@ -8,7 +8,9 @@ on under the overhang, round the rod's side below its rim, as under one over
 a plate's edge; the planner took only a plate's sides for that, and the rod's
 side was left square. Taken now, OpenCascade makes no fillet of the joint's
 edges all at once there; rounded in two, the joint round the foot first, then
-under the overhang, it does, and the judge passes it. What is round (a rod, a
+under the overhang, it does, and the judge passes it (and so it does all at
+once by Forge's own sections, since they end square where the joint does:
+forge_occ.sections, its eighty-third part). What is round (a rod, a
 cone) hanging over a face's edge has a joint OpenCascade rounds neither way
 (and its bevel never finished): UNABLE, said by the spec; so is a joint over
 a cone's end's rim, the side below it slanting (the judge holds the corner
@@ -147,11 +149,14 @@ class BuiltAndJudged(unittest.TestCase):
                 continue
             with self.subTest(name):
                 spec = lock(_report(make), number_words(_TEXT), by="draft", strict=False)
-                built, accounting, failed = judged_plan(spec.spec, plan(spec))
-                self.assertIsNone(built.gap, built.refusals)
-                self.assertEqual(built.made_by["j"], made)
-                self.assertIs(accounting.verdict, Verdict.PASS, accounting.misses[:3])
-                self.assertEqual(failed, [])
+                planned = plan(spec)
+                names = [c.name for c in planned.planned("j").constructions]
+                for choice in (None, *([{"j": names.index(made)}] if made == "in_two" else [])):
+                    built, accounting, failed = judged_plan(spec.spec, planned, choice)
+                    self.assertIsNone(built.gap, built.refusals)
+                    self.assertIn(built.made_by["j"], (made,) if choice is not None else (made, "on_the_part"))
+                    self.assertIs(accounting.verdict, Verdict.PASS, accounting.misses[:3])
+                    self.assertEqual(failed, [])
 
 
 if __name__ == "__main__":

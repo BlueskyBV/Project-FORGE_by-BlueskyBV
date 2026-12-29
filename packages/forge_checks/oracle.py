@@ -2467,6 +2467,9 @@ def _witness(part: Oracle, points: Array, radius: float | Array) -> NDArray[np.b
     left = {row: pairs for row, pairs in nearest.items() if not found[row]}
     if left:
         found[_cusps(part, points, left, reach)] = True
+    for row, pairs in left.items():
+        if not found[row] and len(pairs) >= 3:
+            found[row] = _cusp_ends(part, pairs, float(reach[row]))
     return found
 
 
@@ -2582,6 +2585,62 @@ def _cusps(
             ways[go_on],
         )
     return np.flatnonzero(served)
+
+
+#: How far off a piece its normal at a place is taken from (mm).
+_OFF_IT = 1e-3
+
+
+def _cusp_ends(part: Oracle, pieces: Sequence[tuple[Surface, Array]], reach: float) -> bool:
+    """Whether a point is where the edge of a cusp ends, on a face across it: ``pieces`` the surface's pieces within
+    ``reach`` of it and their nearest points, two of them touching there, tangent, and a third not in their plane.
+
+    A slot's round end in the end of a bar, touching the bar's side: the cusp between them thins to nothing along a line
+    down the bar, and where the line comes out of the end the part has a corner no thicker than nothing (a fuzz's:
+    V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-fourth part). :func:`_cusps` walks where every facet lies in one
+    plane; here the walk is along the third piece, both ways, on one of the two, to the first place they can be told
+    apart: that place on the part's surface, the surface runs on from it, thinning, to the point."""
+    found = [(s.patch, q, normal) for s, q in pieces if (normal := _patch_normal(s, q)) is not None]
+    for (one, q, n1), (other, _, n2) in itertools.combinations(found, 2):
+        if 1.0 - abs(float(fv.dot(n1, n2))) > _THROUGH:
+            continue
+        for across, _, n3 in found:
+            way = np.cross(n1, n3)
+            size = float(fv.norm(way))
+            if across is one or across is other or size <= math.sqrt(2.0 * _THROUGH):
+                continue
+            for sign in (1.0, -1.0):
+                step = max(reach, OFF)
+                while step <= _CUSP:
+                    at = _meet((one, across), q + sign * step / size * way)
+                    if at is None:
+                        break
+                    turned = np.cross(_normal_beside(one, at, n1), _normal_beside(other, at, n2))
+                    if float(fv.norm(turned)) <= _SHARED:
+                        break  # one face the two share
+                    if float(fv.dot(turned, turned)) > 2.0 * _THROUGH:
+                        if bool(_may_be_surface(part, at[None, :])[0]):
+                            return True
+                        break
+                    step *= 2.0
+    return False
+
+
+def _patch_normal(surface: Surface, at: Array) -> Array | None:
+    """The normal of a surface's piece at a point of it: of its solid's facets there, the one no way along which stays on
+    the piece."""
+    for normal in surface.leaf.locals(at[None, :]).normals.reshape(-1, 3):
+        if not np.isnan(normal[0]) and all(
+                float(fv.norm(surface.patch.foot(p) - p)) >= 0.9 * _OFF_IT for p in (at + _OFF_IT * normal, at - _OFF_IT * normal)):  # fmt: skip
+            return np.asarray(normal, dtype=np.float64)
+    return None
+
+
+def _normal_beside(patch: Patch, at: Array, near: Array) -> Array:
+    """A piece's normal beside a point of it, ``near`` nearly it: the way to the piece from a little off it."""
+    off = at + _OFF_IT * near
+    way = off - patch.foot(off)
+    return np.asarray(way / fv.norm(way), dtype=np.float64)
 
 
 def _touching(part: Oracle, points: Array) -> tuple[NDArray[np.bool_], Array, Array]:

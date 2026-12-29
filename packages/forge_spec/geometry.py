@@ -2078,6 +2078,12 @@ def shape_on_face(face: FlatFace, shape: Shape, p1: float, p2: float) -> bool:
     return face.shape != "annulus" or not moved.inside((0.0, 0.0))
 
 
+def edge_on_face(face: FlatFace, edge: Line | Arc) -> bool:
+    """Whether a line or an arc, in the face's axes, lies wholly on the face's material (its edge included): a foot's
+    edge, all of it joined to what is under it."""
+    return boundary_within((edge,), lambda p: _on_face(face, p), _walls(face))
+
+
 def shape_meets_face(face: FlatFace, shape: Shape, p1: float, p2: float) -> bool:
     """Whether an outline at (p1, p2) shares some area with the face (overhang allowed).
 
