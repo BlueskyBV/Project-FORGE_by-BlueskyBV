@@ -4121,21 +4121,25 @@ _OUT = 1e-3
 def _inside_body(item: Item, copy: Instance, p: Vec, layout: Layout) -> bool:
     """Whether a point lies strictly inside a copy of a body or of what stands, as its kind makes it
     (``SolveKind.holds_point``): moved with what it stands on, where it is upright; a box turned in its face, within
-    its turned outline straight out of the face to its height (``prism``); hollowed, not in the box round its hollow,
-    but for what of that is round a round one (:func:`_round_the_hollow`);
-    leaning, a round one along its lean. False where that isn't known here (a box leaning), said nothing of then."""
-    if item.id in layout.shells:
-        cavity = layout.cavities.get((item.id, copy.index))
-        if cavity is None or (all(cavity[0][k] - EPS <= p[k] <= cavity[1][k] + EPS for k in range(3))
-                              and not _round_the_hollow(item, copy, p, layout)):  # fmt: skip
-            return False
+    its turned outline straight out of the face to its height (``prism``); hollowed, in its walls
+    (:func:`_in_the_wall`);
+    leaning, a round one along its lean, a box within its cross-section (:func:`_inside_leaning_box`). False where that
+    isn't known here, said nothing of then."""
     if copy.frame is not None:
         return copy.local is not None and _inside_body(item, copy.local, copy.frame.inverse().point(p), layout)
+    if item.id in layout.shells and not _in_the_wall(item, copy, _turned_back(item, copy, _leaned_back(copy, p)), layout):
+        return False
     entry = SOLVE[item.kind]
-    if copy.direction is not None:  # leaning: a round one along its lean, in front of its face (a box's, not yet)
+    if copy.direction is not None:  # leaning, in front of its face: a round one along its lean
         o, n = copy.origin, copy.normal
-        return (entry.round and sum((p[k] - o[k]) * n[k] for k in range(3)) > EPS
-                and entry.holds_point(item, replace(copy, normal=copy.direction), p, layout))  # fmt: skip
+        if sum((p[k] - o[k]) * n[k] for k in range(3)) <= EPS:
+            return False
+        if not entry.round:
+            return _inside_leaning_box(item, copy, p, layout)
+        d = copy.direction  # (its foot carried down to the face on the side away from its lean: the same section there)
+        below = max(2.0 * EPS - sum((p[k] - o[k]) * d[k] for k in range(3)), 0.0)
+        return entry.holds_point(item, replace(copy, normal=d), (p[0] + below * d[0], p[1] + below * d[1], p[2] + below * d[2]),
+                                 layout)  # fmt: skip
     place = _place_of(item)
     if place is None or place.turn is None or not entry.prism:  # a round one turned is the same; an extrusion its own
         behind, longer = _behind(item) if entry.solid else (0.0, 0.0)
@@ -4165,21 +4169,91 @@ def _inside_body(item: Item, copy: Instance, p: Vec, layout: Layout) -> bool:
     return EPS < t < height[0] - EPS and outline.inside(at) and outline.distance(at) > EPS
 
 
-def _round_the_hollow(item: Item, copy: Instance, p: Vec, layout: Layout) -> bool:
-    """Whether a point in the box round a round hollow (a rod's, a ball's) lies outside it: in the wall, which rises
-    either side of what stands on the hollow's side (a fuzz's threaded rod there, its groove at its foot in the wall)."""
-    if copy.frame is not None or copy.direction is not None:
+def _leaned_back(copy: Instance, p: Vec) -> Vec:
+    """Where a point of a leaning copy is with it upright: turned back about the point it stands at, from its direction
+    to its face's normal; itself, of one that doesn't lean."""
+    if copy.direction is None:
+        return p
+    o, n, d = copy.origin, copy.normal, copy.direction
+    c = sum(n[k] * d[k] for k in range(3))
+    out = [d[k] - c * n[k] for k in range(3)]
+    s = fs.hypot(*out)
+    if s <= 0.0:
+        return p
+    way = [x / s for x in out]
+    rel = [p[k] - o[k] for k in range(3)]
+    up = sum(rel[k] * d[k] for k in range(3))
+    along = sum(rel[k] * (c * way[k] - s * n[k]) for k in range(3))
+    # What is across its lean stays: less what is along the way it leans and its face's normal, both before and after.
+    was, high = sum(rel[k] * way[k] for k in range(3)), sum(rel[k] * n[k] for k in range(3))
+    x, y, z = (p[k] + (along - was) * way[k] + (up - high) * n[k] for k in range(3))
+    return x, y, z
+
+
+def _turned_back(item: Item, copy: Instance, p: Vec) -> Vec:
+    """Where a point of a copy turned in its face (``place.turn``) is with it unturned, as it stands upright."""
+    place = _place_of(item)
+    if place is None or place.turn is None:
+        return p
+    c, s = _turn(degrees(place.turn))
+    o, n = copy.origin, copy.normal
+    rel = [p[k] - o[k] for k in range(3)]
+    high = sum(rel[k] * n[k] for k in range(3))
+    flat = [rel[k] - high * n[k] for k in range(3)]
+    across = [n[1] * flat[2] - n[2] * flat[1], n[2] * flat[0] - n[0] * flat[2], n[0] * flat[1] - n[1] * flat[0]]
+    x, y, z = (o[k] + high * n[k] + c * flat[k] - s * across[k] for k in range(3))
+    return x, y, z
+
+
+def _inside_leaning_box(item: Item, copy: Instance, p: Vec, layout: Layout) -> bool:
+    """Whether a point in front of its face lies strictly inside a leaning box (a block, a post): within its
+    cross-section, turned with it, and short of its far end, along its lean (V2-stage4b-0c.md 3.3)."""
+    face = layout.faces.get((copy.host[0], copy.host[1]), {}).get(copy.host[2]) if copy.host is not None else None
+    height = height_of(item)
+    if not isinstance(face, FlatFace) or height is None:
         return False
+    face = _in_its_axes(item, face.upright())
+    sizes = SOLVE[item.kind].turnable(item, layout, face.axes)
+    if sizes is None:
+        return False
+    behind, longer = _behind(item)
+    q, o, n = _leaned_back(copy, p), copy.origin, copy.normal
+    if sum((q[k] - o[k]) * n[k] for k in range(3)) >= height[0] - behind + longer - EPS:
+        return False
+    h1, h2, r = sizes
+    section, place = Shape.rect((0.0, 0.0), (h1, h2), (r, r, r, r)), _place_of(item)
+    if place is not None and place.turn is not None:
+        section = section.turned(*_turn(degrees(place.turn)))
+    (g1, g2), (q1, q2) = face.frame.on(o), face.frame.on(q)
+    at = (q1 - g1, q2 - g2)
+    return section.inside(at) and section.distance(at) > EPS
+
+
+def _in_the_wall(item: Item, copy: Instance, p: Vec, layout: Layout) -> bool:
+    """Whether a point of a hollowed body, as it stands upright and unturned, is in its walls, not in its hollow: out of
+    the box round it, or in that box round a round one (a rod's, a ball's, a cone's: the wall rises either side of what
+    stands on the hollow's side: a fuzz's threaded rod there, its groove at its foot in the wall). False where the
+    hollow isn't known."""
+    cavity = layout.cavities.get((item.id, copy.index))
+    if cavity is not None and not all(cavity[0][k] - EPS <= p[k] <= cavity[1][k] + EPS for k in range(3)):
+        return True
     faces = layout.faces.get((item.id, copy.index), {})
-    side, ball = faces.get("inner side"), faces.get("surface")
-    if isinstance(side, SideFace):
-        frame = side.upright().frame
-        o, n = frame.origin, frame.n
-        along = sum((p[k] - o[k]) * n[k] for k in range(3))
-        return fs.hypot(*(p[k] - o[k] - along * n[k] for k in range(3))) > side.radius + EPS
+    inner, side, ball = faces.get("inner side"), faces.get("side"), faces.get("surface")
     if isinstance(ball, BallFace) and ball.inner > 0.0:
+        # (A dome's hollow stands on its floor, over its flat face, which is through the ball's centre.)
+        if ball.floor > 0.0 and sum((p[k] - ball.centre[k]) * copy.normal[k] for k in range(3)) < ball.floor - EPS:
+            return True
         return fs.hypot(*(p[k] - ball.centre[k] for k in range(3))) > ball.inner + EPS
-    return False
+    round_: Face | None = inner if isinstance(inner, SideFace) else None
+    if isinstance(side, ConeFace) and side.hollow is not None:
+        round_ = side.upright().inner()
+    if cavity is None or not isinstance(round_, (SideFace, ConeFace)):
+        return False
+    frame = round_.upright().frame
+    along = sum((p[k] - frame.origin[k]) * frame.n[k] for k in range(3))
+    across = fs.hypot(*(p[k] - frame.origin[k] - along * frame.n[k] for k in range(3)))
+    radius = round_.radius if isinstance(round_, SideFace) else round_.radius_at(along - round_.length / 2)
+    return across > radius + EPS
 
 
 def _in_a_cut(copy: Instance, layout: Layout) -> bool:

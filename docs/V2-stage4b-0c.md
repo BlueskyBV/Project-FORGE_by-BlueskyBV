@@ -6573,7 +6573,7 @@ each designed when it is reached:
      the depths the judge can't rule out now (`place._comes_out`).
    - *Not asked.* A thread down to its rod's foot on a round hollow's side: the
      wall rises either side of it, as a bore's does, and the groove is cut
-     into it (`placement._round_the_hollow`).
+     into it (`placement._in_the_wall`).
    - *Too slow.* Five cuts through a ball, the last cutting a block off it: 64
      builds before the part was said to come apart (V2-stage4.md, 8). A
      part's surface covered once for each thing standing on a ball (13.12). The B-rep judge evaluated B-spline surfaces a point at a

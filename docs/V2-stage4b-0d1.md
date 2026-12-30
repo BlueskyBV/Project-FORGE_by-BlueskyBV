@@ -434,3 +434,18 @@ UNABLE, OpenCascade's boolean itself refusing it or the judge holding what it
 made (V2-gaps.md).
 
 Tests: `tests/test_v2_occ_refit.py`.
+
+## 12. What lies inside a leaning body (30 December 2026)
+
+What is on a face that lies inside another body is asked about, and a joint
+under one (V2-stage4b-0c.md 3.5, revision 28, step 4's fiftieth part): but the
+solver didn't know what is inside a leaning block or post, nor, but for a rod's
+and a ball's, in the wall of a hollowed round body, and read a turned hollow
+box's hollow as it stands unturned. It knows each now (`placement._inside_body`):
+a point is turned back to where it is with the body upright and unturned, and
+held to its cross-section, its far end and its hollow there, a cone's and a
+dome's too. Held to the judge's own shapes on 100,000 points of a hundred such
+bodies, all as the judge has them (`tests/test_v2_spec_insidelean.py`). Of 500
+generated parts and 1,800 fuzzed ones, 500 of them with something leaning, two
+are asked what they weren't: whether a leaning post, or block, made after a
+pocket right through what it stands on, is to close it where it comes out.
