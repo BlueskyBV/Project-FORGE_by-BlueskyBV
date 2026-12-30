@@ -449,9 +449,8 @@ class _Ring(_Chart):
 
     turned = -1.0
 
-    def __init__(self, r: float, lo: float, hi: float) -> None:
-        self.r, self.lo = r, lo
-        self.strays = 1.0 + (hi - lo) / r
+    def __init__(self, r: float, lo: float, strays: float) -> None:
+        self.r, self.lo, self.strays = r, lo, strays
 
     def __call__(self, p: Array, u: Array, v: Array) -> tuple[Array, Array]:
         s, c = fv.sincos(u)
@@ -726,7 +725,13 @@ class _Side:
             chart = _Chart()
             if surface.around[0] is not None and self._closes(0):
                 fast, slow, _ = self._speeds()
-                chart = _Ring(fast / slow, *self.around[1])
+                lo, hi = self.around[1]
+                # A chord of a circle round it strays from it as its radius is: on the ring that grows with v, on a
+                # torus or a cone it may not (a dome's rounded foot, 1.5 mm from its axis less at the ring's far edge).
+                u, v = (w.ravel() for w in np.meshgrid(np.linspace(*self.around[0], 17), np.linspace(lo, hi, 65), indexing="ij"))
+                wide = fv.norm(surface.along(u, v)[1], axis=1)
+                over = (fast + slow * (v - lo)) / np.maximum(wide, 1e-3 * fast)
+                chart = _Ring(fast / slow, lo, 1.02 * max(1.0, float(over.max())))
         loops = self._drawn(chart)
         if not loops.area * chart.turned * self.sign > 0.0:
             raise ValueError("its loops run round it the wrong way")
@@ -916,8 +921,8 @@ class _Side:
             by[some] = True
             found[some[self.holds(feet[some], u[some], v[some]) & (gap[some] <= tolerances[some])]] = True
         rest = np.flatnonzero(by & ~found)
-        if len(rest):  # beside a loop, whose chords stray from it by so much
-            found[rest] = self._from_loops(points[rest]) <= tolerances[rest] + self.allowed + _OFF * self.chart.strays
+        if len(rest):  # beside a loop, whose chords stray from it by so much, on the chart to its other side
+            found[rest] = self._from_loops(points[rest]) <= tolerances[rest] + self.allowed + _OFF * (1.0 + self.chart.strays)
         return found
 
     def nearest(self, points: Array) -> tuple[Array, NDArray[np.int8]]:

@@ -344,6 +344,25 @@ class TheView(unittest.TestCase):
                     self.assertTrue(near.any(), p)
                     self.assertGreater(float(fv.matmul(ours.normals[near], n).max()), 0.5, p)
 
+    def test_beside_the_edge_a_rounding_runs_out_at(self) -> None:
+        """A rod's end rounded: the ring's chart is twice as wide at the edge where it runs into the flat as the edge is,
+        and a chord strays twice as far from it there. A place 0.00004 mm along the ring from it was in neither face (a
+        fuzz's dome's rounded foot)."""
+        from forge_occ.backend import OccBackend
+        from forge_occ.export import _step_bytes
+        from forge_plan import plan
+        from v2_short import confirmed, item
+
+        spec = confirmed([item("a", "cylinder", diameter=17.2, length=10),
+                          item("f", "fillet", radius=2.25, edges=("a", "top"))])  # fmt: skip
+        shape = OccBackend().build(plan(spec).document({}), "part").shape
+        view = open_step(_step_bytes([StepPart("part", shape)], (), None, "MM", at_least=1e-7))  # the ring not split in two
+        rng = np.random.default_rng(5)
+        way = rng.uniform(0.0, 2.0 * math.pi, 4000)
+        edge = 6.35 + rng.uniform(-8e-5, 8e-5, 4000)  # the ring and the flat, one another's tangents there
+        points = np.stack([edge * fv.cos(way), edge * fv.sin(way), np.full(4000, 10.0)], axis=1)
+        self.assertTrue(bool(view.near(points, np.full(4000, 1e-6)).all()))
+
     def test_within_a_box(self) -> None:
         for name, data in self.files.items():
             with self.subTest(part=name):
