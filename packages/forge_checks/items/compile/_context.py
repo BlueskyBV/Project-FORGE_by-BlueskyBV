@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from forge_checks.classes import Tolerance
     from forge_checks.kinds.position import Ref
     from forge_checks.kinds.surfaces import Ball, Cone, Plane, Round
+    from forge_checks.oracle import Oracle
     from forge_checks.place import Copy, Face, FlatFace, Placed, Vec
     from forge_checks.telling import Alternative
     from forge_checks.view import Capability
@@ -34,6 +35,7 @@ class CompileContext(Protocol):
 
     spec: PartSpec
     placed: Placed
+    part: Oracle
     checks: list[Check]
 
     def check(

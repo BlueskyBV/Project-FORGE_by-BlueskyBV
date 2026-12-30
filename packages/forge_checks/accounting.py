@@ -253,7 +253,7 @@ def _built_share(
     rest = np.flatnonzero(~(exact | bounded))
     witnessed = np.zeros(len(points), dtype=bool)
     if len(rest):
-        witnessed[rest] = part.witness(points[rest], t[rest])
+        witnessed[rest] = part.witness(points[rest], t[rest], shown)
     failed = np.flatnonzero(~(exact | bounded | witnessed))
     unknown = np.zeros(len(points), dtype=bool)
     for found in (

@@ -43,9 +43,10 @@ where they do within both.
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from itertools import product
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -64,6 +65,7 @@ from .aftercheck import hairs
 from .backend import OccBackend
 from .errors import InvalidResultError, OccError
 from .occt import faces, shells, solids, volume
+from .pinched import meets_itself
 from .view import BrepView, _box_of
 
 __all__ = ["Apart", "Unmet", "clear_of", "comes_apart", "meets_nothing", "parted", "split_refusal"]
@@ -130,16 +132,25 @@ def meets_nothing(planned: Any, built: Any, *, backend: Any = None) -> Unmet | N
     if gap is None:
         return None
     mine = [r for r in built.refusals if r.item == gap.item]
-    whole = bool(mine) and all(split_refusal(r.error) for r in mine)
-    asked = {r.item for r in built.refusals if split_refusal(r.error) and (whole or r.item != gap.item)}
+    asked = {r.item for r in built.refusals if split_refusal(r.error)}
     # Or refused as no valid solid: a cone standing out from a turned outline's side, its base the plane the side only
     # touches, along a line (V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-fifth part).
     unsound = bool(mine) and all(r.error.get("code") == InvalidResultError.code for r in mine)
     if unsound:
         asked.add(gap.item)
-    if not asked:
-        return None
-    written = planned.written(built.choice)
+    # As it was built last; and as one way of the refused item's left it in pieces, whatever the others came to (a ball
+    # that only touches a shaft's side at a point: made askew, OpenCascade's union warned).
+    ways = [built.choice, *(r.choice for r in mine if split_refusal(r.error))]
+    for choice in ways[:_ASKED] if asked else ():
+        found = _joined_to_nothing(planned, choice, asked, gap.item, unsound, backend)
+        if found is not None:
+            return found
+    return None
+
+
+def _joined_to_nothing(planned: Any, choice: Any, asked: set[str], refused: str, unsound: bool, backend: Any) -> Unmet | None:
+    """:func:`meets_nothing`, of the part built one way: which of the items ``asked``, if any, its join leaves apart."""
+    written = planned.written(choice)
     products: dict[str, Any] = {}
     with contextlib.suppress(OccError):
         (backend or OccBackend()).build(written.document, "part", kept=products)
@@ -149,16 +160,16 @@ def meets_nothing(planned: Any, built: Any, *, backend: Any = None) -> Unmet | N
         if step.op != "union" or owner not in asked or not all(i in products for i in step.inputs):
             continue
         if step.id not in products:
-            if owner != gap.item or not unsound:
+            if owner != refused or not unsound:
                 continue
-        elif owner == gap.item and not (len(solids(products[step.id].shape)) > 1 or hairs(products[step.id].shape)):
+        elif owner == refused and not (len(solids(products[step.id].shape)) > 1 or hairs(products[step.id].shape)):
             continue
         part, *tools = (products[i].shape for i in step.inputs)
         if len(solids(part)) != 1:
             return None
         clear = [clear_of(part, tool) for tool in tools]
         found = [c for c in clear if c is not None]
-        if found or owner == gap.item:
+        if found or owner == refused:
             return Unmet(owner, max(found)) if found else None
     return None
 
@@ -206,7 +217,7 @@ def comes_apart(planned: Any, built: Any, judge: Any, seed: int = 1, *, backend:
     choices: list[Any] = []
     for refusal in built.refusals:
         if refusal.item == gap.item and split_refusal(refusal.error):
-            choice = refusal.choice or built.choice
+            choice = refusal.choice  # (none of them another way than its first: an empty one)
             if choice not in choices:
                 choices.append(choice)
     for choice in choices[:_ASKED]:
@@ -257,7 +268,9 @@ def _in_its_pieces(planned: Any, choice: Any, cutter: str, judge: Any, seed: int
             # pocket's rim).
             return pared()
     threads = {found.item for found in planned.items if PLAN[found.kind].threads}
-    if not _only_its_pieces(judge.view(ViewProxy(BrepView(result.shape)), "B-rep", seed), threads, pieces):
+    built = SimpleNamespace(result=result, choice=choice)
+    if not _only_its_pieces(judge.view(ViewProxy(BrepView(result.shape)), "B-rep", seed), threads, pieces,
+                            lambda: meets_itself(planned, built, judge) is not None):  # fmt: skip
         return pared()
     by_size = sorted(range(len(pieces)), key=lambda k: -volume(pieces[k]))
     largest = set(_owners(result.names, written.owners, pieces[by_size[0]], cutter))
@@ -324,7 +337,7 @@ def parted(planned: Any, built: Any, judge: Any, seed: int = 1, *, backend: Any 
     split = [r for r in built.refusals if split_refusal(r.error)]
     asked: list[tuple[str, Any]] = []
     for refusal in sorted(split, key=lambda r: r.item != held):
-        way = (refusal.item, refusal.choice or built.choice)
+        way = (refusal.item, refusal.choice)
         if way not in ways and way not in asked and (refusal.item == held or all(item != refusal.item for item, _ in asked)):
             asked.append(way)
     for item, choice in (*ways, *asked[:_ASKED]):
@@ -334,17 +347,20 @@ def parted(planned: Any, built: Any, judge: Any, seed: int = 1, *, backend: Any 
     return None
 
 
-#: What differs in the topology of pieces that touch along a line or at a point, sharing an edge or a corner there.
-_TOUCH = ("bad_edges", "bad_vertices")
+#: What differs in the topology of pieces that touch along a line or at a point: they share an edge or a corner there, or
+#: only meet (a ball beside a rod, as far from it as both their radii).
+_TOUCH = ("bad_edges", "bad_vertices", "self_intersections")
 
 
-def _only_its_pieces(view: Any, threads: set[str], pieces: Sequence[Any]) -> bool:
+def _only_its_pieces(view: Any, threads: set[str], pieces: Sequence[Any], pinched: Callable[[], bool]) -> bool:
     """Whether the judge holds the part in pieces for nothing but how many solids it is (and so how many through-holes
     each has, where they add up to the spec's): every check, its faces accounted for, its volume and fresh probes
     passed. The pieces are then the spec's own shape. What of a thread (``threads``, the items) can't be told, too little of
     its groove being left (where it starts: a boss's, most of it in a hole), isn't held against them; nor is an edge or a
     corner two of the ``pieces`` share, each of them sound alone (two slots crossing a block to leave a wall standing on
-    the edge of the rest: V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-fourth part)."""
+    the edge of the rest: V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-fourth part), nor where one touches itself
+    so and the spec's part does there (``pinched``: a row of holes side by side, a slot across them that cuts what is
+    left between them off the rest)."""
     from forge_checks.topology import DEFECTS
 
     touch = {what for name, what in DEFECTS if name in _TOUCH}
@@ -356,7 +372,7 @@ def _only_its_pieces(view: Any, threads: set[str], pieces: Sequence[Any]) -> boo
     for difference in topology.findings:
         if difference.what == "solids":
             continue
-        if difference.what in touch and all(BrepView(piece).topology().sound for piece in pieces):
+        if difference.what in touch and (all(BrepView(piece).topology().sound for piece in pieces) or pinched()):
             continue
         if difference.what == "through-holes" and sum(topology.built.genus) == sum(topology.expected.genus or ()):
             continue

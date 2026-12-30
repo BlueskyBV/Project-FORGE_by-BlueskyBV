@@ -343,6 +343,21 @@ def _inner_rims(chain: Chain, queries: Queries, target: Item, copy: Instance,
                    if c1 in sides and c2 in sides and c1[1] != c2[1]]  # fmt: skip
         corner_queries(queries, (lo[0], lo[1], lo[2]), (hi[0], hi[1], hi[2]), corners, names,
                        lambda w: _count(chain, w, key))  # fmt: skip
+        # Where another open face cuts the ring across, the inside edge its wall has there rounded before this one: that
+        # round's arc on the ring (a fuzz's block hollowed open at its bottom and a side: its upright edges, then its
+        # bottom's).
+        whole = {frozenset(p) for p in pairs}
+        for earlier in chain.rounded.get(key, []):
+            for a, b in ordered(earlier.pairs):
+                across, side = (a, b) if a in open_faces else (b, a)
+                if across not in open_faces or side not in sides or frozenset({opened, across}) not in whole:
+                    continue
+                low, high = list(lo), list(hi)
+                i, j = "xyz".index(side[1]), "xyz".index(across[1])
+                low[i], high[i] = (hollow.hi[i], outer.hi[i]) if side[0] == "+" else (outer.lo[i], hollow.lo[i])
+                low[j], high[j] = outer.lo[j], outer.hi[j]
+                corner_queries(queries, (low[0], low[1], low[2]), (high[0], high[1], high[2]),
+                               [(opened, opposite(side), across, earlier)], names, lambda w: _count(chain, w, key))  # fmt: skip
 
 
 # ----------------------------------------------------------------------
@@ -554,7 +569,12 @@ _AROUND = frozenset({"side", "bore"})
 
 
 def _flush_sides(box: Box, face: Face | None) -> set[str]:
-    """The sides of a box-like item standing on a rectangular face that lie in the planes of the face's edges."""
+    """The sides of a box-like item standing on a rectangular face that lie in the planes of the face's edges; round a
+    side, in the plane of an end of it (a post on a rod's side, level with the rod's end: a fuzz's)."""
+    if isinstance(face, SideFace) and face.local is None and face.half is None:
+        k = "xyz".index(face.axis)
+        ends = ("-", box.lo[k], face.start[k]), ("+", box.hi[k], face.start[k] + face.length)
+        return {sign + face.axis for sign, side, end in ends if abs(side - end) <= 1e-9}
     if not isinstance(face, FlatFace) or face.shape != "rect":
         return set()
     found: set[str] = set()

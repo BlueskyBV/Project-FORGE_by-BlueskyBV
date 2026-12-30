@@ -44,7 +44,7 @@ from numpy.typing import NDArray
 from ..classes import Tolerance, Verdict, bracket_mutants
 from ..csg import bound
 from ..measure import FEWEST, Measurement, Probe, basis
-from ..oracle import BOTH
+from ..oracle import BOTH, Oracle
 from ..view import Crossings
 
 __all__ = [
@@ -138,7 +138,7 @@ def _points(helix: Helix, probe: Probe, margin: float, zones: bool = True) -> _P
     )
     points = window.points
     if helix.items:
-        points = points[~_on_others(helix, probe, points, reach, zones=zones)]
+        points = points[~_on_others(helix, probe.part, points, reach, zones=zones)]
     if len(points) < FEWEST * 10:
         return None
     d = points - np.asarray(helix.centre, dtype=np.float64)
@@ -148,7 +148,7 @@ def _points(helix: Helix, probe: Probe, margin: float, zones: bool = True) -> _P
     return _Points(s, theta, rho, float(window.deflection.max(initial=0.0)))
 
 
-def _on_others(helix: Helix, probe: Probe, points: Array, reach: float, cuts: bool = False,
+def _on_others(helix: Helix, part: Oracle, points: Array, reach: float, cuts: bool = False,
                zones: bool = True) -> NDArray[np.bool_]:  # fmt: skip
     """Which points are within ``reach`` of the surface of what a step of an item other than the thread's own and its rod's makes (a rod standing in a pocket, all within what the pocket takes away, is not near it); ``cuts``: of what it cuts away alone, its rim's round with it (a line down a rod enters it again in the round of a hole across it: a fuzz's, 0.7 mm past the hole).
 
@@ -166,7 +166,7 @@ def _on_others(helix: Helix, probe: Probe, points: Array, reach: float, cuts: bo
     if not len(points):
         return near
     lo, hi = points.min(axis=0) - reach, points.max(axis=0) + reach
-    for step in probe.part.steps:
+    for step in part.steps:
         if step.item in helix.items or (cuts and step.adds) or (step.form != BOTH and not zones):
             continue
         if any(step.lo[i] > hi[i] or step.hi[i] < lo[i] for i in range(3)):
@@ -376,13 +376,13 @@ def _length(helix: Helix, nominal: float, probe: Probe) -> Measurement:
         found = probe.view.crossings(origins, np.tile(-w, (_LINES, 1)))
         grazed = int(found.grazed.sum())
         if not grazed:
-            return _started(found, whole, above, lowest, u, np.ones(_LINES, dtype=bool), _cut(helix, probe, found,
-                                                                                               origins, w, u))  # fmt: skip
+            return _started(found, whole, above, lowest, u, np.ones(_LINES, dtype=bool),
+                            _cut(helix, probe, found, origins, w, u), helix.pitch)  # fmt: skip
         if fewest is None or grazed < fewest[0]:
             fewest = (grazed, found, origins)
     if fewest is not None and fewest[0] <= _LINES // 4:
-        return _started(fewest[1], whole, above, lowest, u, ~fewest[1].grazed, _cut(helix, probe, fewest[1],
-                                                                                   fewest[2], w, u))  # fmt: skip
+        return _started(fewest[1], whole, above, lowest, u, ~fewest[1].grazed,
+                        _cut(helix, probe, fewest[1], fewest[2], w, u), helix.pitch)  # fmt: skip
     return Measurement(None, 0, "every line down the rod grazed an edge", missing=False)
 
 
@@ -393,11 +393,26 @@ def _cut(helix: Helix, probe: Probe, found: Crossings, origins: Array, w: Array,
     if not helix.items or not len(found.t):
         return np.zeros(len(found.t), dtype=bool)
     points = origins[found.ray] - found.t[:, None] * w
-    return _on_others(helix, probe, points, max(u, 2 * float(probe.deflection.max(initial=0.0))), cuts=True)
+    return _on_others(helix, probe.part, points, max(u, 2 * float(probe.deflection.max(initial=0.0))), cuts=True)
+
+
+def starts_bare(helix: Helix, part: Oracle) -> bool:
+    """Whether some line down the rod shows where the thread starts: over the last turn of it, on nothing another item cuts
+    away, nor in the zone the oracle bounds a rim's rounding by (five holes round an M10 rod where its thread starts,
+    their rims rounded: a fuzz's, 0.7 mm between their zones)."""
+    if not helix.items:
+        return True
+    w, e1, e2 = basis(helix.axis)
+    angles = 2 * math.pi * np.arange(_LINES) / _LINES
+    rings = (helix.radius - helix.depth / 2) * (fv.cos(angles)[:, None] * e1 + fv.sin(angles)[:, None] * e2)
+    along = min(helix.ends) + helix.pitch * np.linspace(0.0, 1.1, 12)
+    points = np.asarray(helix.centre, dtype=np.float64) + rings[:, None, :] + along[None, :, None] * w
+    other = _on_others(helix, part, points.reshape(-1, 3), helix.pitch / _LINES, cuts=True).reshape(_LINES, -1)
+    return bool((~other.any(axis=1)).any())
 
 
 def _started(found: Crossings, whole: float, above: float, lowest: float, u: float, clear: NDArray[np.bool_],
-             cut: NDArray[np.bool_]) -> Measurement:  # fmt: skip
+             cut: NDArray[np.bool_], pitch: float) -> Measurement:  # fmt: skip
     """Where the thread starts, as the lines that are ``clear`` find it: the last time any enters material, down the rod, not on what another item cuts away (``cut``)."""
     s = whole + above - found.t
     keep = found.entering & (s >= lowest) & clear[found.ray] & ~cut
@@ -405,6 +420,14 @@ def _started(found: Crossings, whole: float, above: float, lowest: float, u: flo
         return Measurement(None, 0, "no thread found down the rod")
     starts = np.full(_LINES, np.inf)
     np.minimum.at(starts, found.ray[keep], s[keep])
+    # A line that enters the rod again less than a turn farther down, on what another item cuts away, says nothing: the
+    # thread may go on there.
+    on = np.flatnonzero(found.entering & cut & (s >= lowest))
+    hidden = np.zeros(_LINES, dtype=bool)
+    below = starts[found.ray[on]] - s[on]
+    hidden[found.ray[on[(below > 0.0) & (below < 1.1 * pitch)]]] = True
+    if np.isfinite(starts[~hidden]).any():
+        starts[hidden] = np.inf
     start = float(starts.min())
     length = whole - start
     return Measurement.of(

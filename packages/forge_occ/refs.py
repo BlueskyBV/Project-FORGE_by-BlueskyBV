@@ -58,6 +58,9 @@ __all__ = [
 RUNS_ON = "edges meet the chosen ones smoothly and no query names them"
 
 LENGTH = 1e-6
+#: A piece that is in a stretch's box for no more than this only meets it: a plan's boxes are 1e-5 mm wider than what
+#: they are round.
+_MET = 5e-5
 ANGLE = 1e-9
 
 _SURFACES = {GeomAbs_Plane: "plane", GeomAbs_Cylinder: "cylinder", GeomAbs_Cone: "cone",
@@ -219,11 +222,16 @@ def _outside(facts: Facts, where: Where) -> float:
 
 
 def _clear_of(facts: Facts, where: Where) -> bool:
-    """Whether a piece's box is clear of ``where.within``: apart from it by more than :data:`LENGTH` along some axis."""
+    """Whether a piece's box is clear of ``where.within``: apart from it by more than :data:`LENGTH` along some axis; or a
+    straight piece meets it at its own end alone, and runs from there out of it (the face's own edge on past a
+    round-ended tab whose side is level with it: the two sides are one face there, and the tab's name is on it)."""
     if where.within is None:
         return False
     lo, hi = (np.asarray(c, dtype=np.float64) for c in where.within)
-    return bool(np.any(facts.lo > hi + LENGTH) or np.any(facts.hi < lo - LENGTH))
+    if np.any(facts.lo > hi + LENGTH) or np.any(facts.hi < lo - LENGTH):
+        return True
+    shared = np.minimum(facts.hi, hi) - np.maximum(facts.lo, lo)
+    return facts.kind == "line" and bool(np.max(shared) <= _MET) and float(np.max(facts.hi - facts.lo)) > 2.0 * _MET
 
 
 def _filter(

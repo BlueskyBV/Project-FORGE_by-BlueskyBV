@@ -6815,6 +6815,70 @@ each designed when it is reached:
 
    Tests: `tests/test_v2_found_plain.py`; the drafts, with the fuzz's kept.
 
+88. *Four thousand ordinary parts more (designed and built 30 December 2026).*
+    Seeds 402000 to 406000: 21 faults, and 8 of the 580 drafts kept from
+    before, once Forge's own reader read their STEP files. All but two are
+    fixed (a rim round a side whose rounds OpenCascade runs through each other
+    at a corner; a boss 1.2 mm across in a bore it holds 0.00013 mm loosely:
+    [V2-gaps.md](V2-gaps.md)).
+
+    *Level with one another.* What a person lines up, and a random draft seldom
+    does:
+
+    - A drain hole through a cup's side, its lowest line the cup's floor's. The
+      two edges touch at a point, and OpenCascade's mesher leaves the cup's wall
+      without a triangle: no mesh file. Forge cuts such a face itself, from its
+      edges' own nodes (`forge_occ.ears`): joined into triangles from one side
+      to the other, their sides turned to Delaunay's, the edges' own brought in,
+      and nodes put where the surface bends away. On every face of the zoo's
+      parts, and of a hundred fuzzed ones, it makes a sound mesh within the
+      tolerance, of fewer triangles than OpenCascade's.
+    - Two edges of one face 0.00002 mm apart that share no corner (a half ball
+      1 mm from a cone's edge, which a rounding then took just that much of):
+      each followed by chords, they cross there however short those are. Where
+      no mesh is sound, the edges that touch are given a corner there first
+      (`export._cornered`).
+    - A post on a rod's side level with the rod's end; a round-ended tab level
+      with its block's side: the side has no joint there, and the edge the part
+      has on past it was taken for one that ran on (`edges._flush_sides`,
+      `refs._clear_of`).
+    - A hexagonal pocket whose flat lies in the block's own side: the judge took
+      the way across it from that side's face, which looks the other way.
+    - Slots side by side, each as wide as they are apart, and a rounded block on
+      a cone's base: what is left between them, material or air, starts from
+      nothing, and the judge looked for it a rounding past where it should, or
+      not at all where another wall runs across (`oracle._cusps`). 980 points
+      looked for so took an hour: once enough are missed for sure, the rest
+      aren't asked (`oracle._witness`).
+
+    *What was in the way.* A hole's depth is measured from the face round its
+    mouth, now past what bevels or widens it there. How far a thread runs isn't
+    measured where holes and their rounded rims take all of where it starts
+    (`thread.starts_bare`). A pocket 4.667 mm across, its corners rounded
+    2.333 mm, has walls 0.001 mm wide, and the rounding of its floor along them
+    was covered every 0.0005 mm, 64 million points: a stretch shorter than
+    0.02 mm is none to measure. A hollowed block's upright edges can be rounded
+    before its ends', round its open faces too. A mesh may be asked to 0.00001 mm
+    round a cone alone.
+
+    *Said, not refused.* A ball that only touches a shaft, a rod that only
+    touches a block's side: each doesn't meet what it is joined to, one way it
+    was made having left the part in two, whatever the others came to. What a
+    slot leaves between holes side by side comes apart, though the holes touch
+    each other, too. And a joint's round with no room on a rod's end is said so
+    though the thread, cut after, takes that end.
+
+    *Forge's own reader* ([V2-stage4b-0d1.md](V2-stage4b-0d1.md), 10): a tube
+    wider than the ring it goes round has two skins, and a place a foot on each;
+    a point between an edge and its chords isn't the face's; a ball's chart says
+    how far its loops stray on it by how near they come to its pole; and a
+    B-spline's foot is looked for where the face goes, and never farther off
+    than where it was looked for from.
+
+    From here on every other draft of the fuzz, not every sixth, has its files
+    judged. Tests: `tests/test_v2_found_level.py`, `tests/test_v2_checks_step.py`,
+    `tests/test_v2_occ_export.py`; the drafts, with the fuzz's kept.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

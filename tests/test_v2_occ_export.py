@@ -257,6 +257,42 @@ class MeshesAreWeldedAndMeasured(unittest.TestCase):
                 self.assertEqual(len(part.face), len(part.mesh.faces))
                 self.assertEqual(part.uv.shape, (len(part.mesh.faces), 3, 2))
 
+    def test_every_face_cut_by_its_edges_nodes(self) -> None:
+        """As if OpenCascade's mesher had left each face without triangles, and then every other one."""
+        from forge_occ.occt import faces
+        from OCP.BRepTools import BRepTools
+
+        mesher = export._mesher
+        for which in (1, 2):
+
+            def left(shape: Any, *asked: Any, which: int = which) -> Any:
+                made = mesher(shape, *asked)
+                for face in faces(shape)[::which]:
+                    BRepTools.Clean_s(face)
+                return made
+
+            for name, shape in shapes():
+                with self.subTest(name, which=which), mock.patch.object(export, "_mesher", left):
+                    part = mesh_part(shape, ExportTolerance(linear=0.02))
+                    self.assertTrue(MeshView(part.mesh, source="mesh-file", deflection=0.0).topology().sound)
+                    self.assertLessEqual(part.deviation, 0.02)
+
+    def test_edges_that_all_but_touch(self) -> None:
+        """A rod's end, a boss's foot within it 2e-5 mm from its edge, and no corner of either there."""
+        from forge_occ.make import boolean
+        from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder
+
+        up = gp_Dir(0.0, 0.0, 1.0)
+        rod = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), up), 5.0, 4.0).Shape()
+        boss = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(-2.0 + 2e-5, 0, 4.0), up), 3.0, 2.0).Shape()
+        shape = boolean("union", [rod], [boss]).shape
+        corners = export._cornered(shape)
+        self.assertIsNotNone(corners)
+        self.assertEqual(len(export.faces(corners)), len(export.faces(shape)))
+        self.assertTrue(MeshView(mesh_part(shape, ExportTolerance(linear=0.01)).mesh, source="mesh-file", deflection=0.0)
+                        .topology().sound)  # fmt: skip
+        self.assertIsNone(export._cornered(rod))
+
     def test_a_mesher_that_stays_too_far_is_remade_then_refused(self) -> None:
         coarse = export._triangulate
         calls = []

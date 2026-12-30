@@ -39,7 +39,7 @@ AROUND = 1.0
 #: The finest round a cone alone, whose angle a short one needs so, or what stands round so small a side that its angle
 #: does (a tube on the round end of a tab 0.12 mm wide: a fuzz's) (mm): an STL's own numbers are good to 0.000004 mm a
 #: hundred millimetres out.
-FINEST_THERE = 0.00002
+FINEST_THERE = 0.00001
 #: How small a share of a size's half-band a file strays from the exact part by, for the exact part to tell the size.
 TOLD = 10.0
 

@@ -209,7 +209,7 @@ class OpenCascadesMisreadingIsntTheSpecs(unittest.TestCase):
         planned = _plan(spec, solve(spec), digest=None)
         flush = dict.fromkeys(("i0", "i1", "i2", "i4", "i5"), 1)
         refusal = Refusal("i5", "flush", "i5.cut", {"code": "OC1000_OCC", "message": "2 solids after it",
-                                                    "detail": {"step": "i5.cut", "solids": 2}})  # fmt: skip
+                                                    "detail": {"step": "i5.cut", "solids": 2}}, flush)  # fmt: skip
         built = PlannedBuild(None, flush, (refusal,), Gap("i5", "every way left it in two solids"), 1)
         backend = KeepsThePlug(OccBackend())
         self.assertEqual(len(__import__("forge_occ.occt", fromlist=["solids"]).solids(

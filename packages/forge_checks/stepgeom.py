@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from functools import cached_property
 from itertools import pairwise
 
@@ -217,20 +217,23 @@ def _foot(along: Callable[[Array], tuple[Array, tuple[Array, ...]]], p: Array, x
     the places at some parameters and the derivatives along each, which run from ``lo`` to ``hi``.
 
     First the curve or the surface is taken flat at each step (Gauss's method), which finds the foot of a point by it at
-    once. That one farther off needn't settle at all: from where it began, Newton's method then, each step no longer
-    than brings it nearer."""
+    once. That one farther off needn't settle at all, or settles somewhere farther than it began (at an end of it):
+    from where it began, Newton's method then, each step no longer than brings it nearer."""
     start = np.array(x)
     x = np.array(x)
     left = np.arange(len(p))
     for _ in range(_FLAT):
         if not len(left):
-            return x
+            break
         q, ways = along(x[left])
         step = _solved([[fv.dot(a, b) for b in ways] for a in ways], [fv.dot(p[left] - q, a) for a in ways])
         moved = np.clip(x[left] + step, lo, hi)
         still = _far(ways, moved - x[left]) > _SETTLED
         x[left] = moved
         left = left[still]
+    gone = fv.norm(along(x)[0] - p, axis=1) > (1.0 + 1e-9) * fv.norm(along(start)[0] - p, axis=1) + 1e-12
+    gone[left] = True
+    left = np.flatnonzero(gone)
     x[left] = start[left]
     small = np.where(np.isfinite(hi - lo), hi - lo, 1.0) * 1e-6
     for _ in range(_NEWTON):
@@ -335,6 +338,8 @@ class Spline(Curve):
     knots: Array
     poles: Array
     weights: Array | None = None
+    #: What of its parameter its feet are looked for in; None: all.
+    among: tuple[float, float] | None = None
 
     def __post_init__(self) -> None:
         _checked(self.knots, self.degree, len(self.poles))
@@ -374,8 +379,7 @@ class Spline(Curve):
 
     @cached_property
     def _samples(self) -> tuple[Array, Array]:
-        spans = np.unique(self.knots[self.degree : len(self.poles) + 1])
-        t = np.unique(np.concatenate([np.linspace(a, b, 2 * self.degree + 3) for a, b in pairwise(spans)]))
+        t = _places(self.knots[self.degree : len(self.poles) + 1], self.among, 2 * self.degree + 3)
         return t, self.points(t)
 
     def params(self, p: Array) -> Array:
@@ -402,6 +406,16 @@ def _summed(knots: Array, degree: int, net: Array, t: Array) -> Array:
     for j in range(1, degree + 1):
         found = found + values[:, j, None] * net[first + j]
     return np.asarray(found)
+
+
+def _places(knots: Array, among: tuple[float, float] | None, each: int) -> Array:
+    """So many places between each two of a B-spline's knots, of what is ``among`` those asked for."""
+    spans = np.unique(knots)
+    if among is not None:
+        lo, hi = max(among[0], float(spans[0])), min(among[1], float(spans[-1]))
+        if lo < hi:
+            spans = np.concatenate([[lo], spans[(spans > lo) & (spans < hi)], [hi]])
+    return np.unique(np.concatenate([np.linspace(a, b, each) for a, b in pairwise(spans)]))
 
 
 def _nearest(p: Array, q: Array) -> NDArray[np.int64]:
@@ -431,9 +445,31 @@ class Surface:
         """The parameters of each point's foot (each near it)."""
         raise NotImplementedError
 
+    def feet(self, p: Array) -> tuple[tuple[Array, Array], ...]:
+        """The parameters of each point's feet, where it may have more than one: a face may hold any of them alone."""
+        return (self.params(p),)
+
+    def over(self, around: tuple[tuple[float, float], tuple[float, float]]) -> Surface:
+        """It, asked only for feet a face going so far along its parameters may hold: a B-spline's are found from the
+        nearest of its places looked at, and the nearest of all may be off the face."""
+        return self
+
     def facts(self) -> tuple[float, ...]:
         """What makes it, as numbers."""
         return ()
+
+
+def _nearest_of(surface: Surface, p: Array, feet: tuple[tuple[Array, Array], ...]) -> tuple[Array, Array]:
+    """Of several feet of each point, the nearest."""
+    u, v = feet[0]
+    if len(feet) == 1:
+        return u, v
+    gap = fv.norm(surface.along(u, v)[0] - p, axis=1)
+    for a, b in feet[1:]:
+        far = fv.norm(surface.along(a, b)[0] - p, axis=1)
+        nearer = far < gap
+        u, v, gap = np.where(nearer, a, u), np.where(nearer, b, v), np.where(nearer, far, gap)
+    return u, v
 
 
 @dataclass(frozen=True, eq=False)
@@ -529,7 +565,8 @@ class Sphere(_Placed):
 
 @dataclass(frozen=True, eq=False)
 class Torus(_Placed):
-    """TOROIDAL_SURFACE: ``big`` from its axis to its tube's middle, the tube ``r``."""
+    """TOROIDAL_SURFACE: ``big`` from its axis to its tube's middle, the tube ``r``. A tube wider than that crosses the
+    axis, and is a skin outside (an apple's) and one inside it (a lemon's): a point has a foot on each."""
 
     big: float
     r: float
@@ -543,8 +580,13 @@ class Torus(_Placed):
                 self.at.ways(-self.r * sv * cu, -self.r * sv * su, self.r * cv))  # fmt: skip
 
     def params(self, p: Array) -> tuple[Array, Array]:
+        return _nearest_of(self, p, self.feet(p))
+
+    def feet(self, p: Array) -> tuple[tuple[Array, Array], ...]:
         x, y, z = self.at.local(p)
-        return fv.arctan2(y, x), fv.arctan2(z, fv.hypot(x, y) - self.big)
+        u, far = fv.arctan2(y, x), fv.hypot(x, y)
+        outer = u, fv.arctan2(z, far - self.big)
+        return (outer, (u + math.pi, fv.arctan2(z, -far - self.big))) if self.r > self.big else (outer,)
 
     def facts(self) -> tuple[float, ...]:
         return (*super().facts(), self.big, self.r)
@@ -575,12 +617,15 @@ class Swept(Surface):
 
         c = self.curve
         if isinstance(c, Spline):
-            return Spline(c.degree, c.knots, laid(c.poles), c.weights)
+            return replace(c, poles=laid(c.poles))
         if isinstance(c, Line):
             return Line(laid(c.p[None, :])[0], laid(c.d[None, :])[0])
         if isinstance(c, Circle | Hyperbola | Parabola) and float(fv.norm(np.cross(c.at.z, w))) < 1e-9:
             return replace(c, at=Placement(laid(c.at.o[None, :])[0], c.at.x, c.at.y, c.at.z))
         raise StepUnreadError(f"a {type(c).__name__.lower()} carried along a vector isn't read")
+
+    def over(self, around: tuple[tuple[float, float], tuple[float, float]]) -> Swept:
+        return replace(self, curve=replace(self.curve, among=around[0])) if isinstance(self.curve, Spline) else self
 
     def params(self, p: Array) -> tuple[Array, Array]:
         w = _unit(self.d)
@@ -633,23 +678,22 @@ class Revolved(Surface):
         return (np.asarray(self.o + up[:, None] * self.z + c * out + s * side), np.asarray(c * side - s * out),
                 np.asarray(rise[:, None] * self.z + c * spread + s * turned))  # fmt: skip
 
+    def over(self, around: tuple[tuple[float, float], tuple[float, float]]) -> Revolved:
+        return replace(self, curve=replace(self.curve, among=around[1])) if isinstance(self.curve, Spline) else self
+
     def params(self, p: Array) -> tuple[Array, Array]:
+        return _nearest_of(self, p, self.feet(p))
+
+    def feet(self, p: Array) -> tuple[tuple[Array, Array], ...]:
         way, past = self._meridian
         up, out = self._split(p - self.o)
         u = fv.arctan2(fv.matmul(out, np.asarray(np.cross(self.z, way))), fv.matmul(out, way))
         far = fv.norm(out, axis=1)
-        found = None
-        for turn, sign in ((0.0, 1.0), (math.pi, -1.0)) if past else ((0.0, 1.0),):
-            flat = np.asarray(self.o + up[:, None] * self.z + (sign * far)[:, None] * way)
-            v = self.curve.params(flat)
-            off = fv.norm(self.curve.points(v) - flat, axis=1)
-            if found is None:
-                found = off, u + turn, v
-            else:
-                nearer = off < found[0]
-                found = np.where(nearer, off, found[0]), np.where(nearer, u + turn, found[1]), np.where(nearer, v, found[2])
-        assert found is not None
-        return found[1], found[2]
+
+        def foot(turn: float, sign: float) -> tuple[Array, Array]:
+            return u + turn, self.curve.params(np.asarray(self.o + up[:, None] * self.z + (sign * far)[:, None] * way))
+
+        return (foot(0.0, 1.0), foot(math.pi, -1.0)) if past else (foot(0.0, 1.0),)
 
 
 @dataclass(frozen=True, eq=False)
@@ -660,7 +704,8 @@ class SplineSurface(Surface):
     knots: tuple[Array, Array]
     poles: Array
     weights: Array | None = None
-    _seen: dict[str, Array] = field(default_factory=dict, repr=False)
+    #: What of its two parameters its feet are looked for in; None: all.
+    among: tuple[tuple[float, float], tuple[float, float]] | None = None
 
     def __post_init__(self) -> None:
         for k in (0, 1):
@@ -723,11 +768,12 @@ class SplineSurface(Surface):
         ways = []
         for k in (0, 1):
             knots, p, n = self.knots[k], self.degrees[k], self.poles.shape[k]
-            spans = np.unique(knots[p : n + 1])
-            ways.append(np.unique(np.concatenate(
-                [np.linspace(a, b, p + 3) for a, b in pairwise(spans)])))  # fmt: skip
+            ways.append(_places(knots[p : n + 1], self.among[k] if self.among else None, p + 3))
         u, v = (w.ravel() for w in np.meshgrid(*ways, indexing="ij"))
         return u, v, self.along(u, v)[0]
+
+    def over(self, around: tuple[tuple[float, float], tuple[float, float]]) -> SplineSurface:
+        return replace(self, among=around)
 
     def params(self, p: Array) -> tuple[Array, Array]:
         u, v, q = self._samples

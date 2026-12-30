@@ -275,8 +275,9 @@ ADR-0027 asks a median of 6 s and a 99th percentile of 60 s a part, through
 build, judge, grade and mutant. On the build machine, one
 of the exit's parts after another, the median of the first 24 was 10.6 seconds
 when this began, and is under 6; of a hundred (seeds 100 to 199), every tenth
-with the second kernel and its files, two take more than a minute, the slowest
-(three threads, 176 seconds before) under two.
+with the second kernel and its files, the median is 7.4 on a slow day, and one
+or two take more than a minute, the slowest (three threads, 176 seconds before)
+under two.
 
 Little of what was left was arithmetic: most was work done again, or not needed.
 

@@ -72,7 +72,7 @@ import v2_exit4 as exit4  # noqa: E402
 import v2_grid  # noqa: E402
 
 #: Of the drafts built and passed, one in this many also has its files and its second kernel judged.
-EVERY = 6
+EVERY = 2
 #: The seed of every part's fresh probes.
 PROBE_SEED = 2026
 #: How often a size or a place is one of the round fractions people write, not two places drawn.

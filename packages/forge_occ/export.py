@@ -40,6 +40,7 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from decimal import ROUND_CEILING, Context, Decimal
+from itertools import pairwise
 from typing import Any
 
 import numpy as np
@@ -48,9 +49,14 @@ from forge_checks.readers import MeshFileError, read_3mf, read_stl
 from forge_checks.view import Box
 from forge_numeric import vector as fv
 from numpy.typing import NDArray
+from OCP.Bnd import Bnd_Box
+from OCP.BOPTools import BOPTools_AlgoTools
 from OCP.BRep import BRep_Builder, BRep_Tool
-from OCP.BRepAdaptor import BRepAdaptor_Surface
+from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
+from OCP.BRepBndLib import BRepBndLib
+from OCP.BRepExtrema import BRepExtrema_DistShapeShape, BRepExtrema_IsOnEdge
 from OCP.BRepMesh import BRepMesh_IncrementalMesh
+from OCP.BRepTools import BRepTools_ReShape, BRepTools_WireExplorer
 from OCP.collections import (
     IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher as TopTools_IndexedDataMapOfShapeListOfShape,
 )
@@ -59,6 +65,7 @@ from OCP.collections import (
 )
 from OCP.collections import Sequence_TDF_Label as TDF_LabelSequence
 from OCP.Extrema import Extrema_GenLocateExtPS
+from OCP.GCPnts import GCPnts_TangentialDeflection
 from OCP.GeomAbs import (
     GeomAbs_Cone,
     GeomAbs_Cylinder,
@@ -83,13 +90,15 @@ from OCP.TopAbs import (
     TopAbs_FORWARD,
     TopAbs_REVERSED,
     TopAbs_VERTEX,
+    TopAbs_WIRE,
 )
 from OCP.TopExp import TopExp, TopExp_Explorer
 from OCP.TopLoc import TopLoc_Location
-from OCP.TopoDS import TopoDS, TopoDS_Compound
+from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Edge, TopoDS_Vertex, TopoDS_Wire
 from OCP.XCAFApp import XCAFApp_Application
 from OCP.XCAFDoc import XCAFDoc_DocumentTool
 
+from .ears import CutError, cut
 from .errors import OperationError
 from .evaluate import surface_at
 from .geom import Motion
@@ -98,10 +107,12 @@ from .occt import (
     Remembered,
     boundary,
     copy,
+    edges,
     faces,
     is_valid,
     loosest_tolerance,
     solids,
+    vertices,
 )
 from .view import BrepView, face_kind, may_reach
 
@@ -378,10 +389,16 @@ def _triangulate(
         f = TopoDS.Face(face)
         where = TopLoc_Location()
         poly = BRep_Tool.Triangulation_s(f, where)
+        keys: list[Any]
         if poly is None:
-            raise OperationError(
-                "a face came out of the mesher without triangles", face=k
-            )
+            with boundary("cutting a face of the part into triangles", face=k):
+                keys, nodes, uv, corners = _cut_face(work, k, edge_map, vertex_map, coarsest, angular)
+            if f.Orientation() == TopAbs_REVERSED:
+                corners = corners[:, [0, 2, 1]]
+            named.append((keys, nodes, corners))
+            params.append(uv[corners])
+            owner.append(np.full(len(corners), k, dtype=np.int64))
+            continue
         if not poly.HasUVNodes():
             raise OperationError(
                 "a face came out of the mesher without its triangles' parameters",
@@ -395,7 +412,7 @@ def _triangulate(
         uv = np.array(
             [(q.X(), q.Y()) for q in (poly.UVNode(i) for i in range(1, count + 1))]
         )
-        keys: list[Any] = [("face", k, i) for i in range(count)]
+        keys = [("face", k, i) for i in range(count)]
 
         def name(node: int, key: Any, keys: list[Any] = keys) -> None:
             if keys[node][0] != "face" and one(keys[node]) != one(key):
@@ -463,6 +480,134 @@ def _triangulate(
     )
     return _flat_ones_flipped(np.asarray(points), corners[keep], np.concatenate(owner)[keep], np.concatenate(params)[keep])
 
+
+def _edge_nodes(work: Any, edge: Any, deflection: float, angular: float) -> tuple[Array, Array]:
+    """An edge's nodes, in its own direction: its parameter at each and the points, as a face beside it was meshed to
+    them; else, where no face beside it was meshed, as near its curve as asked."""
+    around = TopTools_IndexedDataMapOfShapeListOfShape()
+    TopExp.MapShapesAndAncestors_s(work, TopAbs_EDGE, TopAbs_FACE, around)
+    for face in around.FindFromKey(edge):
+        where = TopLoc_Location()
+        poly = BRep_Tool.Triangulation_s(TopoDS.Face(face), where)
+        line = None if poly is None else BRep_Tool.PolygonOnTriangulation_s(edge, poly, where)
+        if line is None or not line.HasParameters():
+            continue
+        count, trsf = line.NbNodes(), where.Transformation()
+        ts = np.array([line.Parameter(i) for i in range(1, count + 1)])
+        points = np.array([_xyz(poly.Node(line.Nodes().Value(i)).Transformed(trsf)) for i in range(1, count + 1)])
+        return (ts, points) if ts[0] <= ts[-1] else (ts[::-1], points[::-1])
+    curve = BRepAdaptor_Curve(edge)
+    made = GCPnts_TangentialDeflection(curve, max(angular, 0.1), deflection / 4.0, 4 if curve.IsClosed() else 2)
+    count = made.NbPoints()
+    return (np.array([made.Parameter(i) for i in range(1, count + 1)]),
+            np.array([_xyz(made.Value(i)) for i in range(1, count + 1)]))
+
+
+def _cut_face(work: Any, k: int, edge_map: Any, vertex_map: Any, deflection: float,
+              angular: float) -> tuple[list[Any], Array, Array, NDArray[np.int64]]:  # fmt: skip
+    """The face OpenCascade's mesher left without triangles, cut by its edges' own nodes (:mod:`forge_occ.ears`): what
+    each node is, its point, its parameters, and the triangles, as the face lies forward."""
+    face = TopoDS.Face(faces(work)[k].Oriented(TopAbs_FORWARD))
+    surface = BRepAdaptor_Surface(face, False)
+    keys: list[Any] = []
+    points: list[Array] = []
+    uv: list[Array] = []
+    rings: list[int] = []
+    wires = TopExp_Explorer(face, TopAbs_WIRE)
+    while wires.More():
+        before = len(keys)
+        around = BRepTools_WireExplorer(TopoDS.Wire(wires.Current()), face)
+        wires.Next()
+        while around.More():
+            edge = TopoDS.Edge(around.Current())
+            around.Next()
+            forward = TopoDS.Edge(edge.Oriented(TopAbs_FORWARD))
+            ends: list[Any] = [("vertex", vertex_map.FindIndex(v)) for v in (TopExp.FirstVertex_s(forward), TopExp.LastVertex_s(forward))]
+            first, last = BRep_Tool.Range_s(edge, face)
+            flat = BRep_Tool.CurveOnSurface_s(edge, face, first, last)
+            if BRep_Tool.Degenerated_s(edge):  # a pole or a cone's tip: one point, and a way round it
+                a, b = flat.Value(first), flat.Value(last)
+                count = 2 + int(a.Distance(b) / max(angular, 0.1))
+                ts = np.linspace(first, last, count)
+                at = np.repeat([_xyz(BRep_Tool.Pnt_s(TopExp.FirstVertex_s(forward)))], count, axis=0)
+                names = [ends[0]] * count
+            else:
+                ts, at = _edge_nodes(work, edge, deflection, angular)
+                mine = edge_map.FindIndex(edge)
+                names = [ends[0], *[("edge", mine, j) for j in range(1, len(ts) - 1)], ends[1]]
+            here = np.array([(p.X(), p.Y()) for p in (flat.Value(float(t)) for t in ts)])
+            if edge.Orientation() == TopAbs_REVERSED:
+                here, at, names = here[::-1], at[::-1], names[::-1]
+            keys += names[:-1]
+            points += list(at[:-1])
+            uv += list(here[:-1])
+        rings.append(len(keys) - before)
+    if not keys:
+        raise OperationError("a face came out of the mesher without triangles", face=k)
+    at_uv = np.asarray(uv)
+    on = surface_at(surface)
+    step, speed = _steps(on, at_uv, deflection / 2.0)
+    met: dict[Any, int] = {}
+    for n, key in enumerate(keys):  # where two of its rings touch, or one itself, they read one place of it a hair apart
+        if key[0] == "vertex":
+            m = met.setdefault(key, n)
+            if float(fv.norm((at_uv[n] - at_uv[m]) * speed)) < _TOUCHING:
+                at_uv[n] = at_uv[m]
+
+    def far(corners: Array) -> NDArray[np.bool_]:
+        """The triangles too far from the surface, by its points and its normal at their middles, and not yet small."""
+        sides = np.roll(corners, -1, axis=1) - corners
+        longest = fv.sq(sides).sum(axis=2).max(axis=1)
+        across = np.abs(sides[:, 0, 0] * sides[:, 1, 1] - sides[:, 0, 1] * sides[:, 1, 0])
+        big = (longest > fv.sq(_SMALL)) & (across > _THIN * np.sqrt(longest))
+        q = fv.matmul(_WEIGHTS[[3, 7, 8, 9]], corners * step).reshape(-1, 2)
+        s, su, sv = on.with_derivatives(q[:, 0], q[:, 1])
+        ends = on.points(*(corners * step).reshape(-1, 2).T).reshape(-1, 3, 3)
+        off = fv.matmul(_WEIGHTS[[3, 7, 8, 9]], ends).reshape(-1, 3) - s
+        way = np.cross(su, sv)
+        size = fv.norm(way, axis=1)
+        flat = size > 1e-9 * fv.norm(su, axis=1) * fv.norm(sv, axis=1) + 1e-300
+        by = np.where(flat, np.abs(fv.dot(off, way)) / np.where(flat, size, 1.0), fv.norm(off, axis=1))
+        return np.asarray(big & (by.reshape(-1, 4).max(axis=1) > deflection / 2.0))
+
+    split = [0, *np.cumsum(rings).tolist()]
+    try:
+        scaled, corners = cut([at_uv[a:b] / step for a, b in pairwise(split)], [keys[a:b] for a, b in pairwise(split)], far)
+    except CutError as why:
+        raise OperationError("a face came out of the mesher without triangles", face=k, cut=str(why)) from why
+    inside = scaled[len(keys) :] * step
+    keys += [("inside", k, n) for n in range(len(inside))]
+    return (keys, np.concatenate([np.asarray(points), on.points(inside[:, 0], inside[:, 1])]),
+            np.concatenate([at_uv, inside]), corners)  # fmt: skip
+
+
+def _steps(on: Any, uv: Array, near: float) -> tuple[Array, Array]:
+    """How far apart (in the parameters) nodes on a surface may be along each of its two ways to stay ``near`` it, no more
+    than twenty times as far (in mm) along one as along the other; and its speed along each (mm)."""
+    lo, hi = uv.min(axis=0), uv.max(axis=0)
+    size = np.maximum(hi - lo, 1e-9)
+    share = np.linspace(0.0625, 0.9375, 8)
+    u, v = (g.ravel() for g in np.meshgrid(lo[0] + size[0] * share, lo[1] + size[1] * share))
+    s, su, sv = on.with_derivatives(u, v)
+    way = np.cross(su, sv)
+    way /= np.maximum(fv.norm(way, axis=1), 1e-300)[:, None]
+    speed = np.maximum(np.array([fv.norm(su, axis=1).max(), fv.norm(sv, axis=1).max()]), 1e-9)
+    found = []
+    for k, (hu, hv) in enumerate(((size[0] / 64.0, 0.0), (0.0, size[1] / 64.0))):
+        bend = np.abs(fv.dot(on.points(u + hu, v + hv) + on.points(u - hu, v - hv) - 2.0 * s, way)).max() / fv.sq(hu + hv)
+        found.append(speed[k] * math.sqrt(8.0 * near / bend) if bend * fv.sq(size[k]) > near / 10.0 else math.inf)
+    least = min(found)
+    if math.isinf(least):  # flat
+        return 1.0 / speed, speed
+    return np.minimum(found, 20.0 * least) / speed, speed
+
+
+#: How near (mm) one corner of a face is on two of its rings, by each one's own edges.
+_TOUCHING = 1e-3
+#: A triangle this small, of the steps a surface's nodes may be apart, is split no more.
+_SMALL = 0.25
+#: Nor is one this thin: its longest side is as near the surface as the edge's own nodes are.
+_THIN = 0.1
 
 #: A triangle no higher than this share of its longest side is flat.
 _FLAT = 1e-9
@@ -1005,6 +1150,73 @@ def mesh_part(
     return _meshed(shape, tolerance, face_tolerances(shape, tolerance), None, sound, view, REMESHES)
 
 
+#: How near (mm) two edges of a face that share no corner are taken to touch: far less than their chords stray from them,
+#: and no more than a corner may be held to.
+_AT_ONE = 1e-4
+
+
+def _cornered(shape: Any) -> Any | None:
+    """The part with a corner wherever two edges of a face touch without one: each edge split there, the faces the same
+    and in the same order; None where none do.
+
+    A half ball 1 mm across on a cone's end, 1 mm from its edge, and the edge then rounded by 1.5 mm, which takes just
+    that much of the end (a fuzz's): two circles, one within the other, 2e-5 mm apart where they are nearest. The model
+    holds them; but each is followed by chords inside it, and until those stray less than that the two cross there."""
+    reshape = BRepTools_ReShape()
+    split: dict[int, tuple[Any, list[tuple[float, Any]]]] = {}
+    every = TopTools_IndexedMapOfShape()
+    TopExp.MapShapes_s(shape, TopAbs_EDGE, every)
+    seen: set[tuple[int, int]] = set()
+    for face in faces(shape):
+        mine = [e for e in edges(face) if not BRep_Tool.Degenerated_s(TopoDS.Edge(e))]
+        if len(mine) < 2:
+            continue
+        boxes = []
+        for edge in mine:
+            box = Bnd_Box()
+            BRepBndLib.Add_s(edge, box, False)
+            box.Enlarge(_AT_ONE)
+            boxes.append(box)
+        corners = [vertices(e) for e in mine]
+        for i in range(len(mine)):
+            for j in range(i + 1, len(mine)):
+                both = every.FindIndex(mine[i]), every.FindIndex(mine[j])
+                if both in seen or boxes[i].IsOut(boxes[j]) or any(v.IsSame(w) for v in corners[i] for w in corners[j]):
+                    continue
+                seen.add(both)
+                with boundary("measuring between two edges"):
+                    apart = BRepExtrema_DistShapeShape(mine[i], mine[j])
+                    if not apart.IsDone() or apart.Value() > _AT_ONE:
+                        continue
+                    for n in range(1, apart.NbSolution() + 1):
+                        if (apart.SupportTypeShape1(n), apart.SupportTypeShape2(n)) != (BRepExtrema_IsOnEdge, BRepExtrema_IsOnEdge):
+                            continue  # at a corner of one: not made here
+                        p = apart.PointOnShape1(n)
+                        corner = TopoDS_Vertex()
+                        BRep_Builder().MakeVertex(corner, p, apart.Value() + 1e-7)
+                        ts = *apart.ParOnEdgeS1(n), *apart.ParOnEdgeS2(n)
+                        for k, edge, t in zip(both, (mine[i], mine[j]), ts, strict=True):
+                            split.setdefault(k, (edge, []))[1].append((float(t), corner))
+    if not split:
+        return None
+    for edge, places in split.values():
+        whole = TopoDS.Edge(edge.Oriented(TopAbs_FORWARD))
+        first, last = BRep_Tool.Range_s(whole)
+        at = [(first, TopExp.FirstVertex_s(whole)), *sorted(places, key=lambda place: place[0]), (last, TopExp.LastVertex_s(whole))]
+        pieces = TopoDS_Wire()
+        BRep_Builder().MakeWire(pieces)
+        for (t0, a), (t1, b) in pairwise(at):
+            piece = TopoDS_Edge()
+            with boundary("splitting an edge"):
+                BOPTools_AlgoTools.MakeSplitEdge_s(whole, TopoDS.Vertex(a.Oriented(TopAbs_FORWARD)), t0,
+                                                   TopoDS.Vertex(b.Oriented(TopAbs_REVERSED)), t1, piece)  # fmt: skip
+            BRep_Builder().Add(pieces, piece)
+        reshape.Replace(whole, pieces)
+    with boundary("splitting the edges that touch"):
+        made = reshape.Apply(shape)
+    return made if len(faces(made)) == len(faces(shape)) else None
+
+
 def _meshed(shape: Any, tolerance: ExportTolerance, allowed: Array, by: Held | None, sound: bool, view: BrepView,
             remeshes: int) -> PartMesh:  # fmt: skip
     """:func:`mesh_part`, each face held to ``allowed``, or as ``by`` says; made finer as many as ``remeshes`` times."""
@@ -1012,10 +1224,13 @@ def _meshed(shape: Any, tolerance: ExportTolerance, allowed: Array, by: Held | N
     scale = 1.0
     found: list[float] = []
     unsound: UnsoundMeshError | None = None
-    for _ in range(remeshes + 1):
+    work = shape
+    for again in range(remeshes + 1):
+        if again == 1 and unsound is not None and not found:
+            work = _cornered(shape) or shape
         deflection = allowed * scale if tolerance.finer else tolerance.linear * scale
         for controlled, coarse in _MANNERS:
-            made = _triangulate(shape, deflection, max(tolerance.angular, coarse), controlled)
+            made = _triangulate(work, deflection, max(tolerance.angular, coarse), controlled)
             try:
                 mesh, owner, uv, near, mesh_view = refined_each(shape, *made, enough, sound=sound)
             except UnsoundMeshError as error:

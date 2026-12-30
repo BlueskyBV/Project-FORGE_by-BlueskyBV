@@ -384,9 +384,12 @@ class Oracle:
         }
         return np.array(sorted(found), dtype=np.float64).reshape(-1, 3)
 
-    def witness(self, points: Array, radius: float | Array) -> NDArray[np.bool_]:
-        """Whether a place the part's surface may be comes within ``radius`` of each point, shown by a point of it found there (see :func:`_witness`)."""
-        return _witness(self, np.asarray(points, dtype=np.float64), radius)
+    def witness(self, points: Array, radius: float | Array, misses: int | None = None) -> NDArray[np.bool_]:
+        """Whether a place the part's surface may be comes within ``radius`` of each point, shown by a point of it found there (see :func:`_witness`).
+
+        ``misses``: once so many points have none for sure, the rest are no longer looked at closely and said to have
+        none, for one who asks whether all do."""
+        return _witness(self, np.asarray(points, dtype=np.float64), radius, misses)
 
     def coverage(
         self, radius: float | Resolution, finest: float | None = None
@@ -2433,17 +2436,17 @@ def _settle_cells(
     )
 
 
-def _witness(part: Oracle, points: Array, radius: float | Array) -> NDArray[np.bool_]:
+def _witness(part: Oracle, points: Array, radius: float | Array, misses: int | None = None) -> NDArray[np.bool_]:
     """Search for a point where the part's surface may be within ``radius`` of each point.
 
     First each nearby surface piece's own nearest point (exact for every
-    piece); then, for the points none of those serves, near where two pieces
-    meet, a point on both, found by projecting onto each in turn; then near
-    where three meet, the corner on all three (an edge into a corner runs on
-    one side of it only, and the point on two pieces found beside a point
-    may be on the other); last, beside a nearest point where pieces touch,
-    tangent, the first point along the piece the part's first-order shape
-    tells them apart at (:func:`_cusps`). A point
+    piece); then, for the points none of those serves, beside a nearest
+    point where pieces touch, tangent, the first point along the piece the
+    part's first-order shape tells them apart at (:func:`_cusps`); then near
+    where two pieces meet, a point on both, found by projecting onto each in
+    turn; then near where three meet, the corner on all three (an edge into a
+    corner runs on one side of it only, and the point on two pieces found
+    beside a point may be on the other). A point
     found counts only if the part's surface may be there: it is ON (settled
     exactly), or it is where the spec lets the surface be anywhere, between
     the part's two forms (inside all it may hold, and on or outside what it
@@ -2517,6 +2520,9 @@ def _witness(part: Oracle, points: Array, radius: float | Array) -> NDArray[np.b
             if gap <= 2 * reach[row] + OFF:
                 mine.append(s)
     found[_served(part, feet, owner)] = True
+    left = {row: pairs for row, pairs in nearest.items() if not found[row]}
+    if left:  # (asked before where pieces meet: of all the points together, and seldom many)
+        found[_cusps(part, points, left, reach)] = True
     # Where two pieces meet, then where three do: near a corner each edge
     # into it runs on only one side of it, and a point on two pieces found
     # beside the point may be on the side where theirs doesn't (part 4118: a
@@ -2559,11 +2565,13 @@ def _witness(part: Oracle, points: Array, radius: float | Array) -> NDArray[np.b
                         owner.append(row)
         found[_served(part, meets, owner)] = True
     left = {row: pairs for row, pairs in nearest.items() if not found[row]}
-    if left:
-        found[_cusps(part, points, left, reach)] = True
+    missed = 0
     for row, pairs in left.items():
+        if misses is not None and missed >= misses:
+            break
         if not found[row] and len(pairs) >= 3:
             found[row] = _cusp_ends(part, pairs, float(reach[row])) or _spikes(part, pairs, float(reach[row]))
+            missed += not found[row]
     return found
 
 
@@ -2625,7 +2633,7 @@ def _cusps(
     pocket's wall: part 9213) is beyond it there, and along the pieces until
     they turn apart past :data:`_THROUGH`. Along the piece from such a point,
     each of :data:`_CUSP_WAYS` ways round it in that plane, steps doubling
-    from ``reach`` find the first place they can be told apart; the place
+    from half of ``reach`` find the first place they can be told apart; the place
     counts (:func:`_may_be_surface`) if the facets were turning apart at
     every step before it (one face two solids share never is:
     :data:`_SHARED`), within :data:`_CUSP`: the surface found there runs on
@@ -2641,6 +2649,17 @@ def _cusps(
         [q for pairs in nearest.values() for _, q in pairs], dtype=float
     ).reshape(-1, 3)
     touching, normal, _ = _touching(part, feet)
+    # Where another facet runs across it there, two of the point's own pieces that lie in one plane: a block's edge
+    # rounded, standing on a cone's base, the round and the base tangent along the line the round starts from, where a
+    # wall the round is cut off by stands too (a fuzz's).
+    for row in fv.distinct(rows[~touching]).tolist():
+        mine = np.flatnonzero((rows == row) & ~touching)
+        ways_out = [_patch_normal(pieces[k], feet[k]) for k in mine.tolist()]
+        for a, k in enumerate(mine.tolist()):
+            n1 = ways_out[a]
+            if n1 is not None and any(b != a and n2 is not None and 1.0 - abs(float(fv.dot(n1, n2))) <= _THROUGH
+                                      and pieces[mine[b]].steps != pieces[k].steps for b, n2 in enumerate(ways_out)):  # fmt: skip
+                touching[k], normal[k] = True, n1
     starts = np.flatnonzero(touching)
     if not len(starts):
         return np.zeros(0, dtype=np.int64)
@@ -2656,7 +2675,7 @@ def _cusps(
             + fv.sin(turn)[None, :, None] * t2[:, None, :]).reshape(-1, 3)  # fmt: skip
     walker = np.repeat(starts, _CUSP_WAYS)
     row_of = rows[walker]
-    step = reach[row_of].copy()
+    step = reach[row_of] / 2.0  # (a step of all of it ends a rounding past it: a fuzz's row of slots side by side)
     served = np.zeros(len(reach), dtype=bool)
     first = True
     while len(walker):

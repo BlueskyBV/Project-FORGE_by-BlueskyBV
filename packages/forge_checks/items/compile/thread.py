@@ -11,7 +11,7 @@ from forge_spec.values import Value
 from forge_checks.classes import general
 from forge_checks.items.compile._common import _RAYS, _mm
 from forge_checks.items.compile.protocol import CompileKind
-from forge_checks.kinds.thread import Hand, Helix, Length, Pitch, Profile
+from forge_checks.kinds.thread import Hand, Helix, Length, Pitch, Profile, starts_bare
 from forge_checks.oracle import thread_pitch
 from forge_checks.view import Capability
 
@@ -72,6 +72,9 @@ class Thread(CompileKind):
                 # teeth meet it: up to as far as it runs into it, and a pitch more for where on its turn a tooth is,
                 # short of where it would (a stud bevelled at both ends, threaded all along).
                 tolerance = replace(tolerance, minus=tolerance.minus + foot + pitch)
+            if not starts_bare(helix, c.part):
+                c.unfitted(item, "length", "where it starts is all in what other items cut away, or round their rims")
+                continue
             c.check(
                 item,
                 "length",

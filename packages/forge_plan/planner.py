@@ -617,6 +617,26 @@ def _sooner(ctx: Context, item: Item, part: str | None, ends: bool = True, joint
                         after=frozenset(of), along=frozenset(along))  # fmt: skip
 
 
+def _sooner_after_hollow(ctx: Context, item: Item, part: str | None) -> Construction | None:
+    """What a rounding of a hollowed body's upright edges makes after the hollow, round its open faces, made before the
+    roundings of its ends' edges there, as :func:`_sooner` does of a body that isn't hollowed (a fuzz's block, its bottom's
+    edges rounded, hollowed open at the bottom and a side, its upright ones then rounded as much). A last way only."""
+    edges = item.get("edges")
+    if part != "after" or not isinstance(edges, EdgeSet) or edges.which != "vertical":
+        return None
+    shell = ctx.layout.shells[edges.of].id
+    order = ctx.layout.order
+    here = max(n for n, item_id in enumerate(order) if item_id == item.id)
+    since = order[order.index(shell) + 1 : here]
+    others = {i: e.which for i in since if isinstance(e := ctx.items[i].get("edges"), EdgeSet) and edges.of in (e.of, e.where_meets)}
+    along = frozenset(i for i, which in others.items() if which not in ("top", "bottom"))
+    if len(along) == len(others):
+        return None
+    made = _rounding(ctx, item, part)
+    return Construction("before its ends", "5.13", made.write, lambda chain: False, last=lambda chain: True,
+                        after=frozenset({shell}), along=along)  # fmt: skip
+
+
 def _in_two(ctx: Context, item: Item, part: str | None) -> Construction | None:
     """A joint's rounding made in two (5.10): round the foot first, then under where it hangs over the edge of a round
     face (a rod's end's rim, a tube's bore's), the corner below its underside; None where not offered. Where it
@@ -1317,7 +1337,7 @@ def _constructions(
         others = (_early(ctx, item, part) or _on_its_tool(ctx, item, part), _floor_turned(ctx, item), _regions(ctx, item, part),
                   _in_two(ctx, item, part), _joint_flared(ctx, item), *rims, _sooner(ctx, item, part),
                   *(_on_its_tool(ctx, item, part, only) for only in ("top", "bottom")),
-                  _sooner(ctx, item, part, ends=False), _sooner(ctx, item, part, joint=False),
+                  _sooner(ctx, item, part, ends=False), _sooner_after_hollow(ctx, item, part), _sooner(ctx, item, part, joint=False),
                   _sooner(ctx, item, part, ends=False, joint=False), _first_of_all(ctx, item, part), _by_what_it_takes(ctx, item, part),
                   _by_what_it_takes(ctx, item, part, beside=True), _turned_bevel(ctx, item, part, crowded=True),
                   _by_what_it_takes(ctx, item, part, alone=True))  # fmt: skip

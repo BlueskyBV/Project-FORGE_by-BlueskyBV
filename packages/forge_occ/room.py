@@ -166,6 +166,12 @@ def no_room(planned: Any, built: Any, judge: Any = None, *, backend: Any = None)
         # fuzz's holes in a rod standing in a cone's side, their rims bevelled 1.5 mm, 0.2 mm from the cone).
         refused = next((r for r in built.refusals if planned.planned(r.item).item == built.unproven.item), None)
         found = None if refused is None else _no_room(planned, refused.choice, built.unproven.item, None, backend)
+    if found is None and built.gap is not None:
+        # Made sooner, too, before what was made since took what it lacks room on (a block over the edge of an M20 rod's
+        # end, its joint rounded 0.5 mm, 0.13 mm of the end left beside it, and that the thread's).
+        for sooner in [r.choice for r in reversed(built.refusals) if planned.planned(r.item).item == built.gap.item][:2]:
+            found = found or _no_room(planned, sooner, built.gap.item, None, backend)
+        found = found if isinstance(found, NoRoom) else None
     if found is not None or built.gap is None or RUNS_ON not in built.gap.reason:
         return found
     for key, choice in {r.item: r.choice for r in built.refusals}.items():

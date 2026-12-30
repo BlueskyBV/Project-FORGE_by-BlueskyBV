@@ -465,13 +465,14 @@ class _Seen(_Chart):
 
 class _Globe(_Chart):
     """A ball, from a point of it ``pole`` (a unit vector from its middle): each place where the line from the pole through
-    it meets the plane across the middle."""
+    it meets the plane across the middle. The loops are ``clear`` of the pole by so much of the ball's radius."""
 
     turned = -1.0
-    strays = 4.0
 
-    def __init__(self, ball: Sphere, pole: Array) -> None:
+    def __init__(self, ball: Sphere, pole: Array, clear: float) -> None:
         self.at, self.r = Placement.of(ball.at.o, pole, None), ball.r
+        # A straight line of the chart is a circle of the ball through the pole: no smaller across than its chord there.
+        self.strays = 1.0 + 2.0 / max(clear, 1e-3)
 
     def __call__(self, p: Array, u: Array, v: Array) -> tuple[Array, Array]:
         x, y, z = self.at.local(p)
@@ -485,7 +486,8 @@ _TURN = 2.0 * math.pi
 #: How many places round a ball, and from pole to pole, are looked at for how far a face of it goes.
 _BALL = (48, 25)
 #: The points of a ball its chart is tried from, in turn: until one isn't in the face, the farthest from its loops first.
-_POLES = np.array([(a, b, c) for a in (-1, 0, 1) for b in (-1, 0, 1) for c in (-1, 0, 1) if a or b or c], dtype=np.float64)
+_POLES = np.array([(a, b, c) for a in range(-3, 4) for b in range(-3, 4) for c in range(-3, 4) if max(abs(a), abs(b), abs(c)) == 3],
+                  dtype=np.float64)  # fmt: skip
 
 
 class _Loops:
@@ -566,6 +568,7 @@ class _Side:
         except ValueError as error:
             raise about(face.number, error) from None
         self._widen()
+        self.surface = self.surface.over((self.around[0], self.around[1]))
         self.lo, self.hi = self.reaches(np.eye(3))
         #: How far beyond that box a place of it may be: its loops' curves stray from their chords, and a B-spline's
         #: middle's farthest is only looked for.
@@ -664,6 +667,10 @@ class _Side:
         u, v = self.surface.params(p)
         return self._round(u, 0), self._round(v, 1)
 
+    def _feet(self, p: Array) -> list[tuple[Array, Array]]:
+        """The same of each of its feet, where the surface has more than one."""
+        return [(self._round(u, 0), self._round(v, 1)) for u, v in self.surface.feet(p)]
+
     def _round(self, x: Array, k: int) -> Array:
         period = self.surface.around[k]
         if period is None:
@@ -712,7 +719,7 @@ class _Side:
         poles = _POLES / fv.norm(_POLES, axis=1)[:, None]
         clear = np.array([float((1.0 - fv.matmul(out, pole)).min()) for pole in poles])
         for k in np.argsort(-clear, kind="stable").tolist():
-            chart = _Globe(ball, poles[k])
+            chart = _Globe(ball, poles[k], math.sqrt(2.0 * max(float(clear[k]), 0.0)))
             loops = self._drawn(chart)
             # From a point of the face itself, what the loops go round is the rest of the ball, the other way.
             if clear[k] > 1e-6 and loops.area * chart.turned * self.sign > 0.0:
@@ -790,9 +797,15 @@ class _Side:
         p, du, dv = self.surface.along(u, v)
         beside, bu, bv = self._bounding(_ALONG * radius)
         if within is not None:
-            some = fv.in_box(beside, np.asarray(within.lo) - radius, np.asarray(within.hi) + radius)
+            some = fv.in_box(p, np.asarray(within.lo) - radius, np.asarray(within.hi) + radius)
+            p, u, v, du, dv = p[some], u[some], v[some], du[some], dv[some]
+            # (Farther out than its places: each of those is told by what of its edges is near it.)
+            some = fv.in_box(beside, np.asarray(within.lo) - 2.0 * radius, np.asarray(within.hi) + 2.0 * radius)
             beside, bu, bv = beside[some], bu[some], bv[some]
         clear = ~_close(p, beside, _BESIDE * radius)
+        # Between two of those a place may be nearer an edge than its chords are: on their side of it, and not the face's.
+        by = np.flatnonzero(clear & _close(p, beside, _ALONG * radius))
+        clear[by] = self._well_within(u[by], v[by], du[by], dv[by])
         q, qu, qv = self.surface.along(bu, bv)
         points = np.concatenate([p[clear], q])
         normals = self._unit(np.concatenate([du[clear], qu]), np.concatenate([dv[clear], qv]))
@@ -801,6 +814,16 @@ class _Side:
         loose = np.maximum(fv.norm(beside - q, axis=1), self.allowed)
         held = np.concatenate([np.full(int(clear.sum()), 1e-9), loose + 1e-9])
         return points[real], normals[real], held[real]
+
+    def _well_within(self, u: Array, v: Array, du: Array, dv: Array) -> NDArray[np.bool_]:
+        """Whether places of the face, with the surface's ways there, are farther from its edges than its chords stray."""
+        found = np.ones(len(u), dtype=bool)
+        far = 2.0 * _OFF * self.chart.strays
+        step_u, step_v = (far / np.maximum(fv.norm(way, axis=1), 1e-9) for way in (du, dv))
+        for i, j in ((-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)):
+            at = u + i * step_u, v + j * step_v
+            found &= self.holds(self.surface.along(*at)[0], *at)
+        return found
 
     def _unit(self, du: Array, dv: Array) -> Array:
         """The normal out of the material, from the surface's two ways at each place: none at a cone's point or a ball's
@@ -849,35 +872,37 @@ class _Side:
 
     # --- whether points are near it -----------------------------------------------------------
     def near(self, points: Array, tolerances: Array) -> NDArray[np.bool_]:
-        u, v = self._params(points)
-        feet = self.surface.along(u, v)[0]
-        gap = fv.norm(points - feet, axis=1)
         found = np.zeros(len(points), dtype=bool)
-        # Its loops are on its surface but for how loosely they are held: a point farther off than that is near neither.
-        some = np.flatnonzero(gap <= tolerances + self.loose)
-        if len(some):
-            held = self.holds(feet[some], u[some], v[some]) & (gap[some] <= tolerances[some])
-            found[some[held]] = True
-            rest = some[~held]
-            if len(rest):  # beside a loop, whose chords stray from it by so much
-                found[rest] = self._from_loops(points[rest]) <= tolerances[rest] + self.allowed + _OFF * self.chart.strays
+        by = np.zeros(len(points), dtype=bool)
+        for u, v in self._feet(points):
+            feet = self.surface.along(u, v)[0]
+            gap = fv.norm(points - feet, axis=1)
+            # Its loops are on its surface but for how loosely they are held: a point farther off than that is near
+            # neither.
+            some = np.flatnonzero(gap <= tolerances + self.loose)
+            by[some] = True
+            found[some[self.holds(feet[some], u[some], v[some]) & (gap[some] <= tolerances[some])]] = True
+        rest = np.flatnonzero(by & ~found)
+        if len(rest):  # beside a loop, whose chords stray from it by so much
+            found[rest] = self._from_loops(points[rest]) <= tolerances[rest] + self.allowed + _OFF * self.chart.strays
         return found
 
     def nearest(self, points: Array) -> tuple[Array, NDArray[np.int8]]:
         """How far each point is from its foot where that is in the face (else no nearer than anything), and which side
         of the face the point is on there."""
-        u, v = self._params(points)
-        feet, du, dv = self.surface.along(u, v)
-        off = points - feet
-        gap = fv.norm(off, axis=1)
-        up = fv.dot(off, self._unit(du, dv))
-        # (A foot on a B-spline surface's own end is no foot: the way to it isn't square to the surface.)
-        square = np.abs(up) >= (1.0 - 1e-6) * gap
-        some = np.flatnonzero(square | (gap <= self.allowed))
-        held = np.zeros(len(points), dtype=bool)
-        held[some] = self.holds(feet[some], u[some], v[some])
-        side = np.where(gap <= self.allowed, Side.ON, np.where(up > 0.0, Side.OUT, Side.IN)).astype(np.int8)
-        return np.where(held, gap, math.inf), side
+        best, said = np.full(len(points), math.inf), np.full(len(points), Side.UNKNOWN, dtype=np.int8)
+        for u, v in self._feet(points):
+            feet, du, dv = self.surface.along(u, v)
+            off = points - feet
+            gap = fv.norm(off, axis=1)
+            up = fv.dot(off, self._unit(du, dv))
+            # (A foot on a B-spline surface's own end is no foot: the way to it isn't square to the surface.)
+            square = np.abs(up) >= (1.0 - 1e-6) * gap
+            some = np.flatnonzero((square | (gap <= self.allowed)) & (gap < best))
+            some = some[self.holds(feet[some], u[some], v[some])]
+            best[some] = gap[some]
+            said[some] = np.where(gap[some] <= self.allowed, Side.ON, np.where(up[some] > 0.0, Side.OUT, Side.IN))
+        return best, said
 
     def _from_loops(self, points: Array) -> Array:
         """How far each point is from its loops' chords."""

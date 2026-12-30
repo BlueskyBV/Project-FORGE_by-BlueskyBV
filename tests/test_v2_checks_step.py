@@ -208,6 +208,28 @@ class TheGeometry(unittest.TestCase):
         p = ring.along(u, v)[0]
         np.testing.assert_allclose(turned.along(*turned.params(p))[0], p, atol=1e-9)
 
+    def test_a_tube_across_its_axis_has_a_foot_on_each_skin(self) -> None:
+        at = g.Placement.of(np.zeros(3), np.array([0.0, 0.0, 1.0]), np.array([1.0, 0.0, 0.0]))
+        circle = g.Circle(g.Placement.of(np.array([-1.0, 0.0, 0.0]), np.array([0.0, -1.0, 0.0]), np.array([1.0, 0.0, 0.0])), 2.0, 2.0)
+        p = np.array([[0.0, 3.0, 0.4]])  # past both: one 1.04 mm from it, the other 2.03 mm
+        for skins in (g.Torus(at, 1.0, 2.0), g.Revolved(np.zeros(3), np.array([0.0, 0.0, 1.0]), circle)):
+            feet = [skins.along(u, v)[0] for u, v in skins.feet(p)]
+            away = sorted(float(fv.norm(q - p, axis=1)[0]) for q in feet)
+            np.testing.assert_allclose(away, [abs(math.hypot(x, 0.4) - 2.0) for x in (2.0, 4.0)], atol=1e-12)
+
+    def test_a_foot_where_a_face_goes(self) -> None:
+        """Of a wave, the crest a face holds alone: another's is nearer."""
+        knots = np.concatenate([[0.0] * 3, np.arange(9.0), [8.0] * 3])
+        poles = np.array([[k, 3.0 * (-1.0) ** k, 0.0] for k in range(11)], dtype=float)
+        wave = g.Swept(g.Spline(3, knots, poles), np.array([0.0, 0.0, 1.0]))
+        p = np.array([[4.0, 6.0, 0.5]])
+        nearest = float(wave.params(p)[0][0])
+        there = wave.over(((nearest + 1.2, nearest + 2.8), (0.0, 1.0)))
+        found = float(there.params(p)[0][0])
+        self.assertGreater(found, nearest + 1.2)
+        way, along = p - there.along(np.array([found]), np.array([0.5]))[0], there.along(np.array([found]), np.array([0.5]))[1]
+        self.assertAlmostEqual(float(fv.dot(way, along)[0]), 0.0, places=6)
+
     def test_a_curve_out_of_its_axis_s_plane_isn_t_read(self) -> None:
         with self.assertRaises(StepUnreadError):
             g.Revolved(np.zeros(3), np.array([0.0, 0.0, 1.0]), CUBIC)
@@ -215,6 +237,25 @@ class TheGeometry(unittest.TestCase):
     def test_knots_that_don_t_go_with_their_poles(self) -> None:
         with self.assertRaises(ValueError):
             g.Spline(3, np.array([0.0, 0, 0, 1, 1, 1]), CUBIC.poles)
+
+
+def _lemon() -> Any:
+    """An arc turned about an axis past which its middle is: the inner skin of a tube wider than its ring."""
+    from OCP.BRepBuilderAPI import (
+        BRepBuilderAPI_MakeEdge,
+        BRepBuilderAPI_MakeFace,
+        BRepBuilderAPI_MakeWire,
+    )
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeRevol
+    from OCP.GC import GC_MakeArcOfCircle
+    from OCP.gp import gp_Ax1
+
+    corners = [gp_Pnt(0, 0, -4), gp_Pnt(5, 0, -4), gp_Pnt(5, 0, 4), gp_Pnt(0, 0, 4)]
+    arc = GC_MakeArcOfCircle(corners[1], gp_Pnt(-1.0 + math.sqrt(52.0), 0, 0), corners[2]).Value()
+    wire = BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(corners[0], corners[1]).Edge(), BRepBuilderAPI_MakeEdge(arc).Edge(),
+                                   BRepBuilderAPI_MakeEdge(corners[2], corners[3]).Edge(),
+                                   BRepBuilderAPI_MakeEdge(corners[3], corners[0]).Edge()).Wire()  # fmt: skip
+    return BRepPrimAPI_MakeRevol(BRepBuilderAPI_MakeFace(wire).Face(), gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1))).Shape()
 
 
 def _made() -> dict[str, Any]:
@@ -254,6 +295,11 @@ def _made() -> dict[str, Any]:
         "a block rounded all over": maker.Shape(),
         "a part of a ring": boolean("subtract", [torus], [block(-20, 0, -5, 40, 20, 10)]).shape,
         "a hollow ball in a block": boolean("subtract", [block(-12, -12, -12, 24, 24, 24)], [ball(1, 2, 0, 8)]).shape,
+        # No place on it is far from an edge, wherever the ball is seen from.
+        "a ball with holes all over": boolean("subtract", [ball(0, 0, 0, 10)], [
+            rod(*(-20.0 * way for way in ways), gp_Dir(*ways), 3, 40)
+            for ways in ((1, 0, 0), (0, 1, 0), (0, 0, 1), (0.6, 0.8, 0), (-0.8, 0.6, 0))]).shape,
+        "a lemon with a flat": boolean("subtract", [_lemon()], [block(-10, 3, -10, 20, 20, 20)]).shape,
     }  # fmt: skip
 
 
@@ -269,8 +315,10 @@ class TheView(unittest.TestCase):
                 mine, shape = open_step(data), read_step(data).parts["part"]
                 theirs = BrepView(shape)
                 box = theirs.bounds()
-                np.testing.assert_allclose(mine.bounds().lo, box.lo, atol=3e-5)
-                np.testing.assert_allclose(mine.bounds().hi, box.hi, atol=3e-5)
+                # (How far a turned curve's surface goes is looked for all over it.)
+                near = 2e-4 if "lemon" in name else 3e-5
+                np.testing.assert_allclose(mine.bounds().lo, box.lo, atol=near)
+                np.testing.assert_allclose(mine.bounds().hi, box.hi, atol=near)
                 self.assertTrue(mine.volume().contains(volume(shape)))
                 self.assertLess(mine.volume().hi - mine.volume().lo, 1e-3 * volume(shape))
                 rng = np.random.default_rng(7)
@@ -286,8 +334,8 @@ class TheView(unittest.TestCase):
             with self.subTest(part=name):
                 mine, theirs = open_step(data), BrepView(read_step(data).parts["part"])
                 ours, other = mine.coverage(0.6), theirs.coverage(0.6)
-                self.assertLess(float(theirs.distance(ours.points[::5]).max()), 2e-5)
-                self.assertTrue(bool(mine.near(other.points, np.full(len(other.points), 2e-5)).all()))
+                self.assertLess(float((theirs.distance(ours.points[::5]) - ours.tolerance[::5]).max()), 1e-6)
+                self.assertTrue(bool(mine.near(other.points, np.full(len(other.points), 1e-6)).all()))
                 # None of the surface is left out: every point of theirs has one of ours within the radius, facing its way.
                 for p, n in zip(other.points[::37], other.normals[::37], strict=True):
                     far = fv.norm(ours.points - p, axis=1)

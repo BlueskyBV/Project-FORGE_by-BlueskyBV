@@ -778,13 +778,7 @@ class _Compiler:
         face = self.placed.face(copy.host)
         if not isinstance(face, (RoundSide, RoundBall, RoundCone)):
             return 0.0
-        size = 0.0
-        for other in self.spec.items:
-            edges = other.get("edges")
-            if isinstance(edges, EdgeSet) and edges.of == item.id and edges.which == "top":
-                value = other.get("radius") if other.get("radius") is not None else other.get("size")
-                if isinstance(value, Value):
-                    size = max(size, _mm(value))
+        size = self._rim_size(item)
         if size <= 0.0:
             return 0.0
         reach = 4 * size
@@ -798,6 +792,17 @@ class _Compiler:
         if inner <= across:
             return math.inf
         return face.radius - math.sqrt(inner * inner - across * across)
+
+    def _rim_size(self, item: Item) -> float:
+        """The greatest size a cut's rim is rounded or bevelled by; 0 where it isn't."""
+        size = 0.0
+        for other in self.spec.items:
+            edges = other.get("edges")
+            if isinstance(edges, EdgeSet) and edges.of == item.id and edges.which == "top":
+                value = other.get("radius") if other.get("radius") is not None else other.get("size")
+                if isinstance(value, Value):
+                    size = max(size, _mm(value))
+        return size
 
     def cut_wall(
         self, copy: Copy, way: Array, at: float, across: Array, half: float, start: float = 0.0
@@ -1318,7 +1323,10 @@ class _Compiler:
                            copy.index)  # fmt: skip
                 self.size(item, depth)
                 return
-        mouth = Plane(copy.point, copy.direction, reach + 4.0)
+        # Out past what widens it there: a hole's rim bevelled 4 mm leaves nothing of the face within 4 mm of it.
+        wide = max((_mm(recess.diameter) / 2 for recess in (item.get("counterbore"), item.get("countersink"))
+                    if isinstance(recess, Counterbore | Countersink)), default=0.0)  # fmt: skip
+        mouth = Plane(copy.point, copy.direction, max(reach, wide) + self._rim_size(item) + 4.0)
         if not (self.seen(mouth) and self.seen(floor)):
             self.unfitted(
                 item,
@@ -2488,11 +2496,16 @@ class _Compiler:
         zones round its ends, and its size, measured, found no bevel). Nor has
         one known only along a sliver (:data:`_SLIVER`: a round-ended tab's
         rim bevelled 1 mm down to its joint with a dome, bevelled too: 0.03 mm
-        of it, of 1.9, lay past the joint's zone).
+        of it, of 1.9, lay past the joint's zone), nor one all but nothing long
+        (:data:`_NO_LENGTH`: a pocket 4.667 mm across, its corners rounded
+        2.333, has walls 0.001 mm wide, and its floor's rounding was covered
+        there every 0.0005 mm: a fuzz's, 64 million points).
         """
         edge = stretch.edge
         if not isinstance(edge, rounds.StraightEdge):
             return stretch if self._rim_on(stretch) else None
+        if stretch.b - stretch.a < min(_NO_LENGTH, _SLIVER * stretch.size):
+            return None
         t1, t2 = rounds.touches(edge, stretch.size, stretch.fillet)
         if stretch.fillet:
             sec = rounds.section(edge.corner(), edge.b1, edge.b2, stretch.size, True)
@@ -2710,6 +2723,8 @@ _AROUND = 8.0
 #: Points along a straight stretch of rounding its surface is asked to be on the part at, and how much of it, at least, in
 #: the rounding's size, to be measured (:meth:`_Compiler._still_on`).
 _ALONG_STRETCH, _SLIVER = 64, 0.1
+#: A stretch of rounding shorter than this (mm) is none to measure (:meth:`_Compiler._still_on`).
+_NO_LENGTH = 0.02
 
 
 def _rounding_target(stretch: Rounded) -> object | None:
