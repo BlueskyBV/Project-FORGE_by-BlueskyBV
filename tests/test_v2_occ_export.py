@@ -297,8 +297,12 @@ class MeshesAreWeldedAndMeasured(unittest.TestCase):
         coarse = export._triangulate
         calls = []
 
-        def always_coarse(shape: Any, deflection: float, angular: float, controlled: bool = True) -> Any:
+        cut = []
+
+        def always_coarse(shape: Any, deflection: float, angular: float, controlled: bool = True,
+                          ours: frozenset[int] = frozenset()) -> Any:  # fmt: skip
             calls.append(deflection)
+            cut.append(ours)
             return coarse(shape, 2.0, 0.8)
 
         with (
@@ -308,6 +312,8 @@ class MeshesAreWeldedAndMeasured(unittest.TestCase):
             mesh_part(BRepPrimAPI_MakeSphere(6.0).Shape(), ExportTolerance(linear=0.01))
         # Finer each time; and each time the other ways too, where splitting its triangles leaves it unsound.
         self.assertEqual(sorted(set(calls), reverse=True), [0.01 / 2**k for k in range(export.REMESHES + 1)])
+        # And, last, the ball's face cut by Forge.
+        self.assertEqual(cut[-1], {0})
 
     def test_a_point_on_the_surface_is_measured_on_it_wherever_its_parameters_start(
         self,

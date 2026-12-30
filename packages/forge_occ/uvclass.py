@@ -68,6 +68,8 @@ ON = 1e-9
 _FOLLOW = 64
 #: How many at most.
 _FOLLOW_MOST = 4096
+#: And how many times over they are cut finer at most.
+_ROUNDS = 24
 #: The band round a followed curve left unsure, as a multiple of the polygon's measured error.
 _BAND = 4.0
 #: How narrow a followed curve's band is made (up to :data:`_FOLLOW_MOST` pieces), relative to the face's
@@ -92,9 +94,10 @@ class _UnreadError(Exception):
 class _Pieces:
     """A boundary's pieces as they are read."""
 
+    #: The straight pieces, some at a time: their two ends, and the band round each.
     a: list[Array] = field(default_factory=list)
     b: list[Array] = field(default_factory=list)
-    band: list[float] = field(default_factory=list)
+    band: list[Array] = field(default_factory=list)
     centre: list[Array] = field(default_factory=list)
     radius: list[float] = field(default_factory=list)
     arc_a: list[Array] = field(default_factory=list)
@@ -102,13 +105,16 @@ class _Pieces:
     half: list[float] = field(default_factory=list)
 
     def line(self, a: Array, b: Array, band: float = 0.0) -> None:
+        self.lines(a.reshape(1, 2), b.reshape(1, 2), np.array([band]))
+
+    def lines(self, a: Array, b: Array, band: Array) -> None:
         self.a.append(a)
         self.b.append(b)
         self.band.append(band)
 
 
 def _rows(found: list[Array]) -> Array:
-    return np.array(found, dtype=np.float64).reshape(-1, 2)
+    return np.concatenate([np.zeros((0, 2)), *(row.reshape(-1, 2) for row in found)])
 
 
 @dataclass(frozen=True, eq=False)
@@ -366,29 +372,45 @@ def _follow(
     found: _Pieces, curve: Any, t0: float, t1: float, scale: float, narrow: float, a: Array, b: Array
 ) -> None:
     """Any other curve: a polygon fine enough that its band is narrow beside the face (``narrow``, :data:`_NARROW` at
-    first), each piece with the band; from ``a`` to ``b``, its ends as they are joined to the edges beside it (to the
-    last digit, or a ray between the two would cross the boundary an odd number of times)."""
-    n = _FOLLOW
+    first), each piece with the band its own error asks, or a piece's beside it; from ``a`` to ``b``, its ends as they are
+    joined to the edges beside it (to the last digit, or a ray between the two would cross the boundary an odd number of
+    times). Cut finer only where it is too far from the curve: one that turns sharply at one place (a hole's wall by a
+    cone's tip, all but half way round the cone within 0.002 mm) left a band a third of the face wide, all along it."""
+    ts = np.linspace(t0, t1, _FOLLOW + 1)
     at = curve_at(curve).points
-    while True:
-        ts = np.linspace(t0, t1, n + 1)
+    for _ in range(_ROUNDS):
         points = at(ts)
         points[0], points[-1] = a, b
-        error = 0.0
+        error = np.zeros(len(ts) - 1)
         for share in (0.25, 0.5, 0.75):
             between = at(ts[:-1] + share * (ts[1:] - ts[:-1]))
             chord = points[:-1] + share * (points[1:] - points[:-1])
-            error = max(error, float(np.max(fv.norm(between - chord, axis=1))))
-        band = _BAND * error + ON
-        if band <= narrow * scale or n >= _FOLLOW_MOST:
+            error = np.maximum(error, fv.norm(between - chord, axis=1))
+        beside = np.concatenate([error[:1], error, error[-1:]])
+        band = _BAND * np.maximum(np.maximum(beside[:-2], beside[2:]), error) + ON
+        parts = _parts(band / (narrow * scale), _FOLLOW_MOST)
+        if parts is None:
             break
-        # Twice as many leave a quarter of the error: as many at once as that takes, by powers of two.
-        while True:
-            n, error = 2 * n, error / 4.0
-            if _BAND * error + ON <= narrow * scale or n >= _FOLLOW_MOST:
-                break
-    for pa, pb in pairwise(points):
-        found.line(pa, pb, band)
+        which = np.repeat(np.arange(len(parts)), parts)
+        within = np.arange(len(which)) - np.repeat(np.cumsum(parts) - parts, parts)
+        ts = np.append(ts[which] + (ts[which + 1] - ts[which]) * within / parts[which], t1)
+    found.lines(points[:-1], points[1:], band)
+
+
+def _parts(over: Array, most: int) -> NDArray[np.int64] | None:
+    """How many each piece is cut into, by how many times too wide its band is (twice as many leave a quarter). Where
+    they would be more than ``most``, only those the widest, as wide as leaves no more; None where none is, or can be."""
+    level = 1.0
+    while True:
+        parts = np.ones(len(over), dtype=np.int64)
+        left = over / level
+        while (left > 1.0).any():
+            parts, left = np.where(left > 1.0, 2 * parts, parts), left / 4.0
+        if not (parts > 1).any():
+            return None
+        if int(parts.sum()) <= most:
+            return parts
+        level *= 4.0
 
 
 def _close(
@@ -456,7 +478,7 @@ def read(face: Any, narrow: float = _NARROW) -> Boundary | None:
     )
     return Boundary(
         (u0, u1, v0, v1), periods, _rows(found.a), _rows(found.b),
-        np.array(found.band, dtype=np.float64), _rows(found.centre),
+        np.concatenate([np.zeros(0), *found.band]), _rows(found.centre),
         np.array(found.radius, dtype=np.float64), _rows(found.arc_a), _rows(found.arc_b),
         np.array(found.half, dtype=np.float64),
     )  # fmt: skip

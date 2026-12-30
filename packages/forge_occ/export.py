@@ -325,7 +325,7 @@ def _mesher(shape: Any, deflection: float, angular: float, controlled: bool) -> 
 
 
 def _triangulate(
-    shape: Any, deflection: float | Array, angular: float, controlled: bool = True
+    shape: Any, deflection: float | Array, angular: float, controlled: bool = True, ours: frozenset[int] = frozenset()
 ) -> tuple[Mesh, NDArray[np.int64], Array]:
     """A mesh of a copy of the part: its faces' triangles, welded where the faces meet, by the part's own edges.
 
@@ -345,7 +345,8 @@ def _triangulate(
     one node on a face (the ends of an edge a hundred thousandth of a
     millimetre long, which the mesher joins there and not on the face
     beside it) are one vertex everywhere. A triangle the weld leaves with two
-    corners the same had no area: it is dropped.
+    corners the same had no area: it is dropped. ``ours``: the faces Forge cuts itself, by the same nodes, whatever
+    OpenCascade's mesher made of them.
     """
     work = copy(shape)
     each = np.asarray(deflection, dtype=np.float64)
@@ -390,7 +391,7 @@ def _triangulate(
         where = TopLoc_Location()
         poly = BRep_Tool.Triangulation_s(f, where)
         keys: list[Any]
-        if poly is None:
+        if poly is None or k in ours:
             with boundary("cutting a face of the part into triangles", face=k):
                 keys, nodes, uv, corners = _cut_face(work, k, edge_map, vertex_map, coarsest, angular)
             if f.Orientation() == TopAbs_REVERSED:
@@ -916,22 +917,29 @@ def refine_each(shape: Any, mesh: Mesh, owner: NDArray[np.int64], uv: Array, eno
         """The most a triangle strays: of what it is held to, where some faces are held by their triangles."""
         return float((deviations if by is None else deviations / held_to(np.arange(len(corners)))).max())
 
+    best, best_worst, since = (vertices, corners, owner, uv, deviations), worst(), 0
     for _ in range(rounds):
         bad = np.flatnonzero(deviations > held_to(np.arange(len(corners))))
         if not bad.size:
             break
-        before = worst()
         vertices, corners, owner, uv, deviations, fresh = _split(
             vertices, corners, owner, uv, deviations, bad, on_surface
         )
         deviations[fresh] = measure(fresh)
-        if worst() > _GAINS * before:
-            break  # what is left is on the part's edges (their own discretisation), which splitting can't reach
+        since = 0 if worst() <= _GAINS * best_worst else since + 1
+        if worst() <= best_worst:
+            best, best_worst = (vertices, corners, owner, uv, deviations), worst()
+        if since >= _PATIENCE:
+            # What is left is on the part's edges (their own discretisation), which splitting can't reach.
+            vertices, corners, owner, uv, deviations = best
+            break
     return Mesh(vertices, corners), owner, uv, deviations
 
 
-#: A round of splitting that leaves the worst triangle more than this of what it was gains nothing more.
-_GAINS = 0.75
+#: A round of splitting that leaves the worst triangle more than this of the least it has been gains nothing, and after
+#: as many that don't in a row the best is kept. (By a cone's tip a round may leave it worse, and the next ones better: a
+#: long triangle's pieces go farther round it than it did.)
+_GAINS, _PATIENCE = 0.75, 3
 
 
 def refined(shape: Any, mesh: Mesh, owner: NDArray[np.int64], uv: Array, enough: float | Array, *,
@@ -950,7 +958,9 @@ def refined(shape: Any, mesh: Mesh, owner: NDArray[np.int64], uv: Array, enough:
 
 
 class UnsoundMeshError(OperationError):
-    """OpenCascade's mesh of a part isn't watertight, or crosses itself."""
+    """OpenCascade's mesh of a part isn't watertight, or crosses itself: on ``crossed``, the part's faces."""
+
+    crossed: frozenset[int] = frozenset()
 
 
 def _as_filed(mesh: Mesh) -> tuple[Mesh, float]:
@@ -987,9 +997,12 @@ def refined_each(shape: Any, mesh: Mesh, owner: NDArray[np.int64], uv: Array, en
     if not topology.sound:
         # Each face's tolerance, where given, shown as the finest and the coarsest (an array has no place in a message).
         each = enough.faces * enough.share if isinstance(enough, Held) else enough
-        raise UnsoundMeshError("OpenCascade's mesh of the part is not watertight",
-                             enough=(float(np.min(each)), float(np.max(each))),
-                             open_edges=topology.open_edges, bad_edges=topology.bad_edges)  # fmt: skip
+        unsound = UnsoundMeshError("OpenCascade's mesh of the part is not watertight",
+                                   enough=(float(np.min(each)), float(np.max(each))),
+                                   open_edges=topology.open_edges, bad_edges=topology.bad_edges)  # fmt: skip
+        if topology.self_intersections:
+            unsound.crossed = frozenset(owner[MeshShape(mesh).crossed()].tolist())
+        raise unsound
     return mesh, owner, uv, None, view
 
 
@@ -1225,23 +1238,37 @@ def _meshed(shape: Any, tolerance: ExportTolerance, allowed: Array, by: Held | N
     found: list[float] = []
     unsound: UnsoundMeshError | None = None
     work = shape
-    for again in range(remeshes + 1):
+    far: frozenset[int] = frozenset()
+    for again in range(remeshes + 2):
         if again == 1 and unsound is not None and not found:
             work = _cornered(shape) or shape
+        if again > remeshes:  # as near as splitting brings OpenCascade's mesh, and not near enough: Forge's of those faces
+            if not far:
+                break
+            scale = 1.0
         deflection = allowed * scale if tolerance.finer else tolerance.linear * scale
-        for controlled, coarse in _MANNERS:
-            made = _triangulate(work, deflection, max(tolerance.angular, coarse), controlled)
+        ways = [(*manner, far if again > remeshes else frozenset[int]()) for manner in _MANNERS]
+        while ways:
+            controlled, coarse, ours = ways.pop(0)
             try:
+                made = _triangulate(work, deflection, max(tolerance.angular, coarse), controlled, ours)
                 mesh, owner, uv, near, mesh_view = refined_each(shape, *made, enough, sound=sound)
             except UnsoundMeshError as error:
                 unsound = error
+                if len(ways) == len(_MANNERS) - 1 and error.crossed - ours:  # the first way: those faces, cut by Forge
+                    ways.insert(0, (controlled, coarse, ours | error.crossed))
                 continue
+            except OperationError:
+                if not ours:
+                    raise
+                continue  # a face Forge can't cut
             by_face, measured = deviations(shape, mesh.vertices[mesh.faces], owner, uv, enough=enough,
                                            view=view, mesh_view=mesh_view, mesh_to_surface=near)  # fmt: skip
             found.append(float((by_face / allowed).max(initial=0.0)) * tolerance.linear)
             if np.all(by_face <= allowed):
                 return PartMesh(mesh, owner, uv, float(by_face.max(initial=0.0)), tolerance.linear * scale, measured,
                                 allowed if tolerance.finer else None, by, mesh_view)  # fmt: skip
+            far = frozenset(np.flatnonzero(by_face > allowed).tolist())
             if near is not None:
                 break  # sound, its triangles split too: only made finer is it nearer
         scale /= 2.0

@@ -54,6 +54,7 @@ from .occt import (
     vertices,
     volume,
 )
+from .refit import mended
 
 __all__ = [
     "PAST",
@@ -94,13 +95,13 @@ def validate(shape: Any) -> float:
         # threaded part, valid, and turned: V2-stage4b-0c.md 3.5, revision 28, step 4's eightieth part).
         with boundary("working out tolerances again"):
             BRepLib.UpdateTolerances_s(shape, True)
-        if not is_valid(shape):
+        if not is_valid(shape) and not mended(shape, TOLERANCE):
             raise InvalidResultError("the operation made an invalid solid (BRepCheck_Analyzer rejects it)")
     left = open_edges(shape)
     if left:
         raise InvalidResultError("the operation left a shell open", open_edges=left)
     loosest = loosest_tolerance(shape)
-    if too_loose(loosest):
+    if too_loose(loosest) and not mended(shape, TOLERANCE):  # its edges followed again by Forge itself, where they can be
         raise InvalidResultError(
             "the operation made a solid OpenCascade holds only loosely: a tolerance of "
             f"{loosest:.3g} mm on it, where at most {TOLERANCE:g} mm is accepted", tolerance=loosest)  # fmt: skip

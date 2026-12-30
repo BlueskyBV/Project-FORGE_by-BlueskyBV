@@ -445,26 +445,35 @@ class MeshShape:
         good = np.flatnonzero(self._good)
         if not good.size:
             return 0
+        first, copies = fv.first_rows(np.sort(self.mesh.faces[good], axis=1))
+        found = int((copies * (copies - 1) // 2).sum())
+        for one, _ in self._meeting(good[first]):
+            if found >= at_most:
+                break
+            found += len(one)
+        return found
+
+    def crossed(self) -> Index:
+        """The good triangles that meet another where they aren't joined, in order."""
+        good = np.flatnonzero(self._good)
+        if not good.size:
+            return good
+        first, _ = fv.first_rows(np.sort(self.mesh.faces[good], axis=1))
+        found = [np.concatenate(both) for both in self._meeting(good[first])]
+        return fv.distinct(np.concatenate(found)) if found else good[:0]
+
+    def _meeting(self, rows: Index) -> Iterator[tuple[Index, Index]]:
+        """The pairs of these triangles that meet where they aren't joined, some at a time."""
         faces = self.mesh.faces
-        first, copies = fv.first_rows(np.sort(faces[good], axis=1))
-        doubled = int((copies * (copies - 1) // 2).sum())
-        rows = good[first]
         a, b, c = (x[rows] for x in self._corners)
         tree = Tree.build(
             np.minimum(np.minimum(a, b), c), np.maximum(np.maximum(a, b), c)
         )
         simple = simple_stars(self.mesh.vertices, faces, self._good)
-        found = doubled
         left = tree.open_pairs(self.mesh.vertices, faces[rows], simple)
         for one, other in tree.touching(tree.box_lo, tree.box_hi) if left is None else _in_batches(*left):
-            if found >= at_most:
-                break
-            found += int(
-                pairs_meet(
-                    self.mesh.vertices, faces, rows[one], rows[other], simple
-                ).sum()
-            )
-        return found
+            meet = pairs_meet(self.mesh.vertices, faces, rows[one], rows[other], simple)
+            yield rows[one][meet], rows[other][meet]
 
     def _bad_vertices(self) -> int:
         """Corners whose triangles don't make one fan."""

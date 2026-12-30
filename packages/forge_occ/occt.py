@@ -103,6 +103,7 @@ from OCP.GeomAbs import GeomAbs_Plane  # noqa: E402
 from OCP.GeomAdaptor import GeomAdaptor_Surface  # noqa: E402
 from OCP.GProp import GProp_GProps  # noqa: E402
 from OCP.Message import Message, Message_Gravity  # noqa: E402
+from OCP.ShapeAnalysis import ShapeAnalysis_ShapeTolerance  # noqa: E402
 from OCP.Standard import Standard_Failure  # noqa: E402
 from OCP.TopAbs import (  # noqa: E402
     TopAbs_EDGE,
@@ -252,17 +253,7 @@ def is_valid(shape: TopoDS_Shape) -> bool:
 
 def loosest_tolerance(shape: TopoDS_Shape) -> float:
     """The largest tolerance on any face, edge or vertex of the shape (mm)."""
-    found = 0.0
-    for kind, cast in (
-        (TopAbs_FACE, TopoDS.Face),
-        (TopAbs_EDGE, TopoDS.Edge),
-        (TopAbs_VERTEX, TopoDS.Vertex),
-    ):
-        explorer = TopExp_Explorer(shape, kind)
-        while explorer.More():
-            found = max(found, float(BRep_Tool.Tolerance_s(cast(explorer.Current()))))
-            explorer.Next()
-    return found
+    return max(0.0, float(ShapeAnalysis_ShapeTolerance().Tolerance(shape, 1)))
 
 
 #: Above this a shape's tolerances are worked out again from its geometry (mm).

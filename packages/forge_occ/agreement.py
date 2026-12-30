@@ -60,7 +60,7 @@ from OCP.TopoDS import TopoDS
 from .aftercheck import distances_to
 from .backend import BuildResult, OccBackend
 from .errors import OperationError
-from .export import _triangulate, deviation, refined
+from .export import ExportTolerance, _triangulate, deviation, mesh_part, refined
 from .fields import quick
 from .geom import Frame
 from .make import compound
@@ -299,10 +299,13 @@ class _Meshed:
             self.mesh, self.owner, uv, near, self.whole = refined(
                 shape, *made, deflection
             )
-        except (
-            OperationError
-        ):  # not sound as made: measured from all the same, sides read exactly
-            (self.mesh, self.owner, uv), near = made, None
+        except OperationError:  # it crosses itself: made as a file's is, its faces cut by Forge where it does
+            near = None
+            try:
+                part = mesh_part(shape, ExportTolerance(deflection))
+                self.mesh, self.owner, uv = part.mesh, part.face, part.uv
+            except OperationError:  # measured from all the same, sides read exactly
+                self.mesh, self.owner, uv = made
             self.whole = MeshView(self.mesh, source="mesh-file", deflection=0.0)
         found, _ = deviation(shape, self.mesh.vertices[self.mesh.faces], self.owner, uv, enough=deflection,
                              mesh_view=self.whole, mesh_to_surface=near)  # fmt: skip

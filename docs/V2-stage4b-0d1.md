@@ -4,7 +4,7 @@ Status (30 December 2026): **step 1 built** (today's judge's hot paths ported
 to Rust, the same numbers), begun early, inside 4b.0c, because the broad
 fuzz that closes 4b.0c waits on the judge's own arithmetic and on little
 else. Step 2 is begun (4), and step 5: where what leans meets its face (6), and
-what no surface measures (7, 8). Step 3, the speed gate, is met on the build
+what no surface measures (7, 8), and where two faces cross (11). Step 3, the speed gate, is met on the build
 machine (9). Of step 6 the reader is built (10); its continuity check is not.
 Step 4 is not begun. Companion to
 [V2-stage4b.md](V2-stage4b.md), 2.1 (4b.0d) and 2.2 items 4, 5, 9 and 24; the
@@ -312,6 +312,8 @@ Little of what was left was arithmetic: most was work done again, or not needed.
   and its box.
 - **A thread's profile** is fitted only on the points that can be the farthest
   from it.
+- **A face's outline** is followed finer only where it is too far from its
+  curve (11), in arrays; a part's loosest edge is asked of OpenCascade once.
 - **A thread's groove** is swept as one solid, a face of it a turn or less, and
   cut whole (`forge_occ.ops.threads`); in pieces, each piece's end against the
   next's was most of the work. An M3 thread of 42 turns: 11 seconds, now 2. So
@@ -389,3 +391,46 @@ OpenCascade's own view of them, their sides, distances, sizes, points, moved
 too; a file altered in each way that matters refused or held. Of 170 generated parts every
 file is read and passed.
 
+## 11. Where two faces cross, followed by Forge (of step 5, 30 December 2026)
+
+OpenCascade follows where two faces of a boolean cross and fits a curve to it,
+and one on each face. Where the edge turns sharply or the two cross at a
+grazing angle, the fit is off: a rod through another 7 degrees aslant, 0.0001
+to 0.0004 mm; a hole whose wall passes a pointed cone's tip by 0.01 mm, 0.0003
+to 0.09 mm. The solid is right, held too loosely to be taken (0.0001 mm), and
+the item was UNABLE, or made a third or fourth way.
+
+**Followed again** (`forge_occ.refit`). Such an edge is walked from corner to
+corner on both faces' own surfaces: each place by Newton's method, exact to
+the last digits, and the way the edge goes there square to both normals;
+between places a cubic by its two ends and ways, and on each face another
+through the same places, as far along. A step is halved until the three are
+within 0.00000003 mm of each other wherever asked. A corner is where three of
+its faces meet, or where a closely held edge comes through another face. The
+surfaces and what is joined to what stay as they are: done on a copy first,
+and kept only where the part is then valid, held to 0.0001 mm and of the same
+size. Where two faces only touch (a rounding's edge), nothing is made. A
+quarter of a second, and only for a part that would be refused: of 300 cuts
+drawn to all but touch (rods, balls, a hole's wall by a cone's tip), 20 more are
+made, and every one of rods and balls.
+
+**What such a part then showed:**
+
+- The mesh of a cone's face crossed itself round the tip, however fine. A face
+  OpenCascade's mesh crosses on is cut by Forge (`forge_occ.ears`), by the same
+  edges, and so, last, is one whose mesh stays too far from it. And a round of
+  splitting may leave the worst triangle worse, the next ones better: three are
+  given (`export._PATIENCE`).
+- A face's outline was followed by as many pieces everywhere, and one band
+  round all of them left unsure: 2 radians wide where the edge goes half way
+  round the cone within 0.002 mm. Each piece has its own now, and only those
+  too far from the curve are cut finer (`uvclass._follow`).
+- The second kernel's comparison measured 60,000 points one by one by
+  OpenCascade where its mesh of the part crossed itself: its mesh is made as a
+  file's is (129 seconds, now 20).
+
+Left: a wall less than about 0.01 mm from a pointed cone's tip may still be
+UNABLE, OpenCascade's boolean itself refusing it or the judge holding what it
+made (V2-gaps.md).
+
+Tests: `tests/test_v2_occ_refit.py`.

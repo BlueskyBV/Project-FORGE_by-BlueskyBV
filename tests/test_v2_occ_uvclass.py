@@ -149,9 +149,9 @@ class TheBoundary(unittest.TestCase):
         ends = [np.array([1.0, 1e-8]), np.array([0.0, 0.0])]
         uvclass._close(found, starts, ends, 1.0)
         self.assertEqual(len(found.a), 1)
-        np.testing.assert_array_equal(found.a[0], [1.0, 1e-8])
-        np.testing.assert_array_equal(found.b[0], [1.0, 0.0])
-        self.assertGreater(found.band[0], 1e-8)
+        np.testing.assert_array_equal(found.a[0], [[1.0, 1e-8]])
+        np.testing.assert_array_equal(found.b[0], [[1.0, 0.0]])
+        self.assertGreater(found.band[0][0], 1e-8)
 
     def test_every_chain_is_closed_to_the_last_digit(self) -> None:
         """Each piece's end is another's start, exactly: a ray between two a last digit apart would cross the boundary an
