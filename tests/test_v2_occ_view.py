@@ -21,7 +21,7 @@ try:
     from forge_checks.view import Box, Capability, Side, ViewError, ViewProxy
     from forge_occ.measure import VOLUME_RELATIVE
     from forge_occ.occt import edges, faces, shells
-    from forge_occ.view import BrepView
+    from forge_occ.view import BrepView, face_facts, face_kind
     from OCP.BRep import BRep_Builder
     from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
@@ -256,6 +256,12 @@ class NearIsTheExactDistances(unittest.TestCase):
         exact = view.distance(points) <= tolerances
         self.assertEqual(int((found != exact).sum()), 0)
         self.assertTrue(found[: len(on)].all())
+
+    def test_a_face_s_kind_alone(self) -> None:
+        name, text = next(iter(sorted(zoo().items())))
+        for shape in (build(text).shape, box(), BRepPrimAPI_MakeCone(9.0, 4.0, 7.0).Shape(), BRepPrimAPI_MakeSphere(5.0).Shape()):
+            for face in faces(shape):
+                self.assertEqual(face_kind(face), face_facts(face).kind, name)
 
     def test_analytic_faces_a_fillet_and_the_zoo(self) -> None:
         rounded = box()

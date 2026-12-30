@@ -1940,8 +1940,10 @@ the production form of stage 2's detection harness (`tests/v2_detection.py`).
    part where they don't agree.
 5. **The files** (9.4), each written, read back and held to the exact part
    by the exporter's own checks (`check_step`, `check_mesh_file`), then
-   re-opened and judged as a view: the STEP by OpenCascade (`BrepView`,
-   source `step-file`), the STL and the 3MF by Forge's own mesh reader
+   re-opened and judged as a view: the STEP by Forge's own STEP reader
+   (`StepView`, source `step-text`: V2-stage4b-0d1.md, 10; till 30 December
+   2026 by OpenCascade, whose reading `check_step` still holds to the part),
+   the STL and the 3MF by Forge's own mesh reader
    (`MeshView`, source `mesh-file`, its deflection the export tolerance; the
    3MF moved back by the shift Forge wrote, `plate_shift`, never by the
    file's own word).
@@ -3028,7 +3030,9 @@ per seed in `runs/stage4_exit/records.jsonl`; the report in
    draws no gap of 4.9, so none is expected); so does a refusal of every
    construction of any item.
 3. **No mutant survives:** one leaf mutant (`mutants(case)`, the k-th with
-   k = seed mod their number), compiled and built the same way, judged by
+   k = seed mod their number; from 30 December 2026 `one_mutant(case, seed)`,
+   any of them as likely, the rest not made: V2-stage4b-0d1.md, 9), compiled
+   and built the same way, judged by
    the original spec's judge: a detector must fail it. Whether a mutant
    changes the shape is decided exactly, never by sampling: the generator
    knows which changes leave it (a through hole moved to its far face), and
@@ -3049,13 +3053,15 @@ per seed in `runs/stage4_exit/records.jsonl`; the report in
    the writer's faults (or at the oracle, before building, where the rule
    broken is the oracle's), with the reason the generator gave (12.1).
 5. Every tenth seed also runs the second kernel's agreement, exports STEP,
-   STL and 3MF, and judges the re-opened files.
+   STL and 3MF, and judges the re-opened files; every hundredth its STEP as
+   OpenCascade reads it, too.
 
 As built, the script (`tests/v2_exit4.py`) grades each part as asked with
 12.3's grader (`forge_eval.grade.grade`, both ways, the volume against the
 truth made exactly), judges each mutant only as far as its first FAIL, the
-cheapest detector first (`Judge.first_failure`: the checks, the topology,
-the volume, face accounting, the fresh probes; 13.2), and counts an
+cheapest detector first (`Judge.first_failure`: the volume, the fresh probes
+drawn already, the checks, those that ask only which side points are on
+first, the topology, face accounting; 13.2), and counts an
 impossible part as turned back only when it ends CAN'T or a question, never
 a fault of the writer's; a seed fails the exit by any of its four parts
 (the part not passed, its mutant surviving or not built, its impossible part

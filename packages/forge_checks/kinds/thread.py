@@ -176,11 +176,14 @@ def _on_others(helix: Helix, probe: Probe, points: Array, reach: float, cuts: bo
     return near
 
 
-def _misfit(
-    points: _Points, helix: Helix, pitch: float, hand: int, start: float
-) -> Array:
-    u = np.mod(points.s - hand * points.theta * pitch / (2 * math.pi) - start, pitch)
-    return np.asarray(points.rho - profile_radius(u, helix.radius, pitch))
+def _along(points: _Points, pitch: float, hand: int) -> Array:
+    """How far along the axis each point is from where a thread of this pitch and hand has turned as far as it."""
+    return np.asarray(points.s - hand * points.theta * pitch / (2 * math.pi))
+
+
+def _misfit(along: Array, rho: Array, helix: Helix, pitch: float, start: float) -> Array:
+    u = np.mod(along - start, pitch)
+    return np.asarray(np.abs(rho - profile_radius(u, helix.radius, pitch)))
 
 
 #: The points the turn and the pitch are searched with, at most (spread evenly through the window).
@@ -197,33 +200,22 @@ def _subset(points: _Points) -> _Points:
     )
 
 
-def _farthest(
-    points: _Points, helix: Helix, pitch: float, hand: int, start: float
-) -> float:
-    return float(np.abs(_misfit(points, helix, pitch, hand, start)).max())
+#: Which bin of the phase each is, shifted by each number of bins.
+_SHIFTED = (np.arange(_TRIES)[None, :] - np.arange(_TRIES)[:, None]) % _TRIES
 
 
-def _coarse_start(
-    points: _Points, helix: Helix, pitch: float, hand: int
-) -> tuple[float, float]:
+def _coarse_start(along: Array, rho: Array, helix: Helix, pitch: float) -> tuple[float, float]:
     """The turn, to 1/720 of the pitch, that puts the points nearest the profile: each point's phase binned, and every shift of the bins tried at once."""
-    phase = np.mod(points.s - hand * points.theta * pitch / (2 * math.pi), pitch)
-    bins = np.minimum((phase / pitch * _TRIES).astype(np.int64), _TRIES - 1)
+    bins = np.minimum((np.mod(along, pitch) / pitch * _TRIES).astype(np.int64), _TRIES - 1)
     high = np.full(_TRIES, -np.inf)
     low = np.full(_TRIES, np.inf)
-    np.maximum.at(high, bins, points.rho)
-    np.minimum.at(low, bins, points.rho)
-    held = np.flatnonzero(np.isfinite(high))
-    centres = (held + 0.5) * pitch / _TRIES
-    shifts = np.arange(_TRIES) * pitch / _TRIES
-    profile = profile_radius(
-        np.mod(centres[None, :] - shifts[:, None], pitch), helix.radius, pitch
-    )
-    worst = np.maximum(
-        np.abs(high[held][None, :] - profile), np.abs(low[held][None, :] - profile)
-    ).max(axis=1)
+    np.maximum.at(high, bins, rho)
+    np.minimum.at(low, bins, rho)
+    # The profile at each bin's middle; a bin no point is in is no way off it (less than nothing, whatever the shift).
+    profile = profile_radius((np.arange(_TRIES) + 0.5) * pitch / _TRIES, helix.radius, pitch)[_SHIFTED]
+    worst = np.maximum(high - profile, profile - low).max(axis=1)
     k = int(np.argmin(worst))
-    return float(shifts[k]), float(worst[k])
+    return k * pitch / _TRIES, float(worst[k])
 
 
 def _best_start(
@@ -236,20 +228,24 @@ def _best_start(
     points measured at the turn found.
     """
     few = _subset(points)
-    coarse, _ = _coarse_start(few, helix, pitch, hand)
+    along, rho = _along(few, pitch, hand), few.rho
+    coarse, _ = _coarse_start(along, rho, helix, pitch)
     step = 2 * pitch / _TRIES
     lo, hi = coarse - step, coarse + step
+    # The profile's flanks are as steep as the root of three: turned so little, no point comes nearer to it or farther
+    # by more than this. One nearer than the farthest by twice as much is never the farthest.
+    off = _misfit(along, rho, helix, pitch, coarse)
+    real = off >= float(off.max()) - 2 * (math.sqrt(3) * step + 1e-9)
+    along, rho = along[real], rho[real]
     for _ in range(40):  # golden section on the farthest point's distance
         a = hi - (hi - lo) * 0.6180339887498949
         b = lo + (hi - lo) * 0.6180339887498949
-        if _farthest(few, helix, pitch, hand, a) <= _farthest(
-            few, helix, pitch, hand, b
-        ):
+        if _misfit(along, rho, helix, pitch, a).max() <= _misfit(along, rho, helix, pitch, b).max():
             hi = b
         else:
             lo = a
     start = (lo + hi) / 2
-    return start, _farthest(points, helix, pitch, hand, start)
+    return start, float(_misfit(_along(points, pitch, hand), points.rho, helix, pitch, start).max())
 
 
 def measure(
@@ -320,7 +316,7 @@ def _pitch(points: _Points, helix: Helix, u_radial: float) -> Measurement:
     few = _subset(points)
     coarse = np.linspace(helix.pitch * 0.9, helix.pitch * 1.1, 81)
     rough = np.array(
-        [_coarse_start(few, helix, float(p), helix.hand)[1] for p in coarse]
+        [_coarse_start(_along(few, float(p), helix.hand), few.rho, helix, float(p))[1] for p in coarse]
     )
     k = int(np.argmin(rough))
     if k in (0, len(coarse) - 1):

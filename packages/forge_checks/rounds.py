@@ -582,8 +582,8 @@ def _quadrants(edge: Edge | OvalEdge, s: float) -> tuple[Array, Array]:
     return point, ways / fv.norm(ways, axis=1)[:, None]
 
 
-def _what(held: Held, edge: Edge | OvalEdge, at: Sequence[float], fill: bool) -> list[str]:
-    """What the shape made so far is round the edge at each of ``at``.
+def _what(held: Held, at: Sequence[tuple[Edge | OvalEdge, float]], fill: bool) -> list[str]:
+    """What the shape made so far is round each of these edges, each at its place along it.
 
     Where an earlier rounding (not a cut) took the corner away, the edge
     runs on smoothly into that rounding's edge, which this one doesn't
@@ -591,7 +591,7 @@ def _what(held: Held, edge: Edge | OvalEdge, at: Sequence[float], fill: bool) ->
     """
     if not at:
         return []
-    quadrants = [_quadrants(edge, s) for s in at]
+    quadrants = [_quadrants(edge, s) for edge, s in at]
     points = np.array([q[0] for q in quadrants])
     ways = np.array([q[1] for q in quadrants])
     inner, outer, known = held(points, ways, True)
@@ -623,37 +623,39 @@ def _kind(held: NDArray[np.bool_], fill: bool) -> str:
 
 
 def _pieces(
-    edge: Edge,
+    edges: Sequence[tuple[Edge, tuple[Point, Point]]],
     held: Held,
     places: Places,
     turns: Turns,
     fill: bool,
-    meets: tuple[Point, Point],
-) -> list[tuple[float, float, str]]:
-    """Along the edge: each stretch between the places what is there can change, and what it is.
+) -> list[list[tuple[float, float, str]]]:
+    """Along each edge: each stretch between the places what is there can change, and what it is. (Every edge of a
+    rounding is asked about at once: a box's twelve asked one at a time cost four times as much.)
 
-    ``meets``: where the rounding meets the faces, in the section. Where the
+    With each edge, where the rounding meets the faces, in the section (``meets``). Where the
     edge is there but one of those lines is off its face (the face ends
     before the rounding reaches it: a hole's rim a hair from the plate's
     side), the rounding's shape isn't the one its definition gives: that
     stretch is only bounded (``UNSURE``). The places are where the edge, or
     either of those lines, crosses a surface of the shape made so far.
     """
-    cuts = _crossed(edge, [edge.corner(), *meets], places, turns)
-    span = edge.length if isinstance(edge, StraightEdge) else edge.sweep
-    scale = 1.0 if isinstance(edge, StraightEdge) else edge.rho
-    ends = [0.0, *sorted(t for t in cuts if 0 < t < span), span]
-    middles = [(a + b) / 2 for a, b in pairwise(ends)]
-    kinds = _what(held, edge, middles, fill)
+    stretches: list[tuple[int, float, float]] = []
+    for n, (edge, meets) in enumerate(edges):
+        cuts = _crossed(edge, [edge.corner(), *meets], places, turns)
+        span = edge.length if isinstance(edge, StraightEdge) else edge.sweep
+        stretches += [(n, a, b) for a, b in pairwise([0.0, *sorted(t for t in cuts if 0 < t < span), span])]
+    kinds = _what(held, [(edges[n][0], (a + b) / 2) for n, a, b in stretches], fill)
     edged = [p for p, kind in enumerate(kinds) if kind == EDGE]
-    faced = np.ones(len(edged), dtype=bool)
-    for side, meet in ((1, meets[0]), (2, meets[1])):
-        faced &= _faced(held, edge, [middles[p] for p in edged], side, meet, fill)
-    for p, ok in zip(edged, faced, strict=True):
+    faced = _faced(held, [(edges[n][0], (a + b) / 2, side, edges[n][1][side - 1])
+                          for side in (1, 2) for n, a, b in (stretches[p] for p in edged)], fill)  # fmt: skip
+    for p, ok in zip(edged, faced.reshape(2, -1).all(axis=0), strict=True):
         if not ok:
             kinds[p] = UNSURE
-    found = [(a, b, kind) for (a, b), kind in zip(pairwise(ends), kinds, strict=True)]
-    return _tidy(found, scale)
+    found: list[list[tuple[float, float, str]]] = [[] for _ in edges]
+    for (n, a, b), kind in zip(stretches, kinds, strict=True):
+        found[n].append((a, b, kind))
+    return [_tidy(along, 1.0 if isinstance(edge, StraightEdge) else edge.rho)
+            for along, (edge, _) in zip(found, edges, strict=True)]  # fmt: skip
 
 
 def _crossed(edge: Edge, lines: Sequence[Point], places: Places, turns: Turns) -> list[float]:
@@ -677,24 +679,22 @@ def _crossed(edge: Edge, lines: Sequence[Point], places: Places, turns: Turns) -
     return cuts
 
 
-def _faced(
-    held: Held, edge: Edge, at: Sequence[float], side: int, meet: Point, fill: bool
-) -> NDArray[np.bool_]:
-    """Whether the face on ``side`` is there where the rounding meets it, at each of ``at`` along the edge: the region's side of it on one hand, the other side on the other."""
+def _faced(held: Held, at: Sequence[tuple[Edge, float, int, Point]], fill: bool) -> NDArray[np.bool_]:
+    """Whether a face is there where a rounding meets it: for each edge at its place along it, the face on its side (1 or 2) where the rounding meets that (a point of its section): the region's side of it on one hand, the other side on the other."""
     if not at:
         return np.zeros(0, dtype=bool)
-    boundary = edge.b1 if side == 1 else edge.b2
-    corner = edge.corner()
-    if isinstance(boundary, Line2):
-        n = _unit2(*boundary.normal)
-        # A hair nearer the edge: a face that ends right where the rounding meets it is there as far as it goes (a rod's
-        # end bevelled as wide as the ring a pocket in it leaves).
-        meet = (corner[0] + (1.0 - _HAIR) * (meet[0] - corner[0]), corner[1] + (1.0 - _HAIR) * (meet[1] - corner[1]))
-    else:
-        away = _unit2(meet[0] - boundary.centre[0], meet[1] - boundary.centre[1])
-        n = away if boundary.inside else (-away[0], -away[1])
     points, ways = [], []
-    for s in at:
+    for edge, s, side, meet in at:
+        boundary = edge.b1 if side == 1 else edge.b2
+        corner = edge.corner()
+        if isinstance(boundary, Line2):
+            n = _unit2(*boundary.normal)
+            # A hair nearer the edge: a face that ends right where the rounding meets it is there as far as it goes (a
+            # rod's end bevelled as wide as the ring a pocket in it leaves).
+            meet = (corner[0] + (1.0 - _HAIR) * (meet[0] - corner[0]), corner[1] + (1.0 - _HAIR) * (meet[1] - corner[1]))
+        else:
+            away = _unit2(meet[0] - boundary.centre[0], meet[1] - boundary.centre[1])
+            n = away if boundary.inside else (-away[0], -away[1])
         point, e1, e2 = edge.at(s)
         points.append(point + (meet[0] - corner[0]) * e1 + (meet[1] - corner[1]) * e2)
         out = n[0] * e1 + n[1] * e2
@@ -869,7 +869,7 @@ def _sharp_to(edge: Edge, at_start: bool, foot: float, held: Held, places: Place
     a, b = (0.0, foot) if at_start else (edge.span - foot, edge.span)
     cuts = sorted(float(t) for t in places(np.asarray(edge.origin), np.asarray(edge.along), edge.length))
     between = [t for t in cuts if a + _APART < t < b - _APART]
-    return all(kind == EDGE for kind in _what(held, edge, [(s + t) / 2 for s, t in pairwise([a, *between, b])], fill))
+    return all(kind == EDGE for kind in _what(held, [(edge, (s + t) / 2) for s, t in pairwise([a, *between, b])], fill))
 
 
 @dataclass(frozen=True)
@@ -920,17 +920,13 @@ def make(
     ends: list[tuple[Array, float, bool]] = []
     ways: list[tuple[Array, float]] = []  # which way each end's edge goes from it, and how far its rounding reaches
     edged = False
+    asked = iter(_pieces([(e, touches(e, size, fillet)) for chain in chains for e in chain.edges], held, places, turns, fill))
     for chain in chains:
         sections = [section(e.corner(), e.b1, e.b2, size, fillet) for e in chain.edges]
         zone = max(chain.slope * size if chain.slope > 1.0 else 0.0, *(s.reach for s in sections)) + size
         stretches: list[tuple[int, float, float, str]] = []
-        for i, e in enumerate(chain.edges):
-            stretches += [
-                (i, a, b, k)
-                for a, b, k in _pieces(
-                    e, held, places, turns, fill, touches(e, size, fillet)
-                )
-            ]
+        for i in range(len(chain.edges)):
+            stretches += [(i, a, b, k) for a, b, k in next(asked)]
         if chain.foot is not None:
             stretches = _to_its_foot(chain, stretches)
         # By a corner that is known, a face may end before the rounding would reach it: the ball rests there already.
@@ -1044,7 +1040,7 @@ def make_oval(edge: OvalEdge, size: float, fill: bool, held: Held) -> Made:
     if not edge.fits(size):
         raise CannotMakeError(f"no ball of radius {size:g} mm rolls round where it meets the face: it bends too tightly")
     turns = [2 * math.pi * k / _ROUND_OVAL for k in range(_ROUND_OVAL)]
-    kinds = _what(held, edge, turns, fill)
+    kinds = _what(held, [(edge, t) for t in turns], fill)
     whole = all(kind == EDGE for kind in kinds)
     if whole:
         points, ways = [], []
@@ -1182,7 +1178,7 @@ def _runs_on(edge: Edge, s: float, at_start: bool, held: Held, places: Places, t
         last = 0.0
         for d in beyond:
             middle_s = s - (last + d) / 2 if at_start else s + (last + d) / 2
-            if last * scale > most or not _faced(held, edge, [middle_s], side, meet, fill)[0]:
+            if last * scale > most or not _faced(held, [(edge, middle_s, side, meet)], fill)[0]:
                 break
             last = d
         found = max(found, fs.hypot(min(last * scale, most), across))

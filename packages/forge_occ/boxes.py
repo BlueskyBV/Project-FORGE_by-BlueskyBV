@@ -75,7 +75,7 @@ def add_face(face: Any, box: Any, held: bool = True) -> None:
 
 #: The boxes of the last faces asked for whose box is searched for (a box's joint with a bore, rounded: 22 s of the 68
 #: its files took, V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-sixth part).
-_SEARCHED = Remembered(256)
+_SEARCHED = Remembered(2048)
 
 
 def _searched(face: Any) -> Any:

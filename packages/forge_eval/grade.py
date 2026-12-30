@@ -120,10 +120,8 @@ _ROUND = np.vstack([np.eye(3), -np.eye(3), np.array([(a, b, c) for a in (-1, 1) 
 def _clear(truth: Truth, points: Array, by: float) -> tuple[NDArray[np.bool_], NDArray[np.bool_]]:  # fmt: skip
     """Each point's side in the truth, and whether it is clear of the truth's surface: sure, and on the same side ``by`` away every way it is looked round from."""
     steps = np.vstack([np.zeros((1, 3)), _ROUND * by])
-    moved = (points[None, :, :] + steps[:, None, :]).reshape(-1, 3)
-    sides = truth.inside(moved).reshape(len(steps), len(points))
-    sure = ~truth.unsure(moved).reshape(len(steps), len(points)).any(axis=0)
-    return sides[0], sure & np.all(sides == sides[0], axis=0)
+    sides, unsure = truth.round(points, steps)
+    return sides[0], ~unsure.any(axis=0) & np.all(sides == sides[0], axis=0)
 
 
 def _spread(n: int) -> Array:
@@ -238,31 +236,28 @@ def surface_of(truth: Truth, spacing: float) -> Array:
     lo, hi = lo - spacing + _SHIFT * spacing, hi + spacing
     counts = np.floor((hi - lo) / spacing).astype(np.int64) + 2
     axes = [lo[k] + spacing * np.arange(counts[k]) for k in range(3)]
-    # The grid is asked about one plane across its first axis at a time, so it is never held whole.
-    yy, zz = (g.ravel() for g in np.meshgrid(axes[1], axes[2], indexing="ij"))
+    # The grid is asked about a few planes across its first axis at a time, so it is never held whole; each from the
+    # last of the ones before on.
     starts: list[Array] = []
     ends: list[Array] = []
-    previous: NDArray[np.bool_] | None = None
-    for x in axes[0]:
-        plane = np.column_stack([np.full(len(yy), x), yy, zz])
-        sides = truth.inside(plane).reshape(counts[1], counts[2])
-        for k, (before, after) in enumerate(
-            ((sides[:-1, :], sides[1:, :]), (sides[:, :-1], sides[:, 1:]))
-        ):
-            i, j = np.nonzero(before != after)
-            start = np.column_stack([np.full(len(i), x), axes[1][i], axes[2][j]])
+    held: NDArray[np.bool_] = np.zeros((0, int(counts[1]), int(counts[2])), dtype=bool)
+    some = max(1, _CHUNK // int(counts[1] * counts[2]))
+    for first in range(0, len(axes[0]), some):
+        x = axes[0][first : first + some]
+        planes = np.stack(np.meshgrid(x, axes[1], axes[2], indexing="ij"), axis=-1)
+        sides = np.concatenate([held, truth.inside(planes.reshape(-1, 3)).reshape(planes.shape[:3])])
+        behind = len(held)
+        x = axes[0][first - behind : first + some]
+        for k in range(3):
+            changed = np.argwhere(np.diff(sides, axis=k))
+            if k:  # (the plane held over was asked along the others already)
+                changed = changed[changed[:, 0] >= behind]
+            start = np.column_stack([x[changed[:, 0]], axes[1][changed[:, 1]], axes[2][changed[:, 2]]])
             end = start.copy()
-            end[:, 1 + k] += spacing
+            end[:, k] += spacing
             starts.append(start)
             ends.append(end)
-        if previous is not None:
-            i, j = np.nonzero(previous != sides)
-            end = np.column_stack([np.full(len(i), x), axes[1][i], axes[2][j]])
-            start = end.copy()
-            start[:, 0] -= spacing
-            starts.append(start)
-            ends.append(end)
-        previous = sides
+        held = sides[-1:]
     a, b = np.concatenate(starts), np.concatenate(ends)
     if not len(a):
         return np.zeros((0, 3))
@@ -311,13 +306,15 @@ def grade(truth: Truth, built: ViewProxy, *, exact: ViewProxy | None = None, spa
     # The built part's surface: in the truth behind each point, out of it ahead. A segment that comes near
     # another of the built part's faces (at an edge, or in a sharp inner corner, where it runs on into the
     # material across) tests nothing, as one near another of the truth's surfaces doesn't: asked only of the
-    # segments that would fail, the few.
+    # segments that would fail, the few; and whether an end is clear of the truth's surfaces of those alone too.
     cover = built.coverage(spacing)
     p, n = cover.points, cover.normals
-    behind, clear_behind = _clear(truth, p - reach * n, reach / 2)
-    ahead, clear_ahead = _clear(truth, p + reach * n, reach / 2)
-    settled = clear_behind & clear_ahead
-    wrong = np.flatnonzero(settled & ~(behind & ~ahead))
+    settled = np.ones(len(p), dtype=bool)
+    wrong = np.flatnonzero(~(_inside(truth, p - reach * n) & ~_inside(truth, p + reach * n))) if len(p) else np.zeros(0, np.int64)
+    if len(wrong):
+        clear = _clear(truth, p[wrong] - reach * n[wrong], reach / 2)[1] & _clear(truth, p[wrong] + reach * n[wrong], reach / 2)[1]
+        settled[wrong[~clear]] = False
+        wrong = wrong[clear]
     if len(wrong):
         ends = np.concatenate(
             [p[wrong] - reach * n[wrong], p[wrong] + reach * n[wrong]]

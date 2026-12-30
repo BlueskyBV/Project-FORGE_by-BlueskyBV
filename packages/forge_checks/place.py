@@ -34,6 +34,7 @@ import functools
 import heapq
 import itertools
 import math
+from collections import OrderedDict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Protocol
@@ -1453,6 +1454,14 @@ class _Layout:
         #: How far round from a round-ended tab's end's middle (degrees) what is being stood there is.
         self.round_at = 0.0
 
+    def go_on(self, other: _Layout) -> None:
+        """What is placed in another so far, placed in this (its own from here on)."""
+        self.copies = dict(other.copies)
+        self.faces = {key: dict(faces) for key, faces in other.faces.items()}
+        self.closed = {key: dict(faces) for key, faces in other.closed.items()}
+        self.hollows, self.floors, self.made = dict(other.hollows), set(other.floors), list(other.made)
+        self.round_at = other.round_at
+
     def close(self, key: tuple[str, int], face: str, why: str) -> None:
         self.faces.setdefault(key, {}).pop(face, None)
         self.closed.setdefault(key, {})[face] = why
@@ -1479,14 +1488,31 @@ def part_turn(spec: PartSpec) -> Motion | None:
     return None
 
 
+#: What is placed so far after each item of the specs placed last (:func:`place`), the latest last, and how many are kept.
+_SO_FAR: OrderedDict[tuple[int, ...], tuple[tuple[Item, ...], _Layout]] = OrderedDict()
+_KEPT = 64
+
+
 def place(spec: PartSpec) -> Placed:
-    """Place every item of a confirmed spec as the definitions say."""
+    """Place every item of a confirmed spec as the definitions say.
+
+    An item's place rests on the items made before it, and on what changes them (a shell, a rounding), never on one made
+    after: so where a spec placed before is the same so far, item for item, this goes on from there (a judge tells a
+    choice by placing the spec again with that one item changed)."""
     layout = _Layout(spec)
     for item in spec.items:
         _entry(item.kind).read(item, layout)
     sequence = _sequence(spec)
-    first = True
-    for item in sequence:
+    in_turn = {item.id for item in sequence}
+    changes = [item for item in spec.items if item.id not in in_turn]
+    looked = [(*changes, *sequence[: k + 1]) for k in range(len(sequence))]
+    keys = [(len(changes), *map(id, items)) for items in looked]
+    start = next((k + 1 for k in range(len(sequence) - 1, -1, -1) if keys[k] in _SO_FAR), 0)
+    if start:
+        _SO_FAR.move_to_end(keys[start - 1])
+        layout.go_on(_SO_FAR[keys[start - 1]][1])
+    first = not start
+    for k, item in enumerate(sequence[start:], start):
         on = _on(item)
         if _entry(item.kind).is_body and on is None and item.get("at") is not None:
             if first:
@@ -1509,6 +1535,11 @@ def place(spec: PartSpec) -> Placed:
             layout.copies[item.id] = _on_hosts(item, on, layout)
         layout.made.append(item)
         first = False
+        so_far = _Layout(spec)
+        so_far.go_on(layout)
+        _SO_FAR[keys[k]] = looked[k], so_far  # its items kept with it: no other is where they are
+        if len(_SO_FAR) > _KEPT:
+            _SO_FAR.popitem(last=False)
     return Placed(
         kinds={item.id: item.kind for item in spec.items},
         copies=dict(layout.copies),
@@ -2894,7 +2925,7 @@ def _next_depth(item: Item, face: FlatFace, point: Vec, mouth: Outline, layout: 
     from forge_checks.oracle import oracle
 
     made = _made_so_far(layout)
-    across = _rim_of(mouth, 8)
+    across = [*_rim_of(mouth, 8)]
     (c1, c2), (h1, h2) = mouth.centre, mouth.half
     across += [(c1 + h1 * a, c2 + h2 * b) for a in (-0.6, -0.3, 0.0, 0.3, 0.6) for b in (-0.6, -0.3, 0.0, 0.3, 0.6)
                if mouth.contains((c1 + h1 * a, c2 + h2 * b))]  # fmt: skip
@@ -2910,13 +2941,14 @@ def _next_depth(item: Item, face: FlatFace, point: Vec, mouth: Outline, layout: 
                       lambda: placed(_all_over(mouth)))  # fmt: skip
 
 
-def _rim_of(mouth: Outline, each: int) -> list[tuple[float, float]]:
+@functools.lru_cache(maxsize=256)
+def _rim_of(mouth: Outline, each: int) -> tuple[tuple[float, float], ...]:
     """Points round a mouth, ``each`` along each side of it, just within it (:data:`_WITHIN`)."""
     from forge_checks.outlines import _at
 
     ways = [(_WITHIN * a, _WITHIN * b) for a in (-1, 0, 1) for b in (-1, 0, 1) if a or b]
-    return [min(((p[0] + a, p[1] + b) for a, b in ways), key=mouth.signed_distance)
-            for side in mouth.pieces() for p in (_at(side, k / each) for k in range(each))]  # fmt: skip
+    return tuple(min(((p[0] + a, p[1] + b) for a, b in ways), key=mouth.signed_distance)
+                 for side in mouth.pieces() for p in (_at(side, k / each) for k in range(each)))  # fmt: skip
 
 
 def _next_moved(item: Item, face: FlatFace, point: Vec, motion: Motion, layout: _Layout) -> float:
@@ -2929,7 +2961,7 @@ def _next_moved(item: Item, face: FlatFace, point: Vec, motion: Motion, layout: 
 
     made = _made_so_far(layout)
     mouth = _mouth(item, layout, face, face.frame.plane(point))
-    across = _rim_of(mouth, 32)
+    across = [*_rim_of(mouth, 32)]
     (c1, c2), (h1, h2) = mouth.centre, mouth.half
     across += [(c1 + h1 * a, c2 + h2 * b) for a in (-0.6, -0.3, 0.0, 0.3, 0.6) for b in (-0.6, -0.3, 0.0, 0.3, 0.6)
                if mouth.contains((c1 + h1 * a, c2 + h2 * b))]  # fmt: skip
@@ -2976,7 +3008,7 @@ def _next_outlined(item: Item, mouth: Outline, first: Vec, second: Vec, point: V
 
     from forge_checks.oracle import oracle
 
-    across = _rim_of(mouth, 32)
+    across = [*_rim_of(mouth, 32)]
     (h1, h2) = mouth.half
     across += [(h1 * a, h2 * b) for a in (-0.6, -0.3, 0.0, 0.3, 0.6) for b in (-0.6, -0.3, 0.0, 0.3, 0.6)
                if mouth.contains((h1 * a, h2 * b))]  # fmt: skip

@@ -553,12 +553,30 @@ def _balls(steps: Sequence[Step], sag: float) -> list[Any]:
     return found
 
 
-def _loops(steps: Sequence[Step]) -> dict[tuple[str, int, bool], list[Step]]:
-    """A rounding's pieces round a loop of straight runs and rounded corners (a quarter of a ring at each): by item, copy and whether they fill, each loop's pieces (a leaning item's kept on its face's open side: :func:`_kept_plane`)."""
-    found: dict[tuple[str, int, bool], list[Step]] = {}
+#: A loop's: its item, copy and whether it fills; and, of a round-ended tab's rim, the way into the tab from its face.
+Loop = tuple[str, int, bool, tuple[float, ...]]
+
+
+def _half(ring: RingCorner) -> bool:
+    """Half a ring, a round-ended tab's end's: its rim runs on down both sides to the tab's foot, and ends there."""
+    return ring.turn is not None and ring.turn[1] - ring.turn[0] > 2.0
+
+
+def _loop_of(step: Step, halves: frozenset[tuple[str, int, bool]]) -> Loop:
+    key, solid = (step.item, step.index, step.add), _unkept(step).solid
+    if key not in halves or not isinstance(solid, (Corner, RingCorner)):
+        return (*key, ())
+    into = solid.b if isinstance(solid, Corner) else [solid.b[1] * x for x in solid.axis]
+    return (*key, tuple(round(x, 6) + 0.0 for x in into))
+
+
+def _loops(steps: Sequence[Step]) -> dict[Loop, list[Step]]:
+    """A rounding's pieces round a loop of straight runs and rounded corners (a quarter of a ring at each), or round a round-ended tab's rim (:func:`_half`): by item, copy and whether they fill, each loop's pieces (a leaning item's kept on its face's open side: :func:`_kept_plane`)."""
+    found: dict[Loop, list[Step]] = {}
+    halves = _halves(steps)
     for step in steps:
         if isinstance(_unkept(step).solid, (Corner, RingCorner)):
-            found.setdefault((step.item, step.index, step.add), []).append(step)
+            found.setdefault(_loop_of(step, halves), []).append(step)
     return {
         key: pieces
         for key, pieces in found.items()
@@ -567,6 +585,10 @@ def _loops(steps: Sequence[Step]) -> dict[tuple[str, int, bool], list[Step]]:
             for s in (_unkept(p).solid for p in pieces)
         )
     }
+
+
+def _halves(steps: Sequence[Step]) -> frozenset[tuple[str, int, bool]]:
+    return frozenset((s.item, s.index, s.add) for s in steps if isinstance(s.solid, RingCorner) and _half(s.solid))
 
 
 def _unkept(step: Step) -> Step:
@@ -618,6 +640,12 @@ def _swept_loop(pieces: Sequence[Step], sag: float = SAG) -> Any:
     rc = first.radius
     h1 = max(abs(float((c - centre) @ e1)) for c in corners) + rc
     h2 = max(abs(float((c - centre) @ e2)) for c in corners) + rc
+    foot = None
+    if _half(first):  # a round-ended tab's rim: round a loop as long again and more past its foot, cut there
+        straight = max((s.length for s in (p.solid for p in pieces) if isinstance(s, Corner)), default=0.0)
+        foot = float((corners[0] - straight * e2) @ e2) + SHORT
+        h2 = straight / 2 + rc + 1.0
+        centre = corners[0] - (h2 - rc) * e2
     # In (out from the loop, along its axis): each face's way from the edge, as the corner's ring has it.
     out, up = first.a[0], first.b[1]
     section = [
@@ -625,7 +653,8 @@ def _swept_loop(pieces: Sequence[Step], sag: float = SAG) -> Any:
         for u, v in _corner_section(first.size, first.round_, sag, _phase(n))
     ]
     loop = _rim_loop(h1, h2, rc, sides(rc + first.size, sag))
-    return _placed(swept(section, loop, 0.0), centre, e1, e2, n)
+    made = _placed(swept(section, loop, 0.0), centre, e1, e2, n)
+    return made if foot is None else made.trim_by_plane(tuple(e2), foot)
 
 
 def build(truth: Truth, sag: float = SAG, threads: set[int] | None = None) -> Any:
@@ -635,9 +664,9 @@ def build(truth: Truth, sag: float = SAG, threads: set[int] | None = None) -> An
         (np.asarray(lo, dtype=float), np.asarray(hi, dtype=float))
         for lo, hi in truth.zones
     ]
-    loops = _loops(truth.steps)
+    loops, halves = _loops(truth.steps), _halves(truth.steps)
     for step in truth.steps:
-        key = (step.item, step.index, step.add)
+        key = _loop_of(step, halves)
         if key in loops:
             if step is not loops[key][0]:
                 continue  # made with the first of its loop

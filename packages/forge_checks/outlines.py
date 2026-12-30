@@ -47,6 +47,7 @@ True
 
 from __future__ import annotations
 
+import functools
 import math
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -135,9 +136,13 @@ class Arc:
         ) % _TURN <= slack
 
     def ends(self) -> list[Point]:
+        return list(self._ends)
+
+    @functools.cached_property
+    def _ends(self) -> tuple[Point, ...]:
         if self.sweep >= _TURN:
-            return [self.at(k * math.pi / 2) for k in range(4)]
-        return [self.at(self.start), self.at(self.start + self.sweep)]
+            return tuple(self.at(k * math.pi / 2) for k in range(4))
+        return self.at(self.start), self.at(self.start + self.sweep)
 
     def toward(self, c: Point, sign: float) -> list[Point]:
         """The point of the circle nearest ``c`` (``sign`` 1) or farthest from it (-1), if it is on the arc."""
@@ -160,8 +165,7 @@ class Arc:
         ]
 
     def distance(self, c: Point) -> float:
-        near = self.nearest_to(c)
-        candidates = near + self.ends()
+        candidates = (*self.nearest_to(c), *self._ends)
         return min(fs.hypot(c[0] - p[0], c[1] - p[1]) for p in candidates)
 
 
@@ -290,6 +294,10 @@ class Outline:
 
     def pieces(self) -> list[Piece]:
         """Its sides, in turn anticlockwise (a profile's as it runs): straight sides and arcs."""
+        return list(self._pieces)
+
+    @functools.cached_property
+    def _pieces(self) -> list[Piece]:
         if self.shape == "profile":
             return list(self.sides)
         if self.shape != "rect":
@@ -318,7 +326,8 @@ class Outline:
         return found
 
     def contains(self, p: Point, tol: float = TOL) -> bool:
-        return self.signed_distance(p) <= tol
+        # (In it, the distance is nought or less, however far from its edge.)
+        return (tol >= 0.0 and self._inside(p)) or self.signed_distance(p) <= tol
 
     def _inside(self, p: Point) -> bool:
         """Whether ``p`` is in the closed outline, exactly as its closed form says."""
@@ -346,7 +355,7 @@ class Outline:
             far = fs.hypot(p[0] - c1, p[1] - c2)
             out = far - self.half[0]
             return out if self.shape == "disc" else max(out, self.inner - far)
-        edge = min(piece.distance(p) for piece in self.pieces())
+        edge = min(piece.distance(p) for piece in self._pieces)
         return -edge if self._inside(p) else edge
 
     def nearest(self, c: Point) -> float:
@@ -383,43 +392,50 @@ class Outline:
         whose boundary lies in a simple region lies in it; in a ring,
         besides, the ring's opening mustn't lie in this one).
         """
-        if self.shape == "ring":
-            return Outline.disc(self.half[0], self.centre).within(outer, tol)
-        if "profile" in (self.shape, outer.shape):
-            for side in self.pieces():
-                cuts = sorted(
-                    {
-                        0.0,
-                        1.0,
-                        *(
-                            _param(side, x)
-                            for q in outer.pieces()
-                            for x in crossings(side, q)
-                        ),
-                    }
-                )
-                for t in [
-                    *cuts,
-                    *((a + b) / 2 for a, b in pairwise(cuts) if b - a > 1e-12),
-                ]:
-                    if not outer.contains(_at(side, t), tol):
-                        return False
-            if outer.shape == "profile":  # nor any of its edge in this one: a hole in it (a block's rim round its mouth)
-                return not any(self.signed_distance(_at(q, 0.5)) < -tol for q in outer.pieces())
-            return not (outer.shape == "ring" and self._inside(outer.centre))
-        if outer.shape == "ring":
-            return (
-                self.farthest(outer.centre) <= outer.half[0] + tol
-                and self.nearest(outer.centre) >= outer.inner - tol
+        return _within(self, outer, tol)
+
+
+@functools.lru_cache(maxsize=4096)
+def _within(one: Outline, outer: Outline, tol: float) -> bool:
+    """:meth:`Outline.within`, asked once of the same two (a judge tells a choice by placing the whole spec again with
+    another: the same feet on the same faces, five times over and more)."""
+    if one.shape == "ring":
+        return Outline.disc(one.half[0], one.centre).within(outer, tol)
+    if "profile" in (one.shape, outer.shape):
+        for side in one.pieces():
+            cuts = sorted(
+                {
+                    0.0,
+                    1.0,
+                    *(
+                        _param(side, x)
+                        for q in outer.pieces()
+                        for x in crossings(side, q)
+                    ),
+                }
             )
-        candidates: list[Point] = []
-        for piece in self.pieces():
-            candidates += piece.ends()
-            if isinstance(piece, Arc):
-                candidates += piece.quarters()
-                for z in outer._features():
-                    candidates += piece.toward(z, 1.0) + piece.toward(z, -1.0)
-        return max(outer.signed_distance(p) for p in candidates) <= tol
+            for t in [
+                *cuts,
+                *((a + b) / 2 for a, b in pairwise(cuts) if b - a > 1e-12),
+            ]:
+                if not outer.contains(_at(side, t), tol):
+                    return False
+        if outer.shape == "profile":  # nor any of its edge in this one: a hole in it (a block's rim round its mouth)
+            return not any(one.signed_distance(_at(q, 0.5)) < -tol for q in outer.pieces())
+        return not (outer.shape == "ring" and one._inside(outer.centre))
+    if outer.shape == "ring":
+        return (
+            one.farthest(outer.centre) <= outer.half[0] + tol
+            and one.nearest(outer.centre) >= outer.inner - tol
+        )
+    candidates: list[Point] = []
+    for piece in one.pieces():
+        candidates += piece.ends()
+        if isinstance(piece, Arc):
+            candidates += piece.quarters()
+            for z in outer._features():
+                candidates += piece.toward(z, 1.0) + piece.toward(z, -1.0)
+    return max(outer.signed_distance(p) for p in candidates) <= tol
 
 
 # ----------------------------------------------------------------------

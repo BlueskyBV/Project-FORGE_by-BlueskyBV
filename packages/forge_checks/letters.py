@@ -40,7 +40,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
-from functools import cache, cached_property, partial
+from functools import cache, cached_property, lru_cache, partial
 from itertools import pairwise
 
 import numpy as np
@@ -379,12 +379,7 @@ class Ink:
         text: str, height: float, *, right: float = 1.0, at: Point = (0.0, 0.0)
     ) -> Ink:
         """A line of ``text``, its capitals ``height`` tall, its first letter's start and baseline at ``at``, running along ``right`` times the first axis."""
-
-        def moved(p: Point) -> Point:
-            return at[0] + right * p[0], at[1] + p[1]
-
-        pieces = [(moved(a), moved(c), moved(b)) for a, c, b in _laid(text, height)]
-        return Ink.of_pieces(pieces, height)
+        return _ink(text, height, right, at)
 
     @staticmethod
     def of_pieces(pieces: Sequence[Quad], size: float) -> Ink:
@@ -894,6 +889,15 @@ class Ink:
             values.append(l1 * l1 - 4 * l0 * l2)
             degrees.append(2)
         return values, degrees
+
+
+@lru_cache(maxsize=64)
+def _ink(text: str, height: float, right: float, at: Point) -> Ink:
+    """:meth:`Ink.of`, made once of the same line (its pieces' crossings are most of the time a part with letters takes to
+    be placed and made; every other choice of any of its items makes them again)."""
+    pieces = [((at[0] + right * a[0], at[1] + a[1]), (at[0] + right * c[0], at[1] + c[1]), (at[0] + right * b[0], at[1] + b[1]))
+              for a, c, b in _laid(text, height)]  # fmt: skip
+    return Ink.of_pieces(pieces, height)
 
 
 def _left(q: Quad, t: float) -> Point:

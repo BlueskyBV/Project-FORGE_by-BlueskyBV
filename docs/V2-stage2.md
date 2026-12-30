@@ -80,6 +80,7 @@ NumPy only.
 | `view.py` | `GeometryView`, its types, and the proxy every view is seen through |
 | `readers.py` | STL (binary and text) and 3MF: units, build items, components, object types |
 | `mesh.py` | `Mesh` and `MeshView`: welding, topology, closest points, classification, crossings, volume, coverage |
+| `part21.py`, `stepfile.py`, `stepgeom.py`, `stepview.py` | a STEP file read by Forge's own code: its text, its solids, its curves and surfaces, and the view of them (V2-stage4b-0d1.md, 10) |
 | `predicates.py` | orientation signs, exactly: floating point where it is sure, integers where it isn't |
 | `triangles.py` | a point's nearest point on a triangle, and the watertight ray test |
 | `tree.py` | the box tree every search through a mesh walks |
@@ -142,7 +143,7 @@ class FaceFacts:                # geometry only: nothing about how the face was 
     bounds: Box
 
 class GeometryView(Protocol):
-    source: str                 # "mesh-file", "brep", "step-file", "implicit"
+    source: str                 # "mesh-file", "brep", "step-file", "step-text", "implicit"
     capabilities: frozenset[Capability]
     def classify(self, points) -> NDArray[int8]                   # Side, per point
     def distance(self, points) -> NDArray                         # exact distance to its surface
@@ -617,6 +618,17 @@ Coverage is deterministic: nothing is left to a random sample.
   It is made on two grids half a step apart, which must agree. Otherwise
   the voids are **unchecked**, with the reason (a 0.1 mm skin left over a
   hollow by a dimple is one).
+- **Most parts need no grid** (`oracle._all_open`, 30 December 2026). A part
+  has no sealed void where every seed is joined to the open by straight
+  lines all in air. A seed outside the part's box is in the open. The rest
+  (one on each surface in each cube a grid step wide) are looked out from
+  along the part's axes and its solids' and along their own normals; then a
+  few of those left are looked out from all round, and at the open ones by
+  them, and what sees one that is open is open with it. Of 200 generated
+  parts 194 are shown so to have none, in a tenth of the grid's time, and
+  the six left have one or may; before, a grid fine enough was too large for
+  one part in three, whose voids went uncounted. A hollow all within what
+  roundings leave unknown is the grid's to say still.
 - Tested against reference parts made by hand with manifold3d, three with
   sealed voids (a closed box, a pocket a post covers, two hollowed blocks
   stacked), and against a 200 mm box with 2 mm walls (one void, in two

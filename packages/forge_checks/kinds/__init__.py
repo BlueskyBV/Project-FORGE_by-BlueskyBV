@@ -32,6 +32,7 @@ from . import (
 )
 
 __all__ = [
+    "BY_POINTS",
     "MEASURES",
     "MUTANTS",
     "CheckKind",
@@ -89,6 +90,9 @@ MEASURES: Mapping[str, Callable[[Any, float, Any, Probe], Measurement]] = {
     CheckKind.THREAD: thread.measure,
     CheckKind.TOLD: told.measure,
 }
+
+#: The kinds that ask a view which side points are on and nothing else: judged without covering its surface.
+BY_POINTS = frozenset({CheckKind.ON, CheckKind.CHOICE, CheckKind.TOLD})
 
 #: Each kind's mutants and near-misses: (nominal, tolerance, uncertainty) to values and the verdicts they
 #: must get. On, choice and told are told apart by the other choices (or numbers) themselves (their tests make each).

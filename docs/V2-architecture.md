@@ -533,7 +533,7 @@ sees the other.
 | Oracle and face accounting | `forge_checks.oracle` and its own shape code | only the confirmed spec |
 | Second kernel | `forge_kernel` building the ForgeIR document | the document, so it checks the kernel, not the compiler |
 | Shipped meshes | `forge_checks.MeshView` (NumPy) | the files only; no OpenCascade |
-| Shipped STEP | `StepFileView`, plus a text check of its units | the file; OpenCascade reads it back |
+| Shipped STEP | `forge_checks.StepView` (Forge's own reader; NumPy), and OpenCascade's reading held to the part and to it | the file only; no OpenCascade |
 | Pipeline overall | random specs graded against the generator's own shape model (`forge_eval`) | the written field definitions, which you approve |
 
 **What is still shared:**

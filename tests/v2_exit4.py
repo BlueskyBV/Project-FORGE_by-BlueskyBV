@@ -50,6 +50,7 @@ import time
 import traceback
 from collections import Counter
 from collections.abc import Iterable, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -73,6 +74,8 @@ CLEAR = 0.02
 _TOLD_POINTS, _TOLD_HELD, _OWN_STEPS = 4096, 64, 12
 #: Every this many seeds also runs the impossible part, the second kernel and the files.
 EVERY = 10
+#: Every this many also has its STEP file judged as OpenCascade reads it, beside Forge's own reader's.
+BOTH = 100
 #: The fewest parts each pair of kinds is drawn in, over the 10,000 (docs/V2-stage4.md, 12).
 FEWEST_PAIRS = 50
 #: Seeds a worker process runs before a fresh one takes over (so no worker's memory creeps).
@@ -130,13 +133,18 @@ def _held(judgement: Any) -> list[str]:
 
 
 def _graded(shape: Any, truth: Any, seed: int) -> list[str]:
-    """What fails when the built part is graded against the generator's own shape both ways (12.3); none: it is that shape."""
+    """What fails when the built part is graded against the generator's own shape both ways (12.3); none: it is that shape.
+
+    The generator's shape made exactly is asked only its volume, widened by all that it leaves unsaid: a thread's whole
+    ring among it. So its threads aren't cut (ten seconds each, and their volume told nothing the ring's bounds don't)."""
     from forge_checks.view import ViewProxy
     from forge_eval.grade import grade
+    from forge_eval.truth import Threaded
     from forge_occ.view import BrepView
     from v2_truth_occ import build
 
-    exact = ViewProxy(BrepView(build(truth)))
+    unthreaded = replace(truth, steps=tuple(step for step in truth.steps if not isinstance(step.solid, Threaded)))
+    exact = ViewProxy(BrepView(build(unthreaded)))
     return grade(truth, ViewProxy(BrepView(shape)), exact=exact, seed=seed).problems()
 
 
@@ -272,14 +280,14 @@ def _as_asked(seed: int, record: dict[str, Any]) -> Any:
 
 def _mutant(seed: int, case: Any, judge: Any, record: dict[str, Any]) -> None:
     from forge_checks.view import ViewProxy
-    from forge_eval.generator import mutants
+    from forge_eval.generator import one_mutant
     from forge_occ.view import BrepView
 
-    found = list(mutants(case))
-    if not found:
+    found = one_mutant(case, seed)
+    if found is None:
         record["mutant"] = None
         return
-    (item, leaf), mutant = found[seed % len(found)]
+    (item, leaf), mutant = found
     entry: dict[str, Any] = {"item": item, "leaf": leaf}
     record["mutant"] = entry
     if not _changes_shape(case.truth, mutant.truth):
@@ -324,13 +332,15 @@ def _views(
     """The second kernel and the three files, on the part as asked (``exact``: what judging its B-rep found)."""
     from forge_checks.view import ViewProxy
     from forge_cli.meshes import Meshes
+    from forge_cli.steps import judged_step
     from forge_occ.agreement import agree
-    from forge_occ.export import StepPart, check_step, write_step
+    from forge_occ.export import read_step
     from forge_occ.view import BrepView
 
     shape = built.result.shape
     entry: dict[str, Any] = {}
     record["views"] = entry
+    seconds, started = record.setdefault("seconds", {}), time.perf_counter()
     # The whole part turned (schema 1.12): the two kernels held together on it as drafted, as forge build holds them.
     report = (agree(plan.upright().document(built.choice), "part") if plan.turns
               else agree(plan.document(built.choice), "part", exact=built.result))  # fmt: skip
@@ -339,18 +349,17 @@ def _views(
                           "names_mismatched": report.names["mismatched"][:5],
                           "volume": report.volume, "topology": report.topology,
                           "notes": list(report.notes)}  # fmt: skip
-    data = write_step([StepPart("part", shape)])
-    found, _ = check_step(data, [StepPart("part", shape)])
-    entry["step"] = _held(
-        judge.view(
-            ViewProxy(BrepView(found.parts["part"], source="step-file")),
-            "STEP",
-            PROBE_SEED,
-        )
-    )
+    seconds["second kernel"], started = round(time.perf_counter() - started, 2), time.perf_counter()
+    step = judged_step(shape, "part", judge, PROBE_SEED, "STEP")
+    entry["step"], entry["step read by"] = _held(step.found), step.read_back["read_by"]
+    if record.get("seed", 1) % BOTH == 0:  # as OpenCascade reads it, too
+        back = BrepView(read_step(step.data).parts["part"], source="step-file")
+        entry["step"] += _held(judge.view(ViewProxy(back), "STEP as OpenCascade reads it", PROBE_SEED))
+    seconds["STEP"], started = round(time.perf_counter() - started, 2), time.perf_counter()
     meshes = Meshes(shape, judge, PROBE_SEED, exact)
     stl, three = meshes.judged("stl", "part", "STL").found, meshes.judged("3mf", "part", "3MF").found
     entry["stl"], entry["3mf"] = _held(stl), _held(three)
+    seconds["meshes"] = round(time.perf_counter() - started, 2)
     entry["told"] = sorted({*stl.told, *three.told})
     entry["passed"] = (
         report.holds and not entry["step"] and not entry["stl"] and not entry["3mf"]

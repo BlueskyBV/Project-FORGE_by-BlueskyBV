@@ -51,8 +51,6 @@ class SaidTests(unittest.TestCase):
         post = item("q", "post", length=15.52, width=13, height=8, on=("p", "-end"),
                     place={"u": ("+u", 4.36, "edge"), "turn": 178.2})  # fmt: skip
         for name, items, told in (
-            ("an edge between two", [*BOX, rounded("t", 1.4, "p", "bottom", bevel=True), rounded("v", 2.6, "p", "vertical", bevel=True)],
-             "from each of two edges"),
             ("a corner's round", [BIG, item("s", "shell", of="p", thickness=2.8, open=()), rounded("u", 2.01, "p", "top"),
                                   rounded("t", 8, "p", "bottom", bevel=True), rounded("v", 6.524, "p", "vertical")], "on past the middle of that round"),
             ("past the face's end", [BULGE, post, rounded("j", 2.848, "q", "joint", "p")],
@@ -62,6 +60,12 @@ class SaidTests(unittest.TestCase):
                 outcome, why = ending(items)
                 self.assertEqual(outcome, "said", why)
                 self.assertIn(told, why)
+
+    def test_an_edge_between_two(self) -> None:
+        """Bevels all but meeting between two upright edges: no room till each edge was made alone and what they take
+        taken together (V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-seventh part)."""
+        outcome, why = ending([*BOX, rounded("t", 1.4, "p", "bottom", bevel=True), rounded("v", 2.6, "p", "vertical", bevel=True)])
+        self.assertEqual((outcome, why), ("passed", ""))
 
     def test_a_countersink_its_hole_goes_out_past(self) -> None:
         rod = item("r", "cylinder", diameter=30, length=40)

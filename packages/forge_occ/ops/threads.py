@@ -186,8 +186,8 @@ def groove(origin: Any, axis: Any, major_diameter: float, pitch: float, hand: st
     """A thread's groove as this builds it (its first try), in pieces of a turn: what a thread from ``first`` to ``end`` along the axis takes from a rod (for a part made outside a build: a reference)."""
     x, y, z = _frame(axis)
     helix = _Helix(np.asarray(origin, dtype=np.float64), x, y, z, major_diameter / 2.0, pitch,
-                   1.0 if hand == "right" else -1.0, first, end, _ATTEMPTS[0][1])  # fmt: skip
-    return _pieces(helix, _ATTEMPTS[0][0])
+                   1.0 if hand == "right" else -1.0, first, end, _ATTEMPTS[0][2])  # fmt: skip
+    return _groove(helix, *_ATTEMPTS[0][:2])
 
 
 def _thread(ctx: Context) -> Product:
@@ -208,13 +208,13 @@ def _thread(ctx: Context) -> Product:
     origin = np.asarray(ctx.vector("axis_origin"), dtype=np.float64)
     part = ctx.solid(0)
     failures: list[str] = []
-    for per, turn in _ATTEMPTS:
+    for per, whole, turn in _ATTEMPTS:
         helix = _Helix(origin, x, y, z, radius, pitch, hand, end - length, end, turn)
         try:
-            return _cut(ctx, part, helix, per)
+            return _cut(ctx, part, helix, _groove(helix, per, whole))
         except (_MissedError, BooleanFlagError, OperationError) as missed:
             failures.append(
-                f"{per:g} turn a piece, started {math.degrees(turn):g}° round: {missed}"
+                f"{per:g} turn a {'face' if whole else 'piece'}, started {math.degrees(turn):g}° round: {missed}"
             )
     raise ctx.fail(
         AfterCheckError(
@@ -229,23 +229,24 @@ class _MissedError(Exception):
 
 #: How the groove is swept and where it starts, in turn: OpenCascade's booleans go wrong, silently, with a
 #: helical face of many turns against a rod's (some starts round the axis, not others); a piece of one turn
-#: or less holds. Where a try is caught going wrong anyway, the next sweeps shorter pieces from elsewhere.
-_ATTEMPTS = ((1.0, 0.0), (0.5, math.pi / 2.0), (0.25, math.pi))
+#: or less holds. First one solid, a face of it a turn or less, each joined to the next along an edge: cut whole, it is
+#: cut five times as fast as in pieces, whose ends, each against the next's, were most of the work (an M3 thread of 42
+#: turns: 11 s in pieces, 2 so). Where a try is caught going wrong anyway, the next sweeps pieces, then shorter ones from
+#: elsewhere. (Turns a face or a piece; whether one solid; where it starts, round the axis.)
+_ATTEMPTS = ((1.0, True, 0.0), (1.0, False, 0.0), (0.5, False, math.pi / 2.0), (0.25, False, math.pi))
 
 
-def _pieces(helix: _Helix, per: float) -> list[Any]:
-    """The groove swept along its helix in pieces of ``per`` turns or less, each just as far as it reaches the threaded length."""
+def _groove(helix: _Helix, per: float, whole: bool) -> list[Any]:
+    """The groove swept along its helix, a face of it ``per`` turns or less: one solid (``whole``), or in as many pieces, each just as far as it reaches the threaded length."""
     count = max(1, math.ceil(helix.turns / per - 1e-9))
     each = helix.turns / count
     found = []
-    for k in range(count):
-        middle = helix.low + k * each * helix.pitch
-        if (
-            middle + each * helix.pitch + helix.half <= helix.first
-            or middle - helix.half >= helix.end
-        ):
+    for start in (0,) if whole else range(count):
+        turns = range(count) if whole else (start,)
+        middle, last = (helix.low + k * each * helix.pitch for k in (start, turns[-1] + 1))
+        if last + helix.half <= helix.first or middle - helix.half >= helix.end:
             continue  # wholly before the threaded length or past the free end
-        angle = helix.hand * 2.0 * math.pi * k * each
+        angle = helix.hand * 2.0 * math.pi * start * each
         with boundary("sweeping the thread's groove"):
             surface = Geom_CylindricalSurface(
                 gp_Ax3(
@@ -255,23 +256,22 @@ def _pieces(helix: _Helix, per: float) -> list[Any]:
                 ),
                 helix.minor,
             )
-            line = GC_MakeSegment2d(
-                gp_Pnt2d(angle, middle),
-                gp_Pnt2d(
-                    angle + helix.hand * 2.0 * math.pi * each,
-                    middle + each * helix.pitch,
-                ),
-            ).Value()
-            edge = BRepBuilderAPI_MakeEdge(line, surface).Edge()
-            BRepLib.BuildCurves3d_s(edge, 1e-7)
-            spine = BRepBuilderAPI_MakeWire(edge).Wire()
+            spine = BRepBuilderAPI_MakeWire()
+            for k in turns:
+                line = GC_MakeSegment2d(*(gp_Pnt2d(helix.hand * 2.0 * math.pi * t * each, helix.low + t * each * helix.pitch)
+                                          for t in (k, k + 1))).Value()  # fmt: skip
+                edge = BRepBuilderAPI_MakeEdge(line, surface).Edge()
+                BRepLib.BuildCurves3d_s(edge, 1e-7)
+                spine.Add(edge)
+            if not spine.IsDone():
+                raise OperationError("OpenCascade could not join the thread's helix")
             polygon = BRepBuilderAPI_MakePolygon()
             outer = helix.radius + helix.carried
             for rho, s in ((helix.minor, middle - helix.pitch / 8.0), (outer, middle - helix.half),
                            (outer, middle + helix.half), (helix.minor, middle + helix.pitch / 8.0)):  # fmt: skip
                 polygon.Add(helix.at(rho, s, angle))
             polygon.Close()
-            sweep = BRepOffsetAPI_MakePipeShell(spine)
+            sweep = BRepOffsetAPI_MakePipeShell(spine.Wire())
             sweep.SetMode(gp_Dir(*map(float, helix.z)))
             sweep.SetTolerance(_SWEEP, _SWEEP, 1e-4)
             sweep.Add(polygon.Wire(), False, False)
@@ -280,10 +280,7 @@ def _pieces(helix: _Helix, per: float) -> list[Any]:
                 raise OperationError("OpenCascade could not sweep the thread's groove")
             sweep.MakeSolid()
             piece = one_solid(sweep.Shape())
-        if (
-            middle - helix.half < helix.first
-            or middle + each * helix.pitch + helix.half > helix.end
-        ):
+        if middle - helix.half < helix.first or last + helix.half > helix.end:
             bounds = BRepPrimAPI_MakeCylinder(
                 gp_Ax2(helix.at(0.0, helix.first), gp_Dir(*map(float, helix.z))),
                 helix.radius + 2.0 * helix.carried,
@@ -297,9 +294,8 @@ def _pieces(helix: _Helix, per: float) -> list[Any]:
     return found
 
 
-def _cut(ctx: Context, part: SolidProduct, helix: _Helix, per: float) -> SolidProduct:
+def _cut(ctx: Context, part: SolidProduct, helix: _Helix, pieces: list[Any]) -> SolidProduct:
     step, length = ctx.step, helix.end - helix.first
-    pieces = _pieces(helix, per)
     outer = helix.radius + helix.carried
     # The groove as swept: its volume is the threaded length times its cross-section, its sides on the profile.
     expected = length * groove_area(helix.minor, outer, helix.pitch)

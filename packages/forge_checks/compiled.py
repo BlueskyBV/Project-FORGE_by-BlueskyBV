@@ -51,7 +51,7 @@ from .shapes import (
 )
 from .tree import Tree
 
-__all__ = ["ASK", "Patches", "Steps", "patches_of", "radii", "steps_of", "threads"]
+__all__ = ["ASK", "Patches", "Steps", "patches_of", "radii", "spline_curve", "spline_surface", "steps_of", "threads"]
 
 #: A side NumPy must say.
 ASK = 3
@@ -295,6 +295,13 @@ class Steps:
         self._lib.fsol_places_take(found, counts.ctypes.data, at.ctypes.data)
         return np.repeat(np.arange(len(origins), dtype=np.int64), counts), at
 
+    def air(self, origins: Array, directions: Array, lengths: Array) -> NDArray[np.int8]:
+        """``oracle._clear``: whether the part is air all along each segment (1), isn't (0), or NumPy must say (2)."""
+        given = [_f(origins), _f(directions), _f(lengths)]
+        out = np.empty(len(origins), dtype=np.int8)
+        self._lib.fsol_air(self._at, *(a.ctypes.data for a in given), len(out), out.ctypes.data)
+        return out
+
     def around(self, centre: Array, u: Array, v: Array, radius: float) -> Array:
         """``oracle._around``: the angles at which a circle meets a surface, in order."""
         given = [_f(centre), _f(u), _f(v)]
@@ -347,6 +354,44 @@ def radii(points: Array, reach: Array, boxes: tuple[Array, Array, Array], radius
     lib.fsol_radii(p.ctypes.data, r.ctypes.data, len(p), lo.ctypes.data, hi.ctypes.data, finer.ctypes.data, len(finer),
                    radius, out.ctypes.data)  # fmt: skip
     return out
+
+
+def spline_curve(knots: Array, degree: int, nets: tuple[Array, Array], t: Array) -> tuple[Array, Array] | None:
+    """A B-spline curve's net and its derivative's (``stepgeom.Spline``), summed with their bases at each parameter;
+    None where NumPy computes."""
+    lib = _library()
+    if lib is None:
+        return None
+    wide = nets[0].shape[1]
+    held = [_f(a) for a in nets]
+    k, at, where = _f(knots), _f(t), _addresses(held)
+    out = np.empty((len(at), wide)), np.empty((len(at), wide))
+    done = lib.fspl_curve(k.ctypes.data, len(k), degree, where.ctypes.data, wide, at.ctypes.data, len(at),
+                          out[0].ctypes.data, out[1].ctypes.data)  # fmt: skip
+    return out if done else None
+
+
+def spline_surface(knots: tuple[Array, Array], degrees: tuple[int, int], nets: tuple[Array, Array, Array], u: Array,
+                   v: Array) -> tuple[Array, Array, Array] | None:  # fmt: skip
+    """A B-spline surface's net and its two derivatives' (``stepgeom.SplineSurface``), summed with their bases at each
+    place; None where NumPy computes."""
+    lib = _library()
+    if lib is None:
+        return None
+    wide = nets[0].shape[2]
+    held, ways = [_f(a) for a in nets], [_f(a) for a in knots]
+    a, b = _f(u), _f(v)
+    out = [np.empty((len(a), 4)) for _ in nets]
+    sizes, many = np.array([len(w) for w in ways], dtype=np.uintp), np.array(degrees, dtype=np.uintp)
+    where = [_addresses(some) for some in (ways, held, out)]
+    done = lib.fspl_surface(where[0].ctypes.data, sizes.ctypes.data, many.ctypes.data, where[1].ctypes.data, wide,
+                            a.ctypes.data, b.ctypes.data, len(a), where[2].ctypes.data)  # fmt: skip
+    return (out[0][:, :wide], out[1][:, :wide], out[2][:, :wide]) if done else None
+
+
+def _addresses(arrays: Sequence[Array]) -> NDArray[np.uintp]:
+    """Where some arrays are, as the library takes several."""
+    return np.array([a.ctypes.data for a in arrays], dtype=np.uintp)
 
 
 def threads(most: int) -> int:

@@ -936,6 +936,25 @@ class Truth:
                 found[near] = True
         return found
 
+    def round(self, points: Array, ways: Array) -> tuple[NDArray[np.bool_], NDArray[np.bool_]]:
+        """:meth:`inside` and :meth:`unsure` of every point moved every way (rows: ways; columns: points): each solid's
+        box is held to the points once, grown by how far they are moved, not to every one of them moved."""
+        moved = points[None, :, :] + ways[:, None, :]
+        reach = np.abs(ways).max(axis=0)
+        low, high = self._corners
+        found, unsure = (np.zeros(moved.shape[:2], dtype=bool) for _ in range(2))
+        for k, near in _by_box(points, low - reach, high + reach):
+            step = self.steps[k]
+            within = step.solid.contains(moved[:, near].reshape(-1, 3)).reshape(len(ways), -1)
+            found[:, near] = found[:, near] | within if step.add else found[:, near] & ~within
+            if isinstance(step.solid, Threaded):
+                unsure[:, near] |= within
+        if self.zones:
+            lo, hi = (np.array([zone[side] for zone in self.zones], dtype=np.float64) for side in (0, 1))
+            for k, near in _by_box(points, lo - reach, hi + reach):
+                unsure[:, near] |= np.all((moved[:, near] >= lo[k]) & (moved[:, near] <= hi[k]), axis=2)
+        return found, unsure
+
     def box(self) -> tuple[Array, Array]:
         """A box round every solid added (the part lies within it)."""
         lo, hi = np.full(3, math.inf), np.full(3, -math.inf)

@@ -3338,35 +3338,11 @@ pub unsafe extern "C" fn fsol_places(
     let mut each: Vec<Vec<f64>> = vec![Vec::new(); n];
     shared(n, [&mut each[..]], |first, [each]| {
         let bd = bounds();
-        let (mut waiting, mut steps) = (Vec::new(), Vec::new());
-        let (mut room, mut found) = (Vec::new(), Vec::new());
+        let mut held = Held::default();
         for (k, out) in each.iter_mut().enumerate() {
-            let (o, d, length) = (
-                &origins[first + k],
-                &directions[first + k],
-                lengths[first + k],
-            );
-            part.along(o, d, length, &mut waiting, &mut steps);
-            found.clear();
-            for &s in &steps {
-                let step = &part.steps[s];
-                for (&l, (lo, hi)) in step.leaves.iter().zip(&step.within) {
-                    if reached(lo, hi, o, d, length + PAD) {
-                        part.leaves[l]
-                            .solid
-                            .crossings(o, d, &bd, &mut room, &mut found);
-                    }
-                }
-            }
-            found.retain(|&t| t >= 0.0 && t <= length);
-            found.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)); // as NumPy: a nought is a nought
-            let mut last = f64::NEG_INFINITY;
-            for &t in &found {
-                if t - last > 2.0 * ON {
-                    out.push(t);
-                }
-                last = t;
-            }
+            let (o, d) = (&origins[first + k], &directions[first + k]);
+            part.places(o, d, lengths[first + k], &bd, &mut held);
+            out.extend(&held.found);
         }
     });
     let mut all = Places {
@@ -3378,6 +3354,101 @@ pub unsafe extern "C" fn fsol_places(
         all.at.extend(some);
     }
     Box::into_raw(Box::new(all))
+}
+
+impl Part_ {
+    /// Whether the part is air at a point (1), isn't (0), or the Python must say (2), as `Oracle.classify` has it.
+    fn air(&self, p: &V3, bd: &Bounds) -> i8 {
+        let [inner, outer] = self.sides(p, bd);
+        if inner == 3 || outer == 3 {
+            2
+        } else {
+            i8::from(outer == -1 && inner != 2)
+        }
+    }
+
+    /// The distances along a segment at which it meets a surface of a solid of a step near it, in order: those nearer
+    /// the one before than twice `ON` left out (`oracle._places`).
+    fn places(&self, o: &V3, d: &V3, length: f64, bd: &Bounds, held: &mut Held) {
+        self.along(o, d, length, &mut held.waiting, &mut held.steps);
+        held.found.clear();
+        for &s in &held.steps {
+            let step = &self.steps[s];
+            for (&l, (lo, hi)) in step.leaves.iter().zip(&step.within) {
+                if reached(lo, hi, o, d, length + PAD) {
+                    let solid = &self.leaves[l].solid;
+                    solid.crossings(o, d, bd, &mut held.room, &mut held.found);
+                }
+            }
+        }
+        held.found.retain(|&t| t >= 0.0 && t <= length);
+        held.found
+            .sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)); // as NumPy: a nought is a nought
+        let mut last = f64::NEG_INFINITY;
+        held.found.retain(|&t| {
+            let apart = t - last > 2.0 * ON;
+            last = t;
+            apart
+        });
+    }
+}
+
+/// What finding a segment's places is worked out in, kept from one to the next.
+#[derive(Default)]
+struct Held {
+    waiting: Vec<usize>,
+    steps: Vec<usize>,
+    room: Vec<f64>,
+    found: Vec<f64>,
+}
+
+/// Whether the part is air all along each segment (`oracle._clear`): in the middle of every piece of it between the
+/// places it meets a surface, and at every such place. 1 it is, 0 it isn't, 2 where the Python must say. A segment's
+/// first piece that is no air settles it, the rest not asked.
+#[no_mangle]
+pub unsafe extern "C" fn fsol_air(
+    part: *const Part_,
+    origins: *const f64,
+    directions: *const f64,
+    lengths: *const f64,
+    n: usize,
+    out: *mut i8,
+) {
+    let part = &*part;
+    let (origins, directions) = (points(origins, n), points(directions, n));
+    let lengths = slice::from_raw_parts(lengths, n);
+    shared(n, [slice::from_raw_parts_mut(out, n)], |first, [out]| {
+        let bd = bounds();
+        let mut held = Held::default();
+        for (k, out) in out.iter_mut().enumerate() {
+            let (o, d) = (&origins[first + k], &directions[first + k]);
+            let length = lengths[first + k];
+            part.places(o, d, length, &bd, &mut held);
+            let at = |t: f64| [o[0] + t * d[0], o[1] + t * d[1], o[2] + t * d[2]];
+            let ends = held.found.iter().copied().chain([length]);
+            let mut before = 0.0;
+            let mut asked = false;
+            *out = 1;
+            let middles = ends.map(|t| {
+                let middle = (before + t) / 2.0;
+                before = t;
+                middle
+            });
+            for t in middles.chain(held.found.iter().copied()) {
+                match part.air(&at(t), &bd) {
+                    0 => {
+                        *out = 0;
+                        break;
+                    }
+                    2 => asked = true,
+                    _ => {}
+                }
+            }
+            if asked && *out == 1 {
+                *out = 2;
+            }
+        }
+    });
 }
 
 /// How many places were found in all.

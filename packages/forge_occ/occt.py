@@ -390,7 +390,7 @@ class Remembered:
         return value
 
 
-_VOLUMES, _AREAS = Remembered(512), Remembered(512)
+_VOLUMES, _AREAS = Remembered(512), Remembered(2048)
 
 
 def volume(shape: TopoDS_Shape) -> float:

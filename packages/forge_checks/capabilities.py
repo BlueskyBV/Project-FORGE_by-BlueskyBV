@@ -11,8 +11,9 @@ Two tables:
 
 - :data:`QUESTIONS`, for each source and each question of the
   :class:`~.view.GeometryView` protocol: whether the view must answer it.
-  A mesh has no faces or edges as curves; everything else, every view
-  answers.
+  A mesh has no faces or edges as curves, and Forge's own reading of a STEP
+  file casts no rays and doesn't say whether its surface meets itself;
+  everything else, every view answers.
 - :data:`HOLDS`, for each source and each item kind: whether the view's
   shape of the item is **exact** (to the view's own stated tolerance: about
   0.001 mm on the B-rep, the export's deflection on a mesh), **bounded**
@@ -63,15 +64,19 @@ class Answer(enum.Enum):
 
 
 #: Every kind of view a part is judged on.
-SOURCES = ("brep", "step-file", "mesh-file", "implicit")
+SOURCES = ("brep", "step-file", "step-text", "mesh-file", "implicit")
 
 _ALL = frozenset(Capability)
 _NO_CURVES = _ALL - {Capability.FACES, Capability.EDGES}
+#: What Forge's own reading of a STEP file answers (:mod:`.stepview`): a file whose shells aren't closed, each edge
+#: between two faces, it doesn't read at all; whether they meet themselves it doesn't say, and it casts no rays.
+_AS_READ = frozenset({Capability.CLASSIFY, Capability.COVERAGE, Capability.DISTANCE, Capability.VOLUME})
 
 #: The questions each kind of view must answer.
 QUESTIONS: Mapping[str, frozenset[Capability]] = {
     "brep": _ALL,
     "step-file": _ALL,
+    "step-text": _AS_READ,
     "mesh-file": _NO_CURVES,
     "implicit": _NO_CURVES,
 }
@@ -80,6 +85,7 @@ QUESTIONS: Mapping[str, frozenset[Capability]] = {
 HOLDS: Mapping[str, Mapping[str, Answer]] = {
     "brep": dict.fromkeys(KINDS, Answer.EXACT),
     "step-file": dict.fromkeys(KINDS, Answer.EXACT),
+    "step-text": dict.fromkeys(KINDS, Answer.EXACT),
     "mesh-file": dict.fromkeys(KINDS, Answer.EXACT),
     "implicit": {
         # What the implicit kernel doesn't build (true roundings of edges, threads, letters, freeform regions): each kind's own.

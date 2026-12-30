@@ -38,7 +38,10 @@
 
 use std::slice;
 
+mod fields;
+mod outlines;
 mod solids;
+mod splines;
 mod triangles;
 
 /// The interface's version: the loader refuses any other.

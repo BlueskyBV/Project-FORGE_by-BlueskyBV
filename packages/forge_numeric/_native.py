@@ -37,9 +37,22 @@ _SOLIDS: dict[str, tuple[list[Any], Any]] = {
     "fsol_radii": ([_P, _P, _N, _P, _P, _P, _N, _D, _P], None),
     "fsol_threads": ([_N], _N),
     "fsol_places": ([_P, _P, _P, _P, _N], _P),
+    "fsol_air": ([_P, _P, _P, _P, _N, _P], None),
     "fsol_places_many": ([_P], _N),
     "fsol_places_take": ([_P, _P, _P], None),
     "fsol_around": ([_P, _P, _P, _P, _D, _P, _N], _N),
+}
+#: The second kernel's outlines and fields (``src/outlines.rs``, ``src/fields.rs``), which :mod:`forge_occ.fields` calls.
+_FIELDS: dict[str, tuple[list[Any], Any]] = {
+    "fout_signed": ([_P, _P, _N, _P, _N, _P], None),
+    "ffield_make": ([_P, _N, _P, _N], _P),
+    "ffield_free": ([_P], None),
+    "ffield_at": ([_P, _N, _P, _N, _P], None),
+}
+#: B-splines (``src/splines.rs``), which :mod:`forge_checks.compiled` calls.
+_SPLINES: dict[str, tuple[list[Any], Any]] = {
+    "fspl_curve": ([_P, _N, _N, _P, _N, _P, _N, _P, _P], _N),
+    "fspl_surface": ([_P, _P, _P, _P, _N, _P, _P, _N, _P], _N),
 }
 #: The mesh judge's tree of triangles (``src/triangles.rs``), which :mod:`forge_checks.tree` calls.
 _TRIANGLES: dict[str, tuple[list[Any], Any]] = {
@@ -74,7 +87,7 @@ def _array_entries(lib: Any) -> Any:
         f.restype = _N
     lib.fnum_matmul.argtypes = [_P, _P, _P, _N, _N, _N]
     lib.fnum_matmul.restype = None
-    for name, (argtypes, restype) in {**_SOLIDS, **_TRIANGLES}.items():
+    for name, (argtypes, restype) in {**_SOLIDS, **_FIELDS, **_SPLINES, **_TRIANGLES}.items():
         f = getattr(lib, name)
         f.argtypes, f.restype = argtypes, restype
     return lib

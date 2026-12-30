@@ -36,6 +36,7 @@ from typing import Any
 
 from forge_cli.again import judged_again
 from forge_cli.meshes import Meshes, export_tolerance
+from forge_cli.steps import judged_step
 
 __all__ = [
     "ENDINGS",
@@ -451,7 +452,7 @@ def _found(run: _Run, found: Any, name: str) -> None:
     passed = sum(1 for e in found.evidence if e.verdict.value == "pass")
     state = "passed" if found.passed else f"HELD ({len(found.held)} reason(s))"
     run.say(f"{name:9s}: {passed} of {len(found.evidence)} checks, face accounting ({found.accounting.built.points:,}"
-            f" points), topology, volume, fresh probes: {state}")  # fmt: skip
+            f" points), {'topology, ' if found.topology is not None else ''}volume, fresh probes: {state}")  # fmt: skip
 
 
 def _judge_brep(run: _Run, shape: Any) -> Any:
@@ -527,10 +528,10 @@ def _files(run: _Run, shape: Any, stem: str) -> None:
     for kind in run.formats:
         name = f"{stem}.{kind}"
         started = time.perf_counter()
-        view, found = None, None
         try:
             if kind == "step":
-                data, view, check = _step(shape, stem)
+                step = judged_step(shape, stem, run.judge, run.seed, name)
+                data, found, check = step.data, step.found, step.read_back
             else:
                 made = meshes.judged(kind, stem, name)
                 data, found, check = made.data, made.found, made.read_back
@@ -558,22 +559,7 @@ def _files(run: _Run, shape: Any, stem: str) -> None:
         run.files.append({"name": name, "format": kind, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(),
                           "read_back": check})  # fmt: skip
         run.timed(f"file {name}", started)
-        if found is None:
-            _judged(run, view, name)
-        else:  # judged as it was made: as fine as judging it needs
-            _found(run, found, name)
-
-
-def _step(shape: Any, stem: str) -> tuple[bytes, Any, dict[str, Any]]:
-    from forge_checks.view import ViewProxy
-    from forge_occ.export import StepPart, check_step, write_step
-    from forge_occ.view import BrepView
-
-    parts = [StepPart(stem, shape)]
-    data = write_step(parts)
-    found, report = check_step(data, parts)
-    view = ViewProxy(BrepView(found.parts[stem], source="step-file"))
-    return data, view, {"differences": report.parts[stem]}
+        _found(run, found, name)
 
 
 # ----------------------------------------------------------------------

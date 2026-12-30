@@ -581,8 +581,8 @@ class FilletsAndChamfers(unittest.TestCase):
     def test_a_fillet_that_moves_volume_the_wrong_way_is_caught(self) -> None:
         real = modifiers.round_edges
 
-        def swelling(shape: Any, chosen: Any, size: Any, *, bevel: bool = False) -> Any:
-            made = real(shape, chosen, size, bevel=bevel)
+        def swelling(shape: Any, chosen: Any, size: Any, **asked: Any) -> Any:
+            made = real(shape, chosen, size, **asked)
             # A block stood on top: more than the box had, where a fillet of ridges can only take away.
             bigger = BRepAlgoAPI_Fuse(
                 made.shape,
@@ -602,8 +602,8 @@ class FilletsAndChamfers(unittest.TestCase):
     def test_a_fillet_that_made_no_face_is_caught(self) -> None:
         real = modifiers.round_edges
 
-        def nothing(shape: Any, chosen: Any, size: Any, *, bevel: bool = False) -> Any:
-            made = real(shape, chosen, size, bevel=bevel)
+        def nothing(shape: Any, chosen: Any, size: Any, **asked: Any) -> Any:
+            made = real(shape, chosen, size, **asked)
             return replace(made, shape=shape, history=History(make._Unchanged()))
 
         with (
@@ -949,7 +949,7 @@ class Threads(unittest.TestCase):
         )
         wrong.clear()
         with (
-            mock.patch.object(threads, "boolean", silent(3)),
+            mock.patch.object(threads, "boolean", silent(len(threads._ATTEMPTS))),
             self.assertRaises(AfterCheckError) as caught,
         ):
             built(_rod(), _thread())

@@ -3325,10 +3325,17 @@ def _topology(part: Oracle, resolution: float | None) -> ExpectedTopology:
     one of its body's where three roundings meet), no finer grid parts the two:
     it is left unchecked at once (a plain hollow box, every edge rounded, took
     ten minutes to be left so).
+
+    Most parts have none, and are shown to by the seeds alone, on no grid:
+    every seed is joined to the open, outside the part, by straight lines all
+    in air (:func:`_all_open`). So is a part a grid fine enough would be too
+    large for.
     """
     size = resolution if resolution is not None else _grid_step(part)
     lo, hi = np.array(part.lo), np.array(part.hi)
     reason = ""
+    if _all_open(part, _few_seeds(part, size)):
+        return ExpectedTopology(1, 0, None, ("through-holes are not counted yet",))
     for _ in range(_FINER + 1):
         counts = np.ceil((hi - lo) / size).astype(np.int64) + 5
         if int(np.prod(counts)) > _GRID:
@@ -3453,8 +3460,9 @@ class _Seeds:
         return np.asarray(self.ahead[rows] == 1)
 
 
-#: The surface is covered for seeds to this many grid steps, and its finest cells this part of one.
-_SEED_RADIUS, _SEED_FINEST = 2.0, 0.25
+#: The surface is covered for seeds to this many grid steps, and its finest cells this part of one; to this many where
+#: every piece of air needs only one of them (:func:`_all_open`).
+_SEED_RADIUS, _SEED_FINEST, _OPEN_RADIUS = 2.0, 0.25, 8.0
 
 
 def _seeds(part: Oracle, size: float) -> _Seeds:
@@ -3468,6 +3476,129 @@ def _seeds(part: Oracle, size: float) -> _Seeds:
     cover = part.coverage(_SEED_RADIUS * size, _SEED_FINEST * size)
     spacing = 2 * (_SEED_RADIUS + _SEED_FINEST) * size + 4 * OFF
     return _Seeds(cover.points + OFF * cover.normals, cover.normals, spacing, np.zeros(len(cover.points), np.int8))
+
+
+def _few_seeds(part: Oracle, size: float) -> _Seeds:
+    """Seeds enough to have one in every piece of air a grid of ``size`` would see (:func:`_all_open`): one on each
+    surface in each cube that wide."""
+    cover = part.coverage(_OPEN_RADIUS * size, _SEED_FINEST * size)
+    cells = np.floor((cover.points - np.array(part.lo)) / size).astype(np.int64) + 1
+    _, first = np.unique(cover.surface * (1 << 45) + ((cells[:, 0] << 30) + (cells[:, 1] << 15) + cells[:, 2]), return_index=True)
+    points, normals = cover.points[np.sort(first)], cover.normals[np.sort(first)]
+    return _Seeds(points + OFF * normals, normals, 2 * (_OPEN_RADIUS + 1.0) * size, np.zeros(len(points), np.int8))
+
+
+#: Of the seeds left after the lines one way out, the share fewer that is worth another way, and how many ways in turn
+#: may leave as many (a sealed void's seeds see out no way).
+_WORTH, _NO_FEWER = 0.98, 3
+#: Seeds left looked out from at a time; each this many ways spread all round it, at this many open seeds nearest it, and
+#: at this many drawn from the open ones among those left, and as many from those seen so before.
+_ASKED, _ROUND_IT, _NEAREST_OPEN, _AMONG = 8, 192, 32, 96
+#: How many times in turn they may see out no way before the rest may be in a sealed void. How many of those left a time
+#: must open, else each is joined to those next to it on its wall, by lines as short: what one of a wall's sees, all of
+#: them do. To so many first, then, of so few left, to so many.
+_STUCK, _QUICK, _NEXT_TO, _FEW_LEFT = 3, 0.1, (8, 64), 4_000
+#: At most this many of the solids' axes are looked along.
+_AXES = 9
+
+
+@functools.cache
+def _all_round(count: int) -> Array:
+    """Unit vectors spread evenly all round (a Fibonacci lattice)."""
+    k = np.arange(count) + 0.5
+    z = 1.0 - 2.0 * k / count
+    turn = math.pi * (3.0 - math.sqrt(5.0)) * k
+    across = np.sqrt(1.0 - z * z)
+    return np.stack([across * fv.cos(turn), across * fv.sin(turn), z], axis=1)
+
+
+def _all_open(part: Oracle, seeds: _Seeds) -> bool:
+    """Whether every seed is joined to the open by straight lines all in air: so every piece of air is, and the part has
+    no sealed void. False where some aren't shown to be.
+
+    A seed outside the part's box is in the open. The rest are looked out from in a straight line, out of the part along
+    their own normal, then along the axes of the part and of its solids; then a few of those left are looked out from
+    all round, at the open ones nearest them and among the ones left, and, where they are open so, looked at from all
+    the others left (a hole's floor round a corner, a hollow with a hole through a wall: what sees it is open with it).
+
+    Every hollow must have some of its air known, and seen so: a hollow all within what roundings leave unknown is the
+    grid's to say (:func:`_voids_on_grid`).
+    """
+    points, lo, hi = seeds.points, np.array(part.lo), np.array(part.hi)
+    far = float(fv.norm(hi - lo)) + 1.0
+    open_ = np.any((points < lo - ON) | (points > hi + ON), axis=1)
+    left = np.flatnonzero(~open_)
+    left = left[part.classify(points[left]) == Side.OUT]
+    for hollow, _ in _open_hollows(part):
+        a, b = (np.asarray(end, dtype=np.float64) for end in (hollow.lo, hollow.hi))
+        near = left[fv.in_box(points[left], a, b)]
+        if not any(bool(np.any(bound(hollow, points[near[k : k + _LINES_AT_ONCE]], ON) < -ON))
+                   for k in range(0, len(near), _LINES_AT_ONCE)):  # fmt: skip
+            return False
+    kept = 0
+    for k, way in enumerate(_ways_out(part)):
+        lines = seeds.normals[left] if way is None else np.broadcast_to(way, (len(left), 3))
+        out = _clear(part, points[left], points[left] + far * lines)
+        open_[left[out]] = True
+        kept = 0 if int((~out).sum()) <= _WORTH * len(left) else kept + 1
+        left = left[~out]
+        if k >= 6 and kept >= _NO_FEWER:
+            break
+    within = left  # what isn't seen out of along an axis: a hollow's, and what is round a corner
+    wall, joins, helped, stuck = np.arange(len(points), dtype=np.int64), list(_NEXT_TO), len(left) < _FEW_LEFT // 4, 0
+    draws = fv.Draws(len(points))
+    while len(left):
+        some = left[draws.uniform(0.0, len(left), (_ASKED,)).astype(np.int64)]
+        some = some[_seen_out(part, points, some, np.flatnonzero(open_), left, within[open_[within]], far, draws)]
+        out = np.zeros(len(left), dtype=bool)
+        for one in fv.distinct(some):
+            rest = np.flatnonzero(~out)
+            out[rest] = _clear(part, points[left[rest]], np.broadcast_to(points[one], (len(rest), 3)))
+        out |= np.isin(wall[left], fv.distinct(wall[some])) | np.isin(wall[left], fv.distinct(wall[left[out]]))
+        helped, stuck = helped or bool(len(some)), 0 if len(some) else stuck + 1
+        open_[left[out]] = True
+        slow, left = int(out.sum()) < _QUICK * len(left), left[~out]
+        if not len(left) or not (slow if joins else stuck == _STUCK):
+            continue
+        if not joins or not helped or (len(joins) < len(_NEXT_TO) and len(left) > _FEW_LEFT):
+            if stuck == _STUCK or not helped:
+                return False
+            continue
+        one_, next_to = _nearest_points(points, left, joins.pop(0), seeds.spacing)
+        clear = _clear(part, points[one_], points[next_to])
+        _join(wall, one_[clear], next_to[clear])
+        wall, stuck = _roots(wall, np.arange(len(points), dtype=np.int64)), 0
+        out = np.isin(wall[left], fv.distinct(wall[open_]))
+        open_[left[out]] = True
+        left = left[~out]
+    return True
+
+
+def _ways_out(part: Oracle) -> list[Array | None]:
+    """The ways every seed is looked out from: its own normal's (None), then along the part's axes, and its solids'."""
+    axes = {(1.0, 0.0, 0.0): None, (0.0, 1.0, 0.0): None, (0.0, 0.0, 1.0): None}
+    for step in part.steps:
+        for leaf in leaves(step.node):
+            if isinstance(leaf, (Prism, Frustum)):
+                w = leaf.frame.w
+                axes[tuple(abs(x) for x in w) if max(map(abs, w)) > 1.0 - 1e-12 else w] = None  # type: ignore[index]
+    return [None, *(np.array(axis) * sign for axis in list(axes)[:_AXES] for sign in (1.0, -1.0))]
+
+
+def _seen_out(part: Oracle, points: Array, some: NDArray[np.int64], seen: NDArray[np.int64], left: NDArray[np.int64],
+              before: NDArray[np.int64], far: float, draws: fv.Draws) -> NDArray[np.bool_]:  # fmt: skip
+    """Whether each of ``some`` seeds sees out of the part, or an open one (``seen``: those nearest it; those among the
+    ones ``left``; those seen so ``before``)."""
+    among = seen[fv.in_box(points[seen], points[left].min(axis=0) - ON, points[left].max(axis=0) + ON)]
+    starts, ends = [], []
+    for one in some.tolist():
+        gap = points[seen] - points[one]
+        near = seen[np.argsort(fv.dot(gap, gap), kind="stable")[:_NEAREST_OPEN]]
+        drawn = [rows[draws.uniform(0.0, len(rows), (_AMONG,)).astype(np.int64)] for rows in (among, before) if len(rows)]
+        ends.append(np.concatenate([points[one] + far * _all_round(_ROUND_IT), points[near], *(points[rows] for rows in drawn)]))
+        starts.append(np.broadcast_to(points[one], ends[-1].shape))
+    clear = _clear(part, np.concatenate(starts), np.concatenate(ends)).reshape(len(some), -1)
+    return np.asarray(clear.any(axis=1))
 
 
 #: Lines asked about at a time (each line's crossings with every solid near it are held at once).
@@ -3487,6 +3618,12 @@ def _clear(part: Oracle, starts: Array, ends: Array) -> NDArray[np.bool_]:
     usable = length > 0
     if usable.any():
         rows = np.flatnonzero(usable)
+        held_by = part._compiled
+        if held_by is not None:
+            air = held_by.air(starts[rows], gap[rows] / length[rows, None], length[rows])
+            found[rows] = air == 1
+            rows = rows[air == 2]
+    if usable.any() and len(rows):
         along = _along(
             part,
             starts[rows],

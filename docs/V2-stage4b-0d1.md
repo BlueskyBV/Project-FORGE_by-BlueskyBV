@@ -4,7 +4,9 @@ Status (30 December 2026): **step 1 built** (today's judge's hot paths ported
 to Rust, the same numbers), begun early, inside 4b.0c, because the broad
 fuzz that closes 4b.0c waits on the judge's own arithmetic and on little
 else. Step 2 is begun (4), and step 5: where what leans meets its face (6), and
-what no surface measures (7, 8). Steps 3, 4 and 6 are not. Companion to
+what no surface measures (7, 8). Step 3, the speed gate, is met on the build
+machine (9). Of step 6 the reader is built (10); its continuity check is not.
+Step 4 is not begun. Companion to
 [V2-stage4b.md](V2-stage4b.md), 2.1 (4b.0d) and 2.2 items 4, 5, 9 and 24; the
 decisions are [ADR-0024](adr/0024-compiled-trust-core.md) and
 [ADR-0037](adr/0037-the-same-numbers-on-every-machine.md).
@@ -266,3 +268,123 @@ bounded. It is made exactly now: the face is asked for a millionth of the way
 short of where the rounding meets it (`rounds._faced`).
 
 Tests: `tests/test_v2_checks_by_shape.py`.
+
+## 9. The speed gate (step 3, 30 December 2026)
+
+ADR-0027 asks a median of 6 s and a 99th percentile of 60 s a part, through
+build, judge, grade and mutant. On the build machine, one
+of the exit's parts after another, the median of the first 24 was 10.6 seconds
+when this began, and is under 6; of a hundred (seeds 100 to 199), every tenth
+with the second kernel and its files, two take more than a minute, the slowest
+(three threads, 176 seconds before) under two.
+
+Little of what was left was arithmetic: most was work done again, or not needed.
+
+- **The generator** tries one item more many times over, and a mutant changes
+  one; each part was made from nothing. It goes on now from the part another
+  plan made, as far as the two are the same (`generator._build`), and an exit
+  takes one mutant without making the other forty (`one_mutant`): 60 parts
+  drawn in 7 seconds of a processor where 29 went.
+- **The judge's placement** the same (`place.place`): a choice is told by
+  placing the spec again with one item changed, some fifty times a part. What is
+  a pure question of the same outline, or the same line of letters, is asked
+  once.
+- **Sealed voids** are shown not to be there without a grid (V2-stage2.md, 5.6:
+  `oracle._all_open`), on lines the library asks whether they are all in air
+  (`solids.rs`, `fsol_air`). It was half the time a judge took to be made; and
+  one part in three went uncounted, a grid fine enough being too large.
+- **A rounding's edges** are asked about together, not each on its own
+  (`rounds._pieces`).
+- **The grade** looks round a point of the built part only where it would fail,
+  and the generator's shape made exactly, which is asked only its volume, has
+  its threads left uncut: the ring each leaves unsaid bounds it as closely.
+- **A mutant** is asked the volume and the fresh probes first, which need no
+  surface covered: they turn back 24 in 25.
+- **The second kernel** (V1's, kept as it is) waited on its solids' signed
+  distances, on every corner of some ten grids a part. The library says the
+  same formulas a point at a time (`fields.rs`, `forge_occ.fields`), and leaves
+  out what is too far from a point to matter: the same report, a part's 97
+  seconds now 15. Where a zone it doesn't hold is on the part, its topology
+  isn't worked out only to be left out.
+- **A STEP file** is judged as Forge's own reader reads it (10), its B-splines
+  summed by the library (`splines.rs`); a face's kind is told without its area
+  and its box.
+- **A thread's profile** is fitted only on the points that can be the farthest
+  from it.
+- **A thread's groove** is swept as one solid, a face of it a turn or less, and
+  cut whole (`forge_occ.ops.threads`); in pieces, each piece's end against the
+  next's was most of the work. An M3 thread of 42 turns: 11 seconds, now 2. So
+  `forge build` makes a threaded part that much sooner too. Where the whole one
+  doesn't hold, the pieces are tried as before.
+
+Every answer is as it was, held on generated parts to the old code's: the same
+parts and mutants, the same shapes and checks, the same grades. What differs is
+which mutant a seed takes, and the voids counted that weren't.
+
+## 10. Forge's own STEP reader (step 6, 30 December 2026)
+
+OpenCascade wrote every STEP file, and OpenCascade read it back to be judged:
+what its writer and its reader both had wrong showed nowhere. The file is now
+read by Forge's own code, in the trust core (`forge_checks`: no OpenCascade,
+nothing but NumPy and the library), and judged as that reads it.
+
+**What reads it.**
+
+- `part21.py`: the text (ISO 10303-21): each instance, its types and values;
+  anything not of the format refused.
+- `stepgeom.py`: the curves (lines, circles, ellipses, hyperbolas, parabolas,
+  B-splines, rational too) and surfaces (planes, cylinders, cones, balls,
+  tori, B-splines, a curve carried along a line or turned about one), each at
+  many parameters with its derivatives, and each point's foot on it. The foot
+  is found taking the surface flat at each step; of a point farther off than
+  the surface bends, by Newton's method, no step farther off than the last.
+- `stepfile.py`: the solids: shells, faces, loops, edges, corners. An edge's
+  curve is the one in space, which every program reads. Units other than
+  millimetres and radians, a solid of no part, an entity Forge's files don't
+  have: refused, each by its instance's number.
+- `stepview.py`: the view the judge asks. A face is the part of its surface in
+  its loops, told on a flat chart of the surface where they close. It answers
+  points all over the surface and their normals, whether points are near it,
+  how far, on which side, how large the part is, and what it holds (the
+  divergence theorem, along the loops alone).
+
+**What the reader refuses**, before the judge asks anything: a shell some edge
+of which isn't used twice, once each way; a corner the faces round don't make
+one ring round; an edge farther from a face it bounds than the file says edges
+may be; a face whose loops run round it the wrong way.
+
+**What the judge asks of it** (the capability table's `step-text`): face
+accounting both ways, the volume, the fresh probes, and every check that asks
+no line cast through the part. Whether the surface meets itself it isn't asked:
+where every place of the faces is on the spec's surface, facing its way, every
+place of the spec's is on them, and the volume is the spec's, no room is left
+for it. Every hundredth seed of an exit run has its file judged as OpenCascade
+reads it, too.
+
+**OpenCascade's reading** is still held to the part (`check_step`: sound, the
+same solids, the same size and kinds of face), for it is what a program built
+on OpenCascade makes of the file; and its edges are held to lie on the surface
+Forge's reader has. A file that writes what Forge's reader has no form for (no
+part made so far) is judged as OpenCascade reads it, and the record says so
+(`read_by`).
+
+**What it found in Forge's own files:**
+
+- A rounding whose tube is wider than the ring it goes round is written as a
+  curve turned about an axis, fitted to its circle within 5.5e-7 of its radius:
+  the file said its edges were nearer to it than they are (5.8e-7 mm off,
+  1.5e-7 said). It says so now (`export._fitted`).
+- Where two loops of one face touch at a corner (a boss's rim touching its
+  face's edge), OpenCascade's writer gives each loop a corner of its own, at
+  the same place, and leaves the loops of the faces beside it going from one to
+  the other: not a loop, as the standard has it, though every program tried
+  joins them. Forge's reader takes two corners at the very same place for one
+  where a loop goes from the one to the other. What to write instead is
+  4b.8's, with other programs' files (V2-gaps.md).
+
+**How it is held** (tests/test_v2_checks_step.py, test_v2_cli_steps.py): each
+curve and surface at parameters and back; parts of every kind of face beside
+OpenCascade's own view of them, their sides, distances, sizes, points, moved
+too; a file altered in each way that matters refused or held. Of 170 generated parts every
+file is read and passed.
+

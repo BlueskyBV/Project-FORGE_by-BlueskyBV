@@ -18,8 +18,8 @@ For a component both kernels build:
 5. **Names**: every face V1 publishes and finds on its part is found by
    ``forge_occ`` too; cylinders' radii and axes agree to their τ.
 6. **Topology**: solids, voids and genus equal, unless a not-applicable zone
-   is on the part, or the exact part has a wall or a gap the implicit mesh's
-   grid can step over (reported, not counted).
+   is on the part (not compared), or the exact part has a wall or a gap the
+   implicit mesh's grid can step over (reported, not counted).
 
 δ is 0.01 mm, or five times the implicit mesh's deflection, whichever is
 larger. The test is two-sided: (a) catches material the implicit kernel lost,
@@ -61,6 +61,7 @@ from .aftercheck import distances_to
 from .backend import BuildResult, OccBackend
 from .errors import OperationError
 from .export import _triangulate, deviation, refined
+from .fields import quick
 from .geom import Frame
 from .make import compound
 from .names import Names
@@ -341,7 +342,7 @@ def agree(document: DocumentV2, component: str, *, exact: BuildResult | None = N
     v1_component = document.down_converted().component(component)
     v1_products = compile_products(v1_component)
     implicit_part = Compiler().compile_component(v1_component)
-    implicit = ImplicitView(implicit_part.solid, resolution=resolution)
+    implicit = ImplicitView(quick(implicit_part.solid), resolution=resolution)
     measured = _measured(document, component, exact, v1_products)
     found_entries = tuple(_as_sharp(e, exact) for e in entries(document, component, measured=measured, v1=v1_products))
     view = BrepView(exact.shape)
@@ -537,7 +538,21 @@ def agree(document: DocumentV2, component: str, *, exact: BuildResult | None = N
     names_report = {"missing": missing, "mismatched": mismatched, "excused": excused,
                     "holds": not missing and not mismatched}  # fmt: skip
 
-    # 6. Topology.
+    # 6. Topology: not where a zone the implicit kernel doesn't hold is on the part, whose holes and solids it may
+    # have otherwise (some 15 of 35 seconds went on the two meshes, only for what they said to be left out).
+    if zones:
+        topology = {"exact": None, "implicit": None, "counted": False, "holds": True, "thinnest": None}
+        notes.append("topology not compared: a not-applicable zone is on the part")
+    else:
+        topology = _topologies(view, implicit, implicit_part.solid, exact, notes)
+    return AgreementReport(
+        component, delta, compared, int(zoned.sum()) + int(hidden.sum()), int((~far & ~zoned).sum()), len(wrong), tuple(shown),
+        volume, names_report, topology, found_entries, tuple(notes),
+    )  # fmt: skip
+
+
+def _topologies(view: BrepView, implicit: ImplicitView, solid: Any, exact: BuildResult, notes: list[str]) -> dict[str, Any]:
+    """The two parts' solids, voids and through-holes, compared (what is said of how goes into ``notes``)."""
     ours_topology = view.topology()
     try:
         theirs_topology = implicit.topology()
@@ -566,7 +581,7 @@ def agree(document: DocumentV2, component: str, *, exact: BuildResult | None = N
         if across < _LOST * _cell(implicit) * implicit.resolution / finer:
             continue
         try:
-            made = ImplicitView(implicit_part.solid, resolution=finer)
+            made = ImplicitView(quick(solid), resolution=finer)
             theirs_topology = made.topology()
             finest = made
         except (MemoryError, ValueError, RuntimeError) as error:
@@ -586,8 +601,7 @@ def agree(document: DocumentV2, component: str, *, exact: BuildResult | None = N
         and ours_topology.self_intersections == 0
     )
     counted = (
-        not zones
-        and not touching
+        not touching
         and theirs_topology is not None
         and theirs_topology.sound
     )
@@ -610,17 +624,13 @@ def agree(document: DocumentV2, component: str, *, exact: BuildResult | None = N
         "thinnest": None if thin is None else {"across": thin[0], "cell": thin[1]},
     }  # fmt: skip
     if not counted:
-        reason = ("a not-applicable zone is on the part" if zones
-                  else "the exact part's solids only touch, along edges or at points" if touching
+        reason = ("the exact part's solids only touch, along edges or at points" if touching
                   else "the implicit kernel's mesh isn't sound" if theirs_topology is None or not theirs_topology.sound
                   else f"the exact part has a wall or a gap {thin[0]:.3g} mm across, under {_RESOLVED:g} of the "
                        f"implicit mesh's cells ({thin[1]:.3g} mm)" if thin is not None
                   else "")  # fmt: skip
         notes.append(f"topology reported, not counted: {reason}")
-    return AgreementReport(
-        component, delta, compared, int(zoned.sum()) + int(hidden.sum()), int((~far & ~zoned).sum()), len(wrong), tuple(shown),
-        volume, names_report, topology, found_entries, tuple(notes),
-    )  # fmt: skip
+    return topology
 
 
 def _cell(made: ImplicitView) -> float:

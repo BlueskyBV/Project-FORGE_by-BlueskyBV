@@ -46,17 +46,18 @@ from forge_spec.draft import PartSpec
 from forge_units import Interval
 
 from .accounting import Accounting, Tally, account_faces
-from .capabilities import Answer, admit, applicable
+from .capabilities import Answer, admit, answers, applicable
 from .checks import Evidence
 from .classes import Verdict, VerificationClass
 from .compiler import CheckSuite, compile_checks
+from .kinds import BY_POINTS
 from .limits import judge_limits
 from .measure import Probe
 from .oracle import ExpectedTopology, Oracle, oracle
 from .place import Motion, Placed, part_turn, place
 from .probes import Probes, draw
 from .topology import TopologyCheck, VolumeCheck, judge_topology, judge_volume
-from .view import ViewProxy
+from .view import Capability, ViewProxy
 
 __all__ = [
     "DETECTORS",
@@ -147,7 +148,8 @@ class ViewJudgement:
     evidence: tuple[Evidence, ...]
     not_applicable: tuple[str, ...]
     accounting: Accounting
-    topology: TopologyCheck
+    #: None of a view that needn't say how its surface hangs together (the capability table).
+    topology: TopologyCheck | None
     volume: VolumeCheck
     probes: tuple[Evidence, ...]
     probe_seed: int
@@ -182,7 +184,7 @@ class ViewJudgement:
             found.append(Finding(self.name, "face accounting", None, "face accounting", self.accounting.verdict,
                                  f"{built.missed} built and {spec.missed} spec points missed, "
                                  f"{built.unsure} unsure; first: {why}"))  # fmt: skip
-        if self.topology.verdict is not Verdict.PASS:
+        if self.topology is not None and self.topology.verdict is not Verdict.PASS:
             why = "; ".join(
                 f"{f.what}: {f.found}, not {f.expected}" for f in self.topology.findings
             )
@@ -212,7 +214,7 @@ class ViewJudgement:
     def not_cross_checked(self) -> tuple[str, ...]:
         """What the detectors don't count on this view: changes no ending, and is listed."""
         return (
-            tuple(self.topology.unchecked)
+            (() if self.topology is None else tuple(self.topology.unchecked))
             + tuple(f"{item}: no fresh probes ({why})" for item, why in self.no_probes)
             + tuple(f"{self.name}: {check}: {why}" for check, why in self.told.items())
         )
@@ -238,7 +240,7 @@ class ViewJudgement:
                             "tolerance": m.tolerance, "why": m.why} for m in a.misses],
                 "unsure": [{"side": m.side, "point": list(m.point), "why": m.why} for m in a.unsure],
             },
-            "topology": {
+            "topology": None if self.topology is None else {
                 "verdict": self.topology.verdict.value,
                 "findings": [{"what": f.what, "expected": f.expected, "found": f.found}
                              for f in self.topology.findings],
@@ -343,26 +345,35 @@ class Judge:
     def first_failure(self, view: ViewProxy, seed: int) -> str | None:
         """The first detector that fails a view, the cheapest first, or None where none does: what turns back a part one FAIL is enough for, a mutant (docs/V2-stage4.md, 13.2), judged no further.
 
-        The view's admission ("admission"), then each check that applies (by
-        its field), the topology, the volume, face accounting, the brief's
-        limits ("requirements") and the fresh probes, each as :meth:`view`
-        runs it. An INCONCLUSIVE fails nothing.
+        The view's admission ("admission"), then what asks only which side
+        points are on: the volume, the fresh probes drawn for a view before
+        this one, and each check of that kind that applies (by its field).
+        Then what is measured on the view's surface, covered for it: the other
+        checks, the topology, face accounting, the brief's limits
+        ("requirements") and the fresh probes, each as :meth:`view` runs it.
+        An INCONCLUSIVE fails nothing.
         """
         if admit(view):
             return "admission"
         turned, view = view, self.drafted(view)  # the brief's limits are of the part as turned
-        kinds = self.kinds
-        probe = Probe(view, self.part, self.suite.resolution)
-        for check in self.suite.checks:
-            kind = (kinds[check.item],) if check.item in kinds else ()
-            if applicable(view.source, check.needs, kind) is Answer.NOT_APPLICABLE:
-                continue
-            if check.run(probe).verdict is Verdict.FAIL:
-                return check.field
-        if judge_topology(self.expected, view.topology()).verdict is Verdict.FAIL:
-            return "topology"
         if judge_volume(self.volume, view.volume()).verdict is Verdict.FAIL:
             return "volume"
+        for tolerance, drawn in self._draws.items():
+            if drawn.seed == seed and any(e.verdict is Verdict.FAIL for e in drawn.run(view, tolerance)):
+                return "fresh probes"
+        kinds = self.kinds
+        for asked, within in ((True, ()), (False, None)):
+            checks = [c for c in self.suite.checks if (c.kind in BY_POINTS) is asked and applicable(
+                view.source, c.needs, (kinds[c.item],) if c.item in kinds else ()) is not Answer.NOT_APPLICABLE]  # fmt: skip
+            if not checks:
+                continue
+            probe = Probe(view, self.part, self.suite.resolution, within)
+            for check in checks:
+                if check.run(probe).verdict is Verdict.FAIL:
+                    return check.field
+        asked_topology = answers(view.source, Capability.TOPOLOGY)
+        if asked_topology and judge_topology(self.expected, view.topology()).verdict is Verdict.FAIL:
+            return "topology"
         accounting = account_faces(self.part, view, self.suite.resolution)
         if accounting.verdict is Verdict.FAIL:
             return "face accounting"
@@ -390,7 +401,7 @@ class Judge:
                 continue
             evidence.append(check.run(probe))
         accounting = account_faces(self.part, view, self.suite.resolution)
-        topology = judge_topology(self.expected, view.topology())
+        topology = judge_topology(self.expected, view.topology()) if answers(source, Capability.TOPOLOGY) else None
         volume = judge_volume(self.volume, view.volume())
         tolerance = float(accounting.tolerance[1])
         drawn = self.probes(seed, tolerance)

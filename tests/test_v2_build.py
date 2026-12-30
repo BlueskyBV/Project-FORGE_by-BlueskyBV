@@ -17,12 +17,15 @@ import os
 import sys
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from forge_checks import judge
+from forge_checks.compiler import NotChecked
 from forge_cli.build import (
     EXIT_CANT,
     EXIT_ERROR,
@@ -390,8 +393,24 @@ class TheEndings(Folder):
             (code, verdict["ending"], verdict["held"]), (EXIT_RELEASED, "VERIFIED", [])
         )
 
-    def test_verified_except(self) -> None:
+    def test_a_number_that_changes_nothing_is_checked_otherwise(self) -> None:
+        """How far apart the rows of one row are: no surface measures it, and none need (V2-stage4b-0d1.md, 7)."""
         code, verdict, _ = self.build(self.run_folder(ROW), formats=("stl",))
+        assert verdict is not None
+        self.assertEqual((code, verdict["ending"]), (EXIT_RELEASED, "VERIFIED"))
+        self.assertIn(("h", "place.pattern.grid.pitch_y"), [(u["item"], u["field"]) for u in verdict["checked_otherwise"]])
+
+    def test_verified_except(self) -> None:
+        """A field nothing holds (hardly any part has one now): the ending says so, and which."""
+        compiled = judge.compile_checks
+
+        def leaving_one(*given: Any) -> Any:
+            suite = compiled(*given)
+            left = NotChecked("h", "place.pattern.grid.pitch_y", "no check for it")
+            return replace(suite, unchecked=(*(u for u in suite.unchecked if u.field != left.field), left))
+
+        with mock.patch.object(judge, "compile_checks", leaving_one):
+            code, verdict, _ = self.build(self.run_folder(ROW), formats=("stl",))
         assert verdict is not None
         self.assertEqual((code, verdict["ending"]), (EXIT_RELEASED, "VERIFIED EXCEPT"))
         self.assertEqual([(u["item"], u["field"]) for u in verdict["unchecked"]],

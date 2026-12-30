@@ -146,6 +146,7 @@ __all__ = [
     "BrepView",
     "edge_facts",
     "face_facts",
+    "face_kind",
     "may_reach",
 ]
 
@@ -361,15 +362,14 @@ class BrepView:
         ahead of it doesn't see, is crossed.
         """
         n = len(points)
-        votes = np.zeros((len(_RAYS), n), dtype=np.int8)
-        for r, way in enumerate(_RAYS):
-            hits = self.crossings(points - ON * way, np.tile(way, (n, 1)))
-            vote = np.full(n, int(Side.OUT), dtype=np.int8)
-            rays, first = np.unique(hits.ray, return_index=True)
-            vote[rays] = np.where(hits.entering[first], int(Side.OUT), int(Side.IN))
-            vote[rays[hits.t[first] <= 2 * ON]] = 0
-            vote[hits.grazed] = 0
-            votes[r] = vote
+        ways = np.repeat(np.asarray(_RAYS, dtype=np.float64), n, axis=0)  # every way's rays at once, a face at a time
+        hits = self.crossings(np.tile(points, (len(_RAYS), 1)) - ON * ways, ways)
+        vote = np.full(len(ways), int(Side.OUT), dtype=np.int8)
+        rays, first = np.unique(hits.ray, return_index=True)
+        vote[rays] = np.where(hits.entering[first], int(Side.OUT), int(Side.IN))
+        vote[rays[hits.t[first] <= 2 * ON]] = 0
+        vote[hits.grazed] = 0
+        votes = vote.reshape(len(_RAYS), n)
         agreed = np.all(votes == votes[0], axis=0) & (votes[0] != 0)
         return np.where(agreed, votes[0], int(Side.UNKNOWN)).astype(np.int8)
 
@@ -1630,7 +1630,8 @@ def touching(shape: Any, shape_faces: Sequence[Any]) -> Iterator[tuple[int, int,
             for k in (i, int(j)):
                 if k not in pieces:
                     pieces[k] = _Halves(shape_faces[k])
-            if (pieces[i].fitted or pieces[int(j)].fitted) and pieces[i].apart_from(pieces[int(j)], reach):
+            fitted = pieces[i].fitted or pieces[int(j)].fitted
+            if pieces[i].apart_from(pieces[int(j)], reach, _Halves.MOST if fitted else _Halves.FEW):
                 continue
             gap, at = _gap(shape_faces[i], shape_faces[int(j)])
             if gap is None and pieces[i].apart_from(pieces[int(j)], reach):
@@ -1645,8 +1646,9 @@ def touching(shape: Any, shape_faces: Sequence[Any]) -> Iterator[tuple[int, int,
 class _Halves:
     """A face's parameters halved, level by level: each piece's middle, and how far from it any of its points may be."""
 
-    #: The most pieces of a face held against another's, and how many times it is halved.
-    MOST, LEVELS = 1500, 24
+    #: The most pieces of a face held against another's (so few where neither is a B-spline, which OpenCascade measures
+    #: soon: nine such pairs in ten are told apart by these, a fifth of the time), and how many times it is halved.
+    MOST, FEW, LEVELS = 1500, 200, 24
 
     def __init__(self, face: Any) -> None:
         self.face = face
@@ -1679,9 +1681,9 @@ class _Halves:
         middle = self.at.points((pieces[:, 0] + pieces[:, 1]) / 2.0, (pieces[:, 2] + pieces[:, 3]) / 2.0)
         return middle, (run_u + run_v) / 2.0, run_u >= run_v
 
-    def apart_from(self, other: _Halves, reach: float) -> bool:
+    def apart_from(self, other: _Halves, reach: float, most: int = MOST) -> bool:
         """Whether the two faces are surely further apart than ``reach``: each halved where the other may be so near,
-        until neither has such a piece left. False too where that isn't settled within :data:`MOST` pieces (OpenCascade
+        until neither has such a piece left. False too where that isn't settled within ``most`` pieces (OpenCascade
         measures it: two seconds for a thread's groove and a plane 17 mm from it, forty of them in a fuzz's part)."""
         if not (self.bounded and other.bounded):
             return False
@@ -1701,7 +1703,7 @@ class _Halves:
                 mine = _halved(mine, by_u[keep])
             if near_ >= far / 2.0:
                 theirs = _halved(theirs, by_v[held])
-            if max(len(mine), len(theirs)) > self.MOST:
+            if max(len(mine), len(theirs)) > most:
                 return False
             sides = [(a, mine), (b, theirs)]
         return False
@@ -1965,6 +1967,21 @@ def _canonical(direction: Array) -> Array:
         if abs(c) > 1e-12:
             return direction if c > 0 else -direction
     return direction
+
+
+#: What each kind of surface is called.
+_KINDS = {
+    GeomAbs_Plane: "plane",
+    GeomAbs_Cylinder: "cylinder",
+    GeomAbs_Cone: "cone",
+    GeomAbs_Sphere: "sphere",
+    GeomAbs_Torus: "torus",
+}
+
+
+def face_kind(face: Any) -> str:
+    """What :func:`face_facts` calls the face's surface."""
+    return _KINDS.get(BRepAdaptor_Surface(face, True).GetType(), "other")
 
 
 def face_facts(face: Any) -> FaceFacts:

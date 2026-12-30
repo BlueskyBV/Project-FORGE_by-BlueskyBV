@@ -622,6 +622,14 @@ class DrawKind:
         """The edge sets the generator rounds on it: as the first body, or standing on a face."""
         return ()
 
+    #: Its edges are rounded last, from a stream of their own: the generator rounded none of them at first, and a seed
+    #: that draws none stays as it was drawn.
+    rounded_last = False
+
+    def one_rim(self, target: Feature) -> bool:
+        """Whether its ``vertical`` and ``top`` edges run on smoothly into each other: either names all of them (tab.md)."""
+        return False
+
     def own_changes(
         self, f: Feature, plan: Plan
     ) -> Iterator[tuple[str, list[Feature]]]:

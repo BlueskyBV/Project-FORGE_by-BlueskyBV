@@ -35,10 +35,12 @@ meet in one plane by chance.
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import itertools
 import math
 import random
+from collections import OrderedDict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cache
@@ -84,6 +86,7 @@ __all__ = [
     "generate",
     "impossible",
     "mutants",
+    "one_mutant",
     "render",
 ]
 
@@ -1072,6 +1075,10 @@ class _Part:
     ways: list[tuple[str, Array, Array]] = field(default_factory=list)
 
 
+#: What of a part so far is changed as more is made (:func:`_copied`): its faces.
+_CHANGED = frozenset((_Flat, _Round, _Ball, _RoundFloor, _Cone))
+
+
 def _footprint(f: Feature, axes: tuple[str, str]) -> tuple[tuple[float, float], float]:
     """An item's outline on a face with these axes, about its centre: half sizes and corner radius (frame.md, place.md)."""
     return _draw(f.kind).footprint(f, axes)
@@ -2019,8 +2026,7 @@ def _first_extrusion(f: Feature, part: _Part) -> None:
 def _widest(shape: Outline2) -> float:
     """About how wide the widest disc in an outline is (its radius): the farthest from its sides of a grid of points in it."""
     (l1, l2), (h1, h2) = shape.box()
-    u, v = np.meshgrid(np.linspace(l1, h1, 41), np.linspace(l2, h2, 41))
-    u, v = u.ravel(), v.ravel()
+    u, v = (w.ravel() for w in np.meshgrid(np.linspace(l1, h1, 41), np.linspace(l2, h2, 41)))
     inside = shape.inside(u, v)
     if not np.any(inside):
         return 0.0
@@ -2207,9 +2213,9 @@ def _through_everything(f: Feature, face: _Flat, at: tuple[float, float], p: Arr
     # Its way, which nothing made after it that adds to the part reaches into; through the next face, on past where
     # it comes out as far as the solver asks after.
     (w1, w2), _ = _footprint(f, face.axes)
-    mouth = [p + s1 * w1 * e1 + s2 * w2 * e2 for s1, s2 in QUADRANTS]
+    corners = [p + s1 * w1 * e1 + s2 * w2 * e2 for s1, s2 in QUADRANTS]
     way = reached + _NEXT_KEPT if first else depth
-    ends = np.array([*mouth, *(m - way * n for m in mouth)])
+    ends = np.array([*corners, *(m - way * n for m in corners)])
     part.ways.append((f"{f.id} copy {name.split(' ')[-1]}", ends.min(axis=0), ends.max(axis=0)))
     return reached
 
@@ -2668,7 +2674,7 @@ def _stands_in_air(
             continue  # it goes on through its face and out of the far side, clear of what is there (_through_its_face)
         # Over the whole box, and finer over where each cut made before meets it: a hole's air is
         # looked at by points a tenth of its box apart, however large what is sunk over it.
-        regions = [(lo, hi, max(_SUNK_STEP, float(np.max(hi - lo)) / _SUNK_CELLS))]
+        regions: list[tuple[Any, Any, float]] = [(lo, hi, max(_SUNK_STEP, float(np.max(hi - lo)) / _SUNK_CELLS))]
         for step in earlier:
             if step.add:
                 continue
@@ -4705,34 +4711,94 @@ def _recess_depth(f: Feature) -> float:
     return (d - f.sizes["diameter"]) / 2 / fs.tan(math.radians(third / 2))
 
 
+#: Parts made so far, each after one of its plan's items, the latest last (:func:`_build`), and how many are kept.
+_MADE: OrderedDict[tuple[bool, tuple[int, ...]], tuple[Plan, _Part]] = OrderedDict()
+_MADE_KEPT = 96
+
+
+def _seen(plan: Plan) -> list[Plan]:
+    """What the making of each of a plan's items may look at: the items before it and itself, and of those after it only
+    the ones that change what one of those changes (a shell hollows a body its roundings go before, and each is made
+    knowing of the other). So what is made up to an item is the same in every plan that is the same so far."""
+    changes = [_draw(f.kind).rounds_edges or _draw(f.kind).hollows for f in plan]
+    found = []
+    of: set[str | None] = set()
+    for k, f in enumerate(plan):
+        if changes[k]:
+            of.add(f.of)
+        found.append((*plan[: k + 1], *(g for g, also in zip(plan[k + 1 :], changes[k + 1 :], strict=True) if also and g.of in of)))
+    return found
+
+
+def _copied(part: _Part) -> _Part:
+    """A part made so far, to go on from: its lists and its faces its own (they change as what is on them is made), one
+    face still one wherever the part names it, and everything else, which nothing changes, shared."""
+    memo: dict[int, Any] = {}
+
+    def own(x: Any) -> Any:
+        kind = type(x)
+        if kind is list:
+            return [own(v) for v in x]
+        if kind is dict:
+            return {k: own(v) for k, v in x.items()}
+        if kind is tuple:
+            return tuple(own(v) for v in x) if any(type(v) in _CHANGED for v in x) else x
+        if kind in _CHANGED:
+            if id(x) not in memo:
+                memo[id(x)] = new = object.__new__(kind)
+                new.__dict__.update({k: own(v) for k, v in vars(x).items()})
+            return memo[id(x)]
+        return x
+
+    new = _Part()
+    new.__dict__.update({k: own(v) for k, v in vars(part).items()})
+    return new
+
+
 def _build(plan: Plan, strict: bool) -> _Part:
+    """A plan's part, item by item; gone on from the part another plan made, as far as it is the same (a generator tries
+    one item more many times over, and a mutant changes one: a part of twelve items was made from nothing 80 times)."""
+    seen = _seen(plan)
+    keys = [(strict, (k, *map(id, looked))) for k, looked in enumerate(seen)]
+    start = next((k + 1 for k in range(len(plan) - 1, -1, -1) if keys[k] in _MADE), 0)
     part = _Part()
-    for f in plan:
-        part.kinds[f.id] = f.kind
-        _sizes_hold(f)
-        made = (len(part.steps), len(part.late))
-        threads = list(part.threads)
-        _build_one(f, plan, part, strict)
-        if strict:
-            new = (*part.steps[made[0] :], *part.late[made[1] :])
-            _threads_whole(f, threads, new, part)
-        if strict:  # nothing made after a cut through everything stands in its way (item 2b)
-            for step in (*part.steps[made[0] :], *part.late[made[1] :]):
-                if not step.add:
-                    continue
-                lo, hi = _out_of_its_face(step, part)
-                for who, a, b in part.ways:
-                    if who.split(" ")[0] != f.id and np.all(lo < b - 1e-9) and np.all(a < hi - 1e-9):
-                        raise DoesNotFitError(f"{f.id} stands in the way of {who}, made before it")
-        # A shell's hollow is made to follow its body's roundings (_shell); everything else keeps clear of them.
-        if strict and not _draw(f.kind).follows_roundings:
-            chain = _chain(f, plan)
-            for step in (*part.steps[made[0] :], *part.late[made[1] :]):
-                lo, hi = bounds(step.solid)
-                for who, a, b, root in part.kept:
-                    if root not in chain and np.all(lo <= b) and np.all(a <= hi):
-                        raise DoesNotFitError(f"{f.id} reaches into {who}")
+    if start:
+        _MADE.move_to_end(keys[start - 1])
+        part = _copied(_MADE[keys[start - 1]][1])
+    for k in range(start, len(plan)):
+        _build_next(plan[k], seen[k], part, strict)
+        _MADE[keys[k]] = seen[k], _copied(part)  # its items kept with it: no other is where they are
+        if len(_MADE) > _MADE_KEPT:
+            _MADE.popitem(last=False)
     return part
+
+
+def _build_next(f: Feature, plan: Plan, part: _Part, strict: bool) -> None:
+    """One item more of a part, and that nothing it makes is where what was made before it needs clear."""
+    part.kinds[f.id] = f.kind
+    _sizes_hold(f)
+    made = (len(part.steps), len(part.late))
+    threads = list(part.threads)
+    _build_one(f, plan, part, strict)
+    if strict:
+        new = (*part.steps[made[0] :], *part.late[made[1] :])
+        _threads_whole(f, threads, new, part)
+    if strict:  # nothing made after a cut through everything stands in its way (item 2b)
+        for step in (*part.steps[made[0] :], *part.late[made[1] :]):
+            if not step.add:
+                continue
+            lo, hi = _out_of_its_face(step, part)
+            for who, a, b in part.ways:
+                if who.split(" ")[0] != f.id and np.all(lo < b - 1e-9) and np.all(a < hi - 1e-9):
+                    raise DoesNotFitError(f"{f.id} stands in the way of {who}, made before it")
+    # A shell's hollow is made to follow its body's roundings (_shell); everything else keeps clear of them.
+    if strict and not _draw(f.kind).follows_roundings:
+        chain = _chain(f, plan)
+        for step in (*part.steps[made[0] :], *part.late[made[1] :]):
+            lo, hi = bounds(step.solid)
+            for who, a, b, root in part.kept:
+                if root not in chain and np.all(lo <= b) and np.all(a <= hi):
+                    raise DoesNotFitError(f"{f.id} reaches into {who}")
 
 
 def _out_of_its_face(step: Step, part: _Part) -> tuple[Array, Array]:
@@ -5074,8 +5140,7 @@ def _rounding(f: Feature, plan: Plan, part: _Part, strict: bool) -> None:
     while below.on is not None:
         below = next(g for g in plan if g.id == below.on[0])
         own.add(below.id)
-    for step in part.late[made:]:
-        lo, hi = bounds(step.solid)
+    for lo, hi in (room for step in part.late[made:] for room in _rooms(step.solid)):
         lo, hi = lo - GAP / 2, hi + GAP / 2
         if strict:
             for other in (*part.steps, *part.late[:made]):
@@ -5187,14 +5252,16 @@ def _earlier_vertical(f: Feature, target: Feature, plan: Plan) -> float:
 
 
 def _round_box(f: Feature, target: Feature, copy: Copy, which: str, size: float, part: _Part,
-               host: _Flat | None, strict: bool, plan: Plan) -> None:  # fmt: skip
+               host: _Flat | None, strict: bool, plan: Plan,
+               box: tuple[tuple[float, float], float] | None = None) -> None:  # fmt: skip
     """A box's edges (block.md, post.md): ``vertical`` along its up, ``top`` round its far face, ``bottom`` round its base (a first body's), ``all`` (a first body's twelve), ``joint`` the inside corner round its foot.
 
     Where its vertical edges are rounded already (``rounded``, the radius),
     the top's, the bottom's or the joint's edges follow the face's edge as
     that rounding left it (edges.md): straight runs, and round each corner a
     quarter of a ring about the corner's rounding's axis, smaller than it:
-    all exact, the runs and the rings running on into each other.
+    all exact, the runs and the rings running on into each other. ``box``: its half sizes along its own ways and its
+    height, where its sizes go by other names (a tab's).
     """
     if copy.lean is not None and which == "joint":
         assert host is not None
@@ -5233,9 +5300,9 @@ def _round_box(f: Feature, target: Feature, copy: Copy, which: str, size: float,
             for s2 in (-1.0, 1.0):
                 off = s1 * half_[0] * e1 + s2 * half_[1] * e2
                 starts[(s1, s2)] = -float(fv.matmul(n0, off)) / cos_t
-    s = target.sizes
-    half = (s["length"] / 2, s["width"] / 2)
-    height = s["height"]
+    if box is None:
+        box = (target.sizes["length"] / 2, target.sizes["width"] / 2), target.sizes["height"]
+    half, height = box
     up = _named(n)
     down = ("-" if up[0] == "+" else "+") + up[1]
 
@@ -5336,6 +5403,56 @@ def _round_box(f: Feature, target: Feature, copy: Copy, which: str, size: float,
                 face = faces(("+" if sign > 0 else "-") + axis)
                 if face is not None:
                     _margin(face, up[1], -1.0 if up[0] == "+" else 1.0, size)
+
+
+def _round_tab_rim(f: Feature, target: Feature, copy: Copy, size: float, part: _Part) -> None:
+    """A round-ended tab's rim (tab.md, "Edges"): its vertical edges run on smoothly into the half-circles round its top,
+    so either names all of them: round each broad face, up one side from its foot, half a ring round its end, and down
+    the other side."""
+    p, round_ = _v(copy.point), not _draw(f.kind).bevels
+    stands = next(s.solid for s in part.steps if s.item == target.id and s.index == copy.index and isinstance(s.solid, Prism))
+    n, across, thin = _v(stands.first), _v(stands.second), _v(stands.normal)  # as _round_tab makes it
+    r, t = target.sizes["width"] / 2, target.sizes["thickness"] / 2
+    straight = target.sizes["length"] - r
+    for sign in (-1.0, 1.0):
+        into = -sign * thin
+        for side in (-1.0, 1.0):
+            if straight > 1e-9:
+                part.late.append(Step(f.id, copy.index, False, Corner(_t(p + side * r * across + sign * t * thin), _t(n),
+                                                                      straight, _t(-side * across), _t(into), size, round_)))  # fmt: skip
+        part.late.append(Step(f.id, copy.index, False,
+                              RingCorner(_t(p + straight * n + sign * t * thin), _t(thin), r, 0.0, (-1.0, 0.0), (0.0, -sign),
+                                         size, round_, _t(np.cross(n, thin)), (0.0, math.pi))))  # fmt: skip
+    # Each broad face keeps things further in, all round but at its foot; each narrow side, across it.
+    for end in "+-":
+        for axis in "xyz":
+            face = part.flats.get((target.id, copy.index, end + axis))
+            if face is not None and abs(float(fv.matmul(face.normal, thin))) > 0.5:
+                face.margin = tuple(max(m, size) for m in face.margin)  # type: ignore[assignment]
+            elif face is not None:
+                for other, way in ((a, w) for a in face.axes for w in (-1.0, 1.0)):
+                    if abs(float(fv.matmul(_v(unit_of("+" + other)), thin))) > 0.5:
+                        _margin(face, other, way, size)
+
+
+def _rooms(solid: Any) -> list[tuple[Array, Array]]:
+    """The boxes round what a rounding takes or fills: the box round it; round half a ring and more (a round-ended tab's
+    end), one round each short length of it, for what lies well within it is clear of it (a hole through the tab)."""
+    if not isinstance(solid, RingCorner) or solid.turn is None or solid.turn[1] - solid.turn[0] < 2.0:
+        return [bounds(solid)]
+    w, e1 = _v(solid.axis), _v(solid.first)
+    e2 = np.asarray(np.cross(w, e1), dtype=np.float64)
+    count = 12
+    step = (solid.turn[1] - solid.turn[0]) / count
+    out = sorted((solid.radius, solid.radius + solid.a[0] * solid.size))
+    up = (solid.height, solid.height + solid.b[1] * solid.size)
+    boxes = []
+    for k in range(count):
+        a = solid.turn[0] + k * step
+        places = [(q, a + j * step) for q in out for j in (0, 1)] + [(out[1] / fs.cos(step / 2), a + step / 2)]
+        corners = [_v(solid.centre) + q * (fs.cos(g) * e1 + fs.sin(g) * e2) + h * w for q, g in places for h in up]
+        boxes.append((np.min(corners, axis=0), np.max(corners, axis=0)))
+    return boxes
 
 
 def _run_round(f: Feature, index: int, part: _Part, corner: Callable[[float, float, float], Array],
@@ -6299,6 +6416,32 @@ def _leaning_rounded_now_and_then(rng: random.Random, plan: list[Feature]) -> No
             break
 
 
+#: How often the generator rounds the edges of what it rounds last (:func:`_rounded_last_now_and_then`), and how often
+#: by more than a quarter of the most that fits.
+_LAST_ROUNDED, _LAST_LARGE = 0.35, 0.4
+
+
+def _rounded_last_now_and_then(rng: random.Random, plan: list[Feature]) -> None:
+    """Now and then, from a stream of its own (a seed that draws none stays as it was drawn): the edges of what the
+    generator rounded none of at first (``DrawKind.rounded_last``: a tab's, square or round-ended), rounded or bevelled.
+    Kept only if the part it makes is valid."""
+    for target in list(plan):
+        if not _draw(target.kind).rounded_last or target.on is None or rng.random() >= _LAST_ROUNDED:
+            continue
+        which, most = _draw(target.kind).most_rounding(target, rng.choice(_draw(target.kind).roundable(False)))
+        kind = "fillet" if rng.random() < 0.7 else "chamfer"
+        choices = {"which": which} | ({"where_meets": target.on[0]} if which == "joint" else {})
+        for share in (1.0, 0.5, 0.25) if rng.random() < _LAST_LARGE else (0.25,):
+            size = _q(rng.uniform(0.3, max(0.35, share * most)))
+            rounding = Feature(f"edge_{target.id}", kind, {_draw(kind).rounding_size: size}, of=target.id, choices=choices)
+            try:
+                render((*plan, rounding))
+            except DoesNotFitError:
+                continue
+            plan.append(rounding)
+            break
+
+
 def _meets_its_face(target: Feature, which: str) -> bool:
     """Whether an item's edge set is where it meets its face: its joint, or a cut's mouth."""
     return which == "joint" or (which == "top" and _draw(target.kind).cut_out)
@@ -6333,7 +6476,7 @@ def _choose_shell(rng: random.Random, body: Feature) -> Feature:
 def _choose_rounding(rng: random.Random, name: str, target: Feature) -> Feature | None:
     """A rounding (three times in four) or a bevel of one of an item's edge sets, a quarter of the most it could be or less (and 0.3 mm or more)."""
     sets = _draw(target.kind).roundable(target.on is None)
-    if not sets:
+    if not sets or _draw(target.kind).rounded_last:
         return None
     which = rng.choice(sets)
     which, most = _draw(target.kind).most_rounding(target, which)
@@ -7171,6 +7314,7 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
     _started_now_and_then(random.Random(f"forge-eval starts {seed}"), plan)
     _at_its_place_now_and_then(random.Random(f"forge-eval at its own place {seed}"), plan)
     _leaning_rounded_now_and_then(random.Random(f"forge-eval leaning roundings {seed}"), plan)
+    _rounded_last_now_and_then(random.Random(f"forge-eval last roundings {seed}"), plan)
     _part_turned_now_and_then(random.Random(f"forge-eval part turned {seed}"), plan)
     return render(tuple(plan))
 
@@ -8990,14 +9134,30 @@ def mutants(case: Case) -> Iterator[tuple[tuple[str, str], Case]]:
     """
     for f in case.plan:
         for leaf, changes in _changes(f, case.plan):
-            for changed in changes:
-                plan = tuple(changed if g.id == f.id else g for g in case.plan)
-                try:
-                    made = render(plan)
-                except DoesNotFitError:
-                    continue
+            made = _changed(case, f, changes)
+            if made is not None:
                 yield (f.id, leaf), made
-                break
+
+
+def _changed(case: Case, f: Feature, changes: Iterable[Feature]) -> Case | None:
+    """The first of an item's changes that makes a valid part."""
+    for changed in changes:
+        with contextlib.suppress(DoesNotFitError):
+            return render(tuple(changed if g.id == f.id else g for g in case.plan))
+    return None
+
+
+def one_mutant(case: Case, seed: int) -> tuple[tuple[str, str], Case] | None:
+    """One of a part's :func:`mutants`, each as likely as another (None where it has none), without making the rest: its
+    leaves are tried in an order drawn from the seed until one has a change that makes a valid part. (A part's mutants
+    are some forty, each made anew: making all of them to take one was an eighth of an exit's time.)"""
+    leaves = [(f, leaf, changes) for f in case.plan for leaf, changes in _changes(f, case.plan)]
+    random.Random(f"forge-eval one mutant {seed}").shuffle(leaves)
+    for f, leaf, changes in leaves:
+        made = _changed(case, f, changes)
+        if made is not None:
+            return (f.id, leaf), made
+    return None
 
 
 def _by(value: float) -> list[float]:
@@ -9066,7 +9226,8 @@ def _changes(f: Feature, plan: Plan) -> Iterator[tuple[str, list[Feature]]]:
                 ],
             )
     if _draw(f.kind).rounds_edges:
-        # Another of the edge sets of what it rounds (a joint's needs what it meets; so none goes to or from one).
+        # Another of the edge sets of what it rounds (a joint's needs what it meets; so none goes to or from one; nor
+        # where either names the same rim).
         target = next(g for g in plan if g.id == f.of)
         sets = _draw(target.kind).roundable(target.on is None)
         current = f.choices["which"]
@@ -9075,7 +9236,7 @@ def _changes(f: Feature, plan: Plan) -> Iterator[tuple[str, list[Feature]]]:
             [
                 replace(f, choices={"which": w})
                 for w in sets
-                if w not in (current, "joint") and current != "joint"
+                if w not in (current, "joint") and current != "joint" and not _draw(target.kind).one_rim(target)
             ],
         )
     for name, choice in f.choices.items():

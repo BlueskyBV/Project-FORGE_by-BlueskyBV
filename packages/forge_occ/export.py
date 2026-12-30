@@ -103,7 +103,7 @@ from .occt import (
     loosest_tolerance,
     solids,
 )
-from .view import BrepView, may_reach
+from .view import BrepView, face_kind, may_reach
 
 __all__ = [
     "REMESHES",
@@ -1460,7 +1460,7 @@ def _write_step(parts: Sequence[StepPart], instances: Sequence[StepInstance], as
     from .aftercheck import too_loose
     from .occt import loosest_tolerance
 
-    at_least = max(loosest_tolerance(part.shape) for part in parts)
+    at_least = max(max(loosest_tolerance(part.shape), _fitted(part.shape)) for part in parts)
     split = [StepPart(part.name, exchanged(part.shape)) for part in parts]
     data = _step_bytes(split, instances, assembly, unit, at_least=at_least)
     if all(s.shape is p.shape for s, p in zip(split, parts, strict=True)):
@@ -1651,12 +1651,20 @@ def _motion(location: Any) -> Motion:
 
 def _face_kinds(shape: Any, *, written: bool = False) -> Counter[str]:
     """How many faces of each kind the part has; ``written``: as a STEP reader makes them, a spindle torus (its tube wider than its ring) the surface of revolution it is ("other")."""
-    kinds = Counter(f.kind for f in BrepView(shape).faces())
+    kinds = Counter(face_kind(face) for face in faces(shape))
     if written:
         spindles = sum(1 for face in faces(shape) if _spindle(face))
         kinds["torus"] -= spindles
         kinds["other"] += spindles
     return +kinds
+
+
+def _fitted(shape: Any) -> float:
+    """How far a part's edges are from its spindle tori as they are written (mm): turned curves fitted to their circles
+    within 5.5e-7 of their radius, an edge the circle itself. The file says no less (a post's rim rounded 1.062 mm:
+    5.8e-7 mm off, where the file said 1.5e-7: Forge's own reader found it)."""
+    tubes = [BRepAdaptor_Surface(TopoDS.Face(face)).Torus().MinorRadius() for face in faces(shape) if _spindle(face)]
+    return 1e-6 * max(tubes, default=0.0)
 
 
 def _spindle(face: Any) -> bool:
