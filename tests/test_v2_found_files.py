@@ -20,6 +20,11 @@ And of the fuzz's ordinary parts (step 4's eighty-fifth part):
   strays.
 - A file's mesh covered in one, not box by box, and a mesh of the second
   kernel's not made finer where it wouldn't count: each filled the memory.
+
+And once Forge read its STEP files itself (step 4's eighty-ninth part):
+
+- A tube's outer edges rounded, a slot across its rod's end bevelled: no split
+  of the round's whole ring was taken, and the ring's loop is written wrong.
 """
 
 from __future__ import annotations
@@ -42,6 +47,15 @@ class FoundInFilesTests(unittest.TestCase):
     def assertPasses(self, items: list[dict[str, object]]) -> None:  # noqa: N802 - unittest's way
         found = v2_fuzz.ends(items, files=True)
         self.assertEqual((found["outcome"], found.get("why", [])), ("passed", []))
+
+    def test_a_round_s_whole_ring_beside_bevels(self) -> None:
+        self.assertPasses([
+            item("a", "tube", outer_diameter=60, inner_diameter=21.9, length=60),
+            item("c", "cylinder", diameter=48, length=68.52, at=(0.0, 0.0, 6.24)),
+            item("f", "fillet", radius=2.33, edges=("a", "outer")),
+            item("s", "slot", on=("c", "-end"), width=10.14, length=32.37, along="u", ends="round", depth=THROUGH,
+                 place={"u": 1.05, "v": -1.54}),
+            item("b", "chamfer", size=3.5, edges=("s", "top"))])  # fmt: skip
 
     def test_a_joint_s_mesh_crossing_itself(self) -> None:
         self.assertPasses([

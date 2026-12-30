@@ -86,6 +86,7 @@ if _installed() != PIN:
         needs=PIN,
     )
 
+from OCP.Adaptor3d import Adaptor3d_CurveOnSurface  # noqa: E402
 from OCP.BinTools import BinTools, BinTools_FormatVersion  # noqa: E402
 from OCP.BRep import BRep_Builder, BRep_Tool  # noqa: E402
 from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface  # noqa: E402
@@ -97,7 +98,9 @@ from OCP.collections import (  # noqa: E402
     IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher as TopTools_IndexedMapOfShape,
 )
 from OCP.collections import List_TopoDS_Shape as TopTools_ListOfShape  # noqa: E402
+from OCP.Geom2dAdaptor import Geom2dAdaptor_Curve  # noqa: E402
 from OCP.GeomAbs import GeomAbs_Plane  # noqa: E402
+from OCP.GeomAdaptor import GeomAdaptor_Surface  # noqa: E402
 from OCP.GProp import GProp_GProps  # noqa: E402
 from OCP.Message import Message, Message_Gravity  # noqa: E402
 from OCP.Standard import Standard_Failure  # noqa: E402
@@ -341,7 +344,13 @@ def widened_to_curves(shape: TopoDS_Shape) -> TopoDS_Shape:
 def _stray(edge: Any, face: Any) -> float:
     """The greatest distance, at the same parameter, between an edge's curve and its curve on the face (mm)."""
     curve = BRepAdaptor_Curve(edge)
-    on_face = BRepAdaptor_Curve(edge, face).CurveOnSurface()
+    first, last = BRep_Tool.Range_s(edge, face)
+    # (An edge's curve on a face, as OpenCascade gives it, is on its surface where that was before it was moved with the
+    # part: a slot's rim bevelled, its bevels moved there, was 18 mm off, and the part no split of its faces' was written.)
+    on_face = Adaptor3d_CurveOnSurface(
+        Geom2dAdaptor_Curve(BRep_Tool.CurveOnSurface_s(edge, face, first, last), first, last),
+        GeomAdaptor_Surface(BRep_Tool.Surface_s(face)),
+    )
     same = BRep_Tool.SameParameter_s(edge)
     for exact in (True, False):
         check = BRepLib_ValidateEdge(curve, on_face, same)

@@ -1606,7 +1606,14 @@ def _sound_split(shape: Any, split: Any) -> bool:
     if too_loose(loosest_tolerance(split)):
         return False
     before, after = properties(shape).volume, properties(split).volume
-    return abs(after - before) <= 1e-9 * max(abs(before), 1.0)
+    return abs(after - before) <= _SAME_VOLUME * max(abs(before), 1.0)
+
+
+#: How far, of itself, a split part's volume may be from the part's: over fitted faces OpenCascade's own sum of one part
+#: differs by 2e-8 of it with how they are cut (a fuzz's cone on a ball, a post's joint on it bevelled). Taken for
+#: another part, it was written whole, and a round rim's face so, where it closes on itself, with one of its edges going
+#: the wrong way round.
+_SAME_VOLUME = 1e-6
 
 
 def _clearance(shape: Any) -> float:

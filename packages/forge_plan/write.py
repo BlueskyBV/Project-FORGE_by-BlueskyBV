@@ -288,6 +288,9 @@ class Chain:
     #: Each item copy's own tool, as it was joined or cut: its pieces' steps (what a rounding of it takes is found on it
     #: again: 5.15).
     own_tools: dict[tuple[str, int], tuple[str, ...]] = field(default_factory=dict)
+    #: The bodies joined already that each planned item's cut comes before, by its key (5.13's "first of all"): it takes
+    #: nothing of theirs.
+    spared: dict[str, tuple[str, ...]] = field(default_factory=dict)
     #: Each rounding made early, on each copy (by its index).
     made_early: set[tuple[str, int]] = field(default_factory=set)
     #: The planned items made by a last way (5.13): one whose proof doesn't hold on the part as it was when it was made.
@@ -485,6 +488,9 @@ class Chain:
         if self.head is None:
             raise PlanError("a cut before any body", item=item)
         step = f"{key}.cut" if copy is None else f"{key}.cut.{copy}"
+        spared = [tool for (of, _), made in self.own_tools.items() if of in self.spared.get(self.planning, ()) for tool in made]
+        if spared:
+            tools = [self.boolean(f"{step}.spared.{n}", "subtract", [tool, *spared], item=item) for n, tool in enumerate(tools)]
         self.head = self.boolean(step, "subtract", [self.head, *tools], item=item)
         self.parts.append(self.head)
 

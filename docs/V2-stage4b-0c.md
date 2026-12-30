@@ -6879,6 +6879,32 @@ each designed when it is reached:
     judged. Tests: `tests/test_v2_found_level.py`, `tests/test_v2_checks_step.py`,
     `tests/test_v2_occ_export.py`; the drafts, with the fuzz's kept.
 
+89. *What the kept drafts' STEP files still showed (30 December 2026).* Seven
+    of the 593, each fixed:
+
+    - Whole rings wrongly looped. OpenCascade's writer gives a whole ring that
+      looks the other way (a rounded inner or lower rim) a loop with an edge
+      twice, not once each way: Forge writes such a face in two, where the part
+      so split is the part. It wasn't so split where a bevel had been moved with
+      the part (its edges' curves were asked for where its faces had been, 18 mm
+      off), nor where the two sizes, each summed up over a rounding along a
+      curve, differed in the ninth figure (held to 0.000001 of it now).
+    - What stands farther behind a ring than its middle was said to be inside
+      it, by Forge's own reader alone; the comparison with OpenCascade's sides,
+      at points up to 40 mm off, holds that now.
+    - A face on a closed B-spline has its seam's edge on both ends of it, and
+      a loop that is one corner (a cone's tip, a ball's pole) is read as one.
+    - A rounding along a curve is fitted, and its corner on a cone dipped
+      0.000024 mm into it: the file, which doesn't say how near it is, is held
+      to 0.00005 mm there.
+    - A rod joined after the block beside it was hollowed fills what it takes of
+      the hollow; its joint's bevel made "first of all" (5.13), the hollow then
+      cut the rod away. A cut made out of its turn takes nothing of a body
+      joined after it.
+
+    Tests: `tests/test_v2_found_later.py`, `tests/test_v2_found_files.py`,
+    `tests/test_v2_checks_step.py`.
+
 **What a fuzz of 3b's newest parts found (30 November 2026).** 537 random
 parts on balls, domes and cones (of 720 seeds; the rest didn't fit),
 hollowed or not (pockets and holes blind or right through, things on

@@ -789,4 +789,25 @@ class SplineSurface(Surface):
 
         ends = np.array(self.spans)
         found = _foot(along, p, np.stack([u, v], axis=1), ends[:, 0], ends[:, 1])
+        for k in (0, 1):
+            if not self.closed[k]:
+                continue
+            # At an end where it closes on itself, a foot may lie on past it: from the other end, then.
+            ended = np.flatnonzero((found[:, k] <= ends[k, 0]) | (found[:, k] >= ends[k, 1]))
+            if len(ended):
+                start = found[ended].copy()
+                start[:, k] = np.where(start[:, k] <= ends[k, 0], ends[k, 1], ends[k, 0])
+                other = _foot(along, p[ended], start, ends[:, 0], ends[:, 1])
+                gap = [fv.norm(along(x)[0] - p[ended], axis=1) for x in (found[ended], other)]
+                nearer = gap[1] < gap[0] - 1e-12
+                found[ended[nearer]] = other[nearer]
         return found[:, 0], found[:, 1]
+
+    @cached_property
+    def closed(self) -> tuple[bool, bool]:
+        """Whether it closes on itself, along each of its two parameters."""
+        (u0, u1), (v0, v1) = self.spans
+        u, v = np.linspace(u0, u1, 9), np.linspace(v0, v1, 9)
+        apart = (self.along(np.full(9, u0), v)[0] - self.along(np.full(9, u1), v)[0],
+                 self.along(u, np.full(9, v0))[0] - self.along(u, np.full(9, v1))[0])  # fmt: skip
+        return bool(fv.norm(apart[0], axis=1).max() < 1e-7), bool(fv.norm(apart[1], axis=1).max() < 1e-7)

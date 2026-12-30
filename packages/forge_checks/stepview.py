@@ -38,6 +38,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from functools import cached_property
 from itertools import pairwise
+from typing import Any
 
 import numpy as np
 from forge_numeric import vector as fv
@@ -49,12 +50,12 @@ from .stepfile import Edge, Face, Shell, Solid, Use, parts
 from .stepgeom import (
     Circle,
     Cone,
-    Curve,
     Cylinder,
     Placement,
     Plane,
     Revolved,
     Sphere,
+    Spline,
     SplineSurface,
     Surface,
     Swept,
@@ -78,6 +79,11 @@ Index = NDArray[np.int64]
 
 #: How far a loop's chords may stray from its curves (mm).
 _OFF = 2e-5
+#: How far a B-spline's surface may be from what the spec means (mm): a rounding along a curved edge, or a bevel there, is
+#: fitted, and no nearer to it than the program that made it came (Forge asks for 0.00001 mm, and holds the exact part to
+#: what each of its faces came to; the file doesn't say. OpenCascade's, by a corner where two roundings meet on a cone,
+#: dips 0.000024 mm into it).
+_FITTED = 5e-5
 #: The most chords an edge is followed by.
 _MOST_CHORDS = 40_000
 #: How far beyond what the file says an edge may be from a face it bounds (mm): what its numbers' last digits lose.
@@ -182,15 +188,21 @@ class StepView:
 
         Where that is a corner, or the edge of a cusp, it says nothing sure of the side. But no point nearer to this one
         than that place is on the other side: so one of the points round it, nine tenths as far off, whose own nearest
-        place is another, is asked instead."""
+        place is another, is asked instead. What is out of the box all of it is in is out of it."""
         points = np.asarray(points, dtype=np.float64).reshape(-1, 3)
-        return self._told(points, 2)
+        found = np.full(len(points), Side.OUT, dtype=np.int8)
+        lo, hi = (f([getattr(s, a) + sign * (s.room + 1e-3) for s in self._sides], axis=0)
+                  for f, a, sign in ((np.min, "lo", -1.0), (np.max, "hi", 1.0)))  # fmt: skip
+        some = fv.in_box(points, lo, hi)
+        found[some] = self._told(points[some], 2)
+        return found
 
     def _told(self, points: Array, again: int) -> NDArray[np.int8]:
         gap, found = self._nearest(points)
-        left = np.flatnonzero((found == Side.UNKNOWN) & (gap > _TOO_NEAR))
-        if again and len(left):
-            ways = _POLES / fv.norm(_POLES, axis=1)[:, None]
+        for ways in (_WAYS[:6], _WAYS[6:]) if again else ():  # (most are told the first way tried)
+            left = np.flatnonzero((found == Side.UNKNOWN) & (gap > _TOO_NEAR))
+            if not len(left):
+                break
             round_ = (points[left, None, :] + 0.9 * gap[left, None, None] * ways[None, :, :]).reshape(-1, 3)
             said = self._told(round_, again - 1).reshape(len(left), len(ways))
             sure = (said == Side.IN) | (said == Side.OUT)
@@ -443,7 +455,7 @@ class _Ring(_Chart):
 
     def __call__(self, p: Array, u: Array, v: Array) -> tuple[Array, Array]:
         s, c = fv.sincos(u)
-        out = self.r + v - self.lo
+        out = np.maximum(self.r + v - self.lo, 0.0)  # (farther back than the ring's middle: none of it is there)
         return out * c, out * s
 
 
@@ -483,6 +495,10 @@ class _Globe(_Chart):
 
 _NONE = np.zeros(0)
 _TURN = 2.0 * math.pi
+#: The ways a point's side is asked round it: along the axes first, then between two of them, and three.
+_WAYS = np.array(sorted(((a, b, c) for a in (-1, 0, 1) for b in (-1, 0, 1) for c in (-1, 0, 1) if a or b or c),
+                        key=lambda way: sum(map(abs, way))), dtype=np.float64)  # fmt: skip
+_WAYS /= fv.norm(_WAYS, axis=1)[:, None]
 #: How many places round a ball, and from pole to pole, are looked at for how far a face of it goes.
 _BALL = (48, 25)
 #: The points of a ball its chart is tried from, in turn: until one isn't in the face, the farthest from its loops first.
@@ -560,6 +576,10 @@ class _Side:
         if not self.loose <= allowed:
             raise StepTextError(f"#{face.number}: an edge is {self.loose:.3g} mm from the {self.surface.kind} it bounds, "
                                 f"where the file says {allowed - _ROUNDED:.3g} at most")  # fmt: skip
+        for place in face.places:
+            at = place.at[None, :]
+            if not float(fv.norm(self.surface.along(*self.surface.params(at))[0] - at, axis=1)[0]) <= allowed:
+                raise StepTextError(f"#{place.number}: a place said to be in #{face.number} isn't on its {self.surface.kind}")
         self.around: list[tuple[float, float]] = []
         for k in (0, 1):
             self.around.append(self._range(k))
@@ -570,6 +590,8 @@ class _Side:
         self._widen()
         self.surface = self.surface.over((self.around[0], self.around[1]))
         self.lo, self.hi = self.reaches(np.eye(3))
+        self._fitted = isinstance(self.surface, SplineSurface) or (
+            isinstance(self.surface, Revolved) and isinstance(self.surface.curve, Spline))  # fmt: skip
         #: How far beyond that box a place of it may be: its loops' curves stray from their chords, and a B-spline's
         #: middle's farthest is only looked for.
         self.room = 1e-3 + float((self.hi - self.lo).max()) / 100.0 if isinstance(self.surface, _LOOKED_FOR) else _OFF
@@ -585,11 +607,21 @@ class _Side:
 
     def _loop(self, uses: Sequence[Use]) -> _Loop:
         points, us, vs, ts, tos = [], [], [], [], []
+        found = []
         for use in uses:
-            p, u, v = _along_edge(use.edge, self.face.on, self.surface)
+            p, *feet = _along_edge(use.edge, self.face.on, self.surface)
+            found.append((p, feet) if use.forward else (p[::-1], [(u[::-1], v[::-1]) for u, v in feet]))
+        for k, (use, (p, feet)) in enumerate(zip(uses, found, strict=True)):
             t = use.edge.at(np.arange(len(p)) / (len(p) - 1))
-            if not use.forward:
-                p, u, v, t = p[::-1], u[::-1], v[::-1], t[::-1]
+            t = t if use.forward else t[::-1]
+            u, v = feet[0]
+            if len(feet) > 1:  # where its surface closes on itself: at the end of it the edge before comes from, or after goes on to
+                beside = [(found[k - 1][1], -1, 0), (found[(k + 1) % len(found)][1], 0, -1)]
+                near = next(((n, a, b) for n, a, b in beside if len(n) == 1), None)
+                if near is None:
+                    raise StepUnreadError(f"#{self.face.number}: a face closed both ways on a B-spline surface isn't read")
+                (((x, y),), a, b) = near
+                u, v = min(feet, key=lambda f: abs(float(f[0][b] - x[a])) + abs(float(f[1][b] - y[a])))
             points.append(p[:-1])
             us.append(u[:-1])
             vs.append(v[:-1])
@@ -812,7 +844,8 @@ class _Side:
         real = normals.any(axis=1)
         # An edge may be as far from where its faces meet as the file says, along them too.
         loose = np.maximum(fv.norm(beside - q, axis=1), self.allowed)
-        held = np.concatenate([np.full(int(clear.sum()), 1e-9), loose + 1e-9])
+        near = max(_FITTED, self.allowed) if self._fitted else 1e-9
+        held = np.concatenate([np.full(int(clear.sum()), near), np.maximum(loose, near) + 1e-9])
         return points[real], normals[real], held[real]
 
     def _well_within(self, u: Array, v: Array, du: Array, dv: Array) -> NDArray[np.bool_]:
@@ -1009,13 +1042,14 @@ _GAUSS = ((0.0, 128.0 / 225.0), (0.5384693101056831, 0.47862867049936647), (-0.5
 _TURNS = (0.0, _TURN, -_TURN)
 
 
-def _along_edge(edge: Edge, on: int, surface: Surface) -> tuple[Array, Array, Array]:
-    """An edge followed from its start to its end, and the parameters of its feet on a surface."""
+def _along_edge(edge: Edge, on: int, surface: Surface) -> tuple[Any, ...]:
+    """An edge followed from its start to its end, and the parameters of its feet on a surface: once, or, where the
+    surface closes on itself along it, at each end of it."""
     points = _followed(edge)
     if isinstance(surface, SplineSurface):
-        flat: Curve | None = edge.flat.get(on)
-        if flat is not None:
-            t = edge.at(np.arange(len(points)) / (len(points) - 1))
+        t = edge.at(np.arange(len(points)) / (len(points) - 1))
+        feet = []
+        for flat in edge.flat.get(on, ()):
             # Its curve there goes along with the one in space, whose circle's parameter it may take a turn on or back.
             some = np.array([0, len(t) // 2, len(t) - 1])
             off = []
@@ -1023,8 +1057,10 @@ def _along_edge(edge: Edge, on: int, surface: Surface) -> tuple[Array, Array, Ar
                 at = flat.points(t[some] + turn)
                 off.append((float(fv.norm(surface.along(at[:, 0], at[:, 1])[0] - points[some], axis=1).max()), turn))
             at = flat.points(t + min(off, key=lambda o: o[0])[1])
-            return (points, *surface.settled(points, at[:, 0], at[:, 1]))
-    return (points, *surface.params(points))
+            feet.append(surface.settled(points, at[:, 0], at[:, 1]))
+        if feet:
+            return (points, *feet)
+    return points, surface.params(points)
 
 
 def _close(p: Array, q: Array, reach: float) -> NDArray[np.bool_]:

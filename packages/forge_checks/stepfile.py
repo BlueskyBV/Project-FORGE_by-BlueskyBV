@@ -103,7 +103,7 @@ class Edge:
     first: float
     last: float
     #: Its curves in its faces' parameters, by the surface's number.
-    flat: Mapping[int, Curve] = field(default_factory=dict)
+    flat: Mapping[int, tuple[Curve, ...]] = field(default_factory=dict)
 
     def at(self, share: Array) -> Array:
         """The curve's parameters at these shares of the way from its start."""
@@ -135,13 +135,15 @@ class Use:
 @dataclass(frozen=True, eq=False)
 class Face:
     """ADVANCED_FACE: its surface (by its number too), whether it faces out of the material the way the surface's own
-    normal does, and its loops, each running anticlockwise seen from outside the material."""
+    normal does, its loops, each running anticlockwise seen from outside the material, and the places in it said to be
+    bounds of it (VERTEX_LOOP: a ball's poles, which bound nothing)."""
 
     number: int
     surface: Surface
     on: int
     same: bool
     loops: tuple[tuple[Use, ...], ...]
+    places: tuple[Corner, ...] = ()
 
 
 @dataclass(frozen=True, eq=False)
@@ -268,10 +270,13 @@ class _Reader:
         item = self.text.at(value, "ADVANCED_FACE")
         surface = self.text.at(item.args[2])
         same = self.text.yes(item.args[3])
-        loops = []
+        loops, places = [], []
         for bound in self.text.many(item.args[1]):
             held = self.text.at(bound, "FACE_BOUND", "FACE_OUTER_BOUND")
             loop = self.text.at(held.args[1])
+            if loop.name == "VERTEX_LOOP":
+                places.append(self._corner(loop.args[1]))
+                continue
             if loop.name != "EDGE_LOOP":
                 raise StepUnreadError(f"#{item.number}: a face bounded by a {loop.name} isn't read")
             uses = tuple(self._use(v) for v in self.text.many(loop.args[1]))
@@ -286,8 +291,8 @@ class _Reader:
                     b.same = a
             loops.append(uses)
         if not loops:
-            raise StepUnreadError(f"#{item.number}: a face with no bound isn't read")
-        return Face(item.number, self._surface(surface), surface.number, same != turned, tuple(loops))
+            raise StepUnreadError(f"#{item.number}: a face with no edge round it isn't read")
+        return Face(item.number, self._surface(surface), surface.number, same != turned, tuple(loops), tuple(places))
 
     def _use(self, value: Any) -> Use:
         item = self.text.at(value, "ORIENTED_EDGE")
@@ -311,8 +316,8 @@ class _Reader:
             self._edges[item.number] = edge
         return self._edges[item.number]
 
-    def _curve_of_edge(self, item: Instance) -> tuple[Curve, dict[int, Curve]]:
-        flat: dict[int, Curve] = {}
+    def _curve_of_edge(self, item: Instance) -> tuple[Curve, dict[int, tuple[Curve, ...]]]:
+        flat: dict[int, tuple[Curve, ...]] = {}
         if item.name in ("SURFACE_CURVE", "SEAM_CURVE"):
             for value in self.text.many(item.args[2]):
                 also = self.text.at(value, "PCURVE", "PLANE")
@@ -322,9 +327,8 @@ class _Reader:
                 if "B_SPLINE_SURFACE" not in on.name:
                     continue  # its feet there are closed forms
                 shape = self.text.at(also.args[2], "DEFINITIONAL_REPRESENTATION")
-                if on.number in flat:
-                    raise StepUnreadError(f"#{item.number}: an edge twice on one B-spline surface isn't read")
-                flat[on.number] = self._curve(self.text.at(self.text.many(shape.args[1])[0]), 2)
+                # (Two on one surface: where it closes on itself, one for each end of it.)
+                flat[on.number] = (*flat.get(on.number, ()), self._curve(self.text.at(self.text.many(shape.args[1])[0]), 2))
             item = self.text.at(item.args[1])
         return self._curve(item, 3), flat
 

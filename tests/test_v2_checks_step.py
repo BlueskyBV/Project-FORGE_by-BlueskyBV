@@ -322,8 +322,9 @@ class TheView(unittest.TestCase):
                 self.assertTrue(mine.volume().contains(volume(shape)))
                 self.assertLess(mine.volume().hi - mine.volume().lo, 1e-3 * volume(shape))
                 rng = np.random.default_rng(7)
-                lo, hi = np.asarray(box.lo) - 2.0, np.asarray(box.hi) + 2.0
-                points = rng.uniform(lo, hi, (1500, 3))
+                lo, hi = np.asarray(box.lo), np.asarray(box.hi)
+                # In it and by it; and far off, past the middle of what goes round a hole.
+                points = np.concatenate([rng.uniform(lo - 2.0, hi + 2.0, (1500, 3)), rng.uniform(lo - 40.0, hi + 40.0, (1000, 3))])
                 away = theirs.distance(points)
                 np.testing.assert_allclose(mine.distance(points), away, atol=5e-5)
                 clear = points[away > 1e-3]

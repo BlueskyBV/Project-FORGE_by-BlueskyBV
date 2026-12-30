@@ -182,6 +182,11 @@ class Plan:
             if chosen.prepare is not None:
                 chosen.prepare(chain)
             if chosen.first:
+                # What is cut into the part before one of those is joined leaves that one's material be.
+                for n, p in enumerate(order):
+                    late = tuple(q.item for q in order[n + 1 :] if q.item in chosen.first and not PLAN[q.kind].taken)
+                    if p.item not in chosen.first and late:
+                        chain.spared[p.key] = late
                 order = [*(p for p in order if p.item in chosen.first), planned,
                          *(p for p in order if p.item not in chosen.first)]  # fmt: skip
                 continue

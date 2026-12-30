@@ -10,7 +10,8 @@
 - A tab on the side of a tube turned: one axis, written twice.
 - A bevel of a dome's rim beside a block over some of it; a block's upright
   edges bevelled where a bar comes out of its side; a round pocket's floor
-  bevelled to a point; a rod's joint with a dome another dome covers some of.
+  bevelled to a point; a rod's joint with a dome another dome covers some of;
+  one made before a hollow the rod stands through.
 - Two crossing holes that only touch, at a point.
 - A hole out through everything from a face of a body turned at its own place.
 - The rim of a hole across a threaded rod, rounded.
@@ -175,6 +176,18 @@ class FoundLaterTests(unittest.TestCase):
                  item("c", "cylinder", diameter=8.37, length=36.62, on=("a", "surface"),
                       place={"latitude": 45.0, "angle": 245.7}),
                  item("f", "chamfer", size=3.52, edges=("c", "joint", "a"))]  # fmt: skip
+        self.assertTrue(ways(items, "f")["first of all"])
+        self.assertPasses(items)
+
+    def test_a_joint_made_before_the_hollow_its_rod_stands_through(self) -> None:
+        # The rod is joined after the block beside it is hollowed, so it fills what it takes of the hollow; its joint made
+        # first of all, the hollow then cut the rod away there.
+        items = [item("a", "tube", outer_diameter=35, inner_diameter=17.55, length=40, axis="y"),
+                 item("r", "cylinder", diameter=1.433, length=5.346, on=("a", "side"), place={"angle": 130.4}),
+                 item("b", "block", length=0.64, width=1.388, height=1.08, on=("r", "side"), place={"angle": 90.0}),
+                 item("h", "shell", of="b", thickness=0.13, open=()),
+                 item("p", "cylinder", diameter=1.059, length=1.5, on=("r", "side"), place={"angle": 100.1}),
+                 item("f", "chamfer", size=0.212, edges=("p", "joint", "r"))]  # fmt: skip
         self.assertTrue(ways(items, "f")["first of all"])
         self.assertPasses(items)
 
