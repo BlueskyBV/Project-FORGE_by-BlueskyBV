@@ -924,14 +924,16 @@ class Roundings(unittest.TestCase):
         )
 
     def test_a_round_ended_tab_s_edges_run_into_its_end(self) -> None:
-        """Where a tab's straight edges run on into its round end, their rounding blends: bounded there."""
+        """A tab's straight edges run on into its round end: their rounding goes on round it, known exactly (tab.md)."""
         tab = item("tab", "tab", on={"item": "plate", "face": "+z"}, length=a(20), width=a(10), thickness=a(4),
                    thickness_along=pick("x"), end=pick("round"))  # fmt: skip
         rounding = item(
             "f", "fillet", edges={"of": "tab", "which": "vertical"}, radius=a(1)
         )
-        self.assertEqual(self.sides([PLATE, tab, rounding], [(1.95, 4.95, 19.99), (1.95, 4.95, 20.001), (1.95, 4.95, 10)]),
-                         [Side.UNKNOWN, Side.UNKNOWN, Side.OUT])  # fmt: skip
+        points = [(1.95, 4.95, 19.99), (1.95, 4.95, 20.001), (1.95, 4.95, 10)]
+        self.assertEqual(self.sides([PLATE, tab, rounding], points), [Side.OUT] * 3)
+        # Across its top: 0.3 mm in from both faces is within the quarter round's corner, 0.29 isn't.
+        self.assertEqual(self.sides([PLATE, tab, rounding], [(1.7, 0.0, 24.7), (1.71, 0.0, 24.71)]), [Side.IN, Side.OUT])
 
     def test_a_round_that_runs_off_its_face(self) -> None:
         """A hole's rim half a millimetre from the plate's side, rounded 2: bounded where the round would run off the face."""

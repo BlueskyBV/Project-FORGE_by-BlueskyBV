@@ -8,6 +8,11 @@ from forge_spec.items.checks.protocol import SpecCheckKind
 from forge_spec.placement import Layout
 
 
+def _round_ended(item: Item) -> bool:
+    end = item.get("end")
+    return isinstance(end, Choice) and end.value == "round"
+
+
 class Tab(SpecCheckKind):
     key = "tab"
 
@@ -18,6 +23,8 @@ class Tab(SpecCheckKind):
         width, thickness, length = s("width"), s("thickness"), s("length")
         if width is None or thickness is None or length is None:
             return None
+        if _round_ended(target) and which in ("vertical", "top"):  # all its rim, by either name
+            return min(width, thickness) / 2
         return {
             "vertical": min(width, thickness) / 2,
             "top": min(thickness / 2, width / 2, length),
@@ -25,24 +32,14 @@ class Tab(SpecCheckKind):
 
 
     def rounds_whole(self, target: Item, which: str, bevel: bool, layout: Layout) -> bool:
-        return box_rounds_whole(which, bevel)
-
-
-    def edges_missing(self, target: Item, which: str, layout: Layout) -> tuple[str, str] | None:
-        end = target.get("end")
-        if isinstance(end, Choice) and end.value == "round" and which in ("vertical", "top"):
-            # Its vertical edges run on smoothly into its top's half-circles (tab.md, "Edges"): a rounding of either
-            # runs on round the rest, which the spec doesn't ask (forge_plan's _round_tab_edges).
-            return "unable", (f"{target.id} is round-ended: its vertical edges run on smoothly into the half-circles "
-                              "round its top, and Forge doesn't round some of them without the rest yet")  # fmt: skip
-        return super().edges_missing(target, which, layout)
+        return box_rounds_whole(which, bevel) and not _round_ended(target)
 
     def straight_side(self, item: Item) -> float | None:
         """Round-ended, up to where its half-circle starts: a fuzz's tab half as long as it is wide, its joint
         bevelled where its side was already turning over (V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth
         part)."""
-        end, width, length = item.get("end"), size_of(item, "width"), size_of(item, "length")
-        if not isinstance(end, Choice) or end.value != "round" or width is None or length is None:
+        width, length = size_of(item, "width"), size_of(item, "length")
+        if not _round_ended(item) or width is None or length is None:
             return None
         return max(length - width / 2, 0.0)
 

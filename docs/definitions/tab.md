@@ -108,8 +108,8 @@ the rounding.
 - `top`: the edges round its far end: the end face's four, or, with a round
   end, the two half-circles where its rounding meets its broad faces. With
   a round end, its `vertical` edges run on smoothly into those
-  half-circles, and neither set is rounded or bevelled yet (UNABLE:
-  [edges.md](edges.md)).
+  half-circles, and rounding or bevelling either set takes both: all of
+  each broad face's rim ([edges.md](edges.md)).
 - `joint`: the inside corner round its base, where it meets the face (see
   [edges.md](edges.md)).
 

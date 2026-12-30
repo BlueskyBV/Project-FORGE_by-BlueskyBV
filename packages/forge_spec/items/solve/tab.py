@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from forge_spec.draft import (
@@ -32,7 +33,7 @@ from forge_spec.items.solve.protocol import SolveKind
 from forge_spec.problems import pointer
 
 if TYPE_CHECKING:
-    from forge_spec.geometry import FlatFace, Part
+    from forge_spec.geometry import Face, FlatFace, Part
     from forge_spec.placement import Instance, Layout
 
 
@@ -145,6 +146,18 @@ class Tab(SolveKind):
         """A box's but its bottom: it stands on it (its joint is rounded there)."""
         return box_edges(which, up, False)
 
+    def edges_named(self, item: Item, which: str, up: str, faces: Mapping[str, Face]) -> list[tuple[str, str]]:
+        """A round-ended one's, by either name: all round each broad face, its two sides' edges and its half-circle
+        (tab.md, "Edges"; its half-circle's between that face and the round end, named as its far face is)."""
+        if _choice_of(item, "end") != "round" or which not in ("vertical", "top"):
+            return self.edges(which, up)
+        end = faces.get(up)
+        across = [a for a in "xyz" if a != up[1]]
+        thin = end.axis if isinstance(end, SideFace) else across[1]
+        found = list(self.edges("vertical", up))
+        if _size(item, "length") - _size(item, "width") / 2 <= EPS:  # all half-disc: no sides
+            found = []
+        return found + [(up, sign + thin) for sign in ("+", "-")]
 
     def holds_point(self, item: Item, copy: Instance, p: Vec, layout: Layout) -> bool:
         """A square-ended one's box; a round-ended one's up to where its round end starts, and past it within the

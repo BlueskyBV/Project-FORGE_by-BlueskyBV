@@ -329,10 +329,10 @@ class Probe:
         return self._noted(self._taken(rows, feet, enough), searched)
 
     def _noted(self, window: Window, searched: Box | None = None) -> Window:
-        """The window, its box noted for every measurement watching (:meth:`watched`); an empty one's, the box it was ``searched`` for in, where given (looked at again finer, a sliver the coverage passed over is found: generated part 2010)."""
+        """The window, its box noted for every measurement watching (:meth:`watched`); one's too few to fit, the box it was ``searched`` for in, where given (looked at again finer, a sliver the coverage passed over is found: generated part 2010; one point of it on a mesh was looked round alone, and no more were ever found)."""
         if not self._watching:
             return window
-        if len(window):
+        if len(window) >= FEWEST or (len(window) and searched is None):
             box = Box(_t3(window.points.min(axis=0)), _t3(window.points.max(axis=0)))
         elif searched is not None:
             box = searched

@@ -3535,9 +3535,7 @@ def _make_order(spec: PartSpec, sequence: Sequence[Item], layout: Layout) -> lis
         found = [
             pair
             for copy in layout.instances.get(edges.of) or []
-            for pair in edges_of(
-                target.kind, edges.which, _direction_of(copy.normal) or "+z"
-            )
+            for pair in edges_named(target, edges.which, _direction_of(copy.normal) or "+z", copy, layout)
         ]
         if any(not open_faces & set(pair) for pair in found):
             before.setdefault(edges.of, []).append(item.id)
@@ -3575,6 +3573,13 @@ def edges_of(kind: str, which: str, up: str) -> list[tuple[str, str]]:
     12
     """
     return SOLVE[kind].edges(which, up)
+
+
+def edges_named(item: Item, which: str, up: str, copy: Instance | None, layout: Layout | None) -> list[tuple[str, str]]:
+    """:func:`edges_of`, of one item: a round-ended tab's ``vertical`` and ``top`` run on smoothly into each other, and
+    either names all of its rim (tab.md, "Edges"). ``copy``: one of its copies, whose faces say which they lie between."""
+    faces = layout.faces.get((item.id, copy.index), {}) if layout is not None and copy is not None else {}
+    return SOLVE[item.kind].edges_named(item, which, up, faces)
 
 
 def _at_its_place(item: Item, first: Instance, up: str, place_at: At, layout: Layout, at: str) -> None:

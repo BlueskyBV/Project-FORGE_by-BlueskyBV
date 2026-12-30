@@ -15,8 +15,8 @@ What a fuzz of them found, each part here as it was drawn:
   carried, its tool being its prism less the cone: built and judged.
 - **A round-ended tab's top or vertical edges, rounded or bevelled:** each
   runs on smoothly into the other, and no construction rounds some of them
-  and stops there; UNABLE, said before anything is built (it was a gap at
-  the build).
+  and stops there: either names all of its rim (tab.md, "Edges";
+  test_v2_round_ended_rims).
 """
 
 from __future__ import annotations
@@ -104,7 +104,7 @@ class Said(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual([p.message for p in _report(items).problems], [])
 
-    def test_a_round_ended_tab_s_top_and_vertical_edges_wait(self) -> None:
+    def test_a_round_ended_tab_s_top_and_vertical_edges_are_one_rim(self) -> None:
         tab = {"id": "r", "kind": "tab", "words": [0], "width": _a(8.6), "thickness": _a(2.6), "length": _a(6.3),
                "thickness_along": _c("x"), "end": _c("round"), "on": {"item": "d", "face": "surface"},
                "place": {"latitude": _a(30, "deg"), "angle": _a(275.2, "deg")}}  # fmt: skip
@@ -115,8 +115,8 @@ class Said(unittest.TestCase):
             for which in ("top", "vertical"):
                 for kind in ("fillet", "chamfer"):
                     with self.subTest(f"{host['kind']} {which} {kind}"):
-                        said = [(p.kind, p.message) for p in _report([host, standing, _round(kind, 0.7, which)]).problems]
-                        self.assertTrue(any(k == "unable" and "is round-ended" in m for k, m in said), said)
+                        rim = [p.message for p in _report([host, standing, _round(kind, 0.7, which)]).problems]
+                        self.assertEqual(rim, [])
                         joint = [p.message for p in _report([host, standing, _round(kind, 0.7, "joint")]).problems]
                         self.assertEqual(joint, [])
 

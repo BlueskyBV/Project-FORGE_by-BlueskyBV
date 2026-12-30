@@ -170,8 +170,9 @@ _LOOKED_AT = 256
 #: tells nothing; and, where no part so changed can be made, a little of it (a wall 0.05 mm thick, half a millimetre less).
 _A_LITTLE_TURN, _TIMES = 5.0, (1, 2, 4, 0.1, 0.02)
 
-#: At how many places along an edge on a curved face its rounding is measured, at most, on each copy.
-_CROSSED = 48
+#: At how many places along an edge on a curved face its rounding is measured, at most, on each copy; and how far each
+#: is from what is made after it, at least, in the rounding's size.
+_CROSSED, _APART = 48, 0.1
 
 #: The coverage radius is half the smallest feature where it is, never more than this (mm).
 LARGEST_RADIUS = 0.5
@@ -2484,7 +2485,10 @@ class _Compiler:
         has nothing to measure: the measurement takes only built points the
         oracle has on its surface (a box's corners bevelled 2 mm, then its
         top edges 1 mm: each short stretch round a corner lay all within the
-        zones round its ends, and its size, measured, found no bevel).
+        zones round its ends, and its size, measured, found no bevel). Nor has
+        one known only along a sliver (:data:`_SLIVER`: a round-ended tab's
+        rim bevelled 1 mm down to its joint with a dome, bevelled too: 0.03 mm
+        of it, of 1.9, lay past the joint's zone).
         """
         edge = stretch.edge
         if not isinstance(edge, rounds.StraightEdge):
@@ -2506,6 +2510,8 @@ class _Compiler:
         sides = self.part.classify(points)
         on = sides == Side.ON
         still = on | (sides == Side.UNKNOWN)
+        if not on.all():
+            on &= bool(on.sum() * step >= _SLIVER * stretch.size)
         if still.all():
             return stretch if on.any() else None
         best, start = (0, 0), None
@@ -2623,13 +2629,18 @@ class _Compiler:
         far, end = (_v([getattr(s, name) for s in found]) for name in ("far", "end"))
         first, then = (Side.IN, Side.OUT) if crossed.fill else (Side.OUT, Side.IN)
         good = np.ones(len(found), dtype=bool)
-        # What another item's zone bounds there, too, isn't this one's to say.
+        # What another item's zone bounds there, too, isn't this one's to say; nor what one made after it takes or adds
+        # all but there (a tab's joint rounded, then its rim bevelled down to it: its mesh had one place outside).
         others = [step.node for step in self.part.steps if step.item != crossed.item and step.form != BOTH]
+        last = max(k for k, step in enumerate(self.part.steps) if step.item == crossed.item)
+        after = [step.node for step in self.part.steps[last + 1 :]]
         for along, not_it in ((0.0 * far, then), (far - _PARTING, then), (far + _PARTING, first), (end, first)):
             points = at + along[:, None] * way
             good &= self.part.classify(points) != not_it
             for node in others:
                 good &= bound(node, points) > 0.0
+            for node in after:
+                good &= bound(node, points) > _APART * crossed.size
         return True, tuple(s for s, kept in zip(found, good.tolist(), strict=True) if kept)
 
 
@@ -2696,8 +2707,9 @@ _PIECES = 256
 #: Round a small feature, how many times its size the finer coverage it asks for reaches (:func:`_resolution`).
 _AROUND = 8.0
 
-#: Points along a straight stretch of rounding its surface is asked to be on the part at (:meth:`_Compiler._still_on`).
-_ALONG_STRETCH = 64
+#: Points along a straight stretch of rounding its surface is asked to be on the part at, and how much of it, at least, in
+#: the rounding's size, to be measured (:meth:`_Compiler._still_on`).
+_ALONG_STRETCH, _SLIVER = 64, 0.1
 
 
 def _rounding_target(stretch: Rounded) -> object | None:

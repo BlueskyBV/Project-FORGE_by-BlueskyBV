@@ -12,8 +12,8 @@ its floor's edge rounded 0.4; a round one 6 across, its floor's edge rounded; a 
 
 - **Measured past the zone:** each part passes its own spec's judge; where
   enough of its side lies past the zone (half a millimetre), its sizes and
-  where it is are measured there, else said not measured (its rim's
-  rounding's zone), not failed; turned five degrees round the side, the
+  where it is are measured there, else told by the part's shape with them a
+  little more or less (its rim's rounding's zone), not failed; turned five degrees round the side, the
   deeper keyway still fails.
 - **The zone:** ``sqrt((R - t)^2 + u^2)`` from the rod's axis is past it
   once that is ``R - 4s``.
@@ -147,8 +147,8 @@ class MeasuredPastTheZone(unittest.TestCase):
                 self.assertIs(accounting.verdict, Verdict.PASS, accounting.misses[:3])
                 self.assertEqual(failed, [])
                 suite = _suite(confirmed)
-                checked = {c.id.split("/")[1] for c in suite.checks if c.id.startswith("c/")}
-                zoned = {u.field for u in suite.unchecked if u.item == "c" and u.why == IN_ITS_RIM}
+                checked = {c.id.split("/")[1] for c in suite.checks if c.id.startswith("c/") and c.kind != "told"}
+                zoned = {u.field for u in suite.unchecked if u.item == "c" and u.why.startswith(IN_ITS_RIM)}
                 if measured is None:
                     self.assertTrue(zoned, [str(u) for u in suite.unchecked if u.item == "c"])
                     self.assertFalse({"width", "length", "diameter"} & checked, checked)

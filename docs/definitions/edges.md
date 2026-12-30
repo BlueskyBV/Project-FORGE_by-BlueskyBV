@@ -62,10 +62,11 @@ position or by number.
   as fits, it leaves a sliver of a face less than 0.1 mm across, too narrow
   to measure a size by: you are asked for less, or, where Forge makes it,
   as big as fits.
-- A round-ended tab's vertical edges run on smoothly into the half-circles
-  round its top: a rounding of either would run on round the rest. Forge
-  doesn't round some of them without the rest yet (UNABLE); its joint is
-  rounded as any other.
+- A round-ended tab's `vertical` edges run on smoothly into the half-circles
+  round its `top`: a ball rolled along the one runs on along the other. So
+  either name rounds (bevels) all of its rim, round each broad face, up one
+  side from its foot, round its end and down the other; named by both, they
+  are rounded once, and the second is a fault, as any edge named twice.
 - A rounding (a bevel) is made after what is on the faces either side of
   its edges: a hole's mouth, or what stands there, within its size of an
   edge it rounds would be run into, and the round wouldn't be one (on a

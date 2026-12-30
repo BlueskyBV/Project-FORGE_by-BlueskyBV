@@ -53,7 +53,7 @@ from forge_spec.placement import (
     Instance,
     Layout,
     _outline,
-    edges_of,
+    edges_named,
     footing_values,
     height_of,
     mm,
@@ -108,7 +108,7 @@ def rim_rounded(
     normal = copies[0].normal if copies else (0.0, 0.0, 1.0)
     k = max(range(3), key=lambda i: abs(normal[i]))
     up = ("+" if normal[k] > 0 else "-") + "xyz"[k]
-    return any(set(open_faces) & set(pair) for pair in edges_of(target.kind, which, up))
+    return any(set(open_faces) & set(pair) for pair in edges_named(target, which, up, copies[0] if copies else None, layout))
 
 
 def _foot_on_face(standing: Item, copy: Instance, face: FlatFace, bevel: bool, layout: Layout) -> float | None:
@@ -259,7 +259,7 @@ def copies_joined(item: Item, target: Item, edges: EdgeSet, layout: Layout, at: 
             k = max(range(3), key=lambda i: abs(n[i]))
             up = ("+" if n[k] > 0 else "-") + "xyz"[k]
             far = SOLVE[target.kind].far_face(up)
-            if not any(far in pair for pair in edges_of(target.kind, edges.which, up)):
+            if not any(far in pair for pair in edges_named(target, edges.which, up, a, layout)):
                 return False
             face = layout.faces.get((a.host[0], a.host[1]), {}).get(a.host[2])
             if not isinstance(face, FlatFace):
@@ -306,7 +306,7 @@ def rim_runs_off(item: Item, target: Item, edges: EdgeSet, layout: Layout, at: s
         if not isinstance(face, FlatFace) or face.local is not None or up is None:
             continue
         foot = "-end" if entry.round or entry.profiled else _opposite(up)
-        if not any(foot in pair for pair in edges_of(target.kind, edges.which, up)):
+        if not any(foot in pair for pair in edges_named(target, edges.which, up, copy, layout)):
             return False
         at_ = face.frame.on(copy.origin)
         where = f"{target.id} copy {copy.index + 1}"
@@ -781,9 +781,12 @@ def _rounded_face(face: FlatFace, name: str, pairs: list[tuple[str, str]], size:
         if outer == face.half[0] and inner == face.inner_radius:
             return None
         return replace(face, half=(outer, outer), inner_radius=inner) if outer - inner > EPS else nothing, (0.0, 0.0)
-    if face.shape != "rect" or any(face.corners):
+    if face.shape != "rect":
         return None
     a1, a2 = face.axes
+    if any(face.corners):  # a round-ended tab's broad face, its rim rounded all round it but at its foot
+        moved = _inset_rounded(face, {b if a == name else a for a, b in pairs if name in (a, b)}, size)
+        return None if moved is None else moved
     lo, hi = [-face.half[0], -face.half[1]], [face.half[0], face.half[1]]
     corners: dict[tuple[int, int], float] = {}
     further: set[tuple[int, int]] = set()  # the sides further in: along which axis, and which way
@@ -866,7 +869,7 @@ def reached_into(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, size:
         normal = (copy.local or copy).normal
         k = max(range(3), key=lambda i: abs(normal[i]))
         rising = normal[k] > 0  # its -end at the smaller coordinate along its axis
-        pairs = edges_of(target.kind, edges.which, ("+" if rising else "-") + "xyz"[k])
+        pairs = edges_named(target, edges.which, ("+" if rising else "-") + "xyz"[k], copy, layout)
         faces = {name: found.upright() for name, found in layout.faces.get((target.id, copy.index), {}).items()}
         side = next((f for f in faces.values() if isinstance(f, ConeFace)), None)
         for name, face in faces.items():
@@ -910,7 +913,8 @@ def reached_into(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, size:
                 axis = "xyz".index(face.axis)
                 low, high = face.start[axis], face.start[axis] + face.length
                 for end in ends:
-                    at_start = (end == "-end") == rising
+                    # (a round-ended tab's half: along its thickness, from one broad face to the other)
+                    at_start = end[0] == "-" if getattr(face, "half", None) is not None else (end == "-end") == rising
                     band = _cone_band(face, at_start, size, bevel)[1] if isinstance(face, ConeFace) else size
                     low, high = (low + band, high) if at_start else (low, high - band)
                 for other in spec.items:
@@ -1346,7 +1350,7 @@ def _rounded_ends(spec: PartSpec, item: Item, face: SideFace, host: tuple[str, i
         size_value = other.get("size") or other.get("radius")
         if not isinstance(size_value, Value):
             continue
-        for a, b in edges_of(body.kind, edges.which, up):
+        for a, b in edges_named(body, edges.which, up, copies[host[1]], layout):
             if host[2] not in (a, b):
                 continue
             end = b if a == host[2] else a
@@ -1382,7 +1386,7 @@ def _rounded_edges(spec: PartSpec, item: Item, face: FlatFace, host: tuple[str, 
         if not isinstance(size_value, Value):
             continue
         size, bevel = mm(size_value), other.get("size") is not None
-        pairs = edges_of(body.kind, edges.which, up)
+        pairs = edges_named(body, edges.which, up, copies[host[1]], layout)
         if not any(host[2] in pair for pair in pairs):
             continue
         if face.local is None and face.shape in ("rect", "disc", "annulus", "profile") and not any(face.corners):
@@ -1688,7 +1692,7 @@ def earlier_roundings(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, 
     from forge_spec.items.solve import SOLVE
 
     def named(which: str) -> frozenset[str]:
-        found = SOLVE[target.kind].edges(which, "+z")
+        found = SOLVE[target.kind].edges_named(target, which, "+z", {})
         return frozenset(f"{a} {b}" for a, b in (sorted(p) for p in found))
 
     mine = _SETS.get(edges.which, frozenset({edges.which}))
@@ -1782,7 +1786,7 @@ def after_thread(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, layou
         _rim_after_thread(spec, item, target, layout, at, c)
         return
     k = max(range(3), key=lambda i: abs(copies[0].normal[i]))
-    ends = {e for pair in edges_of(target.kind, edges.which, ("+" if copies[0].normal[k] > 0 else "-") + "xyz"[k])
+    ends = {e for pair in edges_named(target, edges.which, ("+" if copies[0].normal[k] > 0 else "-") + "xyz"[k], copies[0], layout)
             for e in pair if e in ("+end", "-end")}  # fmt: skip
     rod = height_of(target)
     for thread in spec.items[: spec.items.index(item)]:
@@ -2289,7 +2293,7 @@ def base_over_cut(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, beve
         k = max(range(3), key=lambda i: abs(here.normal[i]))
         up = ("+" if here.normal[k] > 0 else "-") + "xyz"[k]
         base = "-end" if "-end" in KINDS[target.kind].faces else ("-" if up[0] == "+" else "+") + up[1]
-        if not any(base in pair for pair in edges_of(target.kind, edges.which, up)):
+        if not any(base in pair for pair in edges_named(target, edges.which, up, copy, layout)):
             continue
         feet = print_shapes(target, here, face, layout)
         cuts = [(other, inst, print_shapes(other, inst.local or inst, face, layout), "cut into")
@@ -2337,7 +2341,7 @@ def stood_across(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, bevel
         normal = (copy.local or copy).normal
         k = max(range(3), key=lambda i: abs(normal[i]))
         faces = layout.faces.get((target.id, copy.index), {})
-        lines = [found for a, b in edges_of(target.kind, edges.which, ("+" if normal[k] > 0 else "-") + "xyz"[k])
+        lines = [found for a, b in edges_named(target, edges.which, ("+" if normal[k] > 0 else "-") + "xyz"[k], copy, layout)
                  for found in _edge_lines(faces, a, b) if found[0]]  # fmt: skip
         points = [p for line, _ in lines for p in line]
         if not points:
@@ -2422,6 +2426,29 @@ def _runs_on_past(within: list[bool], rim: bool) -> bool:
     return first > 0 and last < len(within) - 1
 
 
+def _inset_rounded(face: FlatFace, beside: set[str], size: float) -> tuple[FlatFace, tuple[float, float]] | None:
+    """A rectangle with rounded corners, each side by the faces ``beside`` it moved in by ``size``, its corners between
+    two of them rounded that much less; None where one of its rounded corners is between others."""
+    a1, a2 = face.axes
+    lo, hi = [-face.half[0], -face.half[1]], [face.half[0], face.half[1]]
+    far = {(k, s): ("+" if s > 0 else "-") + axis in beside for k, axis in enumerate((a1, a2)) for s in (1, -1)}
+    corners = []
+    for (s1, s2), r in zip(((1, 1), (-1, 1), (-1, -1), (1, -1)), face.corners, strict=True):
+        if r > 0.0 and not (far[(0, s1)] and far[(1, s2)]):
+            return None
+        corners.append(max(r - size, 0.0))
+    for (k, s), moved in far.items():
+        if moved and s > 0:
+            hi[k] -= size
+        elif moved:
+            lo[k] += size
+    if hi[0] - lo[0] <= EPS or hi[1] - lo[1] <= EPS:
+        return replace(face, half=(0.0, 0.0), corners=(0.0, 0.0, 0.0, 0.0)), (0.0, 0.0)
+    half = ((hi[0] - lo[0]) / 2, (hi[1] - lo[1]) / 2)
+    return (replace(face, half=half, corners=(corners[0], corners[1], corners[2], corners[3])),
+            ((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2))  # fmt: skip
+
+
 def _edge_lines(faces: Mapping[str, object], a: str, b: str) -> list[tuple[list[tuple[float, float, float]], bool]]:
     """The edges where two faces of a body meet, each as :func:`_edge_points` gives one: an outline's end's, one along
     each of its pieces, and those along it, one at each of its corners from one end to the other; a turned outline's
@@ -2479,6 +2506,16 @@ def _edge_points(a: object, b: object) -> tuple[list[tuple[float, float, float]]
             t = along[1] * (2.0 * j / _ACROSS_ALONG - 1.0)
             x, y, z = (o[i] + sign * half * edge[i] + t * along[0][i] for i in range(3))
             found.append((x, y, z))
+        return found, False
+    if isinstance(b, SideFace) and b.half is not None and a.shape == "rect":  # a round-ended tab's half-circle
+        out = [(1.0 if b.half[0] == "+" else -1.0) if axis == b.half[1] else 0.0 for axis in "xyz"]
+        flat = "xyz".index(b.axis)
+        across = [1.0 if k not in (flat, "xyz".index(b.half[1])) else 0.0 for k in range(3)]
+        for j in range(_ACROSS_ALONG + 1):
+            sin, cos = fs.sincos(math.pi * j / _ACROSS_ALONG)
+            place = [b.start[i] + b.radius * (sin * out[i] + cos * across[i]) for i in range(3)]
+            place[flat] = o[flat]  # on this broad face
+            found.append((place[0], place[1], place[2]))
         return found, False
     if isinstance(b, SideFace | ConeFace | BallFace) and a.shape in ("disc", "annulus"):
         r = a.half[0] if not isinstance(b, SideFace) or b.outward else a.inner_radius

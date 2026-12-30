@@ -8,6 +8,7 @@ body, the rounded body.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from forge_registry import reserved
@@ -16,7 +17,7 @@ from forge_spec.schema import KINDS, Category
 
 if TYPE_CHECKING:
     from forge_spec.draft import Item
-    from forge_spec.geometry import FlatFace, Part
+    from forge_spec.geometry import Face, FlatFace, Part
     from forge_spec.items.solve._common import Hollowing
     from forge_spec.outline import Shape
     from forge_spec.placement import Instance, Layout
@@ -333,6 +334,10 @@ class SolveKind:
     def edges(self, which: str, up: str) -> list[tuple[str, str]]:
         """Each edge of its edge set ``which``, as the two faces it lies between (docs/definitions/edges.md)."""
         return []
+
+    def edges_named(self, item: Item, which: str, up: str, faces: Mapping[str, Face]) -> list[tuple[str, str]]:
+        """:meth:`edges`, of this item, its copy's faces ``faces`` (none: any of them): a round-ended tab's differ."""
+        return self.edges(which, up)
 
     # Reserved (V2-stage4b-0b.md, 3 and 4): named and owned now, filled by the step named, never added then.
 

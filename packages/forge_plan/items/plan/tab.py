@@ -16,13 +16,14 @@ from forge_spec.outline import Shape
 from forge_spec.placement import Instance
 from forge_spec.schema import DIRECTIONS
 
-from forge_plan.errors import GapError, PlanError
+from forge_plan.errors import PlanError
 from forge_plan.items.plan._edges import (
     Queries,
     _choice,
     _count,
     _mm,
     _runs,
+    box_queries,
     circle_where,
 )
 from forge_plan.items.plan._families import StandingPlan
@@ -193,18 +194,14 @@ def _turned_round_tab(chain: Chain, item: Item, copy: Instance, axes: tuple[str,
 
 def _round_tab_edges(chain: Chain, queries: Queries, target: Item, copy: Instance,
                which: str) -> frozenset[frozenset[str]]:  # fmt: skip
-    """A round-ended tab's ``top``: the two half-circles where its rounding meets its broad faces.
-
-    Its ``vertical`` edges run on smoothly into those half-circles (tab.md):
-    a rounding can't stop there, so they are not compiled (a gap).
-    """
-    if which != "top":
-        raise GapError("a round-ended tab's vertical edges run on smoothly into its rounding: "
-                        "no construction rounds them and stops there", item=target.id)  # fmt: skip
+    """A round-ended tab's rim, by its ``vertical`` or its ``top`` edges, which run on smoothly into each other (tab.md,
+    "Edges"): round each broad face, the half-circle where its round end meets it and the two edges below."""
+    if which not in ("vertical", "top"):
+        raise PlanError(f"a tab has no {which!r} edges", item=target.id)
     key = (target.id, copy.index)
     names = chain.names_of(target.id, copy.index)
-    thin = _runs(target, "thickness_along", copy.face_axes)
-    assert thin is not None
+    # (by its faces' names: on a ball or a cone it says what it runs along otherwise than as it stands upright)
+    thin = next(a for a in _axes(copy) if names["+" + a] != names["end"])
     width, thickness, long = (
         _mm(target, "width"),
         _mm(target, "thickness"),
@@ -219,7 +216,23 @@ def _round_tab_edges(chain: Chain, queries: Queries, target: Item, copy: Instanc
         queries.add(
             names[face], names["end"], where=where, count=_count(chain, where, key)
         )
-    return frozenset({frozenset({"+" + thin, "end"}), frozenset({"-" + thin, "end"})})
+    pairs = [("+" + thin, "end"), ("-" + thin, "end")]
+    # Its sides, from its foot (as deep as it is carried) to where its half-circle starts; found as it stands upright
+    # where it is moved: its box there is its copy's own.
+    own = None if key in chain.motions else next((box for box in chain.added if (box.item, box.copy) == key), None)
+    lo, hi = (list(v) for v in ((copy.lo, copy.hi) if own is None else (own.lo, own.hi)))  # type: ignore[arg-type]
+    k = "xyz".index(axis_of(copy.normal))
+    if copy.normal[k] > 0:
+        hi[k] = centre[k]
+    else:
+        lo[k] = centre[k]
+    if hi[k] - lo[k] > 1e-9:
+        wide = next(a for a in _axes(copy) if a != thin)
+        sides = [(s1 + thin, s2 + wide) for s1 in "+-" for s2 in "+-"]
+        box_queries(queries, (lo[0], lo[1], lo[2]), (hi[0], hi[1], hi[2]), sides, names, chain.rounded.get(key, []),
+                    lambda where: _count(chain, where, key))  # fmt: skip
+        pairs += sides
+    return frozenset(frozenset(pair) for pair in pairs)
 
 
 class Tab(StandingPlan):
