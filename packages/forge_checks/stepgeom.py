@@ -42,6 +42,8 @@ _TURN = 2.0 * math.pi
 _FLAT, _NEWTON = 5, 60
 #: How little such a step moves a place on it that has settled (mm): under what a file's digits say of where it is.
 _SETTLED = 1e-12
+#: How far a curve would go at its speed at a place, all along it (mm), for it to stand still there.
+_STILL = 1e-6
 
 
 def _unit(a: Array) -> Array:
@@ -94,6 +96,11 @@ class Curve:
     def along(self, t: Array) -> tuple[Array, Array]:
         """The points at these parameters, and the derivatives there."""
         raise NotImplementedError
+
+    def walked(self, t: Array) -> tuple[Array, Array]:
+        """The points at these parameters, and which way it goes on there: where it stands still, as a little way along
+        it (a face's normal there was none, and the edge between it and another had the other's alone)."""
+        return self.along(t)
 
     def points(self, t: Array) -> Array:
         return self.along(t)[0]
@@ -218,9 +225,17 @@ def _foot(along: Callable[[Array], tuple[Array, tuple[Array, ...]]], p: Array, x
 
     First the curve or the surface is taken flat at each step (Gauss's method), which finds the foot of a point by it at
     once. That one farther off needn't settle at all, or settles somewhere farther than it began (at an end of it):
-    from where it began, Newton's method then, each step no longer than brings it nearer."""
-    start = np.array(x)
+    from where it began, Newton's method then, each step no longer than brings it nearer.
+
+    Where a curve stands still (a Bézier curve's end, its last two poles one) no step leads anywhere: from a little way
+    along it, then, and that place itself where none is nearer (a letter's side, its foot at its end 0.007 mm short:
+    generated part 4090)."""
+    began = np.array(x)
     x = np.array(x)
+    if x.shape[1] == 1 and np.isfinite(hi[0] - lo[0]):
+        still = fv.norm(along(x)[1][0], axis=1) * (hi[0] - lo[0]) < _STILL
+        x[still] += np.where(x[still] - lo > hi - x[still], -1e-3, 1e-3) * (hi - lo)
+    start = np.array(x)
     left = np.arange(len(p))
     for _ in range(_FLAT):
         if not len(left):
@@ -267,6 +282,11 @@ def _foot(along: Callable[[Array], tuple[Array, tuple[Array, ...]]], p: Array, x
             moved[worse] = np.clip(was[worse] + share[worse, None] * step[worse], lo, hi)
         x[left] = moved
         left = left[_far(ways, moved - was) > _SETTLED]
+    left = np.flatnonzero(np.any(began != start, axis=1))
+    if len(left):
+        far = [fv.norm(along(at[left])[0] - p[left], axis=1) for at in (began, x)]
+        left = left[far[0] <= far[1]]
+        x[left] = began[left]
     return x
 
 
@@ -349,6 +369,16 @@ class Spline(Curve):
     @property
     def span(self) -> tuple[float, float]:
         return float(self.knots[self.degree]), float(self.knots[len(self.poles)])
+
+    def walked(self, t: Array) -> tuple[Array, Array]:
+        q, d = self.along(t)
+        lo, hi = self.span
+        still = fv.norm(d, axis=1) * (hi - lo) < _STILL
+        if still.any():
+            on = np.clip(t[still], lo, hi)
+            d = np.array(d)
+            d[still] = self.along(on + np.where(on - lo > hi - on, -1e-3, 1e-3) * (hi - lo))[1]
+        return q, d
 
     @cached_property
     def _net(self) -> Array:
@@ -604,7 +634,7 @@ class Swept(Surface):
         return self.curve.period, None
 
     def along(self, u: Array, v: Array) -> tuple[Array, Array, Array]:
-        p, du = self.curve.along(u)
+        p, du = self.curve.walked(u)
         return np.asarray(p + v[:, None] * self.d), du, np.broadcast_to(self.d, (len(u), 3))
 
     @cached_property
@@ -670,7 +700,7 @@ class Revolved(Surface):
         return way, bool(fv.matmul(out, way).min() < -1e-7)
 
     def along(self, u: Array, v: Array) -> tuple[Array, Array, Array]:
-        p, d = self.curve.along(v)
+        p, d = self.curve.walked(v)
         s, c = (x[:, None] for x in fv.sincos(u))
         up, out = self._split(p - self.o)
         rise, spread = self._split(d)

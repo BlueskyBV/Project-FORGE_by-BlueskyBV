@@ -163,6 +163,24 @@ class TheGeometry(unittest.TestCase):
                 # (Of a curve bent round a point, another place may be the nearest of those by it: one in twenty at most.)
                 self.assertLess(int((np.abs(found - least)[inner] > 1e-6).sum()), 0.05 * int(inner.sum()) + 1)
 
+    def test_a_curve_that_stands_still_at_its_end(self) -> None:
+        """A Bézier curve whose last two poles are one, or its first two (a letter's straight stroke, as its font has it):
+        its speed is nought there, and no step leads from there to a place by it."""
+        far, near = [10.0, 3.0, 0.0], [4.0, 1.0, 0.0]
+        for poles in ([near, far, far], [near, near, far], [near, near, far, far]):
+            degree = len(poles) - 1
+            curve = g.Spline(degree, np.repeat([0.0, 1.0], degree + 1), np.array(poles))
+            t = np.linspace(0.0, 1.0, 2001)
+            points = curve.points(t)
+            np.testing.assert_allclose(curve.points(curve.params(points)), points, atol=1e-9)
+            side = g.Swept(curve, np.array([0.0, 0.0, 2.0]))
+            u, v = side.params(points + np.array([0.0, 0.0, 0.5]))
+            np.testing.assert_allclose(side.along(u, v)[0], points + np.array([0.0, 0.0, 0.5]), atol=1e-9)
+            _, du, dv = side.along(np.array([0.0, 0.5, 1.0]), np.zeros(3))
+            normals = np.cross(du, dv)
+            normals /= fv.norm(normals, axis=1)[:, None]
+            np.testing.assert_allclose(normals, np.broadcast_to(normals[1], (3, 3)), atol=1e-9)
+
     def test_the_rational_one_is_a_circle(self) -> None:
         p = ARC.points(np.linspace(0.0, 1.0, 50))
         np.testing.assert_allclose(fv.norm(p, axis=1), 3.0, atol=1e-14)

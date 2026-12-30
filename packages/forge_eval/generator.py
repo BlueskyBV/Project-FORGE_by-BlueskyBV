@@ -5205,9 +5205,15 @@ def _drop_covered(
     part.late[made:] = kept
 
 
-def _corner_zone(part: _Part, at: Array, size: float, more: float = 0.0) -> None:
-    """A zone round a corner where roundings meet: a cube a little more than ``size`` (and ``more``) each way."""
-    reach = _CORNER * size + more + _ZONE
+def _corner_zone(part: _Part, at: Array, size: float, more: float = 0.0, ways: Sequence[Array] = ()) -> None:
+    """A zone round a corner where roundings meet: a cube a little more than ``size`` (and ``more``) each way; where its
+    two edges go other ``ways`` than the part's axes, as far as the square between them reaches along those (a tab
+    turned 31.5 degrees, its joint bevelled: a corner of it ran out of its zone by 0.2 mm, generated part 2028)."""
+    across = max((float(sum(abs(way[k]) for way in ways)) for k in range(3)), default=0.0)
+    reach = _CORNER * size + more
+    if across > 1.0 + 1e-9:
+        reach = max(reach, across * (size + more))
+    reach += _ZONE
     part.zones.append((_t(at - reach), _t(at + reach)))
 
 
@@ -5513,7 +5519,7 @@ def _run_round_pieces(f: Feature, index: int, part: _Part, corner: Callable[[flo
     for s1 in (-1.0, 1.0):
         for s2 in (-1.0, 1.0):
             if not rounded:
-                _corner_zone(part, corner(s1, s2, t), size)
+                _corner_zone(part, corner(s1, s2, t), size, ways=(e1, e2))
                 continue
             axis = corner(s1, s2, t) - rounded * (s1 * e1 + s2 * e2)
             part.late.append(Step(f.id, index, inside, RingCorner(_t(axis), _t(n), rounded, 0.0, (sign, 0.0), (0.0, b),
@@ -5620,7 +5626,7 @@ def _round_leaning_foot(f: Feature, target: Feature, copy: Copy, size: float, pa
         rising = rising if float(fv.matmul(rising, n)) > 0 else -rising
         part.late.append(Step(f.id, copy.index, True, Wedge(_t(start), _t(edge), length, _t(away), _t(rising), size, round_),
                               (REACH, REACH)))  # fmt: skip
-        _corner_zone(part, start, most)
+        _corner_zone(part, start, most, ways=(edge, np.cross(n, edge)))
     at = host.frame.plane(p)
     _over_its_face(f, copy, host, _lean_box(lean, (at[0], at[1]), 0.0, along / lean.c + most, across + most), most, part, strict)
 
@@ -5810,7 +5816,7 @@ def _round_cut(f: Feature, target: Feature, copy: Copy, which: str, size: float,
                                                                             round_, _t(e1), _quarter(n, e1, s1 * e1 + s2 * e2))))  # fmt: skip
                 else:
                     _corner_zone(
-                        part, p + s1 * h1 * e1 + s2 * h2 * e2 + t * n, size, rc
+                        part, p + s1 * h1 * e1 + s2 * h2 * e2 + t * n, size, rc, (e1, e2)
                     )
     if which == "top":
         # Round a round corner, as far again out; at a sharp one the mouth's two roundings meet in a mitre, and

@@ -110,5 +110,26 @@ class ItsParts(unittest.TestCase):
                 self.assertEqual(v2_exit4._held(verdict), [])
 
 
+class CornersLeftUnsaidTests(unittest.TestCase):
+    def test_a_turned_foot_s_corner_is_all_in_its_zone(self) -> None:
+        """Where the bevels of a turned foot's two edges meet, the truth leaves the corner unsaid, in a box along the part's
+        axes: the square between them reaches farther along those than it is wide (generated part 2028, a tab turned 31.5
+        degrees: 0.2 mm of its joint's bevel out of its zone, and a sound part graded wrong)."""
+        from types import SimpleNamespace
+
+        from forge_eval.generator import _corner_zone
+        from forge_numeric import scalar as fs
+
+        for turn in (0.0, 31.5, 45.0, 80.0):
+            c, s = fs.cos(math.radians(turn)), fs.sin(math.radians(turn))
+            ways = np.array([0.0, c, s]), np.array([0.0, -s, c])
+            part = SimpleNamespace(zones=[])
+            _corner_zone(part, np.zeros(3), 2.45, 0.3, ways)  # type: ignore[arg-type]
+            lo, hi = np.array(part.zones[0])
+            for a in (-2.75, 2.75):
+                for b in (-2.75, 2.75):
+                    corner = a * ways[0] + b * ways[1]
+                    self.assertTrue(np.all((lo < corner) & (corner < hi)), turn)
+
 if __name__ == "__main__":
     unittest.main()

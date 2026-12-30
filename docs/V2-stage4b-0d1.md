@@ -385,6 +385,16 @@ part made so far) is judged as OpenCascade reads it, and the record says so
   where a loop goes from the one to the other. What to write instead is
   4b.8's, with other programs' files (V2-gaps.md).
 
+**What it had wrong itself,** as exit pairs and the fuzz showed:
+
+- A letter's straight stroke is, in its font, a curve whose last two poles are
+  one: it stands still at its end, where no step of Newton's method leads
+  anywhere, and the way it goes, and so its face's normal, is nought. A foot is
+  looked for from a little way along it, and the way taken as there
+  (`Curve.walked`; generated part 4090: 0.007 mm off, the file refused).
+- A chord strays on a ring's chart as the chart is wide, not as a cylinder is:
+  twice as far at a rounding's narrow edge (a fuzz's dome, its foot rounded).
+
 **How it is held** (tests/test_v2_checks_step.py, test_v2_cli_steps.py): each
 curve and surface at parameters and back; parts of every kind of face beside
 OpenCascade's own view of them, their sides, distances, sizes, points, moved
