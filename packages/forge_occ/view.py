@@ -61,9 +61,9 @@ from OCP.BOPAlgo import BOPAlgo_CheckerSI
 from OCP.BRep import BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
 from OCP.BRepBndLib import BRepBndLib
-from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeSolid, BRepBuilderAPI_MakeVertex
+from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
 from OCP.BRepCheck import BRepCheck_Analyzer
-from OCP.BRepClass3d import BRepClass3d, BRepClass3d_SolidClassifier
+from OCP.BRepClass3d import BRepClass3d_SolidClassifier
 from OCP.BRepExtrema import (
     BRepExtrema_DistShapeShape,
     BRepExtrema_IsInFace,
@@ -121,7 +121,6 @@ from .fans import corners_in_pieces
 from .make import compound
 from .measure import VOLUME_RELATIVE, volume_interval
 from .occt import (
-    INTEGRATION,
     boundary,
     box_limits,
     edges,
@@ -137,6 +136,7 @@ from .rays import crossings
 from .speeds import Pieces, nodes, speeds
 from .uvclass import FINE, UNREAD, Boundary, in_face, on_grid, read
 from .uvclass import ON as ON_FACE
+from .voids import corner_in, nested
 from .walk import Walk
 
 __all__ = [
@@ -1862,12 +1862,6 @@ def _joined_corners(
     return joined
 
 
-def _signed_volume(shape: Any) -> float:
-    props = GProp_GProps()
-    BRepGProp.VolumeProperties_s(shape, props, INTEGRATION, False)
-    return float(props.Mass())
-
-
 def _nesting(shape: Any, topology: Topology) -> Topology:
     """On an otherwise sound B-rep: its solids and voids, whether each shell lies where its orientation says, each solid's genus."""
     found = solids(shape)
@@ -1875,31 +1869,13 @@ def _nesting(shape: Any, topology: Topology) -> Topology:
     misnested = 0
     outers: list[tuple[float, Any]] = []
     for solid in found:
-        outer = BRepClass3d.OuterShell_s(TopoDS.Solid(solid))
-        hull = BRepBuilderAPI_MakeSolid(outer).Solid()
-        enclosed = _signed_volume(hull)
-        if enclosed <= 0.0:
-            misnested += 1
+        outer, enclosed, hollows, wrong = nested(solid)
         outers.append((enclosed, outer))
-        inside = BRepClass3d_SolidClassifier(hull)
-        for shell in shells(solid):
-            if shell.IsSame(outer):
-                continue
-            voids += 1
-            inside.Perform(BRep_Tool.Pnt_s(TopoDS.Vertex(vertices(shell)[0])), ON)
-            if _signed_volume(shell) >= 0.0 or inside.State() != TopAbs_IN:
-                misnested += 1
+        voids, misnested = voids + hollows, misnested + wrong
     # A solid within another's material (not in a hollow of it) is misnested too.
     for k, solid in enumerate(found):
-        point = BRep_Tool.Pnt_s(TopoDS.Vertex(vertices(solid)[0]))
-        for j, other in enumerate(found):
-            if j == k:
-                continue
-            classifier = BRepClass3d_SolidClassifier(other)
-            classifier.Perform(point, ON)
-            if classifier.State() == TopAbs_IN:
-                misnested += 1
-                break
+        if any(corner_in(other, solid) for j, other in enumerate(found) if j != k):
+            misnested += 1
     genus = tuple(
         _genus(outer) for _, outer in sorted(outers, key=lambda pair: -pair[0])
     )

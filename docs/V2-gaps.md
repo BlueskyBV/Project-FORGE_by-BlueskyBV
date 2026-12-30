@@ -92,7 +92,7 @@ Stages are as the plan names them: 4b.0c's and 4b.0d's items and 4b.1 to
 | `forge_plan/items/plan/_shells.py:_check_walls` (1) | The same, at the planner: no construction for it | 4b.3, with the row above |
 | `forge_spec/items/solve/_common.py:_rim_runs_on` (2) | Rounding or bevelling, after a hollow, a rim's edges that run on smoothly into each other round the end of an edge rounded before it, by two roundings (a block's bottom edges rounded by one and its vertical edges by another, hollowed open at a side), or meet at a corner of the open side, the first made a fillet: the first made would round both (by one, made so: V2-stage4b-0c.md 3.5, revision 28, step 4's fifty-third part) | 4b.3 (rounding along tangent chains, item 12) |
 | `forge_spec/placement.py:_hollow` (2) | Hollowing a kind other than blocks, cylinders, cones and balls; placing on the rim of an open hollow | 4b.3 (shell: any body); 4b.0d2 (item 12: a hollow's rim as a face) |
-| `forge_spec/items/solve/cone.py:hollow` (2) | Hollowing a cone that comes to a point; rounding a hollow cone's edges (its side takes things to the hollow: revision 28, step 4) | 4b.3 (shell: any body, reflex edges rounded by its thickness) |
+| `forge_spec/items/solve/cone.py:hollow` (1) | Rounding a hollow cone's edges (its side takes things to the hollow: revision 28, step 4) | 4b.3 (shell: any body, reflex edges rounded by its thickness) |
 
 ## 5. Roundings, chamfers, holes, threads and letters
 

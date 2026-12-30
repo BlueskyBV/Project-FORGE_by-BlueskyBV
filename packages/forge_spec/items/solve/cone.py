@@ -47,14 +47,17 @@ def cone_hollow(base: float, top: float, length: float, t: float, low: float, hi
     The side wall is ``t`` thick square to the side, so the hollow's radius at
     a height is the cone's there less ``t`` times the slant (the side's length
     over the cone's: :func:`hollow_radius`). It runs from ``low``, the -end's
-    wall, to ``length - high``, the +end's.
+    wall, to ``length - high``, the +end's; of a cone that comes to a point
+    (``top`` 0), to where its hollow does.
 
     >>> start, end, slant = cone_hollow(20.0, 25.0, 60.0, 2.0, 3.0, 0.0)
     >>> round(start, 9), round(end, 9), round(hollow_radius(20.0, 25.0, 60.0, 2.0, slant, start), 6)
     (3.0, 60.0, 18.243068)
+    >>> [round(x, 6) for x in cone_hollow(20.0, 0.0, 60.0, 2.0, 2.0, 0.0)]
+    [2.0, 53.675445, 1.054093]
     """
     slant = fs.hypot(length, top - base) / length
-    return low, length - high, slant
+    return low, length - high if top > EPS else length * (1.0 - t * slant / base), slant
 
 
 def hollow_radius(base: float, top: float, length: float, t: float, slant: float, s: float) -> float:
@@ -162,6 +165,9 @@ class Cone(SolveKind):
 
     def floor_fault(self, item: Item, outer: set[str], open_faces: set[str], floored: list[str],
                     shell: Item) -> str | None:  # fmt: skip
+        if open_faces and _size(item, "top_diameter") <= EPS:
+            return (f"a floor is the wall opposite an opening, and {item.id} comes to a point opposite {shell.id}'s: "
+                    "leave the floor out")  # fmt: skip
         if not floored:
             return (f"a floor is the wall opposite an opening, and {shell.id} has "
                     + ("no opening" if not open_faces else f"none with a wall opposite ({sorted(open_faces)})")
@@ -171,21 +177,17 @@ class Cone(SolveKind):
     def hollow(self, item: Item, key: tuple[str, int], lo: Vec, hi: Vec, up: str, layout: Layout,
                fields: dict[str, str], h: Hollowing) -> None:  # fmt: skip
         """A hollowed cone (shell.md, "cone"): its hollow a cone of its own, its side wall ``thickness`` thick square to
-        the side, each end's wall from that end (none where open, ``floor`` opposite an opening). Its ends take what an
-        end takes, the wall under them; its side, the rim of an open end and the inside take nothing yet, its edges
-        aren't rounded or bevelled yet, and a cone that comes to a point isn't hollowed yet."""
+        the side, each end's wall from that end (none where open, ``floor`` opposite an opening); of a cone that comes to
+        a point, it does too. Its ends take what an end takes, the wall under them; the rim of an open end and the
+        inside take nothing yet, and its edges aren't rounded or bevelled yet."""
         shell_at, t = h.shell_at, h.thickness
         base, top, length = _size(item, "base_diameter") / 2, _size(item, "top_diameter") / 2, _size(item, "length")
-        plus, minus = h.wall("+end", "-end"), h.wall("-end", "+end")
-        if top <= EPS:
-            # Its hollow would come to a point inside it, which face accounting can't yet tell either side of.
-            layout.issue("unable", shell_at, f"Forge hollows a cone with a flat top, not yet {item.id}, which comes to "
-                                             "a point")  # fmt: skip
-            return
+        pointed = top <= EPS
+        plus, minus = 0.0 if pointed else h.wall("+end", "-end"), h.wall("-end", "+end")
         start, end, slant = cone_hollow(base, top, length, t, minus, plus)
         a = hollow_radius(base, top, length, t, slant, start)
-        b = hollow_radius(base, top, length, t, slant, end)
-        if end - start <= EPS or a <= EPS or b <= EPS:
+        b = 0.0 if pointed else hollow_radius(base, top, length, t, slant, end)
+        if end - start <= EPS or a <= EPS or (b <= EPS and not pointed):
             layout.problem("cant", shell_at + pointer("thickness"), f"{t:g} mm walls leave no hollow inside {item.id}",
                            [h.thickness_value, h.floor_value,
                             *_item_values(item, "base_diameter", "top_diameter", "length")])  # fmt: skip

@@ -140,11 +140,13 @@ class Cone(BodyPlan):
         walls = _walls(shell, {"+end": "-end", "-end": "+end"})
         slant = fs.hypot(long, r1 - r0) / long
         start, end = walls["-end"], long - walls["+end"]
+        if r1 <= 0.0:  # it comes to a point, and so does its hollow, below it
+            walls, end = {**walls, "+end": 0.0}, long * (1.0 - t * slant / r0)
 
         def radius(s: float) -> float:
             return r0 + (r1 - r0) * s / long - t * slant
 
-        bottom, top = radius(start), radius(end)
+        bottom, top = radius(start), radius(end) if r1 > 0.0 else 0.0
         step = f"{shell.id}.{copy.index}.hollow"
         tool = chain.cone(step, add(o, u, start), u, 2 * bottom, 2 * top, end - start, item=shell.id)
         chain.name(body.id, copy.index, "inner side", Ref(step, "lateral"))

@@ -102,6 +102,8 @@ class Cone(CompileKind):
         t = hollow.walls["side"]
         start, end = hollow.walls.get("-end", 0.0), length - hollow.walls.get("+end", 0.0)
         taper, slant = (top - base) / length, fs.hypot(length, top - base) / length
+        if top <= 0.0:  # it comes to a point, and so does its hollow, below it
+            end = (base - t * slant) / -taper
 
         def radius(s: float, less: float) -> float:
             return base + taper * s - less * slant

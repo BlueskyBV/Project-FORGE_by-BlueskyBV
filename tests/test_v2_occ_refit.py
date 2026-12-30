@@ -70,6 +70,21 @@ class FollowedAgainTests(unittest.TestCase):
                 checked += 1
             self.assertGreaterEqual(checked, 3)
 
+    def test_what_was_remembered_of_it_is_forgotten(self) -> None:
+        """Changed where it stands, it isn't what its volume was asked of: a ball with holes all round was said 0.0018
+        cubic mm smaller than it is, and a boss joined to it too large (a fuzz's, kept: 401479)."""
+        from forge_occ.occt import copy, surface_area, volume
+        from forge_occ.refit import mended
+
+        shape, _ = self.cut(4.593, -3.0, taken=1.0)
+        before = volume(shape), surface_area(shape)
+        self.assertTrue(mended(shape, 1e-4))
+        after = volume(shape), surface_area(shape)
+        self.assertNotEqual(before, after)
+        again = copy(shape)
+        self.assertAlmostEqual(after[0], volume(again), delta=1e-9 * after[0])
+        self.assertAlmostEqual(after[1], surface_area(again), delta=1e-9 * after[1])
+
     def test_what_only_touches_is_left(self) -> None:
         from forge_occ.occt import edges, faces, loosest_tolerance
         from forge_occ.refit import NotFollowedError, followed, mended

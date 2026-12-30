@@ -36,7 +36,7 @@ So, by kind:
 - **cylinder:** the hollow is a cylinder `thickness` in from the side, its
   ends in from the +end and -end by their walls' thickness (none where
   open; `floor` opposite an open end).
-- **cone**, with a flat top: the hollow is a cone of its own, its side
+- **cone**: the hollow is a cone of its own, its side
   `thickness` in from the cone's square to it, so its radius at a height
   is the cone's there less `thickness` times the side's slant over the
   cone's length; its ends in from the +end and -end by their walls'
@@ -46,11 +46,12 @@ So, by kind:
   takes what a cone's side takes where all of it is over the hollow, its
   wall the material under it, a cut right through going into the hollow
   ([place.md](place.md), "On a cone's side"; revision 28, step 4); an
-  open end's rim and its inside take nothing yet, its edges aren't
-  rounded or bevelled yet, and a cone that comes to a point isn't
-  hollowed yet (face accounting can't yet tell either side of the point
-  its hollow would come to). Its side wall is measured square to its side
-  (wall.py).
+  open end's rim and its inside take nothing yet, and its edges aren't
+  rounded or bevelled yet. Its side wall is measured square to its side
+  (wall.py). A cone that comes to a point (a party hat) has a hollow that
+  does too, below it by `thickness` times the side's slant over the base's
+  radius; only its -end can be left open, and it has no `floor` (nothing is
+  opposite that end but the point).
 - **sphere**, whole: the hollow is a ball `thickness` smaller in radius,
   with the same centre, sealed.
 - **sphere**, dome: the hollow is every point within `thickness` less than
@@ -100,7 +101,7 @@ hollowed, for now.
 
 ### `of`
 
-The body to hollow: a block, a cylinder, a cone with a flat top or a sphere.
+The body to hollow: a block, a cylinder, a cone or a sphere.
 
 ### `thickness`
 

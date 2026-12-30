@@ -5026,8 +5026,10 @@ def _hollow_cone(f: Feature, body: Feature, part: _Part, t: float, wall: Callabl
     def inside(z: float) -> float:
         return rb + (rt - rb) * z / length - t * slant
 
-    low, high = inside(bottom), inside(length - top)
-    if min(low, high) < 2 * GAP + 1.0 or length - top - bottom < 2 * GAP + 1.0:
+    if rt <= 0.0:  # it comes to a point, and so does its hollow, below it
+        top = length * t * slant / rb
+    low, high = inside(bottom), inside(length - top) if rt > 0.0 else 0.0
+    if min(low, high if rt > 0.0 else low) < 2 * GAP + 1.0 or length - top - bottom < 2 * GAP + 1.0:
         raise DoesNotFitError(f"{f.id}'s walls leave too little hollow in {body.id}")
     part.steps.append(Step(f.id, 0, False, Frustum((0.0, 0.0, bottom), (0.0, 0.0, 1.0), (low, high),
                                                    length - top - bottom),
@@ -5037,6 +5039,8 @@ def _hollow_cone(f: Feature, body: Feature, part: _Part, t: float, wall: Callabl
         cone.wall, cone.hollow = t, (bottom, length - top)
     for name, height, depth, radius in (("+end", length - top, top, high), ("-end", bottom, bottom, low)):
         outer = (body.id, 0, name)
+        if name == "+end" and rt <= 0.0:
+            continue
         if name in opened:
             part.flats.pop(outer, None)  # its rim takes nothing yet
             continue
@@ -6467,7 +6471,7 @@ def _choose_shell(rng: random.Random, body: Feature) -> Feature:
     """A shell of the first body: sealed, open on a face (a tray, a cup) or on two across from each other, its walls 1 mm thick or more, and now and then a floor of its own."""
     least, opened, across = _draw(body.kind).shell_opening(rng, body)
     sizes_ = {"thickness": _q(rng.uniform(1.0, max(1.2, least / 6)))}
-    floored = _draw(body.kind).floored(opened)
+    floored = _draw(body.kind).floor_opposite(body, opened)
     if floored and rng.random() < 0.5:
         sizes_["floor"] = _q(rng.uniform(1.0, max(1.2, across / 5)))
     return Feature("hollow", "shell", sizes_, of=body.id, faces=opened)

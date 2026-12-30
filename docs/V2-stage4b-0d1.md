@@ -449,3 +449,27 @@ bodies, all as the judge has them (`tests/test_v2_spec_insidelean.py`). Of 500
 generated parts and 1,800 fuzzed ones, 500 of them with something leaning, two
 are asked what they weren't: whether a leaning post, or block, made after a
 pocket right through what it stands on, is to close it where it comes out.
+
+## 13. A cone that comes to a point, hollowed (30 December 2026)
+
+A party hat was UNABLE: its hollow comes to a point inside it, and "face
+accounting can't yet tell either side of" that point. It could, for a point on
+the outside: no tangent plane settles a cone's tip, so within a millionth of a
+millimetre of one the rest of the part leaves bare the surface is taken to be
+there (V2-stage4.md, 13.4). A hollow's cone is a solid taken away, held turned
+inside out (`shapes.Complement`), which didn't pass on where its tips are. It
+does now, and the rest was each program's few lines (shell.md): the hollow ends
+where its radius does, `thickness` times the side's slant over the base's
+radius below the tip; only its -end opens; it has no floor.
+
+**OpenCascade misread where a sealed one's hollow lies.** It asks that of one
+corner of it, and of the point of a cone's hollow, on the axis of the cone round
+it, says it is outside. So its check called the part read back from its file
+invalid, and its reader turned the part inside out. Forge asks every corner
+(`forge_occ.voids`), and writes each shell of a hollow part with a face that
+has a rim first, which is the corner its reader then asks of.
+
+The generator draws them (one part in 250 of its corpus: `shell_opening`), its
+truth its own, their mutants turned back.
+
+Tests: `tests/test_v2_hollow_point.py`.

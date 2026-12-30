@@ -664,6 +664,10 @@ class DrawKind:
         """Whether a shell opened on ``opened`` has a floor (a wall opposite an opening)."""
         return any(OPPOSITE[o] not in opened for o in opened)
 
+    def floor_opposite(self, body: Feature, opened: tuple[str, ...]) -> bool:
+        """The same, of this one: a cone that comes to a point has no wall there."""
+        return self.floored(opened)
+
     def hollow(self, f: Feature, body: Feature, plan: Plan, part: _Part, t: float, floor: float, opened: set[str],
                wall: Callable[[str], float]) -> None:  # fmt: skip
         """Its hollow, taken away just after it is made (shell.md): ``t`` its walls' thickness, ``floor`` its floor's, ``wall`` each face's."""

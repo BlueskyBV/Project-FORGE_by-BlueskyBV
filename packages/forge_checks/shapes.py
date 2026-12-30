@@ -1492,6 +1492,9 @@ class Complement(Solid):
     def _implicit(self, points: Array) -> tuple[Array, tuple[int, ...]]:
         return self.of._implicit(points)
 
+    def apexes(self) -> tuple[Vec, ...]:
+        return self.of.apexes()
+
     def locals(self, points: Array, eps: float = ON) -> Locals:
         inner = self.of.locals(points, eps)
         where = np.where(

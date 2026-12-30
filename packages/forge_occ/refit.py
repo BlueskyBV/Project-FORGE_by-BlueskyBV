@@ -23,6 +23,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from functools import partial
 from itertools import pairwise
 from typing import Any
 
@@ -43,6 +44,7 @@ from .occt import (
     copy,
     edges,
     faces,
+    forget,
     is_valid,
     loosest_tolerance,
     surface_area,
@@ -220,13 +222,27 @@ class _Edge:
             if abs(step) * fs.hypot(*way) <= _NEAR:
                 break
         lo, hi = self.curve.FirstParameter(), self.curve.LastParameter()
-        return min(max(t, lo), hi)
+        return float(min(max(t, lo), hi))
 
 
 def _place_on(face: Any, at: _Edge, t: float) -> tuple[float, float]:
     """Where on a face a place of its edge is."""
     p = at.on(face).Value(t)
     return (p.X(), p.Y())
+
+
+def _all_meet(three: Sequence[tuple[_Surface, tuple[float, float]]]) -> Vec:
+    return _where_all_meet(three)[0]
+
+
+def _nth(name: str, k: int) -> Callable[[_Node], tuple[float, float]]:
+    """A place's parameters on its k-th face (``on``), or how fast they go there (``speed``)."""
+
+    def of(node: _Node) -> tuple[float, float]:
+        found: tuple[float, float] = getattr(node, name)[k]
+        return found
+
+    return of
 
 
 def _corner(vertex: Any, there: Sequence[_Edge]) -> Vec:
@@ -236,7 +252,7 @@ def _corner(vertex: Any, there: Sequence[_Edge]) -> Vec:
     near = 10.0 * float(BRep_Tool.Tolerance_s(vertex))
 
     def end(edge: _Edge) -> float:
-        return edge.first if edge.ends()[0].IsSame(vertex) else edge.last
+        return float(edge.first if edge.ends()[0].IsSame(vertex) else edge.last)
 
     places: list[tuple[_Surface, tuple[float, float]]] = []
     for edge in there:
@@ -250,7 +266,7 @@ def _corner(vertex: Any, there: Sequence[_Edge]) -> Vec:
             for k in range(j + 1, len(places)):
                 size = abs(_dot(normals[i], _cross(normals[j], normals[k])))
                 three = [places[i], places[j], places[k]]
-                found.append((size, lambda three=three: _where_all_meet(three)[0]))
+                found.append((size, partial(_all_meet, three)))
     if not found or max(size for size, _ in found) < _MEETING:
         for edge in there:
             if edge.tolerance > LOOSE:
@@ -259,7 +275,7 @@ def _corner(vertex: Any, there: Sequence[_Edge]) -> Vec:
             way = _unit(edge.at(t)[1])
             for (surface, uv), normal in zip(places, normals, strict=True):
                 if not any(surface.face.IsSame(face) for face in edge.around):
-                    found.append((abs(_dot(way, normal)), lambda e=edge, s=surface, uv=uv, t=t: _through(e, t, s, uv)))
+                    found.append((abs(_dot(way, normal)), partial(_through, edge, t, surface, uv)))
     if not found or max(size for size, _ in found) < _MEETING:
         two = [n for n in range(len(places)) if fs.hypot(*_cross(normals[n], normals[0])) >= _CROSSING]
         if not two:
@@ -382,7 +398,7 @@ def _follow(edge: _Edge, start: Vec, end: Vec) -> tuple[Any, list[Any], float]:
     curve = Geom_BSplineCurve(array, knots, times, 3)
     on = []
     for k in range(len(surfaces)):
-        poles, knots, times = _spline(done, lengths, lambda n, k=k: n.on[k], lambda n, k=k: n.speed[k])
+        poles, knots, times = _spline(done, lengths, _nth("on", k), _nth("speed", k))
         flat = Array1_gp_Pnt2d(1, len(poles))
         for n, pole in enumerate(poles):
             flat.SetValue(n + 1, gp_Pnt2d(*pole))
@@ -453,7 +469,6 @@ def mended(shape: Any, most: float) -> bool:
     loosest = loosest_tolerance(shape)
     try:
         with boundary("following loosely held edges again"):
-            # (Of the part as it was a copy is asked its volume, and none of the part itself: that is remembered.)
             before, trial = copy(shape), copy(shape)
             for part in (trial, shape):
                 followed(part)
@@ -467,4 +482,8 @@ def mended(shape: Any, most: float) -> bool:
                     return False
     except (NotFollowedError, OperationError):
         return False
+    finally:
+        # The part is changed where it stands: what was remembered of it is of what it was (a fuzz's ball with holes
+        # all round: 0.0018 cubic mm more, by the edges held loosely, and what was joined to it held too large).
+        forget()
     return True

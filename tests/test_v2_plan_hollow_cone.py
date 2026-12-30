@@ -7,8 +7,8 @@ cylinders and balls only). What these hold:
   cone's square to it (its radius the cone's less the thickness times the
   side's slant over its length), each end's wall in from that end, none
   where open, ``floor`` opposite an opening. Walls that leave no hollow are
-  a CAN'T. A cone that comes to a point, an open end's rim and its edges
-  wait; its side takes things to the hollow (revision 28, step 4:
+  a CAN'T. An open end's rim and its edges wait (a cone that comes to a
+  point: test_v2_hollow_point.py); its side takes things to the hollow (revision 28, step 4:
   test_v2_plan_hollowcone.py).
 - **Its ends take what an end takes,** the wall under them: a hole through
   its floor comes out into the hollow; a boss or a pocket on a sealed top.
@@ -100,10 +100,9 @@ class ItsHollow(unittest.TestCase):
         # A CAN'T, sent back to the writer here as its sizes are assumed.
         self.assertEqual([(p.at, "leave no hollow" in p.message) for p in report.problems], [("/items/1/thickness", True)])
 
-    def test_a_point_waits_and_so_do_its_edges(self) -> None:
-        # A hollow coming to a point inside the cone: face accounting can't yet tell either side of its point.
+    def test_its_edges_wait(self) -> None:
         report = _report(lambda b: [_cone(b, 40.0, 0.0, 50.0), _shell(b, 2.0, None, ("-end",))])
-        self.assertEqual([p.kind for p in report.problems], ["unable"])
+        self.assertEqual(report.problems, ())
         report = _report(lambda b: [_cone(b, 40.0, 0.0, 50.0), _shell(b, 2.0, None, ("+end",))])
         self.assertIn("fault", [p.kind for p in report.problems])  # it has no +end to leave open
         def rounded(b: Any) -> list[dict[str, Any]]:

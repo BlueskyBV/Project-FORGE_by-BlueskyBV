@@ -109,8 +109,6 @@ class Cone(PlaceKind):
         yet."""
         faces = layout.faces[key]
         r0, r1, length = _mm(item, "base_diameter") / 2, _mm(item, "top_diameter", zero=True) / 2, _mm(item, "length")
-        if r1 <= TOL:
-            raise PlaceError(shell.id, f"Forge hollows a cone with a flat top, not yet {item.id}, which comes to a point")
         walls = _walls(("+end", "-end") if r1 > TOL else ("-end",), shell, open_faces, floor, thickness)
         plus, minus = walls.get("+end", 0.0), walls.get("-end", 0.0)
         slant = fs.hypot(length, r1 - r0) / length

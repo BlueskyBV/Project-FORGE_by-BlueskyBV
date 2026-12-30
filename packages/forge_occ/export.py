@@ -94,7 +94,15 @@ from OCP.TopAbs import (
 )
 from OCP.TopExp import TopExp, TopExp_Explorer
 from OCP.TopLoc import TopLoc_Location
-from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Edge, TopoDS_Vertex, TopoDS_Wire
+from OCP.TopoDS import (
+    TopoDS,
+    TopoDS_Compound,
+    TopoDS_Edge,
+    TopoDS_Shell,
+    TopoDS_Solid,
+    TopoDS_Vertex,
+    TopoDS_Wire,
+)
 from OCP.XCAFApp import XCAFApp_Application
 from OCP.XCAFDoc import XCAFDoc_DocumentTool
 
@@ -102,6 +110,7 @@ from .ears import CutError, cut
 from .errors import OperationError
 from .evaluate import surface_at
 from .geom import Motion
+from .make import compound
 from .measure import Properties, properties, surface_distance, volume_interval
 from .occt import (
     Remembered,
@@ -111,6 +120,7 @@ from .occt import (
     faces,
     is_valid,
     loosest_tolerance,
+    shells,
     solids,
     vertices,
 )
@@ -1723,6 +1733,32 @@ def _write_step(parts: Sequence[StepPart], instances: Sequence[StepInstance], as
     return _step_bytes(parts, instances, assembly, unit, at_least=at_least)
 
 
+def _rims_first(shape: Any) -> Any:
+    """The part with its faces that come to no point first in each shell, where a solid of it is hollow: the same faces.
+
+    OpenCascade's STEP reader asks where a hollow lies of its first corner, and of the point of a cone's hollow, on the
+    axis of the cone round it, says it is outside (:mod:`~forge_occ.voids`): it turned a sealed hollow cone inside out."""
+    if not any(len(shells(solid)) > 1 for solid in solids(shape)):
+        return shape
+
+    def pointed(face: Any) -> bool:
+        return any(BRep_Tool.Degenerated_s(TopoDS.Edge(edge)) for edge in edges(face))
+
+    builder, made = BRep_Builder(), []
+    for solid in solids(shape):
+        again = TopoDS_Solid()
+        builder.MakeSolid(again)
+        for shell in shells(solid):
+            order = TopoDS_Shell()
+            builder.MakeShell(order)
+            for face in sorted(faces(shell), key=pointed):
+                builder.Add(order, face)
+            order.Closed(True)
+            builder.Add(again, order)
+        made.append(again)
+    return made[0] if len(made) == 1 else compound(made)
+
+
 def _step_bytes(parts: Sequence[StepPart], instances: Sequence[StepInstance], assembly: str | None,
                 unit: str, *, at_least: float = 0.0) -> bytes:  # fmt: skip
     """The STEP file of the parts as they are given.
@@ -1737,7 +1773,7 @@ def _step_bytes(parts: Sequence[StepPart], instances: Sequence[StepInstance], as
     stated = _stated(max(at_least, *(loosest_tolerance(part.shape) for part in parts)), unit)
     with boundary("writing STEP"):
         for part in parts:
-            label = tool.AddShape(part.shape, False, False)
+            label = tool.AddShape(_rims_first(part.shape), False, False)
             _name(label, part.name)
             labels[part.name] = label
         if instances:

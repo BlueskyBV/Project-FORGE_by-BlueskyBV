@@ -181,12 +181,14 @@ class Cone(DrawKind):
         self, rng: random.Random, body: Feature
     ) -> tuple[float, tuple[str, ...], float]:
         s = body.sizes
+        if s["top_diameter"] <= 0:  # come to a point: a hat, or sealed
+            return s["base_diameter"] / 4, rng.choice(((), ("-end",), ("-end",))), s["length"]
         least = min(s["base_diameter"], s["top_diameter"]) / 2
         opened = rng.choice(((), ("+end",), ("+end",), ("-end",), ("+end", "-end")))
         return least, opened, s["length"]
 
-    def may_hollow(self, body: Feature) -> bool:
-        return body.sizes["top_diameter"] > 0  # a cone that comes to a point isn't hollowed yet (shell.md)
+    def floor_opposite(self, body: Feature, opened: tuple[str, ...]) -> bool:
+        return body.sizes["top_diameter"] > 0 and self.floored(opened)  # come to a point, no wall is opposite its end
 
     def hollow(self, f: Feature, body: Feature, plan: Plan, part: _Part, t: float, floor: float, opened: set[str],
                wall: Callable[[str], float]) -> None:  # fmt: skip

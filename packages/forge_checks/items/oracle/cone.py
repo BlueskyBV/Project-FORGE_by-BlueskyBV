@@ -143,13 +143,15 @@ def _hollow_of(body: Item, hollow: Hollow, run: float) -> tuple[float, float, fl
 
     start = hollow.walls.get("-end", 0.0)
     end = length - hollow.walls.get("+end", 0.0)
-    a, b = radius(start), radius(end)
+    if r1 <= 0.0:  # it comes to a point, and so does its hollow, below it
+        end = (r0 - t * slant) / -taper
+    a, b = radius(start), radius(end) if r1 > 0.0 else 0.0
     lo, hi = start, end
     if "-end" in hollow.open:
         lo = start - (run if taper <= 0.0 else min(run, 0.5 * a / taper))
     if "+end" in hollow.open:
         hi = end + (run if taper >= 0.0 else min(run, 0.5 * b / -taper))
-    return start, end, a, b, (lo, hi, radius(lo), radius(hi))
+    return start, end, a, b, (lo, hi, radius(lo), radius(hi) if r1 > 0.0 else 0.0)
 
 
 ENTRY = Cone()

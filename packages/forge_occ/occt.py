@@ -28,7 +28,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from importlib import metadata
-from typing import Any
+from typing import Any, ClassVar
 
 from . import PIN as _PACKAGE_PIN
 from .errors import KernelMissingError, OperationError
@@ -246,9 +246,12 @@ def shape_list(shapes: Iterable[TopoDS_Shape]) -> TopTools_ListOfShape:
 
 
 def is_valid(shape: TopoDS_Shape) -> bool:
-    """OpenCascade's own validity check (geometry, topology, orientation, tolerances)."""
+    """OpenCascade's own validity check (geometry, topology, orientation, tolerances); but for where a hollow lies, where
+    it misreads that (:mod:`forge_occ.voids`)."""
+    from .voids import only_misread
+
     with boundary("checking a shape"):
-        return bool(BRepCheck_Analyzer(shape).IsValid())
+        return bool(BRepCheck_Analyzer(shape).IsValid()) or only_misread(shape)
 
 
 def loosest_tolerance(shape: TopoDS_Shape) -> float:
@@ -368,10 +371,18 @@ class Remembered:
     asked, the oldest forgotten first. A part is measured by its build, its view, its judge and each file of it, and a
     fitted face's box, area or volume takes OpenCascade tenths of a second each time."""
 
+    #: Every one there is.
+    every: ClassVar[list[Remembered]] = []
+
     def __init__(self, most: int) -> None:
+        self.every.append(self)
         self._most = most
         self._lock = threading.Lock()
         self._found: OrderedDict[int, list[tuple[TopoDS_Shape, Any]]] = OrderedDict()
+
+    def forget(self) -> None:
+        with self._lock:
+            self._found.clear()
 
     def of(self, shape: TopoDS_Shape, find: Callable[[TopoDS_Shape], Any]) -> Any:
         """What was found of the shape, or what ``find`` finds of it now."""
@@ -391,6 +402,12 @@ class Remembered:
 
 
 _VOLUMES, _AREAS = Remembered(512), Remembered(2048)
+
+
+def forget() -> None:
+    """All that is remembered of any shape, forgotten: one was changed where it stands (:mod:`forge_occ.refit`)."""
+    for remembered in Remembered.every:
+        remembered.forget()
 
 
 def volume(shape: TopoDS_Shape) -> float:
