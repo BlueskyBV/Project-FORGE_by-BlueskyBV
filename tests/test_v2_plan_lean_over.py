@@ -180,9 +180,9 @@ class BuiltAndJudged(unittest.TestCase):
 
 
 class TheGenerator(unittest.TestCase):
-    #: A hole leaning 60 degrees on a dome's flat face, or a flared cone's top; a post leaning 10 degrees there (156's
-    #: boss, drawn otherwise since revision 28, step 4's twelfth part).
-    SEEDS = (63, 356)
+    #: A hole leaning 60 degrees on a dome's flat face, a post leaning 10 degrees on a flared cone's top (156 and 356,
+    #: drawn otherwise since revision 28's twelfth part and since a cone that comes to a point is hollowed).
+    SEEDS = (63, 996)
 
     def test_leans_on_a_dome_s_flat_face_or_a_flared_cone_s_top_now_and_then(self) -> None:
         from forge_eval.generator import _build, draft_of, generate
