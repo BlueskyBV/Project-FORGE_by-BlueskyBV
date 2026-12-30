@@ -5,17 +5,13 @@ bit; what it has none for left to V1; and the solid's bounds, box and class as t
 
 from __future__ import annotations
 
-import contextlib
 import math
 import unittest
 
 import numpy as np
 from forge_geom import sdf
 from forge_numeric import vector as fv
-from v2_occ import needs_occ
-
-with contextlib.suppress(ImportError):  # no OpenCascade here: every class below is skipped
-    from forge_occ.fields import Outline, quick
+from forge_occ.fields import Outline, quick
 
 SQUARE = sdf.RectangleProfile((0.5, -1.0), 4.0, 2.5)
 ROUNDED = sdf.RectangleProfile((0.5, -1.0), 4.0, 2.5, corner_radius=1.1)
@@ -73,7 +69,6 @@ def _points(solid: sdf.SDF, n: int = 6000) -> np.ndarray:
     return np.concatenate([points, near - solid.gradient(near) * solid(near)[:, None], rng.uniform(-300.0, 300.0, (200, 3))])
 
 
-@needs_occ
 class TheSameAnswers(unittest.TestCase):
     def test_every_solid_is_v1_s_own(self) -> None:
         for name, solid in SOLIDS.items():

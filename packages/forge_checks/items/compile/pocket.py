@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from forge_numeric import scalar as fs
@@ -71,9 +71,9 @@ class Pocket(CompileKind):
             if shape == "hexagon":
                 # Across its flats between each pair of opposite walls; its floor within the circle in it.
                 h = _mm(item.get("across_flats")) / 2
-                walls = _hexagon_walls(c, copy, h)
-                for j in range(3):
-                    pair = Between(walls[j], walls[j + 3], _t(-_v(walls[j].normal)))
+                walls, ways = _hexagon_walls(c, copy, h), _hexagon_ways(*_hexagon_axes(c, copy))
+                for j in range(3):  # (one flush with the part's side has no wall: the side's own plane, facing out)
+                    pair = Between(walls[j], walls[j + 3], _t(ways[j][0]))
                     c.check(item, "across_flats", "size", 2 * h, c.tol(item.get("across_flats")), pair,
                             copy.index * 3 + j)  # fmt: skip
                 c.size(item, h)
@@ -280,17 +280,25 @@ class Pocket(CompileKind):
         return main_face_refs(c, owner, copy)
 
 
-def _hexagon_walls(c: CompileContext, copy: Copy, h: float) -> list[Plane]:
-    """A hexagonal pocket's six walls, ``h`` (half across its flats) from its centre, each facing back into it: their
-    ways out at 30, 90, ..., 330 degrees from its first axis towards its second (two corners on its first axis,
-    pocket.md), each a rectangle along its straight run but a quarter of it at each end, where its neighbours meet it."""
-    assert copy.axes is not None
-    e1, e2 = _v(c.along(copy, copy.axes[0])), _v(c.along(copy, copy.axes[1]))
+def _hexagon_ways(e1: Any, e2: Any) -> list[tuple[Any, Any]]:
+    """A hexagonal pocket's six ways out, square to its walls, and the way along each wall, by its two axes: at 30, 90,
+    ..., 330 degrees from the first towards the second (two corners on the first, pocket.md)."""
     root = math.sqrt(3.0)
-    # (cos, sin) of each way out, exactly: 30 degrees is (sqrt(3)/2, 1/2), 90 is (0, 1), and so on round.
+    # (cos, sin) of each, exactly: 30 degrees is (sqrt(3)/2, 1/2), 90 is (0, 1), and so on round.
     ways = [(root / 2, 0.5), (0.0, 1.0), (-root / 2, 0.5), (-root / 2, -0.5), (0.0, -1.0), (root / 2, -0.5)]
-    half = h / root / 2  # half of a quarter-trimmed side's run: each side is 2h / sqrt(3) long
-    return [c.cut_wall(copy, cw * e1 + sw * e2, h, -sw * e1 + cw * e2, half) for cw, sw in ways]
+    return [(cw * e1 + sw * e2, -sw * e1 + cw * e2) for cw, sw in ways]
+
+
+def _hexagon_axes(c: CompileContext, copy: Copy) -> tuple[Any, Any]:
+    assert copy.axes is not None
+    return _v(c.along(copy, copy.axes[0])), _v(c.along(copy, copy.axes[1]))
+
+
+def _hexagon_walls(c: CompileContext, copy: Copy, h: float) -> list[Plane]:
+    """A hexagonal pocket's six walls, ``h`` (half across its flats) from its centre, each facing back into it, in turn
+    round it (:func:`_hexagon_ways`), each a rectangle along its straight run but a quarter of it at each end, where its neighbours meet it."""
+    half = h / math.sqrt(3.0) / 2  # half of a quarter-trimmed side's run: each side is 2h / sqrt(3) long
+    return [c.cut_wall(copy, way, h, beside, half) for way, beside in _hexagon_ways(*_hexagon_axes(c, copy))]
 
 
 def _hexagon_corners(c: CompileContext, item: Item, copy: Copy, axis: str) -> tuple[Corner, Corner] | None:
@@ -397,10 +405,8 @@ def _round_hexagon_walls(c: CompileContext, item: Item, copy: Copy) -> list[Plan
     if zone is None:
         return None
     a, round_ = _round_ways(c, copy)
-    root = math.sqrt(3.0)
-    ways = [(root / 2, 0.5), (0.0, 1.0), (-root / 2, 0.5), (-root / 2, -0.5), (0.0, -1.0), (root / 2, -0.5)]
-    half = h / root / 2
-    return [c.cut_wall(copy, cw * round_ + sw * a, h, -sw * round_ + cw * a, half, zone) for cw, sw in ways]
+    half = h / math.sqrt(3.0) / 2
+    return [c.cut_wall(copy, way, h, beside, half, zone) for way, beside in _hexagon_ways(round_, a)]
 
 
 def _round_hexagon_checks(c: CompileContext, item: Item, copy: Copy) -> None:
@@ -412,8 +418,10 @@ def _round_hexagon_checks(c: CompileContext, item: Item, copy: Copy) -> None:
     if walls is None:
         c.unfitted(item, "across_flats", IN_ITS_RIM)
     else:
+        a, round_ = _round_ways(c, copy)
+        ways = _hexagon_ways(round_, a)
         for j in range(3):
-            pair = Between(walls[j], walls[j + 3], _t(-_v(walls[j].normal)))
+            pair = Between(walls[j], walls[j + 3], _t(ways[j][0]))
             c.check(item, "across_flats", "size", 2 * h, c.tol(item.get("across_flats")), pair, copy.index * 3 + j)
     c.size(item, h)
     c._cut_depth(item, copy, h, h, copy.span[1], (_side_axis(c, copy), h, 2 * h / math.sqrt(3.0)))
