@@ -61,7 +61,7 @@ class Pocket(CompileKind):
                 r = _mm(item.get("diameter")) / 2
                 zone = _zone(c, item, copy, r)  # past its rim's rounding's zone round a side (c.rim_zone)
                 if zone is None:
-                    c.skip(item, "diameter", IN_ITS_RIM)
+                    c.unfitted(item, "diameter", IN_ITS_RIM)
                 else:
                     c.check(item, "diameter", "diameter", 2 * r, c.tol(item.get("diameter")),
                             Round(copy.point, _t(-n), r, zone, side_end(copy, zone), True), copy.index)  # fmt: skip
@@ -410,7 +410,7 @@ def _round_hexagon_checks(c: CompileContext, item: Item, copy: Copy) -> None:
     h = _mm(item.get("across_flats")) / 2
     walls = _round_hexagon_walls(c, item, copy)
     if walls is None:
-        c.skip(item, "across_flats", IN_ITS_RIM)
+        c.unfitted(item, "across_flats", IN_ITS_RIM)
     else:
         for j in range(3):
             pair = Between(walls[j], walls[j + 3], _t(-_v(walls[j].normal)))
@@ -509,7 +509,7 @@ def _round_checks(c: CompileContext, item: Item, copy: Copy) -> None:
     cornered = corner > 0 and item.get("corner_radius") is not None  # a slot's round ends are its length's
     if zone is None:
         for name in ("length", "width", *(("corner_radius",) if cornered else ())):
-            c.skip(item, name, IN_ITS_RIM)
+            c.unfitted(item, name, IN_ITS_RIM)
         c._cut_depth(item, copy, min(h1, h2), min(h1, h2), copy.span[1], (side.axis, h2, h1))
         return
     for name, way, half, other_way, other, axis in (("length", round_, h1, a, h2, ""), ("width", a, h2, round_, h1, side.axis)):

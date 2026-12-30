@@ -80,7 +80,8 @@ from .classes import (
     general_angle,
     tolerance_of,
 )
-from .csg import Node, in_lengths, pieces
+from .crossing import Crossed, Section, sections
+from .csg import Node, bound, in_lengths, pieces
 from .items.compile import COMPILE
 from .items.compile._common import (
     _PLAIN,
@@ -115,12 +116,12 @@ from .kinds.position import (
     RoundEdge,
     Spot,
 )
-from .kinds.rounding import Bevel, RoundBevel
+from .kinds.rounding import Bevel, RoundBevel, Sections
 from .kinds.size import Between
 from .kinds.surfaces import Ball, Cone, Plane, Rolled, Round, Tube
-from .kinds.told import Told
+from .kinds.told import Tells, Told
 from .measure import basis
-from .oracle import Oracle, Rounded
+from .oracle import BOTH, Oracle, Rounded
 from .outlines import Arc as OutlineArc
 from .outlines import Segment
 from .ovals import Pipe
@@ -142,6 +143,7 @@ from .place import (
     unit,
 )
 from .telling import Alternative, clearance_for, tells
+from .varied import is_angle, varied
 from .view import Box, Capability, Resolution, Side
 
 __all__ = ["CheckSuite", "Finer", "NotChecked", "compile_checks", "leaves"]
@@ -162,6 +164,14 @@ _ENOUGH_SEEN = 3 * 0.5 * 0.5
 _WALL_SPOTS = 9
 #: How many of a plane's points :meth:`_Compiler.seen` asks about at once, spread over it, stopping at one on the part's surface.
 _LOOKED_AT = 256
+
+#: How much more or less a number is varied by to tell it by the part's shape (:meth:`_Compiler.by_their_shape`): so many
+#: times how far a point must be from both shapes' surfaces, or so many degrees; and so many times that, where that
+#: tells nothing; and, where no part so changed can be made, a little of it (a wall 0.05 mm thick, half a millimetre less).
+_A_LITTLE_TURN, _TIMES = 5.0, (1, 2, 4, 0.1, 0.02)
+
+#: At how many places along an edge on a curved face its rounding is measured, at most, on each copy.
+_CROSSED = 48
 
 #: The coverage radius is half the smallest feature where it is, never more than this (mm).
 LARGEST_RADIUS = 0.5
@@ -284,6 +294,8 @@ class _Compiler:
     part: Oracle
     checks: list[Check] = field(default_factory=list)
     unchecked: list[NotChecked] = field(default_factory=list)
+    #: The fields no check can measure, each why, by item and leaf (:meth:`unfitted`).
+    _unfitted: dict[tuple[str, str], str] = field(default_factory=dict)
     #: Each feature's size, and the item it is a size of.
     smallest: list[tuple[str, float]] = field(default_factory=list)
     #: What :meth:`seen` has found, by plane and rectangle: each plane is asked about often.
@@ -351,6 +363,15 @@ class _Compiler:
             held_by = "face accounting"
         name = self._named.get(item.id, {}).get(name, name)
         self.unchecked.append(NotChecked(item.id, name, str(why), held_by))
+
+    def unfitted(self, item: Item, name: str, why: str) -> None:
+        """Note a field no check can measure, and why: told by the part's shape once every item is compiled
+        (:meth:`by_their_shape`), or held by face accounting, where its faces are :class:`Buried`."""
+        if isinstance(why, Buried):
+            self.skip(item, name, why, held_by="face accounting")
+            return
+        name = self._named.get(item.id, {}).get(name, name)
+        self._unfitted.setdefault((item.id, name), why)
 
     def size(self, item: Item, value: float) -> None:
         """Note a size of one of ``item``'s features, for the coverage radius where the item is."""
@@ -919,10 +940,10 @@ class _Compiler:
                 return
             base = self._base(copy, footprint + 4.0)
             if base is None:
-                self.skip(item, name, "it stands on no flat face")
+                self.unfitted(item, name, "it stands on no flat face")
                 return
             if not self.seen(base):
-                self.skip(item, name, "the face it stands on isn't seen round its foot")
+                self.unfitted(item, name, "the face it stands on isn't seen round its foot")
                 return
             bottom = base
         self.check(item, name, "size", value, self.tol(item.get(name)),
@@ -1039,7 +1060,7 @@ class _Compiler:
             )
             base = self._base(copy, r + 4.0)
             if base is None or not self.seen(base):
-                self.skip(
+                self.unfitted(
                     item, "length", "the face it stands on isn't seen round its foot"
                 )
                 continue
@@ -1267,7 +1288,7 @@ class _Compiler:
             side = Round(host_face.start, host_face.frame.n, host_face.radius, 0.0, host_face.length,
                          not host_face.outward)  # fmt: skip
             if not self.seen(floor):
-                self.skip(item, name, "its floor isn't on the part's surface")
+                self.unfitted(item, name, "its floor isn't on the part's surface")
                 return
             less = -host_face.radius if host_face.outward else host_face.radius
             self.check(item, name, "depth", depth, tolerance,
@@ -1290,7 +1311,7 @@ class _Compiler:
                 cone = Cone(_t(a + t * n), _t(n), (host_face.start_radius, host_face.end_radius),
                             (-t, host_face.length - t), False)  # fmt: skip
                 if not self.seen(floor):
-                    self.skip(item, name, "its floor isn't on the part's surface")
+                    self.unfitted(item, name, "its floor isn't on the part's surface")
                     return
                 self.check(item, name, "depth", depth, tolerance, Position(_t(u), ConeRim(cone, 0.0, 0.0), floor, -s),
                            copy.index)  # fmt: skip
@@ -1298,7 +1319,7 @@ class _Compiler:
                 return
         mouth = Plane(copy.point, copy.direction, reach + 4.0)
         if not (self.seen(mouth) and self.seen(floor)):
-            self.skip(
+            self.unfitted(
                 item,
                 name,
                 "its floor or the face round its mouth isn't on the part's surface",
@@ -1731,7 +1752,7 @@ class _Compiler:
         for axis, position in axes.items():
             self._axis_position(item, axis, position, face, pattern)
         if place.angle is not None:
-            self.skip(item, "place.angle", "an angle places an item round a round side")
+            self.unfitted(item, "place.angle", "an angle places an item round a round side")
         if pattern is not None:
             self._pattern(item, pattern, face)
 
@@ -1774,7 +1795,7 @@ class _Compiler:
             assert isinstance(host_face, FlatFace)
             refs = self._face_refs(host, host_face, axis)
             if isinstance(refs, str):
-                self.skip(item, name, refs)
+                self.unfitted(item, name, refs)
                 return
             minus, plus, middle = refs
             whole = pattern is not None and PATTERN_COMPILE[pattern.kind].round
@@ -1783,7 +1804,7 @@ class _Compiler:
                 sign = 1.0 if position.side[0] == "+" else -1.0
                 edge = plus if sign > 0 else minus
                 if isinstance(edge, str):
-                    self.skip(item, name, edge)
+                    self.unfitted(item, name, edge)
                     return
                 inward = _t(-sign * a)
                 if whole:
@@ -1801,7 +1822,7 @@ class _Compiler:
                         else self._centre_ref(item, copy, axis)
                     )
                 if ref is None or isinstance(ref, str):
-                    self.skip(item, name, ref or "the item can't be fitted there")
+                    self.unfitted(item, name, ref or "the item can't be fitted there")
                     return
                 less = (
                     0.0
@@ -1814,7 +1835,7 @@ class _Compiler:
                            Position(inward, edge, ref, less), copy.index)  # fmt: skip
                 continue
             if isinstance(middle, str):
-                self.skip(item, name, middle)
+                self.unfitted(item, name, middle)
                 return
             ref = (
                 self._centre_ref(item, group[0], axis)
@@ -1822,7 +1843,7 @@ class _Compiler:
                 else self._pattern_centre(item, group, axis, pattern)
             )
             if ref is None or isinstance(ref, str):
-                self.skip(item, name, ref or self._no_centre(item, group, axis))
+                self.unfitted(item, name, ref or self._no_centre(item, group, axis))
                 return
             if position.mode == "offset" and position.distance is not None:
                 offset, tolerance = _mm(position.distance), self.tol(position.distance)
@@ -1899,7 +1920,7 @@ class _Compiler:
                            Position(unit("+" + axis), theirs, mine), copy.index)  # fmt: skip
                 made += 1
         if not made:
-            self.skip(item, "place.concentric", "the two centres can't both be fitted")
+            self.unfitted(item, "place.concentric", "the two centres can't both be fitted")
 
     def _round_copy(
         self, item: Item, copy: Copy, side: RoundSide
@@ -1928,7 +1949,7 @@ class _Compiler:
                 rim = any(f is None and self.rim_zone(item, copy, 0.0) > 0.0 for f, copy in zip(found, group, strict=True))
                 for name in names:
                     if rim:  # where it is lies within its rim's rounding's zone: nothing tells it there
-                        self.skip(item, name, IN_ITS_RIM)
+                        self.unfitted(item, name, IN_ITS_RIM)
                         continue
                     self.skip(
                         item,
@@ -2052,7 +2073,7 @@ class _Compiler:
                 or ref is None
                 or not all(self.seen(plane) for plane in planes.values())
             ):
-                self.skip(item, name, "the side's ends or the item can't be fitted")
+                self.unfitted(item, name, "the side's ends or the item can't be fitted")
                 return
             if position.mode == "side":
                 assert position.side is not None and position.distance is not None
@@ -2063,7 +2084,7 @@ class _Compiler:
                     else _seen_along(ref, _t(-sign * a), side.axis)
                 )
                 if item_ref is None:
-                    self.skip(item, name, "the item's edge can't be fitted")
+                    self.unfitted(item, name, "the item's edge can't be fitted")
                     return
                 less = 0.0 if position.to == "edge" else -sign * self._shift_along(item, copy, side.axis, a)
                 self.check(item, name, "position", _mm(position.distance), self.tol(position.distance),
@@ -2090,7 +2111,7 @@ class _Compiler:
             a = _v(here.frame.n)
             planes = self._side_ends(host, here)
             if len(planes) < 2 or not all(self.seen(plane) for plane in planes.values()):
-                self.skip(item, name, "the side's ends can't be fitted")
+                self.unfitted(item, name, "the side's ends can't be fitted")
                 return
             if position.mode == "side":
                 assert position.side is not None and position.distance is not None
@@ -2099,7 +2120,7 @@ class _Compiler:
                 ref = (self._edge_ref(item, copy, side.axis, sign) if position.to == "edge"
                        else self._centre_ref(item, copy, side.axis))  # fmt: skip
                 if ref is None:
-                    self.skip(item, name, "the item can't be fitted there")
+                    self.unfitted(item, name, "the item can't be fitted there")
                     return
                 if position.to != "edge":
                     ref = _seen_along(ref, _t(-sign * a), side.axis)
@@ -2109,7 +2130,7 @@ class _Compiler:
                 continue
             centre = self._pattern_centre(item, group, side.axis, pattern)
             if centre is None or isinstance(centre, str):
-                self.skip(item, name, centre or self._no_centre(item, group, side.axis))
+                self.unfitted(item, name, centre or self._no_centre(item, group, side.axis))
                 return
             if position.mode == "offset" and position.distance is not None:
                 offset, tolerance = _mm(position.distance), self.tol(position.distance)
@@ -2156,7 +2177,7 @@ class _Compiler:
                 if np.allclose(_v(group[j].point) - _v(group[i].point), step * a, atol=1e-6)
             )  # fmt: skip
         if not pairs:
-            self.skip(
+            self.unfitted(
                 item,
                 at,
                 "no two copies are a pitch apart along it: it makes one copy along it",
@@ -2164,7 +2185,7 @@ class _Compiler:
             return
         refs = [self._centre_ref(item, copy, axis) for copy in group]
         if any(r is None for r in refs):
-            self.skip(item, at, "the copies' centres can't be fitted")
+            self.unfitted(item, at, "the copies' centres can't be fitted")
             return
         self.check(item, at, "pattern", step, self.tol(value), Pitches(tuple(r for r in refs if r is not None), pairs, _t(a)),
                    group[0].index)  # fmt: skip
@@ -2178,7 +2199,7 @@ class _Compiler:
             return
         spots = self._spots(item, group, face)
         if isinstance(spots, str):
-            self.skip(item, at, spots)
+            self.unfitted(item, at, spots)
             return
         plane = (face.frame.u, face.frame.v)
         if name == "diameter":
@@ -2197,7 +2218,7 @@ class _Compiler:
         if (
             diameter is None
         ):  # pragma: no cover - on a flat face a circle or an arc has its diameter
-            self.skip(item, at, "the circle has no diameter")
+            self.unfitted(item, at, "the circle has no diameter")
             return
         radius = _mm(diameter) / 2
         start = _deg(pattern.values["start"]) if "start" in pattern.values else 0.0
@@ -2260,7 +2281,7 @@ class _Compiler:
                 edge = self.edge_plane(face, axis, sign)
                 ref = self._centre_ref(item, copy, axis)
                 if ref is None or not self.seen(edge):
-                    self.skip(
+                    self.unfitted(
                         item, at, "the copy or the face's edge can't be fitted there"
                     )
                     return
@@ -2286,7 +2307,7 @@ class _Compiler:
             sides = self._sides_along(item, copy, copy.axes[0]) if copy.axes else None
             own = COMPILE[item.kind].own_surface(self, item, copy) if sides is None else sides[0]
             if own is None:
-                self.skip(item, at, "the copies' own surfaces can't be found")
+                self.unfitted(item, at, "the copies' own surfaces can't be found")
                 return
             surfaces.append(own)
         expected = n if name == "count" else len(group)
@@ -2365,6 +2386,54 @@ class _Compiler:
                       "tolerances: no point tells them apart", held_by="face accounting")  # fmt: skip
         if found.told or not found.untold:
             self.check(item, name, kind, 0.0, None, Told(found.told), None, _SIDES)
+
+    def by_their_shape(self) -> None:
+        """Every number no check could measure (:meth:`unfitted`), told from the part with it a little more and a little
+        less (V2-stage4b-0d1.md, 7): the shapes the oracle makes of the spec so changed, and points that are in one and
+        out of the other (:class:`~.kinds.told.Told`).
+
+        That the part changes there is shown so, and face accounting, which
+        holds every built face to the spec's, holds the value as closely as
+        it holds the faces. Where a little more or less makes the same part,
+        or one that differs by no more than its tolerances, there is nothing
+        of it to hold but the faces. Left unchecked: what has no number, or
+        what changes only what the oracle bounds rather than makes.
+        """
+        for (item, name), why in self._unfitted.items():
+            of = self.spec.item(item)
+            assert of is not None
+            self._by_its_shape(of, name, why)
+
+    def _by_its_shape(self, item: Item, name: str, why: str) -> None:
+        clearance = clearance_for(self._bands(item))
+        turned = is_angle(item, name)
+        step, unit = (_A_LITTLE_TURN, "\u00b0") if turned else (3 * clearance, " mm")
+        told: list[Tells] = []
+        close = made = bounded = False
+        for way, word in ((1.0, "more"), (-1.0, "less")):
+            for times in _TIMES:
+                other = None if times < 1 and made else varied(item, name, way * times * step)
+                if other is None:
+                    continue
+                found = tells(self.spec, self.part, item, name,
+                              [Alternative(f"the part with {name} {times * step:.3g}{unit} {word}", other)], clearance, True)  # fmt: skip
+                made |= bool(found.told or found.untold or found.same)
+                close |= bool(found.untold)
+                bounded |= found.bounded
+                if found.told:
+                    told += found.told
+                    break
+        if told:
+            self.check(item, name, "told", 0.0, None, Told(tuple(told)), None, _SIDES)
+            why += f": told from {' and from '.join(t.other for t in told)}"
+        elif close:
+            why += ": a little more or less of it makes a part that differs by less than its tolerances"
+        elif made and not bounded:
+            why += ": a little more or less of it makes the same part"
+        else:
+            self.skip(item, name, why)
+            return
+        self.skip(item, name, why, held_by="face accounting")
 
     def _choice(self, item: Item, name: str) -> None:
         value = item.get(name)
@@ -2510,13 +2579,21 @@ class _Compiler:
                 continue
             self.check(item, value_name, "rounding", size, tolerance, target, made)
             made += 1
+        for crossed, box in self.part.crossed:
+            if crossed.item != item.id:
+                continue
+            asked, left = self._crossed(crossed, box)
+            gone += asked and not left
+            if left:
+                self.check(item, value_name, "rounding", size, tolerance, Sections(left, crossed.fill), made, _SIDES)
+                made += 1
         if not made and gone:
             self.skip(item, value_name,
                       "what is made after it takes all of it away, or leaves it where the part's surface isn't known "
                       "exactly (a rod's end bevelled no more than its thread is deep): the checks of what is made "
                       "there hold it", "face accounting")  # fmt: skip
         elif not made:
-            self.skip(
+            self.unfitted(
                 item,
                 value_name,
                 "none of its stretches is along a straight edge between flat faces, or round a rim between a flat face and a round one",
@@ -2536,11 +2613,32 @@ class _Compiler:
         self._told(item, "edges", "choice", alternatives)
 
 
+    def _crossed(self, crossed: Crossed, box: tuple[Vec, Vec]) -> tuple[bool, tuple[Section, ...]]:
+        """Whether a rounding known only by a zone has places to be measured at (:func:`~.crossing.sections`), and those
+        still there on the part: what is made after it may take some of it away, or cover it."""
+        found = tuple(sections(crossed, box, _CROSSED))
+        if not found:
+            return False, ()
+        at, way = (_v([getattr(s, name) for s in found]) for name in ("at", "way"))
+        far, end = (_v([getattr(s, name) for s in found]) for name in ("far", "end"))
+        first, then = (Side.IN, Side.OUT) if crossed.fill else (Side.OUT, Side.IN)
+        good = np.ones(len(found), dtype=bool)
+        # What another item's zone bounds there, too, isn't this one's to say.
+        others = [step.node for step in self.part.steps if step.item != crossed.item and step.form != BOTH]
+        for along, not_it in ((0.0 * far, then), (far - _PARTING, then), (far + _PARTING, first), (end, first)):
+            points = at + along[:, None] * way
+            good &= self.part.classify(points) != not_it
+            for node in others:
+                good &= bound(node, points) > 0.0
+        return True, tuple(s for s, kept in zip(found, good.tolist(), strict=True) if kept)
+
+
 def compile_checks(spec: PartSpec, placed: Placed, part: Oracle) -> CheckSuite:
     """Every check of the spec, and every leaf it can't check with the reason (see the module's docstring)."""
     compiler = _Compiler(spec, placed, part)
     for item in spec.items:
         compiler.item(item)
+    compiler.by_their_shape()
     radius, finer = _resolution(compiler.smallest, part)
     return CheckSuite(tuple(compiler.checks), tuple(compiler.unchecked), radius, finer)
 

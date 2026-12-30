@@ -105,7 +105,7 @@ class Hole(CompileKind):
                 # there: V2-stage4b-0c.md 3.5, revision 28, step 4's sixty-eighth part).
                 c.size(item, end - start)
             if start > side_end(copy, start) - PAST_RIM and start > max(copy.span[0], recess):
-                c.skip(item, "diameter", IN_ITS_RIM)
+                c.unfitted(item, "diameter", IN_ITS_RIM)
             else:
                 wall = Round(copy.point, axis, radius, start, side_end(copy, start), True)
                 c.check(

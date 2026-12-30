@@ -1,9 +1,10 @@
 # Forge V2, stage 4b.0d1: the judge on a compiled core
 
-Status (28 December 2026): **step 1 built** (today's judge's hot paths ported
+Status (30 December 2026): **step 1 built** (today's judge's hot paths ported
 to Rust, the same numbers), begun early, inside 4b.0c, because the broad
 fuzz that closes 4b.0c waits on the judge's own arithmetic and on little
-else. Step 2 is begun (4); steps 3 to 6 are not. Companion to
+else. Step 2 is begun (4), and step 5: where what leans meets its face (6), and
+what no surface measures (7, 8). Steps 3, 4 and 6 are not. Companion to
 [V2-stage4b.md](V2-stage4b.md), 2.1 (4b.0d) and 2.2 items 4, 5, 9 and 24; the
 decisions are [ADR-0024](adr/0024-compiled-trust-core.md) and
 [ADR-0037](adr/0037-the-same-numbers-on-every-machine.md).
@@ -203,3 +204,65 @@ mutants turned back. The broad fuzz draws them from seed 600,000 on
 
 Tests: `tests/test_v2_checks_ovals.py`, `tests/test_v2_leaning_joints.py`,
 `tests/test_v2_eval_leaning.py`.
+
+## 7. A number no surface measures (30 December 2026)
+
+A check fits a surface of the built part and reads the number off it. Where the
+spec's part has no such surface, or has one nothing fits, the field was left
+unchecked and the part was VERIFIED EXCEPT it. Of a hundred ordinary drafts
+the fuzz draws, about one in five left something so: a hole's depth, its floor
+in another's air; a boss's place from an outline's edge that is a corner, or
+from the edge of a rod threaded all along; a hollow's wall with no face on both
+sides; letters' depth, their tops cut away.
+
+Each such number is told now by what it does to the part. The judge makes the
+spec's shape again with that one number a little more, and a little less
+(`forge_checks.varied`: three times as far as a point must be from both shapes'
+surfaces to tell them; 5 degrees; one copy; twice that, then four times, where
+that tells nothing), and finds points in one shape and out of the other, as it
+does for a choice (`telling`). They are the field's own check, of the kind
+`told`: a part with that number so wrong fails it. That shows the part's surface
+moves with the number; and face accounting, which holds every point of the
+built surface to the spec's and the spec's to it, then holds the number as
+closely as it holds the faces. Where a little more or less makes the same part,
+or one that differs by less than its tolerances, nothing about the part is left
+to hold but its faces.
+
+Left unchecked still: what changes only what the oracle bounds by a zone, and
+what has no number of its own (two items concentric whose centres can't both be
+fitted). Twenty-two rows of V2-gaps.md are one now.
+
+## 8. A rounding along a curve, measured (30 December 2026)
+
+Where a boss stands on a rod's side, or a hole's mouth is in one, the edge is no
+circle, and the oracle bounds what a rounding leaves there by a zone round it.
+Nothing measured the rounding's size in that zone: a fillet of 2 mm for 1.5
+passed, the radius named as unchecked.
+
+The edge is where two surfaces the spec gives exactly cross, and each says how
+far any point is from it. So at a place on the edge the ball that rounds it is
+found by Newton's method, its middle its radius from both, and with it how far
+from the edge, towards that middle, the rounding's surface is; a bevel's is
+between the two places its size from the edge along each face
+(`forge_checks.crossing`). At up to 48 places along the edge the built part is
+asked where on that line its surface is met (the check `rounding`,
+`kinds.rounding.Sections`), and the place farthest from the spec's size is the
+measurement. A place counts only where the ball rests on both faces as the part
+made before has them, away from the item's own corners, and where no later item
+or other zone has a say.
+
+On the fuzz's drafts OpenCascade's fillets and bevels there come within two per
+cent of the ball's, mostly to the last digits asked. Not round the item's own
+corners: a pocket in a ball, its corners rounded less than its rim is, had its
+rim rounded 6 mm at its walls and as if 5.2 at its corners, OpenCascade's section
+being a disc square to the edge where the ball's is square to its own middle's
+way (6). A corner of the item's own, sharp or rounded less than a third as far
+as the rounding reaches, is left to the zone still; made exactly, as section 6's
+roundings are, it is 4b.3's (roundings on curved faces made exactly).
+
+A rounding that ends right where its face does (a rod's end bevelled as wide as
+the ring a pocket in it leaves) was taken for one that may run off it, and only
+bounded. It is made exactly now: the face is asked for a millionth of the way
+short of where the rounding meets it (`rounds._faced`).
+
+Tests: `tests/test_v2_checks_by_shape.py`.

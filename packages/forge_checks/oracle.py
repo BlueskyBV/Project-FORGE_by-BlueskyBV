@@ -73,6 +73,7 @@ from forge_numeric import vector as fv
 from forge_spec.draft import (
     EdgeSet,
     Item,
+    On,
     PartSpec,
     Text,
 )
@@ -82,6 +83,7 @@ from numpy.typing import NDArray
 from . import compiled, rounds
 from .convex import Side as OutlineSide
 from .convex import sides_in_turn
+from .crossing import Crossed, material
 from .csg import (
     Inter,
     Minus,
@@ -345,6 +347,8 @@ class Oracle:
     _tree: Tree = field(repr=False, compare=False)
     #: Every stretch of an edge a rounding rounds exactly, as the checks measure it.
     rounded: tuple[Rounded, ...] = ()
+    #: Each edge on a curved face a rounding runs along, within a zone, and the box round that.
+    crossed: tuple[tuple[Crossed, tuple[Vec, Vec]], ...] = ()
 
     # ------------------------------------------------------------------
     def classify(self, points: Array) -> NDArray[np.int8]:
@@ -911,19 +915,20 @@ def oracle(spec: PartSpec, placed: Placed) -> Oracle:
             unchecked.append(Unchecked(item.id, why))
     if not steps:
         raise OracleError("the spec makes nothing")
-    return _assemble(steps, unchecked, making.rounded)
+    return _assemble(steps, unchecked, making.rounded, making.crossed)
 
 
 def _assemble(
     steps: Sequence[Step],
     unchecked: Sequence[Unchecked] = (),
     rounded: Sequence[Rounded] = (),
+    crossed: Sequence[tuple[Crossed, tuple[Vec, Vec]]] = (),
 ) -> Oracle:
     lo = np.array([s.lo for s in steps if s.adds]).min(axis=0)
     hi = np.array([s.hi for s in steps if s.adds]).max(axis=0)
     tree = Tree.build(np.array([s.lo for s in steps]), np.array([s.hi for s in steps]))
     return Oracle(
-        tuple(steps), tuple(unchecked), _vec(lo), _vec(hi), tree, tuple(rounded)
+        tuple(steps), tuple(unchecked), _vec(lo), _vec(hi), tree, tuple(rounded), tuple(crossed)
     )
 
 
@@ -952,8 +957,9 @@ class _Making:
     #: An outline's body's edges along it rounded (bevelled) all of them up to an end of it (+1 its +end, -1 its -end):
     #: the size, and whether it was rounded.
     outlined: dict[tuple[str, int], dict[int, tuple[float, bool]]] = field(default_factory=dict)
-    #: Every stretch of an edge rounded exactly, for the checks.
+    #: Every stretch of an edge rounded exactly, for the checks; and every edge on a curved face, with the zone round it.
     rounded: list[Rounded] = field(default_factory=list)
+    crossed: list[tuple[Crossed, tuple[Vec, Vec]]] = field(default_factory=list)
 
     def corners_at(self, key: tuple[str, int], face: str) -> dict[frozenset[str], tuple[str, float]]:
         """The corners a box-like body's face has now, where roundings of the edges that end at it have made them."""
@@ -1097,9 +1103,32 @@ def _rounding(
                 if any(a <= 1e-9 if at_start else b >= edge.span - 1e-9 for _, e, a, b in result.pieces if e is edge):
                     making.corners.setdefault((target.id, index), {})[(pair, sign + "xyz"[across])] = (item.kind, size)
         found += _rounding_steps(item.id, index, result, zones, within, filled)
+        if zones and not result.pieces and edges.which in ("joint", "top"):
+            _note_crossed(item.id, edges, index, zones, size, fillet, making, part)
     if edges.which == "vertical" and ORACLE[target.kind].outline_rounded:
         _outline_corners(target, size, fillet, [(job[0], job[1]) for job in jobs], results, making)
     return found
+
+
+def _note_crossed(item: str, edges: EdgeSet, index: int, zones: Sequence[Node], size: float, fillet: bool,
+                  making: _Making, part: Oracle) -> None:  # fmt: skip
+    """The edge a rounding known only by a zone runs along, for the check that measures it (:mod:`.crossing`): where what
+    stands on a curved face meets it (a joint), or a cut's mouth in one."""
+    joint = edges.which == "joint"
+    for name in (edges.of, edges.where_meets) if joint else (edges.of,):
+        own = making.items.get(name or "")
+        on = own.get("on") if own is not None else None
+        if own is None or not isinstance(on, On) or (joint and on.item not in (edges.of, edges.where_meets)):
+            continue
+        copy = next((c for c in making.placed.copies[own.id] if c.index == index), None)
+        face = making.placed.face(copy.host) if copy is not None and copy.host is not None else None
+        nodes = [step.node for step in making.steps if step.item == own.id and step.copy == index]
+        if copy is None or not isinstance(face, (RoundSide, RoundBall, RoundCone)) or not nodes:
+            continue
+        node = nodes[0] if len(nodes) == 1 else Union(tuple(nodes))
+        making.crossed += [(Crossed(item, index, material(face), node, size, fillet, joint, part,
+                                    (copy.point, copy.direction)), csg_box(zone))
+                           for zone in zones]  # fmt: skip
 
 
 def _outline_corners(target: Item, size: float, fillet: bool, jobs: Sequence[tuple[int, list[rounds.Chain]]],

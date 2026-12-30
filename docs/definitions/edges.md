@@ -201,12 +201,15 @@ ball or the cone, and a hole's `top` edge there, its mouth, are curves on
 the round surface, not in one plane: each is rounded or chamfered all
 along it. The judge holds such a rounding to
 the band round the curve, within four times its size of the surface, and
-doesn't measure its size there yet. A cut's sizes and where it is are
+measures its size at places all along the curve: rounded, a ball touching
+both faces there leaves its surface so far from the edge; bevelled, its
+flat is so far, between the places its size along each face (a chord of a
+curved one). A cut's sizes and where it is are
 measured on its sides past that band (a keyway's, a pocket's or a hole's
 side at most `u` across its axis is past it `R − √((R − 4s)² − u²)` in
 from its mouth round a rod's side or on a ball, `4s` out of a bore); where
-less than half a millimetre of them lies past it, they aren't measured
-(said, never failed), until roundings there are made exactly. A pocket's
+less than half a millimetre of them lies past it, they are told from the
+part with them a little more or less. A pocket's
 `bottom` edge round a side is round its flat floor, as on a face. A cut's
 rim round a rod's side from outside is rounded no more than its wall is
 high where it is lowest, where it faces round the rod: its depth less how

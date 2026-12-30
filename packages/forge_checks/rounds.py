@@ -684,12 +684,15 @@ def _faced(
     if not at:
         return np.zeros(0, dtype=bool)
     boundary = edge.b1 if side == 1 else edge.b2
+    corner = edge.corner()
     if isinstance(boundary, Line2):
         n = _unit2(*boundary.normal)
+        # A hair nearer the edge: a face that ends right where the rounding meets it is there as far as it goes (a rod's
+        # end bevelled as wide as the ring a pocket in it leaves).
+        meet = (corner[0] + (1.0 - _HAIR) * (meet[0] - corner[0]), corner[1] + (1.0 - _HAIR) * (meet[1] - corner[1]))
     else:
         away = _unit2(meet[0] - boundary.centre[0], meet[1] - boundary.centre[1])
         n = away if boundary.inside else (-away[0], -away[1])
-    corner = edge.corner()
     points, ways = [], []
     for s in at:
         point, e1, e2 = edge.at(s)
@@ -710,6 +713,8 @@ def _faced(
     )
 
 
+#: How much of the way from the edge to where a rounding meets a face it is asked short of that (:func:`_faced`).
+_HAIR = 1e-6
 #: Places along an edge closer than this (mm) are one: so short a stretch is none (its points are on its ends' faces).
 _APART = 2 * ON
 

@@ -55,7 +55,7 @@ class Text(CompileKind):
             )
             base = Plane(copy.point, copy.direction, reach + 4.0)
             if not (c.seen(top) and c.seen(base)):
-                c.skip(
+                c.unfitted(
                     item,
                     "depth",
                     "their tops or the face round them isn't on the part's surface",

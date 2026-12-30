@@ -31,7 +31,7 @@ class Extrusion(CompileKind):
             if not isinstance(top, FlatFace) or (
                 copy.host is None and not isinstance(foot, FlatFace)
             ):
-                c.skip(item, "length", "it has no flat ends")
+                c.unfitted(item, "length", "it has no flat ends")
                 continue
             half = (
                 top.outline.half

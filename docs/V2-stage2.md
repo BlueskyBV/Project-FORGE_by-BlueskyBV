@@ -853,11 +853,12 @@ lacks is a FAIL, not an INCONCLUSIVE.
 | `pattern` | the pitch between pairs of copies' built centres (`Pitches`); the circle through them (`Circle`) | pitches, a rectangle's sides, a circle's or an arc's diameter |
 | `angle` | a cone's full angle (`Cone`); copies' angles round a line (`Turns`): round a side, its fitted axis; on a flat face, the circle through the copies' built centres | countersink angle, an angle round a side, a circle's or an arc's start and step |
 | `corner` | a fitted arc in the outline | a pocket's corner radius |
-| `rounding` | a fitted arc or bevel across the edge, along every stretch the oracle rounds exactly (`Round`, `Tube`, `Bevel`, `RoundBevel`) | fillet radius, chamfer size |
+| `rounding` | a fitted arc or bevel across the edge, along every stretch the oracle rounds exactly (`Round`, `Tube`, `Rolled`, `Bevel`, `RoundBevel`); at places along an edge on a curved face, how far from it the surface is met (`Sections`: V2-stage4b-0d1.md, 8) | fillet radius, chamfer size |
 | `wall` | two fitted planes across the wall (`Between`), each within 2 mm of a spot where both are the part's surface whole: the face's middle, else the nearest such spot (stage 4's exit, part 4050); two coaxial round surfaces or two concentric balls (`Annulus`), every part of the wall at once | a shell's thickness, its floor |
 | `thread` | the basic profile fitted along the helix; its pitch, hand and length | designation, pitch, hand, length |
 | `on` | told from the item on each other face of its host | `on` |
 | `choice` | told from each other choice's shape | round or square, rectangle or circle, an axis, a pattern's axis, an edge set, open faces, a ball or a dome |
+| `told` | told from the part with a little more and a little less of it (V2-stage4b-0d1.md, 7) | any number no surface of the part measures: a depth whose floor is in another cut's air, a place by an edge that is a corner |
 
 Each kind's file holds, and a test requires, its measurement, its tolerance
 policy, its mutants and its near-misses (section 8).

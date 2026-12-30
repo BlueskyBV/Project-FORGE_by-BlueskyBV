@@ -138,29 +138,8 @@ its verdict; never VERIFIED.
 
 | Where | What Forge can't check yet | Closed in |
 |---|---|---|
-| `forge_checks/compiler.py:_axis_position` (5) | A position along a face's axis where the face's edges or the item can't be fitted on the part's surface (an outline's edge that is a corner: the corpus's turned block) | 4b.0d1 (fields measured on the oracle's own shape, held by face accounting where no check of their own can see them, as buried faces are) |
-| `forge_checks/compiler.py:_along_side` (2) | A position along a round side where its ends or the item's edge can't be fitted | 4b.0d1 |
-| `forge_checks/compiler.py:_row_along_side` (3) | A row's position along a round side where the side's ends or the item can't be fitted | 4b.0d1 |
-| `forge_checks/compiler.py:_concentric` (1) | Two items concentric where their centres can't both be fitted | 4b.0d1 |
-| `forge_checks/compiler.py:_circle` (2) | A circle of copies whose centre or diameter can't be found | 4b.0d1 |
-| `forge_checks/compiler.py:_pitches` (2) | A pattern's pitch where its copies' centres can't be fitted, or it makes one copy along an axis | 4b.0d1; 4b.4 |
-| `forge_checks/compiler.py:_insets` (1) | A corner pattern's insets where the copy or the face's edge can't be fitted | 4b.0d1 |
-| `forge_checks/compiler.py:_count_of` (1) | A count where the copies' own surfaces can't be found | 4b.0d2 (item 12: copy identity by pattern coordinates) |
-| `forge_checks/compiler.py:_place` (1) | An angle round a round side, checked by no placement check of its own | 4b.0d1 |
-| `forge_checks/compiler.py:_height` (2) | A height where the item stands on no flat face, or its foot's face isn't seen | 4b.0d1 |
-| `forge_checks/compiler.py:_round_end` (1) | A round-ended item's length where the face round its foot isn't seen | 4b.0d1 |
-| `forge_checks/compiler.py:_floor` (3) | A cut's depth where its floor, or the face round its mouth, isn't on the part's surface | 4b.0d1 |
-| `forge_checks/compiler.py:_round_place` (1) | A cut's angle round a side, on a ball or a cone, where its side lies within its rim's rounding's zone (the oracle bounds a rounding there, not its surface: `rim_zone`) | 4b.3 (roundings on curved faces made exactly) |
-| `forge_checks/compiler.py:_rounding` (1) | A rounding none of whose stretches is along a straight edge between flat faces or round a rim | 4b.3 (rounding's checks on any edge, exact by construction) |
+| `forge_checks/compiler.py:_by_its_shape` (1) | A number no surface of the part measures, whose change changes only what the oracle bounds by a zone rather than makes (a pocket's depth, its floor all rounded away between its corners; a rounding along a curved edge with no place its ball rests on both faces); two items concentric whose centres can't both be fitted, a fit's size by its table: no number of their own to vary. Every other is told from the part with a little more and a little less of it (V2-stage4b-0d1.md, 7) | 4b.3 (roundings on curved faces made exactly; rounding's checks on any edge) |
 | `forge_checks/compiler.py:_not_placed` (1) | An item's fields where the judge's placement couldn't place it | 4b.0d1 (placement and the oracle on the compiled core) |
-| `forge_checks/items/compile/extrusion.py:checks` (1) | An extrusion's length where it has no flat ends | 4b.0d1 |
-| `forge_checks/items/compile/hole.py:checks` (1) | A hole's diameter round a side, on a ball or a cone, where its side lies within its rim's rounding's zone (a shallow hole, its rim rounded) | 4b.3 (roundings on curved faces made exactly) |
-| `forge_checks/items/compile/pocket.py:_round_checks` (1) | A pocket's length, width and corners round a side where its walls lie within its rim's rounding's zone | 4b.3 |
-| `forge_checks/items/compile/pocket.py:_round_hexagon_checks` (1) | A hexagonal pocket's across flats round a side where its walls lie within its rim's rounding's zone | 4b.3 |
-| `forge_checks/items/compile/pocket.py:checks` (1) | A round pocket's diameter round a side where its side lies within its rim's rounding's zone | 4b.3 |
-| `forge_checks/items/compile/shell.py:checks` (1) | A hollow's wall thickness where none of its walls is on the part's surface both sides | 4b.0d1 (a wall measured on the oracle's own shell) |
-| `forge_checks/items/compile/slot.py:checks` (2) | A keyway's width and length where its walls lie within its rim's rounding's zone | 4b.3 |
-| `forge_checks/items/compile/text.py:checks` (1) | Letters' depth where their tops, or the face round them, aren't on the part's surface | 4b.0d1 |
 | `forge_checks/oracle.py:_topology` (3) | Through-holes: not counted by the oracle (listed as not cross-checked; no ending changes) | 4b.0d2 (item 7: each body's through-holes counted by the oracle from its own shape, certified) |
 
 ## 9. Design bounds
@@ -184,6 +163,7 @@ the owner confirms each, or it is raised.
 |---|---|---|
 | A load, a stress or a safety factor ("a load of 150 N ... a safety factor of at least 2"), or strength said in words ("strong enough to hang a coat on"): asked about, as Forge can't check strength | the corpus's R10; X11, asked since its second run | the schema: V2-stage4b.md 2.2 item 25 (loads, supports and requirements); 4b.14 (engineering calculation); 4b.15 (analysis); stage 6 (strength, by 4b.15's core) |
 | Mass properties beyond a limit (centre of mass, inertia), and a material per body | the corpus's R01, R11 and R13 (their mass limits, checked since schema 1.11) | 4b.10 (a material per body, mass, centre of mass and inertia from the B-rep) |
+| A rounding along an edge on a curved face where the item's own outline turns a corner (one rounded less than a third as far as the rounding reaches is one): measured along the rest of the edge, only bounded there. OpenCascade's own was 0.8 mm off a rolling ball's at the corners of a pocket in a ball, its rim rounded 6 mm (V2-stage4b-0d1.md, 8) | the broad fuzz (draft 400039), once such roundings were measured | 4b.3 (roundings on curved faces made exactly) |
 | A part to fit within a box in any orientation, or a limit on a size not along the part's own axes | the corpus's R13 (its height limit, checked along z since schema 1.11) | 4b.10 (requirements), with item 15's views of them |
 | Copies of a body at its own place (a row or a ring of balls, rods round a hub): bodies that cross are each at their own place since schema 1.13 (V2-stage4b-0c.md, 3.3, revision 18), one item per body | the corpus's A03 (three balls, drafted one by one) | 4b.4 (patterns of bodies) |
 | Positions measured from a point of the part, not from a face's edge or centre ("from the pivot point") | the corpus's exoskeleton upper and forearm rails, their positions assumed, or measured from the outline's point (0, 0) where a place on its end is from its box's middle (asked, the question saying where that middle is: V2-stage4.md, 14.11) | 4b.0 item 8 (datums: points as items others refer to) |

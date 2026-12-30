@@ -54,8 +54,8 @@ class Slot(CompileKind):
             depth = copy.span[1]
             zone = _zone(c, item, copy)  # past its rim's rounding's zone round a side (c.rim_zone)
             if zone is None:
-                c.skip(item, "width", IN_ITS_RIM)
-                c.skip(item, "length", IN_ITS_RIM)
+                c.unfitted(item, "width", IN_ITS_RIM)
+                c.unfitted(item, "length", IN_ITS_RIM)
                 c._cut_depth(item, copy, width / 2, width / 2, depth, (along, length / 2, width / 2))
                 continue
             straight = (length - width) / 2 if round_ends else length / 2

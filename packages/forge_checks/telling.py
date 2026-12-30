@@ -37,12 +37,14 @@ from .oracle import INNER, OUTER, CannotMakeError, Oracle, OracleError, oracle
 from .place import PlaceError, place
 from .view import Side
 
-__all__ = ["Alternative", "Telling", "clearance_for", "tells"]
+__all__ = ["Alternative", "Telling", "clearance_for", "spread", "tells"]
 
 Array = NDArray[np.float64]
 
 #: Points drawn round the item, for each other choice.
 _DRAWN = 6000
+#: Of a value a little more or less: points drawn round each of the item's steps, at least, and round how many of them.
+_LEAST_EACH, _BOXES = 600, 40
 #: Points kept that tell, at most, for each other choice.
 _KEPT = 24
 
@@ -57,16 +59,30 @@ class Alternative:
 
 @dataclass(frozen=True)
 class Telling:
-    """What the points found, for each other choice: the points that tell it from the spec's (``told``), or that its shape differs from the spec's by no more than the part may, so that no point can (``untold``, by name)."""
+    """What the points found, for each other choice: the points that tell it from the spec's (``told``), or that its shape differs from the spec's by no more than the part may, so that no point can (``untold``, by name), or at no point asked (``same``). ``bounded``: some of the points were where a shape is only bounded, and what differs may be there."""
 
     told: tuple[Tells, ...]
     untold: tuple[str, ...] = ()
+    same: tuple[str, ...] = ()
+    bounded: bool = False
 
 
 def _with(spec: PartSpec, item: Item) -> PartSpec:
     return replace(
         spec, items=tuple(item if i.id == item.id else i for i in spec.items)
     )
+
+
+def _drawn(parts: Iterable[Oracle], item_id: str, pad: float, rng: fv.Draws) -> Array | None:
+    """Points round each of the item's steps in any of the shapes, as many round each: where a value of it a little more
+    or less may change the part, though its copies are small and far apart; None where it has none that ends."""
+    boxes = dict.fromkeys((tuple(step.lo), tuple(step.hi)) for part in parts for step in part.steps
+                          if step.item == item_id and np.all(np.isfinite([*step.lo, *step.hi])))  # fmt: skip
+    if not boxes:
+        return None
+    each = max(_LEAST_EACH, _DRAWN // len(boxes))
+    return np.concatenate([rng.uniform(np.asarray(lo) - pad, np.asarray(hi) + pad, size=(each, 3))
+                           for lo, hi in list(boxes)[:_BOXES]])  # fmt: skip
 
 
 def _region(parts: Iterable[Oracle], item_id: str) -> tuple[Array, Array] | None:
@@ -96,7 +112,7 @@ def _seed(item_id: str, field: str) -> int:
     )
 
 
-def _spread(points: Array, keep: int) -> NDArray[np.int64]:
+def spread(points: Array, keep: int) -> NDArray[np.int64]:
     """Up to ``keep`` of the points, each the farthest from those already kept."""
     if len(points) <= keep:
         return np.arange(len(points))
@@ -116,30 +132,41 @@ def tells(
     field: str,
     alternatives: Iterable[Alternative],
     clearance: float,
+    each_step: bool = False,
 ) -> Telling:
-    """For each other choice that can be made and makes a different shape, the points that tell the spec's from it; or that none can."""
+    """For each other choice that can be made and makes a different shape, the points that tell the spec's from it; or that none can. ``each_step``: drawn round each of the item's steps (:func:`_drawn`), not round all of them at once."""
     found: list[Tells] = []
     untold: list[str] = []
+    same: list[str] = []
+    bounded = False
     rng = fv.Draws(_seed(item.id, field))
     for other in alternatives:
         changed = _with(spec, other.item)
         try:
             theirs = oracle(changed, place(changed))
-        except (PlaceError, OracleError, CannotMakeError):
-            continue
-        region = _region((part, theirs), item.id)
-        if region is None:
-            continue
-        lo, hi = region
+        except (PlaceError, OracleError, CannotMakeError, ValueError):
+            continue  # (ValueError: no such outline, a slot shorter than its round ends)
         pad = 2 * clearance
-        points = rng.uniform(lo - pad, hi + pad, size=(_DRAWN, 3))
+        if each_step:
+            around = _drawn((part, theirs), item.id, pad, rng)
+            if around is None:
+                continue
+            points = around
+        else:
+            region = _region((part, theirs), item.id)
+            if region is None:
+                continue
+            lo, hi = region
+            points = rng.uniform(lo - pad, hi + pad, size=(_DRAWN, 3))
         mine = part.classify(points)
         other_side = theirs.classify(points)
         sure = (np.isin(mine, (Side.IN, Side.OUT))) & (
             np.isin(other_side, (Side.IN, Side.OUT))
         )
+        bounded |= bool(np.any((mine == Side.UNKNOWN) | (other_side == Side.UNKNOWN)))
         differ = np.flatnonzero(sure & (mine != other_side))
         if not len(differ):
+            same.append(other.name)
             continue
         candidates = points[differ]
         clear = _clear(part, candidates, clearance) & _clear(
@@ -149,7 +176,7 @@ def tells(
         if not len(candidates):
             untold.append(other.name)
             continue
-        kept = _spread(candidates, _KEPT)
+        kept = spread(candidates, _KEPT)
         found.append(
             Tells(
                 other.name,
@@ -159,7 +186,7 @@ def tells(
                 tuple(int(s) for s in sides[kept]),
             )
         )
-    return Telling(tuple(found), tuple(untold))
+    return Telling(tuple(found), tuple(untold), tuple(same), bounded)
 
 
 def clearance_for(bands: Iterable[float]) -> float:

@@ -8,6 +8,11 @@ leaning round side's** (:class:`~forge_checks.kinds.surfaces.Rolled`): the
 ball that, resting on the spec's two faces, leaves the surface nearest the
 built points, its radius.
 
+**Either along an edge on a curved face** (:class:`Sections`): at places
+all along it, how far from where the edge was the built surface is met, on
+the way to the ball's middle (to the middle of the bevel): that gives its
+size there. The place farthest from the spec's size is the value.
+
 **A chamfer of a straight edge** (:class:`Bevel`): the bevel's fitted
 plane; how far it is from where the spec's is gives each leg, along each
 face from the edge. **Round a round edge** (:class:`RoundBevel`): the
@@ -34,7 +39,9 @@ import numpy as np
 from forge_numeric import vector as fv
 
 from ..classes import Tolerance, bracket_mutants
+from ..crossing import Section
 from ..measure import FEWEST, Measurement, Probe
+from ..view import Side
 from .surfaces import (
     Cone,
     Plane,
@@ -49,7 +56,7 @@ from .surfaces import (
     width_for,
 )
 
-__all__ = ["Bevel", "RoundBevel", "measure", "mutants"]
+__all__ = ["Bevel", "RoundBevel", "Sections", "measure", "mutants"]
 
 Vec = tuple[float, float, float]
 
@@ -71,8 +78,17 @@ class RoundBevel:
     legs: tuple[tuple[float, float], tuple[float, float]]
 
 
+@dataclass(frozen=True)
+class Sections:
+    """A rounding or a bevel across its edge at places along it (:class:`~forge_checks.crossing.Section`), filling the
+    corner (``fill``) or taking it away."""
+
+    places: tuple[Section, ...]
+    fill: bool
+
+
 def measure(
-    target: Round | Tube | Rolled | Bevel | RoundBevel,
+    target: Round | Tube | Rolled | Bevel | RoundBevel | Sections,
     nominal: float,
     tolerance: Tolerance,
     probe: Probe,
@@ -94,6 +110,8 @@ def measure(
             return Measurement(None, 0, ball, missing=ball.startswith("no built"))
         return Measurement.of(ball.radius, ball.u_radius, ball.found,
                               f"a rolling ball fitted to {ball.found} built points, worst {ball.worst:.2g} mm off it")  # fmt: skip
+    if isinstance(target, Sections):
+        return _sections(target, nominal, probe)
     if isinstance(target, Bevel):
         window, offset, u = plane_offset(target.plane, width, probe)
         if len(window) < FEWEST:
@@ -130,6 +148,41 @@ def measure(
         _, u = fit.radius_at(k_z + t * d_z)
         legs.append((t, u / abs(across)))
     return _both(legs, cone.found, "the bevel's cone fitted")
+
+
+#: How often what is between the edge and past the rounding is halved, to where its surface is met.
+_HALVED = 24
+
+
+def _sections(target: Sections, nominal: float, probe: Probe) -> Measurement:
+    at, way = (np.array([getattr(s, name) for s in target.places], dtype=np.float64) for name in ("at", "way"))
+    end, far, rate = (np.array([getattr(s, name) for s in target.places], dtype=np.float64) for name in ("end", "far", "rate"))
+    first, then = (Side.IN, Side.OUT) if target.fill else (Side.OUT, Side.IN)
+
+    def side(along: np.ndarray) -> np.ndarray:
+        return probe.view.classify(at + along[:, None] * way)
+
+    low, high = np.zeros(len(at)), end.copy()
+    starts, ends = side(low), side(high)
+    if bool((ends == first).any()):
+        k = int(np.flatnonzero(ends == first)[0])
+        return Measurement(None, len(at), f"at {_place(at[k])} the {'fill' if target.fill else 'cut'} runs on past where "
+                           "the rounding would end")  # fmt: skip
+    for _ in range(_HALVED):
+        middle = (low + high) / 2
+        before = side(middle) == first
+        low, high = np.where(before, middle, low), np.where(before, high, middle)
+    met = np.where(starts == then, 0.0, (low + high) / 2)
+    size = np.maximum(nominal + (met - far) / rate, 0.0)
+    worst = int(np.argmax(np.abs(size - nominal)))
+    u = (float(probe.deflection.max(initial=0.0)) + float((high - low).max())) / float(rate[worst])
+    return Measurement.of(float(size[worst]), u, len(at),
+                          f"its surface met at {len(at)} places along the edge: {size.min():.4g} to {size.max():.4g} mm, "
+                          f"farthest at {_place(at[worst])}")  # fmt: skip
+
+
+def _place(p: np.ndarray) -> tuple[float, ...]:
+    return tuple(round(float(x), 3) for x in p)
 
 
 def _both(legs: list[tuple[float, float]], found: int, how: str) -> Measurement:

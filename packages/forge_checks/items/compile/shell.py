@@ -83,7 +83,7 @@ class Shell(CompileKind):
                 )
                 made += 1
         if not any(c.field == "thickness" for c in c.checks if c.item == item.id):
-            c.skip(
+            c.unfitted(
                 item,
                 "thickness",
                 "none of its walls is on the part's surface both sides",

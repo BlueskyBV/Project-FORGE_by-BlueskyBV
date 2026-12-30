@@ -27,6 +27,7 @@ from . import (
     rounding,
     size,
     thread,
+    told,
     wall,
 )
 
@@ -46,6 +47,7 @@ __all__ = [
     "rounding",
     "size",
     "thread",
+    "told",
     "wall",
 ]
 
@@ -66,6 +68,7 @@ class CheckKind(StrEnum):
     WALL = "wall"
     CHOICE = "choice"
     THREAD = "thread"
+    TOLD = "told"
 
 
 #: Each kind's measurement: (target, nominal, tolerance, probe) to what it found. A kind that
@@ -84,10 +87,11 @@ MEASURES: Mapping[str, Callable[[Any, float, Any, Probe], Measurement]] = {
     CheckKind.WALL: wall.measure,
     CheckKind.CHOICE: choice.measure,
     CheckKind.THREAD: thread.measure,
+    CheckKind.TOLD: told.measure,
 }
 
 #: Each kind's mutants and near-misses: (nominal, tolerance, uncertainty) to values and the verdicts they
-#: must get. On and choice are told apart by the other choices themselves (their tests make each).
+#: must get. On, choice and told are told apart by the other choices (or numbers) themselves (their tests make each).
 MUTANTS: Mapping[
     str, Callable[[float, Any, float], tuple[tuple[float, Verdict], ...]]
 ] = {
