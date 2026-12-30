@@ -12,7 +12,6 @@ from forge_spec.items.checks.protocol import SpecCheckKind
 from forge_spec.placement import Layout, mm
 from forge_spec.problems import pointer
 
-
 #: The least a counterbore or a countersink is wider than its hole, all round (mm): the cone of one 0.005 mm wider was
 #: 0.003 mm deep, and its angle asked a mesh of two million triangles (a fuzz's).
 LEAST_STEP = 0.01
@@ -48,12 +47,6 @@ class Hole(SpecCheckKind):
         counterbore's: its wall is no higher (a fuzz's hole counterbored 0.67 mm deep in a rod's end, its rim rounded
         0.73 mm: OpenCascade made no fillet; V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-third part)."""
         return cut_rounding_limit(target, layout, rim=which == "top")
-
-    def edges_missing(self, target: Item, which: str, layout: Layout) -> tuple[str, str] | None:
-        if target.get("tilt") is not None:
-            return "unable", (f"{target.id} leans, so its rim is an ellipse whose angle to the face changes all round it: "
-                              "Forge doesn't round or bevel it yet")  # fmt: skip
-        return super().edges_missing(target, which, layout)
 
     def bevel_limit(self, target: Item, which: str, bevel: bool, layout: Layout) -> float | None:
         """Its rim with a countersink: a bevel no wider than the countersink's cone's slant, from its mouth to the

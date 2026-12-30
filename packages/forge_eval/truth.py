@@ -685,6 +685,148 @@ class RingCorner:
 
 
 @dataclass(frozen=True)
+class Wedge:
+    """The same (:class:`Corner`) along a straight edge between two faces at any angle but flat: a leaning box's foot's
+    (edges.md, "A leaning item's edges"). ``a`` and ``b`` are square to the edge, each along its face from it.
+
+    Rounded, the ball's middle is ``size`` from both faces; it touches each
+    ``size (1 + cos) / sin`` from the edge, and leaves what is nearer the
+    edge than it, between those places. Bevelled, it is what is on the
+    edge's side of the line between the places ``size`` along each.
+    """
+
+    start: Vec
+    along: Vec
+    length: float
+    a: Vec
+    b: Vec
+    size: float
+    round_: bool
+
+    def __post_init__(self) -> None:
+        if not (self.length > 0 and self.size > 0 and self.sine > 1e-6):
+            raise ValueError(f"an edge {self.length} long rounded by {self.size}, its faces' sine {self.sine}")
+
+    @property
+    def cosine(self) -> float:
+        return sum(x * y for x, y in zip(self.a, self.b, strict=True))
+
+    @property
+    def sine(self) -> float:
+        return math.sqrt(max(1.0 - self.cosine * self.cosine, 0.0))
+
+    @property
+    def back(self) -> float:
+        """How far along each face from the edge what it leaves or takes reaches."""
+        return self.size * (1.0 + self.cosine) / self.sine if self.round_ else self.size
+
+    def contains(self, points: Array) -> NDArray[np.bool_]:
+        d = np.asarray(points, dtype=np.float64) - np.asarray(self.start)
+        s = fv.matmul(d, np.asarray(self.along))
+        x, y = fv.matmul(d, np.asarray(self.a)), fv.matmul(d, np.asarray(self.b))
+        c, sine = self.cosine, self.sine
+        # As so much along each face's way.
+        u, v = (x - c * y) / (sine * sine), (y - c * x) / (sine * sine)
+        found = (s >= 0) & (s <= self.length) & (u >= 0) & (v >= 0)
+        if not self.round_:
+            return np.asarray(found & (u + v <= self.size))
+        middle = self.size / sine  # the ball's, along each way
+        du, dv = u - middle, v - middle
+        return np.asarray(found & (x <= self.back) & (y <= self.back)
+                          & (du * du + dv * dv + 2 * c * du * dv >= self.size * self.size))  # fmt: skip
+
+
+@dataclass(frozen=True)
+class OvalRing:
+    """What a ball of radius ``size`` leaves of the corner where a leaning round side, ``radius`` round the line through
+    ``point`` along ``axis``, meets the plane through ``point`` square to ``normal``, on the side ``normal`` points to:
+    a leaning boss's joint (edges.md, "A leaning item's edges"); a leaning hole's rim, both ways turned over.
+
+    By what it means: past the plane and outside the side, no ball there
+    that keeps out of both reaches it. The nearest its middle can be to a
+    point: straight up from it, or straight out from the axis, where that is
+    clear of the other; else on the curve where it touches both, looked for
+    all round it.
+    """
+
+    point: Vec
+    normal: Vec
+    axis: Vec
+    radius: float
+    size: float
+
+    def __post_init__(self) -> None:
+        if not (self.radius > 0 and self.size > 0 and self.cosine > 0):
+            raise ValueError(f"a side {self.radius} round, leaning by a cosine of {self.cosine}, rounded by {self.size}")
+
+    @property
+    def cosine(self) -> float:
+        return sum(x * y for x, y in zip(self.normal, self.axis, strict=True))
+
+    @property
+    def sine(self) -> float:
+        return math.sqrt(max(1.0 - self.cosine * self.cosine, 0.0))
+
+    def ways(self) -> tuple[Array, Array]:
+        """Square to the axis: the way of it nearest the plane, on the side it leans to; and along the plane."""
+        n, w = np.asarray(self.normal), np.asarray(self.axis)
+        over = self.cosine * w - n
+        over = over / float(fv.norm(over))
+        return over, np.cross(w, over)
+
+    def middles(self, turn: Array) -> Array:
+        """The ball's middle where it touches both, at angles round the axis from the way it leans."""
+        over, across = self.ways()
+        out = self.radius + self.size
+        ring = out * (fv.cos(turn)[:, None] * over + fv.sin(turn)[:, None] * across)
+        up = (self.size + out * fv.cos(turn) * self.sine) / self.cosine
+        return np.asarray(np.asarray(self.point) + ring + up[:, None] * np.asarray(self.axis))
+
+    def contains(self, points: Array) -> NDArray[np.bool_]:
+        d = np.asarray(points, dtype=np.float64) - np.asarray(self.point)
+        n, w = np.asarray(self.normal), np.asarray(self.axis)
+
+        def outward(p: Array) -> tuple[Array, Array]:
+            out = p - fv.matmul(p, w)[:, None] * w
+            return np.asarray(fv.norm(out, axis=1)), out
+
+        up = fv.matmul(d, n)
+        rho, out = outward(d)
+        raised = outward(d + np.maximum(self.size - up, 0.0)[:, None] * n)[0]
+        shifted = d + (np.maximum(self.radius + self.size - rho, 0.0) / np.maximum(rho, 1e-12))[:, None] * out
+        reached = (raised >= self.radius + self.size) | (fv.matmul(shifted, n) >= self.size)
+        found = np.asarray((up >= 0) & (rho >= self.radius) & ~reached)
+        rows = np.flatnonzero(found)
+        found[rows] = self._from_middles(d[rows] + np.asarray(self.point)) >= self.size
+        return found
+
+    def _from_middles(self, points: Array) -> Array:
+        """How far each point is from the curve of the ball's middles: the nearest of so many places round it, then
+        between its neighbours by thirds."""
+        if not len(points):
+            return np.zeros(0)
+        turn = 2 * math.pi * np.arange(_AROUND) / _AROUND
+        places = self.middles(turn)
+        best = np.full(len(points), np.inf)
+        at = np.zeros(len(points))
+        for angle, place in zip(turn.tolist(), places, strict=True):
+            far = np.asarray(fv.norm(points - place, axis=1))
+            nearer = far < best
+            best[nearer], at[nearer] = far[nearer], angle
+        low, high = at - 2 * math.pi / _AROUND, at + 2 * math.pi / _AROUND
+        for _ in range(_THIRDS):
+            one, two = low + (high - low) / 3, high - (high - low) / 3
+            less = np.asarray(fv.norm(points - self.middles(one), axis=1) < fv.norm(points - self.middles(two), axis=1))
+            low, high = np.where(less, low, one), np.where(less, two, high)
+        return np.asarray(fv.norm(points - self.middles((low + high) / 2), axis=1))
+
+
+#: At how many places round the curve the nearest is looked for first, and how often what is between them is cut by
+#: a third.
+_AROUND, _THIRDS = 48, 45
+
+
+@dataclass(frozen=True)
 class Kept:
     """A prism's points whose height along ``normal`` from ``origin`` is from ``low`` to ``high``: an item leaning on
     its flat face (place.md, "Leaning on the face"), its prism run along its direction from far enough back that all
@@ -715,7 +857,7 @@ class Kept:
         return np.asarray(self.solid.contains(p) & (h >= self.low) & (h <= self.high))
 
 
-Solid = Prism | Frustum | Pushed | Turned | Letters | Threaded | Corner | RingCorner | Kept
+Solid = Prism | Frustum | Pushed | Turned | Letters | Threaded | Corner | RingCorner | Wedge | OvalRing | Kept
 #: More points than this are put in order before they are held to each solid's box.
 _MANY = 4096
 #: How much each solid's box is grown by before the points outside it are left out of its test (mm): more
@@ -851,6 +993,24 @@ def _bounds(solid: Solid) -> tuple[Array, Array]:
         corners = [o + s * w + p * a + q * b for s in (0.0, solid.length) for p in (0.0, solid.size)
                    for q in (0.0, solid.size)]  # fmt: skip
         return np.min(corners, axis=0), np.max(corners, axis=0)
+    if isinstance(solid, Wedge):
+        o = np.asarray(solid.start)
+        w, a, b = (np.asarray(v) for v in (solid.along, solid.a, solid.b))
+        # Within the two ways to where it touches each face, and to where the ball's middle is over them.
+        ways = [np.zeros(3), solid.back * a, solid.back * b, solid.size / solid.sine * (a + b)]
+        corners = [o + s * w + way for s in (0.0, solid.length) for way in ways]
+        return np.min(corners, axis=0), np.max(corners, axis=0)
+    if isinstance(solid, OvalRing):
+        # On the plane, the ball rests round its middles' curve: that far out, as long along the lean as 1 / cos; and up
+        # the side no higher than its middle and what of its radius the side leans over by.
+        n, w = np.asarray(solid.normal), np.asarray(solid.axis)
+        cosine, sine = solid.cosine, solid.sine
+        along = (w - cosine * n) / sine if sine > 1e-12 else np.asarray(solid.ways()[0])
+        out = solid.radius + solid.size
+        middle = np.asarray(solid.point) + solid.size * sine / cosine * along
+        wide = out * np.sqrt(fv.sq(along / cosine) + fv.sq(np.cross(n, along)))
+        ends = [middle, middle + solid.size * (1.0 + sine) * n]
+        return np.min(ends, axis=0) - wide, np.max(ends, axis=0) + wide
     if isinstance(solid, RingCorner):
         # Within the cylinder ``size`` past its radius, ``size`` either way of its height: the box round the
         # discs at its ends.

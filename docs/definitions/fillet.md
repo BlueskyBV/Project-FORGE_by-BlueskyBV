@@ -44,7 +44,8 @@ None.
 ## Checked as
 
 Bounded. Along an edge between two flat faces, or a flat face and a
-cylinder, the round's surface is known exactly, and so is the ball in a
+cylinder (square to it, or leaning on it), the round's surface is known
+exactly, and so is the ball in a
 corner of three flat faces whose edges one fillet rounds. Where rounds meet
 at a corner otherwise, or run out into a face, the made surface must lie
 between an inner and an outer limit (an outside round lies between its

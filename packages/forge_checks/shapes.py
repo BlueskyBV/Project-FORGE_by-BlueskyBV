@@ -171,7 +171,15 @@ class Shape2D:
         raise NotImplementedError
 
     def pieces(self) -> list[tuple[str, tuple[float, ...]]]:
-        """The edge's pieces: ("seg", (x0, y0, x1, y1)) or ("arc", (cx, cy, r, start, sweep))."""
+        """The edge's pieces: ("seg", (x0, y0, x1, y1)) or ("arc", (cx, cy, r, start, sweep)); an ellipse's, ("oval", (a, b)), which says the rest of itself (:mod:`~.ovals`)."""
+        raise NotImplementedError
+
+    def implicit(self, a: Array, b: Array) -> Array:
+        """An ellipse's edge as a polynomial of degree 2 of the point: its value at each."""
+        raise NotImplementedError
+
+    def side(self, solid: Solid, frame: Frame, t0: float, t1: float) -> Patch:
+        """An ellipse's side pushed along a prism's axis from ``t0`` to ``t1``."""
         raise NotImplementedError
 
     def edge(self, a: Array, b: Array) -> tuple[Array, Array, Array, Array, Array]:
@@ -912,6 +920,9 @@ class Prism(Solid):
                 x0, y0, x1, y1 = data
                 found.append((y1 - y0) * (a - x0) - (x1 - x0) * (b - y0))
                 degrees.append(1)
+            elif kind == "oval":
+                found.append(self.shape.implicit(a, b))
+                degrees.append(2)
             else:
                 cx, cy, r, _, _ = data
                 found.append(fv.sq(a - cx) + fv.sq(b - cy) - r * r)
@@ -1904,6 +1915,8 @@ def patches(solid: Solid, lo: Vec, hi: Vec) -> list[Patch]:
                         rect,
                     )
                 )
+            elif kind == "oval":
+                found.append(solid.shape.side(solid, f, solid.t0, solid.t1))
             else:
                 cx, cy, r, s0, sweep = data
                 found.append(

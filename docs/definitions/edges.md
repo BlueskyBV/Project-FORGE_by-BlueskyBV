@@ -167,9 +167,26 @@ meets the face's plane, which differs from one to the next. Each is
 rounded or chamfered as it would be upright, the round running on down to
 the face's plane and stopping there; a far end that dips into the face
 has its edge where it is out of the face, its round stopping at the
-face's plane alike. Its `joint`, where it meets
-its face (round a leaning boss an ellipse whose angle to the face changes
-all round it), is not rounded or chamfered yet.
+face's plane alike.
+
+Its `joint`, where it meets its face, is round its foot: a leaning box's
+four sides meet the face at angles of their own, each edge straight; a
+leaning boss's or cylinder's one round side meets it in an ellipse, the
+angle between them changing all round it. A leaning hole's rim (its `top`
+edge, or its counterbore's) is that ellipse in the face it is cut into.
+Rounded, each is what a ball rolled along it leaves, touching both faces
+all the way: on the side it leans towards, where the corner is narrower
+than a right angle, the round reaches further out over the face and
+further up the side than its radius (`r tan(45° + tilt/2)` in the plane it
+leans in), and less far on the other. All that must be there: the face
+beyond the foot, the side up from it, and, round a hole's rim, its wall's
+depth; and the ball must be small enough to roll round the ellipse where
+it bends most, or you are told the most that fits. A chamfer of a leaning
+box's joint is `size` along each face; one of an ellipse, whose bevel would
+change its slope all round, Forge doesn't make yet (UNABLE), nor a joint's
+rounding beside a rounding of the edges running down into it (a leaning
+box's `vertical` ones). Asked about, as for one standing square: what is on
+the face, or on its own sides, within the rounding.
 
 ### Round a side, and on a ball's surface or a cone's side
 

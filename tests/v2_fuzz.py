@@ -30,7 +30,8 @@ Seeds from 100,000 on draw more of one thing than the rest (:data:`MIXES`):
 roundings upon roundings of one item's edges, long drafts, cuts across cuts, and
 ordinary parts, their sizes and places round numbers that fall together. From
 500,000 on they are not drawn: every plain combination, one after another
-(``v2_grid``).
+(``v2_grid``); from 600,000 on, things that lean, rounded where they meet
+their faces.
 Each seed's record is a line
 of ``records.jsonl`` in the output folder, run by the exit harness's own
 workers (a worker that dies or hangs is a fault of its seed, and the run
@@ -84,21 +85,28 @@ _WHAT = ("standing", "cut", "rounding", "shell", "letters", "thread", "beside")
 @dataclass(frozen=True)
 class Mix:
     """What a draft is mostly made of: how much of each of :data:`_WHAT`, how many items follow the first, how often
-    a rounding is of the item last rounded, and whether its sizes are ``plain`` (:class:`_Plain`)."""
+    a rounding is of the item last rounded, whether its sizes are ``plain`` (:class:`_Plain`), and how much leans."""
 
     weights: tuple[float, ...] = (6, 7, 4, 1.6, 1.0, 1.0, 0.8)
     lengths: tuple[int, ...] = (1, 2, 2, 3, 3, 4, 5, 6, 8)
     again: float = 0.0
     plain: bool = False
+    #: How often an item that can leans (a cut, eight tenths as often), and how often then a rounding is where one meets
+    #: its face.
+    leans: float = 0.1
+    feet: float = 0.0
 
 
-#: The mix a seed draws from, by its hundred thousands; those past the last draw from the last.
+#: The mix a seed draws from, by its hundred thousands; those past the last draw from the last (from 500,000 on, drawn
+#: by the table's own: ``v2_grid``).
 MIXES = (
     Mix(),
     Mix((3, 3, 12, 2, 0.2, 0.4, 0.2), (2, 3, 4, 4, 5, 6, 7), 0.6),
     Mix(lengths=(9, 10, 11, 12, 14)),
     Mix((3, 12, 3, 2, 0.5, 0.8, 0.5), (3, 4, 5, 6, 7)),
     Mix((5, 6, 6, 2.5, 0.4, 0.8, 0.2), (2, 3, 4, 5, 6, 7), 0.3, plain=True),
+    Mix(),
+    Mix((9, 6, 12, 0.5, 0.3, 0.5, 0.3), (3, 4, 5, 6, 7, 8), leans=0.9, feet=0.9),
 )
 
 _NOUNS = {
@@ -536,7 +544,7 @@ class _Draw:
         """Now and then: leaning, going on behind its foot, or started off its face."""
         if face.like != "flat":
             return
-        if lean and self.chance(0.1):
+        if lean and self.chance(self.mix.leans):
             item["tilt"] = _deg(self.r.choice((5, 10, 15, 30, 45, 60)) if self.chance(0.5) else round(self.r.uniform(1, 75), 1))
             item["tilt_towards"] = _choose(self.r.choice("+-") + self.r.choice("uv"))
         elif go_on and self.chance(0.1):
@@ -633,7 +641,7 @@ class _Draw:
             d.faces = [_Face(name, "bottom", "flat", reach[0] * flat, reach[1] * flat, max(face.deep - deep, 0.2), disc=shape == "circle")]
         item["place"] = self.place(face, reach, turns=kind == "slot" or (kind == "pocket" and shape != "circle"))
         if face.like == "flat":
-            if kind == "hole" and self.chance(0.08):
+            if kind == "hole" and self.chance(0.8 * self.mix.leans):
                 item["tilt"] = _deg(self.r.choice((10, 15, 30, 45, 60)))
                 item["tilt_towards"] = _choose(self.r.choice("+-") + self.r.choice("uv"))
             elif self.chance(0.08):
@@ -677,8 +685,16 @@ class _Draw:
             last = next((m.item["edges"]["of"] for m in reversed(self.made) if m.item["kind"] in ("fillet", "chamfer")), None)
             d = next((g for g in given if g.item["id"] == last), d)
         which = self.r.choice(d.edges)
-        kind = self.r.choice(("fillet", "chamfer"))
-        size = self.part_of(d.size, 0.02, 0.5)
+        kind, most = self.r.choice(("fillet", "chamfer")), 0.5
+        if self.mix.feet and self.chance(self.mix.feet):  # where one that leans meets its face
+            had = {(m.item["edges"]["of"], m.item["edges"]["which"]) for m in self.made if "edges" in m.item}
+            leaning = [(g, w) for g in given for w in g.edges if "tilt" in g.item and (g.item["id"], w) not in had
+                       and w == ("top" if g.item["kind"] == "hole" else "joint")]  # fmt: skip
+            if leaning:
+                d, which = self.r.choice(leaning)
+                kind = "fillet" if d.item["kind"] in ("hole", "boss", "cylinder") or self.chance(0.7) else kind
+                most = 0.2
+        size = self.part_of(d.size, 0.02, most)
         edges: dict[str, Any] = {"of": d.item["id"], "which": which}
         if which == "joint":
             edges["where_meets"] = d.item["on"]["item"]
@@ -821,7 +837,7 @@ def _side(axis: str, normal: str, wide: float, tall: float) -> tuple[float, floa
 
 def draw(seed: int) -> list[dict[str, Any]]:
     """The seed's items, with no words cited."""
-    if seed >= v2_grid.FIRST:
+    if seed // 100_000 == v2_grid.FIRST // 100_000:
         return v2_grid.of_seed(seed)
     return _Draw(seed).draft()
 

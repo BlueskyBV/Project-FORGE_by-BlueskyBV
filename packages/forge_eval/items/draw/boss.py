@@ -82,7 +82,7 @@ class Boss(DrawKind):
 
     def rounded(self, f: Feature, target: Feature, copy: Copy, which: str, size: float, part: _Part,
                 host: _Flat | None, strict: bool, plan: Plan) -> None:  # fmt: skip
-        _round_rod(f, target, copy, which, size, part, host, strict)
+        _round_rod(f, target, copy, which, size, part, host, strict, plan)
 
 
 ENTRY = Boss()

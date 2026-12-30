@@ -14,6 +14,7 @@ from forge_checks.items.oracle._shapes import (
     _circle,
     _mm,
     _unit2,
+    _vec,
     ball_rim,
     leaning_node,
     round_rim,
@@ -58,6 +59,15 @@ class Hole(OracleKind):
             ):  # inside a bore, from the side's axis to the plane that touches the side (hole.md)
                 parts.append(Prism(frame, Disc(wide), start, 0.0))
         return parts[0] if len(parts) == 1 else Union(tuple(parts))
+
+    def aslant(self, item: Item, copy: Copy, placed: Placed) -> rounds.OvalEdge | None:
+        """Its rim, or its counterbore's: the material's corner, under the face."""
+        assert copy.lean is not None
+        bore = item.get("counterbore")
+        if item.get("countersink") is not None:
+            return None
+        radius = _mm(bore.diameter) / 2 if isinstance(bore, Counterbore) else placed.diameters[item.id] / 2
+        return rounds.OvalEdge(copy.point, _vec(-np.asarray(copy.direction)), _vec(-np.asarray(copy.lean)), radius)
 
     def cut_chains(self, item: Item, copy: Copy, which: str, placed: Placed, size: float
                    ) -> tuple[list[rounds.Chain], bool, list[Node], Node | None]:  # fmt: skip

@@ -142,6 +142,65 @@ enum Piece {
         start: f64,
         sweep: f64,
     },
+    /// An ellipse's whole edge, about the origin, longer along a.
+    Oval { a: f64, b: f64 },
+}
+
+/// The point of the ellipse `(x/a)^2 + (y/b)^2 = 1` (`a >= b`) nearest a point: `ovals.nearest_on_oval`.
+fn on_oval(x: f64, y: f64, a: f64, b: f64) -> (f64, f64) {
+    let sx = if x.is_sign_negative() { -1.0 } else { 1.0 };
+    let sy = if y.is_sign_negative() { -1.0 } else { 1.0 };
+    let (u, v) = (x.abs(), y.abs());
+    let (a2, b2) = (a * a, b * b);
+    if a == b {
+        let away = hypot2(u, v);
+        return if away > 0.0 {
+            (sx * (a * u / away), sy * (a * v / away))
+        } else {
+            (sx * a, sy * 0.0)
+        };
+    }
+    if v == 0.0 {
+        if u * a < a2 - b2 {
+            let p = a2 * u / (a2 - b2);
+            let share = p / a;
+            return (sx * p, sy * (b * max(1.0 - share * share, 0.0).sqrt()));
+        }
+        return (sx * a, sy * 0.0);
+    }
+    let (ax, by) = (a * u, b * v);
+    let mut s = by;
+    for _ in 0..OVAL_STEPS {
+        let c = s + (a2 - b2);
+        let (m, n) = (ax / c, by / s);
+        let value = m * m + n * n - 1.0;
+        let slope = -2.0 * (m * m / c + n * n / s);
+        let after = s - value / slope;
+        if !(after > s) {
+            break;
+        }
+        s = after;
+    }
+    let mut p = min(a * ax / (s + (a2 - b2)), a);
+    let mut q = min(b * by / s, b);
+    let (share_p, share_q) = (p / a, q / b);
+    if share_p > share_q {
+        p = a * max(1.0 - share_q * share_q, 0.0).sqrt();
+    } else {
+        q = b * max(1.0 - share_p * share_p, 0.0).sqrt();
+    }
+    (sx * p, sy * q)
+}
+
+/// `ovals._STEPS`.
+const OVAL_STEPS: usize = 200;
+
+/// The unit normal out of an ellipse at a point of it (`ovals._outward`).
+#[inline(always)]
+fn off_oval(p: f64, q: f64, a: f64, b: f64) -> (f64, f64) {
+    let (n, m) = (p / (a * a), q / (b * b));
+    let size = hypot2(n, m);
+    (n / size, m / size)
 }
 
 /// A line of letters (`letters.Ink`): its pieces, each running one way along y, and its edge.
@@ -177,6 +236,8 @@ enum Outline {
     /// A convex polygon's corners, each with the way to the next.
     Polygon(Vec<[f64; 4]>),
     Letters(Ink),
+    /// An ellipse: half as long, and half as wide.
+    Oval(f64, f64),
 }
 
 struct Shape {
@@ -212,6 +273,10 @@ impl Piece {
                 let (s, c, _) = sincos1(arc_at(a - cx, b - cy, start, sweep), bd);
                 hypot2(a - (cx + r * c), b - (cy + r * s))
             }
+            Piece::Oval { a: long, b: wide } => {
+                let (p, q) = on_oval(a, b, long, wide);
+                hypot2(a - p, b - q)
+            }
         }
     }
 
@@ -239,6 +304,11 @@ impl Piece {
             } => {
                 let (s, c, _) = sincos1(arc_at(a - cx, b - cy, start, sweep), bd);
                 (cx + r * c, cy + r * s, c, s)
+            }
+            Piece::Oval { a: long, b: wide } => {
+                let (p, q) = on_oval(a, b, long, wide);
+                let (n, m) = off_oval(p, q, long, wide);
+                (p, q, n, m)
             }
         };
         (hypot2(a - pa, b - pb), pa, pb, ma, mb)
@@ -283,6 +353,10 @@ impl Shape {
                 .iter()
                 .all(|&[x0, y0, dx, dy]| dx * (b - y0) - dy * (a - x0) >= 0.0),
             Outline::Letters(ink) => ink.winding(a, b) != 0,
+            Outline::Oval(long, wide) => {
+                let (x, y) = (a / long, b / wide);
+                x * x + y * y <= 1.0
+            }
         }
     }
 
@@ -567,6 +641,24 @@ enum Solid {
         normal: V3,
     },
     Complement(Box<Solid>),
+    /// All within `r` of an ellipse in the frame's (a, b) plane (`ovals.Pipe`), and a ball about it.
+    Pipe {
+        frame: Frame,
+        a: f64,
+        b: f64,
+        r: f64,
+        middle: V3,
+        reach: f64,
+    },
+}
+
+/// `ovals.Pipe._from_middle`, less the ellipse's point: the way from there to a point, and how far.
+#[inline]
+fn from_middle(frame: &Frame, a: f64, b: f64, p: &V3) -> (f64, f64, f64, f64) {
+    let (x, y, z) = frame.local(p);
+    let (px, py) = on_oval(x, y, a, b);
+    let (dx, dy) = (x - px, y - py);
+    (dx, dy, z, hypot2(hypot2(dx, dy), z))
 }
 
 /// (distance from the axis, height along it, the way out from it) at a point.
@@ -635,6 +727,7 @@ impl Solid {
             }
             Solid::Halfspace { point, normal } => dot(&less(p, point), normal),
             Solid::Complement(of) => -of.sd(p, bd),
+            Solid::Pipe { frame, a, b, r, .. } => from_middle(frame, *a, *b, p).3 - r,
         }
     }
 
@@ -722,6 +815,14 @@ impl Solid {
             Solid::Complement(of) => {
                 let n = of.normal(p, bd);
                 [-n[0], -n[1], -n[2]]
+            }
+            Solid::Pipe { frame, a, b, .. } => {
+                let (dx, dy, z, away) = from_middle(frame, *a, *b, p);
+                if away > 0.0 {
+                    frame.turn(dx / away, dy / away, z / away)
+                } else {
+                    frame.turn(0.0, 0.0, 1.0)
+                }
             }
         }
     }
@@ -975,14 +1076,15 @@ impl Reader<'_> {
                     .collect();
                 Outline::Letters(Ink { parts, edges })
             }
+            4 => Outline::Oval(self.float(), self.float()),
             _ => {
                 self.bad = true;
                 Outline::Disc(1.0)
             }
         };
         let pieces = (0..self.count())
-            .map(|_| {
-                if self.int() == 0 {
+            .map(|_| match self.int() {
+                0 => {
                     let [x0, y0, x1, y1] = self.some();
                     let (dx, dy) = (x1 - x0, y1 - y0);
                     let length2 = dx * dx + dy * dy;
@@ -996,7 +1098,8 @@ impl Reader<'_> {
                         na: dy / length,
                         nb: -dx / length,
                     }
-                } else {
+                }
+                1 => {
                     let [cx, cy, r, start, sweep] = self.some();
                     Piece::Arc {
                         cx,
@@ -1005,6 +1108,10 @@ impl Reader<'_> {
                         start,
                         sweep,
                     }
+                }
+                _ => {
+                    let [a, b] = self.some();
+                    Piece::Oval { a, b }
                 }
             })
             .collect();
@@ -1056,6 +1163,14 @@ impl Reader<'_> {
                 normal: self.some(),
             },
             6 => Solid::Complement(Box::new(self.solid())),
+            7 => Solid::Pipe {
+                frame: self.frame(),
+                a: self.float(),
+                b: self.float(),
+                r: self.float(),
+                middle: self.some(),
+                reach: self.float(),
+            },
             _ => {
                 self.bad = true;
                 Solid::Ball {
@@ -1404,6 +1519,22 @@ enum Patch {
         of: Box<Patch>,
         within: Option<(V3, V3)>,
     },
+    /// An ellipse's side (`ovals.OvalPatch`).
+    Oval {
+        frame: Frame,
+        a: f64,
+        b: f64,
+        t0: f64,
+    },
+    /// A pipe's surface (`ovals.PipePatch`).
+    Pipe {
+        frame: Frame,
+        a: f64,
+        b: f64,
+        r: f64,
+        speed: f64,
+        bow: [f64; 2],
+    },
 }
 
 #[inline(always)]
@@ -1530,6 +1661,31 @@ impl Patch {
                 let (p, n, valid) = of.at(u, v, bd);
                 (p, [-n[0], -n[1], -n[2]], valid)
             }
+            Patch::Oval { frame, a, b, t0 } => {
+                let (s, c, _) = sincos1(u / a, bd);
+                let (p, q) = (a * c, b * s);
+                let (n, m) = off_oval(p, q, *a, *b);
+                (frame.world(p, q, t0 + v), frame.turn(n, m, 0.0), true)
+            }
+            Patch::Pipe {
+                frame,
+                a,
+                b,
+                r,
+                speed,
+                ..
+            } => {
+                let (s, c, _) = sincos1(u / speed, bd);
+                let (p, q) = (a * c, b * s);
+                let (n, m) = off_oval(p, q, *a, *b);
+                let (out, up, _) = sincos1(v / r, bd);
+                let (n, m) = (out * n, out * m);
+                (
+                    frame.world(p + r * n, q + r * m, r * up),
+                    frame.turn(n, m, up),
+                    true,
+                )
+            }
         }
     }
 
@@ -1595,6 +1751,18 @@ impl Patch {
             }
             Patch::Wall { .. } => [f64::NAN; 2],
             Patch::Flipped { of, .. } => of.bend(su, sv),
+            Patch::Oval { a, .. } => {
+                let sag = su * su / (8.0 * a);
+                [sag, sag]
+            }
+            Patch::Pipe {
+                r,
+                bow: [along, across],
+                ..
+            } => {
+                let bow = su * su * along / 8.0 + su * sv * across / 4.0 + sv * sv / (8.0 * r);
+                [bow, bow]
+            }
         }
     }
 }
@@ -1662,6 +1830,20 @@ impl Reader<'_> {
                     within,
                 }
             }
+            7 => Patch::Oval {
+                frame: self.frame(),
+                a: self.float(),
+                b: self.float(),
+                t0: self.float(),
+            },
+            8 => Patch::Pipe {
+                frame: self.frame(),
+                a: self.float(),
+                b: self.float(),
+                r: self.float(),
+                speed: self.float(),
+                bow: self.some(),
+            },
             _ => {
                 self.bad = true;
                 Patch::Ball {
@@ -1853,6 +2035,19 @@ impl Solid {
                     .all(|&&t| low - t - cell.bend[1] > ON || high - t + cell.bend[1] < -ON)
             }
             Solid::Complement(_) => false,
+            // `ovals.Pipe.apart`.
+            Solid::Pipe { a, b, r, .. } => {
+                let (gap, reach) = (self.sd(cell.centre, bd), cell.reach);
+                let along = flattened(&self.normal(cell.centre, bd), cell.normal);
+                let room = 1.0 / (a / (b * b)) - (max(gap, 0.0) + r + reach);
+                let curve = if room > 0.0 {
+                    1.0 / room
+                } else {
+                    f64::INFINITY
+                };
+                let least = gap - norm(&along) * reach - cell.bend[0] - curve * reach * reach / 2.0;
+                gap > ON && least > ON || gap + reach < -ON
+            }
             _ => {
                 let g = self.sd(cell.centre, bd);
                 if g > ON {
@@ -2528,6 +2723,8 @@ const POLISH: f64 = 1e-4;
 const EXACT: f64 = 1e-12;
 const NEWTON: usize = 3;
 const STEEP: f64 = 1e-3;
+/// `ovals._FINE`: how short a stretch of a line is halved to before its middle is polished onto a pipe.
+const FINE: f64 = 5e-5;
 const ROUND: usize = 16;
 const ROUND_NEAR: f64 = 1e-4;
 
@@ -2717,7 +2914,7 @@ impl Ink {
 
 impl Solid {
     /// `Solid._candidates`: every place a line may meet the surface.
-    fn candidates(&self, o: &V3, d: &V3, found: &mut Vec<f64>) {
+    fn candidates(&self, o: &V3, d: &V3, bd: &Bounds, found: &mut Vec<f64>) {
         match self {
             Solid::Prism {
                 frame,
@@ -2742,6 +2939,15 @@ impl Solid {
                                 da * da + db * db,
                                 2.0 * (ra * da + rb * db),
                                 ra * ra + rb * rb - r * r,
+                                found,
+                            );
+                        }
+                        Piece::Oval { a: long, b: wide } => {
+                            let (x, y, dx, dy) = (a / long, b / wide, da / long, db / wide);
+                            quadratic(
+                                dx * dx + dy * dy,
+                                2.0 * (x * dx + y * dy),
+                                x * x + y * y - 1.0,
                                 found,
                             );
                         }
@@ -2836,7 +3042,35 @@ impl Solid {
             Solid::Halfspace { point, normal } => {
                 plane(dot(&less(o, point), normal), dot(d, normal), found);
             }
-            Solid::Complement(of) => of.candidates(o, d, found),
+            Solid::Complement(of) => of.candidates(o, d, bd, found),
+            Solid::Pipe {
+                r, middle, reach, ..
+            } => {
+                let to = less(middle, o);
+                let at = dot(&to, d);
+                let off2 = dot(&to, &to) - at * at;
+                if !(off2 <= reach * reach) {
+                    return;
+                }
+                let half = (reach * reach - max(off2, 0.0)).sqrt();
+                let parts = max(4.0, (reach / r).ceil());
+                let step = half / parts;
+                let mut waiting: Vec<(f64, f64)> = (0..parts as usize)
+                    .map(|k| (at - half + (2 * k + 1) as f64 * step, step))
+                    .collect();
+                while let Some((mid, wide)) = waiting.pop() {
+                    let p = [o[0] + mid * d[0], o[1] + mid * d[1], o[2] + mid * d[2]];
+                    if !(self.sd(&p, bd).abs() <= wide * (1.0 + 1e-9) + 1e-12) {
+                        continue;
+                    }
+                    if wide <= FINE {
+                        found.push(mid);
+                        continue;
+                    }
+                    let wide = wide / 2.0;
+                    waiting.extend([(mid - wide, wide), (mid + wide, wide)]);
+                }
+            }
         }
     }
 
@@ -2853,7 +3087,7 @@ impl Solid {
             return letters_crossings(frame, shape, [*t0, *t1], o, d, bd, found);
         }
         room.clear();
-        self.candidates(o, d, room);
+        self.candidates(o, d, bd, room);
         let at = |t: f64| [o[0] + t * d[0], o[1] + t * d[1], o[2] + t * d[2]];
         for &t in room.iter() {
             let gap = self.sd(&at(t), bd);
@@ -2905,6 +3139,10 @@ impl Solid {
                         Piece::Seg { x0, y0, dx, dy, .. } => (dy * (a - x0) - dx * (b - y0), 1),
                         Piece::Arc { cx, cy, r, .. } => {
                             ((a - cx) * (a - cx) + (b - cy) * (b - cy) - r * r, 2)
+                        }
+                        Piece::Oval { a: long, b: wide } => {
+                            let (x, y) = (a / long, b / wide);
+                            (x * x + y * y - 1.0, 2)
                         }
                     });
                 }
@@ -2960,6 +3198,8 @@ impl Solid {
                 found.push((dot(&less(p, point), normal), 1));
             }
             Solid::Complement(of) => of.implicit(p, found),
+            // (asked by halving: `circle`)
+            Solid::Pipe { .. } => {}
         }
     }
 }
@@ -3276,6 +3516,13 @@ impl Solid {
         let at = |s: f64, c: f64| -> V3 {
             std::array::from_fn(|k| centre[k] + radius * (c * u[k] + s * v[k]))
         };
+        let plain = match self {
+            Solid::Complement(of) => of,
+            other => other,
+        };
+        if let Solid::Pipe { r, .. } = plain {
+            return self.round_pipe(*r, &at, u, v, radius, bd, found);
+        }
         let table: Vec<(f64, f64)> = (0..ROUND)
             .map(|k| {
                 let (s, c, _) = sincos1(2.0 * PI * k as f64 / ROUND as f64, bd);
@@ -3346,6 +3593,55 @@ impl Solid {
                 }
             }
         }
+    }
+}
+
+impl Solid {
+    /// `ovals.Pipe.circle_crossings`: a pipe's, by halving.
+    #[allow(clippy::too_many_arguments)]
+    fn round_pipe(
+        &self,
+        r: f64,
+        at: &dyn Fn(f64, f64) -> V3,
+        u: &V3,
+        v: &V3,
+        radius: f64,
+        bd: &Bounds,
+        found: &mut Vec<f64>,
+    ) {
+        let place = |a: f64| {
+            let (s, c, _) = sincos1(a, bd);
+            (at(s, c), s, c)
+        };
+        let parts = max(8.0, (2.0 * PI * radius / r).ceil());
+        let mut wide = PI / parts;
+        let mut mid: Vec<f64> = (0..parts as usize)
+            .map(|k| (2.0 * k as f64 + 1.0) * wide)
+            .collect();
+        while !mid.is_empty() {
+            mid.retain(|&a| self.sd(&place(a).0, bd).abs() <= radius * wide * (1.0 + 1e-9) + 1e-12);
+            if radius * wide <= FINE {
+                break;
+            }
+            wide /= 2.0;
+            mid = mid.iter().flat_map(|&a| [a - wide, a + wide]).collect();
+        }
+        let most = 4.0 * FINE / radius;
+        for a in &mut mid {
+            for _ in 0..3 {
+                let (p, s, c) = place(*a);
+                let way: V3 = std::array::from_fn(|k| -s * u[k] + c * v[k]);
+                let rate = dot(&self.normal(&p, bd), &way) * radius;
+                let step = if rate.abs() > 1e-3 * radius {
+                    self.sd(&p, bd) / rate
+                } else {
+                    0.0
+                };
+                *a -= clip(step, -most, most);
+            }
+        }
+        mid.retain(|&a| self.sd(&place(a).0, bd).abs() <= 1e-6);
+        found.extend(mid.iter().map(|&a| modulo(a, 2.0 * PI)));
     }
 }
 

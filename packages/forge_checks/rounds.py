@@ -57,6 +57,7 @@ from forge_numeric import vector as fv
 from numpy.typing import NDArray
 
 from .csg import Inter, Minus, Node, Union
+from .ovals import Oval, Pipe
 from .shapes import (
     ON,
     Ball,
@@ -66,6 +67,7 @@ from .shapes import (
     Polygon,
     Prism,
     Revolved,
+    Round,
     Torus,
 )
 
@@ -416,6 +418,114 @@ Edge = StraightEdge | RoundEdge
 
 
 @dataclass(frozen=True)
+class OvalEdge:
+    """Where a round side (its axis through ``point``, along ``axis``, of radius ``radius``) meets a flat face aslant: an
+    ellipse in the face, the angle between the two changing all round it (a leaning rod's joint, a leaning hole's rim).
+
+    ``normal`` is square to the face, into the corner's region (the air a
+    joint's rounding fills; the material a rim's takes away): the region is
+    past the face that way, and outside the round side; ``axis`` goes the
+    same way, aslant. ``at(s)`` is by the angle ``s`` round the axis from the
+    way it leans, and the section's two axes there are the face's normal and
+    the way out from the axis: not square to each other, nor the plane they
+    span to the edge; only the corner is read by them (:func:`_what`).
+    """
+
+    point: Vec
+    normal: Vec
+    axis: Vec
+    radius: float
+    #: The two faces, in the axes :meth:`at` gives: the flat one, then the round one.
+    b1: Line2 = Line2((-1.0, 0.0))
+    b2: Line2 = Line2((0.0, -1.0))
+
+    def __post_init__(self) -> None:
+        if not 0.0 < self._cos < 1.0 or self.radius <= 0.0:
+            raise ValueError("a round side that meets a flat face in an ellipse leans on it, and goes the way of its normal")
+
+    @property
+    def _cos(self) -> float:
+        return float(fv.dot(np.asarray(self.axis), np.asarray(self.normal)))
+
+    @property
+    def _sin(self) -> float:
+        return float(fv.norm(np.cross(np.asarray(self.normal), np.asarray(self.axis))))
+
+    @property
+    def span(self) -> float:
+        return 2 * math.pi
+
+    def ways(self) -> tuple[Array, Array, Array, Array]:
+        """The way it leans in the face, square to that in the face, and those two square to the axis (the first, and
+        with the second its frame): the way out from the axis at ``s`` is ``cos s`` of the third and ``sin s`` of the
+        fourth."""
+        n, a = np.asarray(self.normal), np.asarray(self.axis)
+        c, s = self._cos, self._sin
+        lean = (a - c * n) / s
+        across = np.cross(n, lean)
+        return lean, across, c * lean - s * n, across
+
+    def corner(self) -> Point:
+        return (0.0, 0.0)
+
+    def at(self, s: float) -> tuple[Array, Array, Array]:
+        _, _, first, second = self.ways()
+        out = fs.cos(s) * first + fs.sin(s) * second
+        high = self.radius * fs.cos(s) * self._sin / self._cos  # along the axis, where the side meets the face
+        return np.asarray(self.point) + high * np.asarray(self.axis) + self.radius * out, np.asarray(self.normal), out
+
+    def fits(self, size: float) -> bool:
+        """Whether a ball of radius ``size`` rolls all round it, resting on both faces at one point each."""
+        c = self._cos
+        return size * (1.0 - c) < self.radius * c * (1.0 - 1e-9)
+
+    def spine(self, size: float) -> tuple[Frame, float, float]:
+        """The ellipse the ball's centre runs round: its frame (along its long axis, its short one, and the face's
+        normal), and its half axes. It is ``size`` off both faces: where the side grown by that meets the face's plane
+        raised by it."""
+        lean, across, _, _ = self.ways()
+        n, c, s = np.asarray(self.normal), self._cos, self._sin
+        centre = np.asarray(self.point) + size * n + size * s / c * lean
+        return Frame(_vec(centre), _vec(lean), _vec(across), _vec(n)), (self.radius + size) / c, self.radius + size
+
+    def touches(self, size: float, s: float) -> tuple[Array, Array]:
+        """Where the ball of radius ``size`` rests on the flat face and on the round side, its centre's way from the
+        axis at ``s``."""
+        _, _, first, second = self.ways()
+        out = fs.cos(s) * first + fs.sin(s) * second
+        n, a, c = np.asarray(self.normal), np.asarray(self.axis), self._cos
+        high = (size + (self.radius + size) * fs.cos(s) * self._sin) / c
+        centre = np.asarray(self.point) + high * a + (self.radius + size) * out
+        return centre - size * n, centre - size * out
+
+    def node(self, size: float) -> Node:
+        """What a ball of radius ``size`` rolled round it leaves in the corner: past the face, outside the round side,
+        and out of every such ball, as far as it touches the two.
+
+        It touches the face along the ellipse its centre runs round, moved
+        down onto it, and the side along the side's section by a plane (at an
+        angle ``s`` round the axis its centre is as far along it as
+        ``(size + (radius + size) sin cos s)/cos``, linear in ``cos s``). From
+        either curve the wall up over it, or that plane, runs in under the
+        ball's surface: so within the wall and below the plane, what is out
+        of the pipe is the corner's (held to the ball itself in
+        ``tests/test_v2_checks_ovals.py``).
+        """
+        frame, a, b = self.spine(size)
+        _, _, first, _ = self.ways()
+        axis = np.asarray(self.axis)
+        c, s = self._cos, self._sin
+        point = np.asarray(self.point)
+        steep = (self.radius + size) / self.radius * s / c
+        over = Halfspace(_vec(point + size / c * axis), _vec(axis - steep * first))
+        # Its highest over the face is where the ball rests on the side as it overhangs most: size (1 + sin).
+        wall = Prism(frame, Oval(a, b), -2.0 * size, (s + 0.05) * size)
+        face = Halfspace(self.point, _neg(self.normal))
+        side = Round(Frame.along(self.point, self.axis), self.radius)
+        return Minus(Inter((wall, face, over)), Union((side, Pipe(frame, a, b, size))))
+
+
+@dataclass(frozen=True)
 class Chain:
     """Edges end to end: one edge alone, an outline's sides in turn (``closed``), joined smoothly or not.
 
@@ -432,6 +542,9 @@ class Chain:
     #: The plane (a point, and square to it) of the face a leaning item stands on, where its edges end at it aslant:
     #: each straight edge's rounding runs on down to it, and stops there (edges.md, "A leaning item's edges").
     foot: tuple[Vec, Vec] | None = None
+    #: Round a leaning body's foot: one over the tilt's cosine. Where two of its sides meet, the edge between them goes on
+    #: over the face that much farther than it rises, and a rounding up the one may run out along it to there.
+    slope: float = 1.0
 
     def __post_init__(self) -> None:
         joins = len(self.edges) if self.closed else len(self.edges) - 1
@@ -458,7 +571,7 @@ Places = Callable[[Array, Array, float], Array]
 Turns = Callable[[Array, Array, Array, float], Array]
 
 
-def _quadrants(edge: Edge, s: float) -> tuple[Array, Array]:
+def _quadrants(edge: Edge | OvalEdge, s: float) -> tuple[Array, Array]:
     """The edge's point at ``s``, and four directions just off it: into the corner's region, away, and either side."""
     point, e1, e2 = edge.at(s)
     k = edge.corner()
@@ -469,7 +582,7 @@ def _quadrants(edge: Edge, s: float) -> tuple[Array, Array]:
     return point, ways / fv.norm(ways, axis=1)[:, None]
 
 
-def _what(held: Held, edge: Edge, at: Sequence[float], fill: bool) -> list[str]:
+def _what(held: Held, edge: Edge | OvalEdge, at: Sequence[float], fill: bool) -> list[str]:
     """What the shape made so far is round the edge at each of ``at``.
 
     Where an earlier rounding (not a cut) took the corner away, the edge
@@ -773,6 +886,8 @@ class Made:
     fillet: bool
     edged: bool = True
     corners: tuple[RoundCorner, ...] = ()
+    #: Round the ellipse a leaning round side meets a flat face in, whole (:func:`make_oval`).
+    ovals: tuple[tuple[Node, OvalEdge], ...] = ()
 
 
 def make(
@@ -802,7 +917,7 @@ def make(
     edged = False
     for chain in chains:
         sections = [section(e.corner(), e.b1, e.b2, size, fillet) for e in chain.edges]
-        zone = max(s.reach for s in sections) + size
+        zone = max(chain.slope * size if chain.slope > 1.0 else 0.0, *(s.reach for s in sections)) + size
         stretches: list[tuple[int, float, float, str]] = []
         for i, e in enumerate(chain.edges):
             stretches += [
@@ -910,6 +1025,40 @@ def make(
                 Ball((float(point[0]), float(point[1]), float(point[2])), radius)
             )
     return Made(tuple(pieces), tuple(zones), fill, size, fillet, edged, tuple(corner for corner, _ in corners))
+
+
+#: The places round an ellipse what is there is asked at.
+_ROUND_OVAL = 180
+
+
+def make_oval(edge: OvalEdge, size: float, fill: bool, held: Held) -> Made:
+    """A round of radius ``size`` along where a round side meets a flat face aslant: exact where the corner is whole all
+    round it, and the two faces are there as far out as the ball rests on them; where it isn't, or may not be, known
+    only to be within its size of the edge. Asked at :data:`_ROUND_OVAL` places: what is smaller than the way between
+    two of them, the solver has asked about."""
+    if not edge.fits(size):
+        raise CannotMakeError(f"no ball of radius {size:g} mm rolls round where it meets the face: it bends too tightly")
+    turns = [2 * math.pi * k / _ROUND_OVAL for k in range(_ROUND_OVAL)]
+    kinds = _what(held, edge, turns, fill)
+    whole = all(kind == EDGE for kind in kinds)
+    if whole:
+        points, ways = [], []
+        for s in turns:
+            _, n, out = edge.at(s)
+            for point, way in zip(edge.touches(size, s), (n, out), strict=True):
+                points.append(point)
+                ways.append([way, -way])
+        inner, outer, known = held(np.array(points), np.array(ways), True)
+        # Into the region from the face, and out of it: air and material, of a joint's; material and air, of a rim's.
+        there = np.array([not fill, fill])
+        whole = bool(np.all(known) and np.all(inner == there) and np.all(outer == there))
+    if whole:
+        return Made((), (), fill, size, True, ovals=((edge.node(size), edge),))
+    if not any(kind in (EDGE, UNSURE) for kind in kinds):
+        return Made((), (), fill, size, True, False)
+    frame, a, b = edge.spine(size)
+    reach = 2 * size
+    return Made((), (Prism(frame, Oval(a + reach, b + reach), -reach, reach),), fill, size, True)
 
 
 def _spent(run: list[int], stretches: list[tuple[int, float, float, str]], chain: Chain, sections: Sequence[Section],

@@ -3,7 +3,10 @@
 **A fillet along a straight edge** (:class:`~forge_checks.kinds.surfaces.Round`,
 its axis along the edge): an arc fitted across it, its radius.
 **Round a round edge** (:class:`~forge_checks.kinds.surfaces.Tube`): an arc
-fitted in the half-plane round the body's axis, its radius.
+fitted in the half-plane round the body's axis, its radius. **Round a
+leaning round side's** (:class:`~forge_checks.kinds.surfaces.Rolled`): the
+ball that, resting on the spec's two faces, leaves the surface nearest the
+built points, its radius.
 
 **A chamfer of a straight edge** (:class:`Bevel`): the bevel's fitted
 plane; how far it is from where the spec's is gives each leg, along each
@@ -35,9 +38,11 @@ from ..measure import FEWEST, Measurement, Probe
 from .surfaces import (
     Cone,
     Plane,
+    Rolled,
     Round,
     Tube,
     fitted_cone,
+    fitted_rolled,
     fitted_round,
     fitted_tube,
     plane_offset,
@@ -67,7 +72,7 @@ class RoundBevel:
 
 
 def measure(
-    target: Round | Tube | Bevel | RoundBevel,
+    target: Round | Tube | Rolled | Bevel | RoundBevel,
     nominal: float,
     tolerance: Tolerance,
     probe: Probe,
@@ -83,6 +88,12 @@ def measure(
             return Measurement(None, 0, found, missing=found.startswith("no built"))
         return Measurement.of(found.fit.radius, found.fit.u_radius, found.found,
                               f"an arc fitted to {found.found} built points, worst {found.fit.worst:.2g} mm off it")  # fmt: skip
+    if isinstance(target, Rolled):
+        ball = fitted_rolled(target, width, probe)
+        if isinstance(ball, str):
+            return Measurement(None, 0, ball, missing=ball.startswith("no built"))
+        return Measurement.of(ball.radius, ball.u_radius, ball.found,
+                              f"a rolling ball fitted to {ball.found} built points, worst {ball.worst:.2g} mm off it")  # fmt: skip
     if isinstance(target, Bevel):
         window, offset, u = plane_offset(target.plane, width, probe)
         if len(window) < FEWEST:

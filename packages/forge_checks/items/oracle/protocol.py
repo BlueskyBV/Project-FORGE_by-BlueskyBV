@@ -163,6 +163,11 @@ class OracleKind:
         """The corner round a standing item's foot, in the air above the face and outside the item: a box-like one's, round its foot's face."""
         return box_footprint(copy, corners)
 
+    def aslant(self, item: Item, copy: Copy, placed: Placed) -> rounds.OvalEdge | None:
+        """Where a leaning copy's round side meets the face it leans on: its joint, or a hole's rim; None for a kind whose
+        section isn't a disc all along its axis."""
+        return None
+
     # Reserved (V2-stage4b-0b.md, 3 and 4): named and owned now, filled by the step named, never added then.
 
     @reserved("4b.0d2")

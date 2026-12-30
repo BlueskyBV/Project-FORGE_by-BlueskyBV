@@ -39,6 +39,7 @@ import itertools
 import math
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from functools import partial
 
 from forge_numeric import scalar as fs
 from forge_units import Q
@@ -2115,12 +2116,12 @@ def _check_turned_edges(
         if not isinstance(edges, EdgeSet):
             continue
         target = layout.items.get(edges.of)
-        if target is not None and leaning(target) and edges.which not in ("top", "vertical"):
-            # Its far end's edges and those along its lean are rounded as upright, then leaned (step 5.3); its joint
-            # waits for 4b.0d1.
+        if target is not None and leaning(target) and edges.which not in ("top", "vertical", "joint"):
+            # Its far end's edges and those along its lean are rounded as upright, then leaned (step 5.3); its joint, held
+            # by the checks (items.checks._leaning). Its foot is all on its face: it has no other edge there.
             layout.issue("unable", pointer("items", position[item.id], "edges"),
-                         f"{edges.of} leans on its face: Forge rounds and chamfers its far end's edges and those along "
-                         "its lean; where it meets its face, in a later step")  # fmt: skip
+                         f"{edges.of} leans on its face: Forge rounds and chamfers its far end's edges, those along its "
+                         "lean, and its joint, where it meets its face; not all of them at once yet")  # fmt: skip
 
 
 #: How far past everything made so far a cut through everything is carried (mm): through the air beyond, so its far
@@ -5588,9 +5589,9 @@ def _check_letters_held(spec: PartSpec, layout: Layout, position: Mapping[str, i
             found = layout.footprints.get(inst.host) if inst.host is not None else None
             if not isinstance(face, FlatFace) or inst.host is None:
                 continue
-            mouths = [(cut.item, cut.index, "the mouth of", lambda p, cut=cut: _in_print(cut, p))
+            mouths = [(cut.item, cut.index, "the mouth of", partial(_in_print, cut))
                       for cut in (found.cuts if found is not None else ())]  # fmt: skip
-            ends = [(other.id, cut.index, "where it comes out,", lambda p, shapes=shapes: any(shape_holds(s, p) for s in shapes))
+            ends = [(other.id, cut.index, "where it comes out,", partial(_in_one, shapes))
                     for other, cut, shapes in coming_out(spec, face, inst.host, layout)]  # fmt: skip
             if not mouths and not ends:
                 continue
@@ -5606,6 +5607,11 @@ def _check_letters_held(spec: PartSpec, layout: Layout, position: Mapping[str, i
                                f"{item.id}'s {letter!r} stands wholly over {over[2]} {over[0]} copy "
                                f"{over[1] + 1}: nothing would hold it up", values)  # fmt: skip
                 break
+
+
+def _in_one(shapes: Iterable[Shape], p: tuple[float, float]) -> bool:
+    """Whether a point is in any of some outlines."""
+    return any(shape_holds(shape, p) for shape in shapes)
 
 
 def _in_print(cut: _Print, p: tuple[float, float]) -> bool:

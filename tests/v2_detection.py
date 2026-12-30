@@ -233,7 +233,7 @@ def _faults(
             else "leaf: pattern"
         )
         yield name, f"{item} {leaf}", mutant.truth, None, False
-    hosts = {f.on[0] for f in c.plan if f.on is not None}
+    hosts = {f.on[0] for f in c.plan if f.on is not None} | {f.of for f in c.plan if f.of is not None}
     for f in c.plan[1:] if taken else ():
         if f.id not in hosts:
             gone = render(tuple(g for g in c.plan if g.id != f.id))

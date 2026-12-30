@@ -608,6 +608,14 @@ def check_rounding(
                 f"{one}'s edges are {list(allowed)}, not {edges.which!r}" if allowed
                 else f"{one} has no edges to round")  # fmt: skip
         return
+    on = target.get("on")
+    if edges.which == "top" and _cut(target) and target.get("tilt") is not None and isinstance(on, On):
+        from forge_spec.items.checks._leaning import check_leaning
+
+        host = spec.item(on.item)
+        if host is not None and not earlier_roundings(spec, item, target, edges, 0.0, size_name, at, c):
+            check_leaning(spec, item, target, host, size_name, layout, at, c)
+        return
     missing = SPEC_CHECKS[target.kind].edges_missing(target, edges.which, layout)
     if missing is not None:
         kind, why = missing
@@ -625,7 +633,13 @@ def check_rounding(
     size_value = item.get(size_name)
     joint: tuple[float, list[object]] | None = None
     if edges.which == "joint":
+        from forge_spec.items.checks._leaning import check_leaning, leaning_joint
+
         if earlier_joint(spec, item, target, edges, at, c):
+            return
+        leans = leaning_joint(spec, target, edges.where_meets)
+        if leans is not None:
+            check_leaning(spec, item, *leans, size_name, layout, at, c)
             return
         if joints_joined(item, target, layout, at, c) or joint_hangs_over(spec, target, edges.where_meets, layout,
                                                                              at, c):  # fmt: skip

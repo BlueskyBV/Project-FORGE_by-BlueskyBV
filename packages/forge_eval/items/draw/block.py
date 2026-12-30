@@ -27,7 +27,6 @@ from forge_eval.generator import (
     _cos_sin,
     _draw,
     _drop_covered,
-    _earlier_vertical,
     _Flat,
     _flat_axes,
     _Foot,
@@ -423,7 +422,7 @@ class Block(DrawKind):
             part,
             host,
             strict,
-            _earlier_vertical(f, target, plan),
+            plan,
         )
 
     def after_rounding(

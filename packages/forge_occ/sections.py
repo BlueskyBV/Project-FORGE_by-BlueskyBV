@@ -10,7 +10,8 @@ an edge goes under another body, the round ends there, how is left open (fillet.
 section is the same all along an edge, which it is along a straight edge between two flat faces and round a circle
 between two faces turned about its axis (flat ones square to it, rods', cones', balls'), it is pushed or turned from
 end to end, a hair past an end in the air (a fill's, a hair into what covers it); where three of a box's edges rounded
-meet, the ball rests against all three faces there. What is filled is joined first, then the rest taken, the edges the
+meet, the ball rests against all three faces there. Where a round side meets a flat face aslant, the angle between
+them changes all round it, and what the ball leaves is worked out whole (:mod:`~forge_occ.rolled`). What is filled is joined first, then the rest taken, the edges the
 fills leave between them with it. Only where OpenCascade made nothing sound
 (:func:`~forge_occ.make.round_edges`); what is made is judged as anything built is.
 """
@@ -54,6 +55,8 @@ from OCP.gp import gp_Ax1, gp_Pnt, gp_Vec
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_IN, TopAbs_REVERSED
 from OCP.TopExp import TopExp
 from OCP.TopoDS import TopoDS
+
+from .rolled import aslant, corner_of
 
 __all__ = ["OUTS", "edge_faces", "is_inside", "tools_along"]
 
@@ -114,9 +117,13 @@ def edge_faces(shape: Any) -> Any:
 
 
 def is_inside(edge: Any, beside: Any) -> bool | None:
-    """Whether an edge is an inside one, a rounding of it a fill; None where its section isn't one all along it."""
+    """Whether an edge is an inside one, a rounding of it a fill; None where its section isn't one all along it, nor is it
+    where a round side meets a flat face aslant (:mod:`.rolled`)."""
     along = _along(TopoDS.Edge(edge), beside)
-    return None if along is None else along.inside
+    if along is not None:
+        return along.inside
+    corner = aslant(TopoDS.Edge(edge), _faces_of(TopoDS.Edge(edge), beside))
+    return None if corner is None else corner.inside
 
 
 def tools_along(shape: Any, chosen: Sequence[Any], sizes: Sequence[float], bevel: bool,
@@ -127,14 +134,21 @@ def tools_along(shape: Any, chosen: Sequence[Any], sizes: Sequence[float], bevel
     beside = edge_faces(shape)
     classifier = BRepClass3d_SolidClassifier(shape)
     found: list[tuple[_Along, float]] = []
+    tools: list[Any] = []
     for edge, size in zip(chosen, sizes, strict=True):
         along = _along(TopoDS.Edge(edge), beside)
-        if along is None or (found and along.inside != found[0][0].inside):
+        if along is None:
+            corner = None if bevel else aslant(TopoDS.Edge(edge), _faces_of(TopoDS.Edge(edge), beside))
+            tool = None if corner is None else corner_of(corner, size)
+            if tool is None or (tool := _outward(tool)) is None:
+                return None
+            tools.append(tool)
+            continue
+        if found and along.inside != found[0][0].inside:
             return None
         found.append((along, size))
     if not _apart(found, bevel, beside):
         return None
-    tools: list[Any] = []
     for along, size in found:
         rows = _section(along, size, bevel, out)
         if rows is None:

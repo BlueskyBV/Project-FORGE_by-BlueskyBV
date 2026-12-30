@@ -53,8 +53,8 @@ from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.BRepTools import BRepTools
 from OCP.GCPnts import GCPnts_AbscissaPoint
-from OCP.GeomAbs import GeomAbs_Cylinder, GeomAbs_Torus
-from OCP.gp import gp_Pnt
+from OCP.GeomAbs import GeomAbs_BSplineSurface, GeomAbs_Cylinder, GeomAbs_Torus
+from OCP.gp import gp_Pnt, gp_Vec
 from OCP.TopoDS import TopoDS
 
 from .aftercheck import distances_to
@@ -916,9 +916,30 @@ def _as_sharp(entry: Entry, exact: BuildResult) -> Entry:
             turns.append(surface.LastUParameter() - surface.FirstUParameter())
         elif surface.GetType() == GeomAbs_Torus:
             turns.append(surface.LastVParameter() - surface.FirstVParameter())
+        elif surface.GetType() == GeomAbs_BSplineSurface and surface.IsUClosed() != surface.IsVClosed():
+            turns.append(_turned_across(surface))  # round a closed edge (a leaning rod's joint): across it, the other way
     turn = min(max(turns, default=0.0), math.pi - 1e-3)
     secant, radius = 1.0 / fs.cos(turn / 2), entry.zone / 2
     return replace(entry, zone=max(entry.zone, radius * (math.sqrt(secant * secant + 1.0) - 1.0) + TAU))
+
+
+def _turned_across(surface: Any) -> float:
+    """How far a closed surface's normal turns across it, from one of its edges to the other, where that is the most."""
+    closed = bool(surface.IsUClosed())
+    ends = ((surface.FirstUParameter(), surface.LastUParameter()), (surface.FirstVParameter(), surface.LastVParameter()))
+    along, across = ends if closed else ends[::-1]
+    most = 0.0
+    for t in np.linspace(*along, 33)[:-1].tolist():
+        ways = []
+        for w in across:
+            point, du, dv = gp_Pnt(), gp_Vec(), gp_Vec()
+            surface.D1(*((t, w) if closed else (w, t)), point, du, dv)
+            normal = du.Crossed(dv)
+            if normal.Magnitude() > 1e-12:
+                ways.append(normal.Normalized())
+        if len(ways) == 2:
+            most = max(most, float(ways[0].Angle(ways[1])))
+    return most
 
 
 def _in_zones_as_made(document: DocumentV2, component: str, exact: BuildResult, zones: Sequence[Entry],

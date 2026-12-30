@@ -58,6 +58,7 @@ from .truth import (
     Kept,
     Letters,
     Outline2,
+    OvalRing,
     Prism,
     Pushed,
     RingCorner,
@@ -65,6 +66,7 @@ from .truth import (
     Threaded,
     Truth,
     Turned,
+    Wedge,
     bounds,
     ink_box,
     line_pieces,
@@ -5185,7 +5187,7 @@ def _earlier_vertical(f: Feature, target: Feature, plan: Plan) -> float:
 
 
 def _round_box(f: Feature, target: Feature, copy: Copy, which: str, size: float, part: _Part,
-               host: _Flat | None, strict: bool, rounded: float = 0.0) -> None:  # fmt: skip
+               host: _Flat | None, strict: bool, plan: Plan) -> None:  # fmt: skip
     """A box's edges (block.md, post.md): ``vertical`` along its up, ``top`` round its far face, ``bottom`` round its base (a first body's), ``all`` (a first body's twelve), ``joint`` the inside corner round its foot.
 
     Where its vertical edges are rounded already (``rounded``, the radius),
@@ -5194,6 +5196,11 @@ def _round_box(f: Feature, target: Feature, copy: Copy, which: str, size: float,
     quarter of a ring about the corner's rounding's axis, smaller than it:
     all exact, the runs and the rings running on into each other.
     """
+    if copy.lean is not None and which == "joint":
+        assert host is not None
+        _round_leaning_foot(f, target, copy, size, part, host, plan, strict)
+        return
+    rounded = _earlier_vertical(f, target, plan)
     round_ = not _draw(f.kind).bevels
     if rounded and strict and size > rounded - 0.2:
         raise DoesNotFitError(
@@ -5208,7 +5215,7 @@ def _round_box(f: Feature, target: Feature, copy: Copy, which: str, size: float,
     keep: tuple[Array, Array] | None = None  # leaning: the face's plane its roundings stop at
     if copy.lean is not None:  # leaning (step 5.3): its ways leaned with it, its long edges from the face's plane
         if which not in ("top", "vertical"):
-            raise DoesNotFitError(f"{f.id}: a leaning box's joint isn't rounded, for now")
+            raise DoesNotFitError(f"{f.id}: a leaning box's {which} edges aren't rounded at once")
         u = _v(copy.lean)
         hinge = np.asarray(np.cross(n, u), dtype=np.float64)
         hinge = hinge / fs.hypot(fs.hypot(float(hinge[0]), float(hinge[1])), float(hinge[2]))
@@ -5392,14 +5399,122 @@ def _run_round_pieces(f: Feature, index: int, part: _Part, corner: Callable[[flo
                                                                   size, round_, _t(e1), _quarter(n, e1, s1 * e1 + s2 * e2))))  # fmt: skip
 
 
+#: How near a ball that rounds where a leaning round side meets its face may be to one the curve bends too tightly for.
+_ROLLS = 0.8
+
+
+def _far_end_rounded(target: Feature, f: Feature, plan: Plan) -> float:
+    """How far a leaning item's far end's rounding made before ``f`` comes down its sides."""
+    found = 0.0
+    for g in plan[: plan.index(f)]:
+        if not _draw(g.kind).rounds_edges or g.of != target.id:
+            continue
+        if g.choices["which"] != "top":  # the edges running down into its joint: Forge rounds the joint only alone, yet
+            raise DoesNotFitError(f"{f.id}: {g.id} rounds edges of {target.id} its joint's meet")
+        found = max(found, g.sizes[_draw(g.kind).rounding_size])
+    return found
+
+
+def _over_its_face(f: Feature, copy: Copy, host: _Flat, reach: _Foot, high: float, part: _Part, strict: bool) -> None:
+    """A leaning item's joint's (or rim's) rounding's room on its face: the box round what the item covers seen square
+    to the face, and round the rounding, on the face and clear of the rest there; on a leaning box's side, up to
+    ``high`` off it clear of the face that box leans on."""
+    mine = min(host.taken, key=lambda foot: fs.dist(foot.at, reach.at) + fs.dist(foot.half, reach.half)
+               if all(abs(a - b) <= h for a, b, h in zip(foot.at, reach.at, foot.half, strict=True)) else math.inf)  # fmt: skip
+    lo = [min(foot.at[k] - foot.half[k] for foot in (mine, reach)) for k in (0, 1)]
+    hi = [max(foot.at[k] + foot.half[k] for foot in (mine, reach)) for k in (0, 1)]
+    new = _Foot(((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2), ((hi[0] - lo[0]) / 2, (hi[1] - lo[1]) / 2), 0.0)
+    _keep_clear(f, host, mine, new, strict)
+    if strict and host.leans:
+        p = _v(copy.point)
+        x, y = host.frame.plane(p)
+        ends = [p + (reach.at[0] + i * reach.half[0] - x) * host.frame.u + (reach.at[1] + j * reach.half[1] - y) * host.frame.v
+                + h * host.normal for i in (-1, 1) for j in (-1, 1) for h in (0.0, high)]  # fmt: skip
+        _leaning_side_clear(f, host, ends, part)
+
+
+def _round_leaning_side(f: Feature, target: Feature, copy: Copy, size: float, part: _Part, host: _Flat | None,
+                        plan: Plan, strict: bool, cut: bool = False) -> None:  # fmt: skip
+    """Where a leaning boss's or cylinder's side meets its face, or a leaning hole's (``cut``), rounded (edges.md, "A
+    leaning item's edges"): what a ball rolled round it leaves of the corner (:class:`OvalRing`), added, or taken.
+
+    The ball rests on the face as far out from the item's axis, ``size`` up
+    from the face, as the item's radius and its own, longer along the lean
+    by 1 / cos; and up the side, at most ``(size + (R + size) sin) / cos``
+    along it, under where it leans over the face.
+    """
+    if _draw(f.kind).bevels:
+        raise DoesNotFitError(f"{f.id}: where {target.id} leaning meets its face is an ellipse, not bevelled yet")
+    assert host is not None and copy.lean is not None and target.tilt is not None
+    lean = _lean_of(target, host.axes)
+    radius = target.sizes["diameter"] / 2
+    up = (size + (radius + size) * lean.s) / lean.c
+    if cut:
+        if not host.uniform:
+            raise DoesNotFitError(f"{f.id}: {target.id} leans where the material under its face isn't the same")
+        depth = (host.material - radius * lean.s) / lean.c if target.depth is None else part.resolved.get(target.id, target.depth)
+    else:
+        depth = target.sizes[_draw(target.kind).stand_height] - _far_end_rounded(target, f, plan)
+    if up > depth - GAP:
+        raise DoesNotFitError(f"{f.id} doesn't fit up {target.id}'s side")
+    if size * (1.0 - lean.c) > _ROLLS * radius * lean.c:
+        raise DoesNotFitError(f"{f.id}: {target.id}'s foot bends too tightly for it")
+    p, n = _v(copy.point), _v(copy.direction)
+    sign = -1.0 if cut else 1.0
+    ring = OvalRing(copy.point, _t(sign * n), _t(sign * _v(copy.lean)), radius, size)
+    out = radius + size
+    at = host.frame.plane(p)
+    _over_its_face(f, copy, host, _lean_box(lean, (at[0], at[1]), sign * size * lean.tan, out / lean.c, out),
+                   size * (1.0 + lean.s), part, strict)  # fmt: skip
+    part.late.append(Step(f.id, copy.index, not cut, ring))
+
+
+def _round_leaning_foot(f: Feature, target: Feature, copy: Copy, size: float, part: _Part, host: _Flat,
+                        plan: Plan, strict: bool) -> None:  # fmt: skip
+    """Where a leaning box's four sides meet its face, rounded or bevelled (edges.md, "A leaning item's edges"): each a
+    straight edge at an angle of its own (:class:`Wedge`), exact but at the foot's corners, zones."""
+    assert copy.lean is not None
+    lean = _lean_of(target, host.axes)
+    above = _far_end_rounded(target, f, plan)
+    p, n = _v(copy.point), _v(copy.direction)
+    way = lean.in_part(host)
+    tilted = lean.c * way - lean.s * n
+    side = np.asarray(np.cross(n, way), dtype=np.float64)
+    along, across = _own_halves(target, host.axes, lean)
+    height = target.sizes[_draw(target.kind).stand_height]
+    # Its corners on the face, anticlockwise from above: each of its long edges where it meets the face's plane.
+    corners = [p + i * along / lean.c * way + j * across * side for i, j in QUADRANTS]
+    outs = (side, -tilted, -side, tilted)  # each side's own way out, from the first corner's to the next's
+    round_ = not _draw(f.kind).bevels
+    most = size * (1.0 + lean.s) / lean.c  # the farthest any of it reaches from an edge: under where it leans over
+    if (height - above - along * lean.tan) * lean.c < most + GAP:
+        raise DoesNotFitError(f"{f.id} doesn't fit up {target.id}'s sides")
+    for k, out in enumerate(outs):
+        start, end = corners[k], corners[(k + 1) % 4]
+        length = float(fv.norm(end - start))
+        edge = (end - start) / length
+        away = np.cross(edge, n)
+        away = away if float(fv.matmul(away, out)) > 0 else -away
+        rising = np.cross(edge, out)
+        rising = rising if float(fv.matmul(rising, n)) > 0 else -rising
+        part.late.append(Step(f.id, copy.index, True, Wedge(_t(start), _t(edge), length, _t(away), _t(rising), size, round_),
+                              (REACH, REACH)))  # fmt: skip
+        _corner_zone(part, start, most)
+    at = host.frame.plane(p)
+    _over_its_face(f, copy, host, _lean_box(lean, (at[0], at[1]), 0.0, along / lean.c + most, across + most), most, part, strict)
+
+
 def _round_rod(f: Feature, target: Feature, copy: Copy, which: str, size: float, part: _Part,
-               host: _Flat | None, strict: bool) -> None:  # fmt: skip
-    """A rod's rims (cylinder.md, boss.md): ``top`` round its +end, ``bottom`` round its -end, ``both``; a boss's ``joint`` round its foot. Each a ring, exact."""
+               host: _Flat | None, strict: bool, plan: Plan) -> None:  # fmt: skip
+    """A rod's rims (cylinder.md, boss.md): ``top`` round its +end, ``bottom`` round its -end, ``both``; a boss's ``joint`` round its foot. Each a ring, exact (a leaning one's joint: :func:`_round_leaning_side`)."""
+    if copy.lean is not None and which == "joint":
+        _round_leaning_side(f, target, copy, size, part, host, plan, strict)
+        return
     round_ = not _draw(f.kind).bevels
     p, n = _v(copy.point), _v(copy.direction)
     far_is_high = n[int(np.argmax(np.abs(n)))] > 0  # by its face's normal: leaning, its side runs as upright
     keep: tuple[Array, Array] | None = None
-    if copy.lean is not None:  # leaning (step 5.3): its rim round its far end, square to its lean; its joint waits
+    if copy.lean is not None:  # leaning (step 5.3): its rim round its far end, square to its lean
         if which != "top":
             raise DoesNotFitError(f"{f.id}: a leaning rod's rim is rounded at its far end only, for now")
         keep = (p, n)  # its face's plane: where its far end dips to it, the rim's rounding stops there
@@ -5496,7 +5611,12 @@ def _quarter(n: Array, e1: Array, d: Array) -> tuple[float, float]:
 
 def _round_cut(f: Feature, target: Feature, copy: Copy, which: str, size: float, part: _Part, host: _Flat,
                strict: bool) -> None:  # fmt: skip
-    """A cut's rims (hole.md, pocket.md): ``top`` its mouth's (an outside edge, taken), ``bottom`` round a pocket's floor (an inside edge, filled). Straight runs and round corners exact; a sharp corner a zone."""
+    """A cut's rims (hole.md, pocket.md): ``top`` its mouth's (an outside edge, taken), ``bottom`` round a pocket's floor (an inside edge, filled). Straight runs and round corners exact; a sharp corner a zone. A leaning hole's: :func:`_round_leaning_side`."""
+    if copy.lean is not None:
+        if which != "top":
+            raise DoesNotFitError(f"{f.id}: the generator rounds a leaning cut's mouth only")
+        _round_leaning_side(f, target, copy, size, part, host, (), strict, cut=True)
+        return
     round_ = not _draw(f.kind).bevels
     p, n = _v(copy.point), _v(copy.direction)
     depth = host.material if target.depth is None else part.resolved.get(target.id, target.depth)
@@ -6149,6 +6269,41 @@ def draft_of(items: Iterable[Mapping[str, Any]], name: str = "generated") -> dic
 # ----------------------------------------------------------------------
 # Choosing a plan
 # ----------------------------------------------------------------------
+#: How often where something leans meets its face is rounded, after the rest; how often then more than a little.
+_LEANING_ROUNDED, _LEANING_LARGE = 0.5, 0.3
+
+
+def _leaning_rounded_now_and_then(rng: random.Random, plan: list[Feature]) -> None:
+    """Now and then, last, from a stream of its own (a seed that draws none stays as it was drawn): where what leans
+    meets its face rounded, a box's now and then bevelled, and a leaning hole's mouth (edges.md, "A leaning item's
+    edges"). Kept only if the part it makes is valid."""
+    for target in list(plan):
+        if target.tilt is None or target.on is None or rng.random() >= _LEANING_ROUNDED:
+            continue
+        sets = [which for which in _draw(target.kind).roundable(False) if _meets_its_face(target, which)]
+        if not sets:
+            continue
+        which, most = _draw(target.kind).most_rounding(target, sets[0])
+        kind = "chamfer" if not _draw(target.kind).leans_round and rng.random() < 0.25 else "fillet"
+        choices = {"which": which}
+        if which == "joint":
+            choices["where_meets"] = target.on[0]
+        for share in (1.0, 0.5, 0.25) if rng.random() < _LEANING_LARGE else (0.25,):
+            size = _q(rng.uniform(0.3, max(0.35, share * most)))
+            rounding = Feature(f"foot_{target.id}", kind, {_draw(kind).rounding_size: size}, of=target.id, choices=choices)
+            try:
+                render((*plan, rounding))
+            except DoesNotFitError:
+                continue
+            plan.append(rounding)
+            break
+
+
+def _meets_its_face(target: Feature, which: str) -> bool:
+    """Whether an item's edge set is where it meets its face: its joint, or a cut's mouth."""
+    return which == "joint" or (which == "top" and _draw(target.kind).cut_out)
+
+
 def _choose_first(rng: random.Random) -> Feature:
     roll = rng.random()
     if roll < 0.7:
@@ -6200,8 +6355,8 @@ def _round_now_and_then(
     if rng.random() >= _ROUNDED:
         return
     rounding = _choose_rounding(rng, "round_body" if k is None else f"round{k}", target)
-    if rounding is None:
-        return
+    if rounding is None or (target.tilt is not None and _meets_its_face(target, rounding.choices["which"])):
+        return  # (where what leans meets its face: _leaning_rounded_now_and_then's)
     try:
         render((*plan, rounding))
     except DoesNotFitError:
@@ -7015,6 +7170,7 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
     # A hole's mouth out of its face, or a pin sunk into it, now and then (schema 1.16), after the rest, so too.
     _started_now_and_then(random.Random(f"forge-eval starts {seed}"), plan)
     _at_its_place_now_and_then(random.Random(f"forge-eval at its own place {seed}"), plan)
+    _leaning_rounded_now_and_then(random.Random(f"forge-eval leaning roundings {seed}"), plan)
     _part_turned_now_and_then(random.Random(f"forge-eval part turned {seed}"), plan)
     return render(tuple(plan))
 

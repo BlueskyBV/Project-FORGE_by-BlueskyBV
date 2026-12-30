@@ -24,6 +24,7 @@ from forge_eval.truth import (
     Kept,
     Letters,
     Outline2,
+    OvalRing,
     Prism,
     Pushed,
     RingCorner,
@@ -31,6 +32,7 @@ from forge_eval.truth import (
     Threaded,
     Truth,
     Turned,
+    Wedge,
     line_contours,
 )
 
@@ -198,6 +200,32 @@ def _section(
     )
 
 
+def _wedge(c: Wedge, low: float, high: float) -> Any:
+    """A rounding's (or a bevel's) piece along a straight edge between faces at any angle, as :func:`_section`'s in a
+    right-angled one: pushed along it, carried on past its ends as far as given."""
+    from forge_occ.geom import Frame
+    from forge_occ.make import prism as extrude
+
+    a, b, w = (np.asarray(v, dtype=np.float64) for v in (c.a, c.b, c.along))
+    if float(np.dot(np.cross(a, b), w)) < 0:
+        a, b = b, a
+    up = np.cross(w, a)
+    turn = math.atan2(float(b @ up), float(b @ a))
+    one, two = np.array([1.0, 0.0]), np.array([math.cos(turn), math.sin(turn)])
+    under, over = np.array([0.0, -1.0]), np.array([-math.sin(turn), math.cos(turn)])
+    e = _HAIR
+    places = [-e / math.tan(turn / 2) * one + e * under, c.back * one + e * under, c.back * one, c.back * two,
+              c.back * two + e * over]  # fmt: skip
+    start, *rest = [(float(x), float(y)) for x, y in places]
+    middle = c.back * one - c.size * under
+    outline = Outline2(start, tuple(
+        (end, (float(middle[0]), float(middle[1])), True) if c.round_ and k == 2 else (end, None, False)
+        for k, end in enumerate([*rest, start])))  # fmt: skip
+    origin = np.asarray(c.start, dtype=np.float64) - low * w
+    face = _profile(outline).face(Frame.through(origin, a, up, np.cross(a, up)))
+    return extrude(face, w * (c.length + low + high)).shape
+
+
 def _rounding(step: Step) -> Any:
     """A rounding's (or a bevel's) piece: a straight edge's section pushed along it, carried on past its ends as the step allows; a rim's section turned round its axis (all of it, or its quarter turn)."""
     from forge_occ.geom import Frame, ax1
@@ -214,6 +242,8 @@ def _rounding(step: Step) -> Any:
             Frame.through(origin, a, b, np.cross(a, b))
         )
         return extrude(face, w * (c.length + low + high)).shape
+    if isinstance(step.solid, Wedge):
+        return _wedge(step.solid, low, high)
     r = step.solid
     assert isinstance(r, RingCorner)
 
@@ -288,8 +318,13 @@ def _solid(step: Step) -> Any:
     from OCP.Precision import Precision
 
     low, high = step.reach
-    if isinstance(step.solid, (Corner, RingCorner)):
+    if isinstance(step.solid, (Corner, RingCorner, Wedge)):
         return _rounding(step)
+    if isinstance(step.solid, OvalRing):  # its surface Forge's own, held to the truth's points (test_v2_eval_truth)
+        from forge_occ.rolled import Aslant, corner_of
+
+        r = step.solid
+        return corner_of(Aslant(None, np.asarray(r.point), np.asarray(r.normal), np.asarray(r.axis), r.radius, step.add), r.size)
     if isinstance(step.solid, Letters):
         return _letters(step.solid, low, high)
     if isinstance(step.solid, Threaded):

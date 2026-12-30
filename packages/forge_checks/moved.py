@@ -56,6 +56,11 @@ def moved_chain(chain: rounds.Chain, motion: Motion) -> rounds.Chain:
     return replace(chain, edges=tuple(edges))
 
 
+def moved_oval(edge: rounds.OvalEdge, motion: Motion) -> rounds.OvalEdge:
+    """Where a leaning round side meets its face, moved by ``motion``."""
+    return replace(edge, point=motion.point(edge.point), normal=motion.vector(edge.normal), axis=motion.vector(edge.axis))
+
+
 def moved_corner(corner: rounds.RoundCorner, motion: Motion) -> rounds.RoundCorner:
     """A rounded corner moved by ``motion``."""
     n, w = corner.normals, corner.ways

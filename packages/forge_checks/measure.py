@@ -69,6 +69,7 @@ from numpy.typing import NDArray
 
 from .classes import Verdict
 from .oracle import Oracle
+from .ovals import Pipe
 from .view import Box, Resolution, Side, ViewProxy, covered
 
 __all__ = [
@@ -482,6 +483,16 @@ class Probe:
         rows, out, normal = rows[keep], out[keep], normal[keep]
         feet = c + big * out + radius * normal
         return self._window(near_rows[rows], feet, searched=searched)
+
+    def pipe(self, pipe: Pipe, *, inside: bool, width: float) -> Window:
+        """The built points near a pipe's surface (:class:`~.ovals.Pipe`): within ``width`` of it, facing its way
+        (``inside``: the material is outside it), where the spec has it."""
+        lo, hi = np.asarray(pipe.lo) - width, np.asarray(pipe.hi) + width
+        near_rows = self._near(lo, hi)
+        rows = near_rows[np.abs(pipe.signed_distance(self.points[near_rows])) <= width]
+        feet, normal = pipe.nearest(self.points[rows])
+        keep = fv.dot(self.normals[rows], -normal if inside else normal) >= self._facing
+        return self._window(rows[keep], feet[keep], searched=Box(_t3(lo), _t3(hi)))
 
     def ball(
         self, centre: Vec, radius: float, *, width: float, inside: bool = False

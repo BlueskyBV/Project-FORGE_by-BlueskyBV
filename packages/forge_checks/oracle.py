@@ -115,6 +115,7 @@ from .moved import moved_chain, moved_corner, moved_node, upright
 from .outlines import Arc as OutlineArc
 from .outlines import Outline
 from .outlines import Segment as OutlineSegment
+from .ovals import OvalPatch, Pipe, PipePatch
 from .place import (
     Copy,
     FlatFace,
@@ -317,7 +318,7 @@ class Rounded:
 
     item: str
     copy: int
-    edge: rounds.Edge
+    edge: rounds.Edge | rounds.OvalEdge
     a: float
     b: float
     size: float
@@ -1001,6 +1002,8 @@ def _rounding(
 
     found: list[Step] = []
     singles: dict[int, list[tuple[rounds.Chain, frozenset[str]]]] = {}
+    #: By their place in ``jobs``: where a leaning round side meets its face.
+    ovals: dict[int, rounds.OvalEdge] = {}
     #: A joint's jobs, by their place in ``jobs``: the box of the copy that stands there.
     near: dict[int, tuple[Vec, Vec]] = {}
     jobs: list[
@@ -1020,7 +1023,9 @@ def _rounding(
                 f"{item.id}: a joint is where {target.id} meets another item"
             )
         for index, chains, zones, box in _joint_chains(target, meets, making, size):
-            if box is not None:
+            if isinstance(chains, rounds.OvalEdge):
+                ovals[len(jobs)], chains = chains, []
+            elif box is not None:
                 near[len(jobs)] = box
             jobs.append((index, chains, True, zones, None, None))
     elif ORACLE[target.kind].outline_rounded:
@@ -1038,6 +1043,13 @@ def _rounding(
             if named is not None and copy.index not in named:
                 continue
             pairs = None if named is None else named[copy.index]
+            if ORACLE[target.kind].taken and copy.lean is not None:
+                rim = ORACLE[target.kind].aslant(target, copy, making.placed)
+                if rim is None or edges.which != "top":
+                    raise OracleError(f"{item.id}: a leaning {target.kind}'s {edges.which} edges aren't rounded")
+                ovals[len(jobs)] = rim
+                jobs.append((copy.index, [], False, [], None, None))
+                continue
             chains, fill, zones, within, single = _edge_chains(
                 target, copy, edges.which, pairs, making, size
             )
@@ -1049,8 +1061,10 @@ def _rounding(
         results = [
             rounds.make(chains, size, fillet, fill, part.held_all, places, part.around)
             if chains
+            else rounds.make_oval(ovals[k], size, fill, part.held_all)
+            if k in ovals
             else rounds.Made((), (), fill, size, fillet, False)
-            for _, chains, fill, _, _, _ in jobs
+            for k, (_, chains, fill, _, _, _) in enumerate(jobs)
         ]
         for k, box in near.items():
             results[k] = _by_the_copy(results[k], box, size)
@@ -1073,7 +1087,7 @@ def _rounding(
         making.rounded += [
             Rounded(item.id, index, edge, a, b, size, fillet, result.fill)
             for _, edge, a, b in result.pieces
-        ]
+        ] + [Rounded(item.id, index, oval, 0.0, oval.span, size, fillet, result.fill) for _, oval in result.ovals]
         # A box-like body's edges rounded right up to an end: the corners its face there now has (whatever is at the
         # other: a box's top edges bevelled first, its upright ones known only up to where those meet).
         for chain, pair in singles.get(index, []):
@@ -1127,7 +1141,8 @@ def _rounding_steps(
     eighty-second part).
     """
     zones = [*result.zones, *more]
-    pieces = [*(node for node, *_ in result.pieces), *(corner.node() for corner in result.corners)]
+    pieces = [*(node for node, *_ in result.pieces), *(corner.node() for corner in result.corners),
+              *(node for node, _ in result.ovals)]  # fmt: skip
     found: list[Step] = []
     if pieces:
         node: Node = pieces[0] if len(pieces) == 1 else Union(tuple(pieces))
@@ -1530,8 +1545,8 @@ def _profile_chain(
 # --- Joints ----------------------------------------------------------------
 def _joint_chains(
     target: Item, meets: Item, making: _Making, size: float
-) -> Iterator[tuple[int, list[rounds.Chain], list[Node], tuple[Vec, Vec] | None]]:
-    """Where one item stands on another: round each standing copy's foot, and under where it hangs over the face's edge; with the copy's box, beyond which none of it is (:func:`_by_the_copy`)."""
+) -> Iterator[tuple[int, list[rounds.Chain] | rounds.OvalEdge, list[Node], tuple[Vec, Vec] | None]]:
+    """Where one item stands on another: round each standing copy's foot, and under where it hangs over the face's edge; with the copy's box, beyond which none of it is (:func:`_by_the_copy`). One that leans on its face, all of its foot on it (the solver asks no other), round that alone, its sides aslant to the face; a round one's, an ellipse."""
     placed = making.placed
     standing = None
     for s, h in ((target, meets), (meets, target)):
@@ -1553,6 +1568,13 @@ def _joint_chains(
             yield copy.index, [], [_joint_band(standing, copy, face, size)], None
             continue
         box = None if copy.lo is None or copy.hi is None else (copy.lo, copy.hi)
+        if copy.lean is not None:
+            oval = ORACLE[standing.kind].aslant(standing, copy, placed)
+            if oval is not None:
+                yield copy.index, oval, [], None
+            else:
+                yield copy.index, [_leaning_foot(copy, making.made[(standing.id, copy.index)])], [], box
+            continue
         base, motion = upright(copy)
         away = direction_of(base.direction)
         corners = {} if away is None else making.corners_at((standing.id, copy.index), opposite(away))
@@ -1567,6 +1589,43 @@ def _joint_chains(
             # a quarter turn, its joint rounded: V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth part).
             edge = [moved_chain(chain, motion) for chain in _face_chains(face, base)]
         yield copy.index, [foot, *edge], [], box
+
+
+def _leaning_foot(copy: Copy, made: Node) -> rounds.Chain:
+    """The corner round a leaning box's foot, in the air above the face it leans on and outside it: each of its four
+    sides leaned, met with the face's plane; round it anticlockwise from above."""
+    base, motion = upright(copy)
+    assert motion is not None and base.axes is not None
+    lo, hi = csg_box(moved_node(made, motion.inverse()))
+    n, point = np.asarray(copy.direction, dtype=np.float64), np.asarray(copy.point, dtype=np.float64)
+    (i, j) = ("xyz".index(axis) for axis in base.axes)
+    sides = []  # each side's way out and how far out it is, leaned
+    for k, sign in ((i, 1.0), (j, 1.0), (i, -1.0), (j, -1.0)):
+        way = np.zeros(3)
+        way[k] = sign
+        out = np.asarray(motion.vector(_vec(way)))
+        middle = (np.asarray(lo) + np.asarray(hi)) / 2
+        middle[k] = hi[k] if sign > 0 else lo[k]
+        sides.append((out, float(fv.dot(out, np.asarray(motion.point(_vec(middle)))))))
+    # Anticlockwise from above: the first two ways' turn is the face's normal's, or the other way round.
+    if float(fv.dot(np.cross(sides[0][0], sides[1][0]), n)) < 0.0:
+        sides = [sides[0], sides[3], sides[2], sides[1]]
+    level = float(fv.dot(n, point))
+
+    def met(one: tuple[Array, float], other: tuple[Array, float]) -> Array:
+        """Where two sides and the face's plane meet."""
+        return np.asarray(fv.solve(np.array([one[0], other[0], n]), np.array([one[1], other[1], level])))
+
+    edges: list[rounds.Edge] = []
+    for m, side in enumerate(sides):
+        a, b = met(sides[m - 1], side), met(side, sides[(m + 1) % 4])
+        length = float(fv.norm(b - a))
+        along = (b - a) / length
+        across = np.cross(along, n)
+        edges.append(rounds.StraightEdge(_vec(a), _vec(along), length, _vec(n), _vec(across), rounds.Line2((-1.0, 0.0)),
+                                         rounds.Line2((-float(fv.dot(side[0], n)), -float(fv.dot(side[0], across))))))  # fmt: skip
+    assert copy.lean is not None
+    return rounds.Chain(tuple(edges), closed=True, slope=1.0 / float(fv.dot(n, np.asarray(copy.lean))))
 
 
 def _by_the_copy(result: rounds.Made, box: tuple[Vec, Vec], size: float) -> rounds.Made:
@@ -1832,6 +1891,8 @@ def _apart(
         return _apart_revolved(solid, centres, normals, reach, bend[:, 0])
     if isinstance(solid, LetterPrism):
         return _apart_letters(solid, centres, corners, reach, bend[:, 1])
+    if isinstance(solid, Pipe):
+        return solid.apart(centres, normals, reach, bend[:, 0])
     if not isinstance(solid, _CONVEX):
         return np.zeros(len(centres), dtype=bool)
     g = solid.signed_distance(centres)
@@ -2037,7 +2098,8 @@ def _bend(patch: Patch, size_u: Array, size_v: Array) -> Array:
     bilinear piece's error, and its twist from them) it strays no more than
     size_u²/8(R + r) + size_u·size_v/4(R + r) + size_v²/8r; a ball's
     cell (its polar arc and its arc round the axis at the equator, each
-    second derivative at most 1/r), (size_u + size_v)²/8r. Other curved
+    second derivative at most 1/r), (size_u + size_v)²/8r. An ellipse's and a
+    pipe's round one say theirs (:mod:`~.ovals`). Other curved
     pieces aren't bounded here.
     """
     piece = patch.of if isinstance(patch, Flipped) else patch
@@ -2061,6 +2123,8 @@ def _bend(patch: Patch, size_u: Array, size_v: Array) -> Array:
     if isinstance(piece, SpherePatch):
         bow = np.asarray(fv.sq(size_u + size_v) / (8 * piece.r))
         return np.stack([bow, bow], axis=1)
+    if isinstance(piece, (OvalPatch, PipePatch)):
+        return piece.bend(size_u, size_v)
     return np.full((len(size_u), 2), np.nan)
 
 
@@ -3316,7 +3380,7 @@ def _width(solid: Solid) -> float:
         return min(2 * max(solid.r0, solid.r1), solid.t1 - solid.t0)
     if isinstance(solid, Torus):
         return 2 * (solid.r + min(solid.big, 0.0))  # its centre across the axis: a barrel, as wide as its middle
-    if isinstance(solid, (Ball, Round)):
+    if isinstance(solid, (Ball, Round, Pipe)):
         return 2 * solid.r
     return _INF
 

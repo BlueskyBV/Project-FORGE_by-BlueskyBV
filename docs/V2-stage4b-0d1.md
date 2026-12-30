@@ -137,3 +137,69 @@ question is asked in the build's own process, as it was
 (`tests/test_v2_occ_beside.py`: the same verdict and record either way). A part
 of three items: 19 s before, 14 after, on two cores. What is left of it is
 V1's own field and its meshes, which stay as they are.
+
+## 6. Where what leans meets its face (of step 5, begun 29 December 2026)
+
+A leaning post's or block's joint, a leaning boss's or cylinder's, and a
+leaning hole's rim, rounded; and a leaning box's joint bevelled. V2-gaps.md
+gave them to step 5's certified intersections of faces. A plane and a
+cylinder need none: everything about the ball that rolls between them is a
+closed form, so these are exact now, and what step 5 certifies is left the
+harder faces.
+
+**What the ball leaves.** For a round side of radius `R` leaning `t` from the
+face's normal `n`, a ball of radius `r` rolled round the corner keeps its
+centre `r` off the face and `R + r` from the axis: an ellipse of half axes
+`(R + r)/cos t` and `R + r`. It rests on the face along that ellipse moved
+down by `r`, and on the side along the side's section by one plane. What it
+leaves of the corner is what is past the face, outside the side, within the
+upright wall over the first curve, under that plane, and out of the pipe of
+radius `r` round the ellipse (`rounds.OvalEdge.node`; held to the ball itself,
+its centre anywhere it can be, on 60,000 points at each of fifteen tilts and
+sizes). A hole's rim is the same corner turned over. A box's four sides meet
+the face in straight edges, each at its own angle, which the judge's sections
+had already.
+
+**The judge.** Two new solids (`forge_checks.ovals`): an ellipse's prism, and
+the pipe round one. Both rest on one question, the ellipse's point nearest a
+point of its plane, answered by Newton's method on a function convex all the
+way to its root, in sums, products, quotients and square roots alone: the same
+bits everywhere. A line's crossings of a pipe are found by halving, its
+distance changing no faster than the way along the line. A fillet there is
+measured as the radius of the ball that leaves the surface nearest the built
+points (`kinds.surfaces.fitted_rolled`). The compiled core has both, bit for
+bit the Python's: a small leaning boss with its joint rounded is judged in 1.9
+seconds (by the Python alone, 4), an upright one in 1.
+
+**OpenCascade's own fillet isn't the ball's.** Along such an edge its section
+is a disc square to the edge; the ball's own is square to the way its centre
+goes. For a boss 8 mm across leaning 20 degrees, its joint rounded 1.5 mm, the
+two are 2.5 micrometres apart, however closely OpenCascade is asked to fit its
+own: the judge told them apart at once. So Forge makes the ball's surface
+itself (`forge_occ.rolled`). It is a rational surface, exactly: by the angle
+round the axis, the three weighted poles of the ball's arc are polynomials of
+degree 2 in its cosine and sine. The corner is sewn of that, a ring of the
+face and a band of the side, and joined to the part or taken from it.
+
+**The solver** (`forge_spec.items.checks._leaning`) tells how big a rounding
+fits: the face beyond the foot on every side, further on the side it leans
+towards; the side up from it, or a hole's wall down; and how tightly the
+ellipse bends, which a ball must be smaller than to roll round it. What is on
+the face or on the leaning item's sides within it is asked about.
+
+A joint named from the face's side (`of` the plate, `where_meets` the boss)
+was told it names no edge the shape has: a CAN'T for a part that can. It is
+the same joint now.
+
+**The generator and the fuzz.** The generator rounds them last, now and then,
+from a stream of its own: one part in thirty-seven of its corpus has one, and
+every other is as it was. Its truth says what a ball leaves by what that means
+(`forge_eval.truth.OvalRing`): no ball that keeps out of the face and the side
+reaches it, the nearest its middle can be looked for all round them. It has no
+line in common with the judge's closed form, and the two are one on every point
+asked. The truth is built as a mesh and as a B-rep too, both judged, and its
+mutants turned back. The broad fuzz draws them from seed 600,000 on
+(`tests/v2_fuzz.py`).
+
+Tests: `tests/test_v2_checks_ovals.py`, `tests/test_v2_leaning_joints.py`,
+`tests/test_v2_eval_leaning.py`.

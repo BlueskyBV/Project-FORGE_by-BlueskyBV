@@ -228,14 +228,18 @@ class UnderItAlongItsDirection(unittest.TestCase):
         self.assertAlmostEqual(copy_.hi[0], 12.0 * math.sin(t) + 5.0 * math.cos(t), places=9)
         self.assertAlmostEqual(copy_.hi[2], 8.0 + 12.0 * math.cos(t) + 5.0 * math.sin(t), places=9)
 
-    def test_its_far_end_is_rounded_its_joint_not_yet(self) -> None:
+    def test_its_far_end_is_rounded_and_its_joint(self) -> None:
         # Step 5.3: its far end's edges (and a box's along its lean) are rounded as upright, then leaned; its joint,
-        # where it meets its face, waits.
+        # where it meets its face, by the ball itself (V2-stage4b-0d1.md, 6; test_v2_leaning_joints), a round one's not
+        # bevelled yet.
         fillet = {"id": "round", "kind": "fillet", "words": cite(B, "boss"),
                   "edges": {"of": "boss", "which": "top"}, "radius": assumed("small", 1.0)}  # fmt: skip
-        self.assertFalse(_says(_report(_boss(), fillet), "Forge rounds and chamfers"))
+        self.assertFalse(_says(_report(_boss(), fillet), "Forge rounds"))
         joint = {**fillet, "edges": {"of": "boss", "which": "joint", "where_meets": "plate"}}
-        self.assertTrue(_says(_report(_boss(), joint), "where it meets its face, in a later step"))
+        self.assertFalse(_says(_report(_boss(), joint), "Forge rounds"))
+        bevel = {"id": "bevel", "kind": "chamfer", "words": cite(B, "boss"), "edges": joint["edges"],
+                 "size": assumed("small", 1.0)}  # fmt: skip
+        self.assertTrue(_says(_report(_boss(), bevel), "doesn't bevel it yet"))
 
     def test_threaded_from_its_far_end_clear_of_its_foot(self) -> None:
         # Step 5.4: along its lean from its far end; all along it, it would reach where its side meets the face.

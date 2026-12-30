@@ -63,6 +63,7 @@ from .write import (
     Done,
     Early,
     Ref,
+    Vec,
     axis_of,
     length,
     ordered,
@@ -488,7 +489,10 @@ def _joint(chain: Chain, queries: Queries, target: Item, meets: Item, copies: Ma
             lo, hi, motion = chain.motions[key]
             box, at, found = Box(lo, hi, standing.id, copy.index), upright, _Moved(queries, motion, chain, key)  # type: ignore[arg-type]
             below = _Moved(under or queries, motion, chain, key)
-        flush = _flush_sides(box, host_face) if at is copy else set()
+        leans = copy.direction is not None and copy.host[0] == host.id
+        if leans:  # aslant to the face: found where it leans, its sides' lines down to it met with its plane
+            box, at, found, below = Box(*_leaning_foot(copy, *chain.motions[key]), standing.id, copy.index), copy, queries, under or queries
+        flush = _flush_sides(box, host_face) if at is copy and not leans else set()
         sides = [refs for name, refs in names.items()
                  if name in ("side", "surface", *DIRECTIONS) and name not in _ends(upright) and name not in flush]  # fmt: skip
         earlier = [
@@ -497,7 +501,7 @@ def _joint(chain: Chain, queries: Queries, target: Item, meets: Item, copies: Ma
         ]
         if not flush:  # one made early, on its own tool: its corners among that's sides (5.5)
             earlier += [ref for d in chain.rounded.get(key, []) for ref in d.refs if ref not in earlier]
-        foot_lo, foot_hi = _flat_at(box, at, host_face)
+        foot_lo, foot_hi = (list(box.lo), list(box.hi)) if leans else _flat_at(box, at, host_face)
         where = {"within": _within(foot_lo, foot_hi)}
         side_refs = tuple(r for refs in sides for r in refs) + tuple(earlier)
         found.add(
@@ -522,6 +526,27 @@ def _joint(chain: Chain, queries: Queries, target: Item, meets: Item, copies: Ma
                             for r in refs) if isinstance(host_face, FlatFace) else ()  # fmt: skip
         if base and round_sides:
             below.add(base, round_sides, where=where, count=(0, 8))
+
+
+def _leaning_foot(copy: Instance, lo: Vec | None, hi: Vec | None, motion: Any) -> tuple[Vec, Vec]:
+    """The box round the foot of what leans on a flat face: the four lines along its axis at its upright box's corners,
+    leaned with it, met with the face's plane."""
+    upright = copy.local or copy
+    assert lo is not None and hi is not None and copy.direction is not None
+    k = max(range(3), key=lambda n: abs(upright.normal[n]))
+    i, j = (n for n in range(3) if n != k)
+    n, d, o = copy.normal, copy.direction, copy.origin
+    lean = sum(n[m] * d[m] for m in range(3))
+    points = []
+    for a in (lo[i], hi[i]):
+        for b in (lo[j], hi[j]):
+            p = [0.0, 0.0, 0.0]
+            p[i], p[j], p[k] = a, b, upright.origin[k]
+            q = motion.point((p[0], p[1], p[2]))
+            t = sum(n[m] * (o[m] - q[m]) for m in range(3)) / lean
+            points.append([q[m] + t * d[m] for m in range(3)])
+    least, most = (tuple(f(p[m] for p in points) for m in range(3)) for f in (min, max))
+    return least, most
 
 
 #: The faces round a round body's end that what stands on it may hang over (``_joint``).

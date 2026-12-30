@@ -117,12 +117,13 @@ from .kinds.position import (
 )
 from .kinds.rounding import Bevel, RoundBevel
 from .kinds.size import Between
-from .kinds.surfaces import Ball, Cone, Plane, Round, Tube
+from .kinds.surfaces import Ball, Cone, Plane, Rolled, Round, Tube
 from .kinds.told import Told
 from .measure import basis
 from .oracle import Oracle, Rounded
 from .outlines import Arc as OutlineArc
 from .outlines import Segment
+from .ovals import Pipe
 from .place import (
     Copy,
     Face,
@@ -2464,6 +2465,13 @@ class _Compiler:
         not found); its surface there is the thread's checks' to hold.
         """
         edge = stretch.edge
+        if isinstance(edge, rounds.OvalEdge):
+            turns = (stretch.b - stretch.a) / _ALONG_STRETCH * (np.arange(_ALONG_STRETCH) + 0.5)
+            frame, a, b = edge.spine(stretch.size)
+            pipe = Pipe(frame, a, b, stretch.size)
+            # Half way across it: from the edge itself, the pipe's nearest.
+            nearest, _ = pipe.nearest(np.array([edge.at(float(s))[0] for s in turns]))
+            return bool((self.part.classify(nearest) == Side.ON).any())
         assert isinstance(edge, rounds.RoundEdge)
         t1, t2 = (_v(t) for t in rounds.touches(edge, stretch.size, stretch.fillet))
         across = t1 + np.linspace(0.1, 0.9, 5)[:, None] * (t2 - t1)
@@ -2604,6 +2612,8 @@ def _rounding_target(stretch: Rounded) -> object | None:
     filled leaves the air round it (facing it).
     """
     edge = stretch.edge
+    if isinstance(edge, rounds.OvalEdge):
+        return Rolled(edge, stretch.size, stretch.fill)
     if not stretch.fillet and not all(
         isinstance(b, rounds.Line2) for b in (edge.b1, edge.b2)
     ):

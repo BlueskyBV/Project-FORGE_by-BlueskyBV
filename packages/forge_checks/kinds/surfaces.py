@@ -10,7 +10,9 @@ Each is a surface the spec asks for, placed by the judge's own placement:
 - :class:`Ball`: a ball's surface (a sphere, a dome);
 - :class:`Cone`: a cone (a countersink, a cone's side, a chamfer round a
   round edge);
-- :class:`Tube`: an arc of a torus's tube (a fillet round a round edge).
+- :class:`Tube`: an arc of a torus's tube (a fillet round a round edge);
+- :class:`Rolled`: a pipe round an ellipse (a fillet of a leaning round
+  side's edge with a flat face).
 
 Each is found on the built part as the built points within a width of it
 (:class:`~forge_checks.measure.Probe`), and fitted with the uncertainty of
@@ -42,6 +44,8 @@ from ..measure import (
     fit_offset,
     fit_sphere,
 )
+from ..ovals import Pipe
+from ..rounds import OvalEdge
 from ..view import Side
 
 __all__ = [
@@ -49,12 +53,15 @@ __all__ = [
     "Cone",
     "FittedBall",
     "FittedCone",
+    "FittedRolled",
     "FittedRound",
     "Plane",
+    "Rolled",
     "Round",
     "Tube",
     "fitted_ball",
     "fitted_cone",
+    "fitted_rolled",
     "fitted_round",
     "fitted_tube",
     "plane_offset",
@@ -157,6 +164,21 @@ class Tube:
     radius: float
     arc: tuple[float, float]
     inside: bool
+
+
+@dataclass(frozen=True)
+class Rolled:
+    """What a ball rolled round a leaning round side's edge with a flat face leaves (:class:`~forge_checks.rounds.OvalEdge`):
+    its surface that of the pipe round the ellipse its centre runs round. ``inside``: the material is outside the pipe (a
+    fillet filling the corner)."""
+
+    edge: OvalEdge
+    radius: float
+    inside: bool
+
+    def pipe(self, radius: float) -> Pipe:
+        frame, a, b = self.edge.spine(radius)
+        return Pipe(frame, a, b, radius)
 
 
 def width_for(tolerance: Tolerance, deflection: float) -> float:
@@ -378,6 +400,55 @@ def fitted_cone(target: Cone, width: float, probe: Probe) -> FittedCone | str:
     if fit is None:
         return "the built points don't fix a cone"
     return FittedCone(replace(fit, at=middle), len(window), (w, e1, e2), window)
+
+
+@dataclass(frozen=True)
+class FittedRolled:
+    """A ball's radius, fitted to what it left round a leaning round side's edge: how far it may be off, the worst miss
+    of a point, and how many there were."""
+
+    radius: float
+    u_radius: float
+    worst: float
+    found: int
+
+
+def fitted_rolled(target: Rolled, width: float, probe: Probe) -> FittedRolled | str:
+    """The ball as built, or why it can't be measured ("no built ..." when it isn't there): the radius whose ball, resting
+    on the spec's two faces, leaves the surface nearest the built points (least squares of their distances from it).
+
+    A point's distance from that surface changes with the radius by nothing
+    where the ball rests on a face, and the most half way between; each point
+    may be off by its deflection, so the radius by the sum of those times the
+    points' weights in the fit, and by what the distances' own curving adds.
+    """
+    window = probe.pipe(target.pipe(target.radius), inside=target.inside, width=width)
+    if len(window) < FEWEST:
+        return f"no built rounding within {width:.3g} mm of the spec's"
+
+    def off(radius: float) -> Array:
+        return target.pipe(radius).signed_distance(window.points)
+
+    radius, step = target.radius, 1e-4 * target.radius
+    most = target.radius + width / 0.2  # farther than any point in the window tells
+    for _ in range(30):
+        if not target.radius / 2 < radius < min(most, 2 * target.radius) or not target.edge.fits(radius + step):
+            return "the built points don't fix a ball that rolls round it"
+        gap, slope = off(radius), (off(radius + step) - off(radius - step)) / (2 * step)
+        weight = float(fv.dot(slope, slope))
+        if weight < 1e-3 * len(window):
+            return "the built points don't fix a ball that rolls round it"
+        change = float(fv.dot(gap, slope)) / weight
+        radius -= change
+        if abs(change) <= 1e-12 * target.radius:
+            break
+    first = float(fv.dot(np.abs(slope), window.deflection)) / weight
+    wide = max(first, 1e-3 * target.radius)
+    if not target.edge.fits(radius + wide):
+        return "the built points don't fix a ball that rolls round it"
+    bend = float(np.abs(off(radius + wide) - 2 * gap + off(radius - wide)).max()) / (wide * wide)
+    second = bend * fv.sq(2 * first) / 2 * float(np.abs(slope).sum()) / weight
+    return FittedRolled(radius, first + second, float(np.abs(off(radius)).max()), len(window))
 
 
 @dataclass(frozen=True)

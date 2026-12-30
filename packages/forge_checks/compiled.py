@@ -25,6 +25,7 @@ from numpy.typing import NDArray
 
 from .csg import Inter, Node, Union
 from .letters import LetterPrism, Letters2D, WallPatch
+from .ovals import Oval, OvalPatch, Pipe, PipePatch
 from .shapes import (
     Ball,
     Complement,
@@ -59,6 +60,10 @@ Array = NDArray[np.float64]
 Index = NDArray[np.int64]
 
 
+#: The pieces of an outline's edge, as the library numbers them.
+_EDGE_PIECES = {"seg": 0, "arc": 1, "oval": 2}
+
+
 class _UnwrittenError(Exception):
     """A solid or a piece the library has no form for: the NumPy code computes the part whole."""
 
@@ -91,12 +96,15 @@ class _Writer:
             self.ints += [2, len(shape.corners)]
             for corner in shape.corners:
                 self.put(*corner)
+        elif isinstance(shape, Oval):
+            self.ints.append(4)
+            self.put(shape.a, shape.b)
         else:
             raise _UnwrittenError(type(shape).__name__)
         pieces = shape.pieces() if sides is None else sides
         self.ints.append(len(pieces))
         for kind, data in pieces:
-            self.ints.append(0 if kind == "seg" else 1)
+            self.ints.append(_EDGE_PIECES[kind])
             self.put(*data)
 
     def _letters(self, shape: Letters2D) -> None:
@@ -145,6 +153,11 @@ class _Writer:
         elif isinstance(solid, Complement):
             self.ints.append(6)
             self.solid(solid.of)
+        elif isinstance(solid, Pipe):
+            middle, reach = solid.about
+            self.ints.append(7)
+            self.frame(solid.frame)
+            self.put(solid.a, solid.b, solid.r, *middle, reach)
         else:
             raise _UnwrittenError(type(solid).__name__)
 
@@ -189,6 +202,14 @@ class _Writer:
             if patch.lo is not None and patch.hi is not None:
                 self.put(*patch.lo, *patch.hi)
             self.patch(patch.of)
+        elif isinstance(patch, OvalPatch):
+            self.ints.append(7)
+            self.frame(patch.frame)
+            self.put(patch.a, patch.b, patch.t0)
+        elif isinstance(patch, PipePatch):
+            self.ints.append(8)
+            self.frame(patch.owner.frame)
+            self.put(patch.owner.a, patch.owner.b, patch.owner.r, patch.speed, *patch.bow)
         else:
             raise _UnwrittenError(type(patch).__name__)
 

@@ -36,6 +36,7 @@ from forge_eval.truth import (
     Kept,
     Letters,
     Outline2,
+    OvalRing,
     Prism,
     Pushed,
     RingCorner,
@@ -43,6 +44,7 @@ from forge_eval.truth import (
     Threaded,
     Truth,
     Turned,
+    Wedge,
     line_contours,
 )
 from numpy.typing import NDArray
@@ -165,6 +167,68 @@ def _corner_section(
     return [(-e, -e), (size, -e), *arc, (-e, size)]
 
 
+def _wedge(c: Wedge, before: float, after: float, sag: float) -> Any:
+    """A rounding's (or a bevel's) piece along a straight edge between faces at any angle: its section, as
+    :func:`_corner_section`'s, pushed along it."""
+    a, b, w = (np.asarray(v, dtype=float) for v in (c.a, c.b, c.along))
+    if float(np.dot(np.cross(a, b), w)) < 0:
+        a, b = b, a
+    up = np.cross(w, a)  # in the section one face runs along (1, 0) from the edge, the other ``turn`` round from it
+    turn = math.atan2(float(b @ up), float(b @ a))
+    one, two = np.array([1.0, 0.0]), np.array([math.cos(turn), math.sin(turn)])
+    under, over = np.array([0.0, -1.0]), np.array([-math.sin(turn), math.cos(turn)])  # behind each
+    e = BEHIND
+    back = -e / math.tan(turn / 2) * one + e * under  # a hair behind both
+    if c.round_:
+        phase, n = _phase(c.along), max(2, math.ceil(sides(c.size, sag) * (math.pi - turn) / (2 * math.pi)))
+        middle = c.back * one - c.size * under
+        arc = [middle + c.size * np.array([math.cos(t), math.sin(t)])
+               for t in (-math.pi / 2 - (math.pi - turn) * (k + phase) / n for k in range(n))]  # fmt: skip
+        section = [back, c.back * one + e * under, *arc, c.back * two + e * over]
+    else:  # its line carried on behind both faces: no vertex in either
+        line = (two - one) / float(np.linalg.norm(two - one))
+        section = [back, c.size * one - e / float(-line @ under) * line, c.size * two + e / float(line @ over) * line]
+    made = m3().Manifold.extrude(m3().CrossSection([[tuple(p) for p in section]]), c.length + before + after)
+    return _placed(made, np.asarray(c.start, dtype=float) - before * w, a, up, w)
+
+
+def _oval_ring(r: OvalRing, sag: float) -> Any:
+    """What rounds the corner where a leaning round side meets its face, as one mesh: at each angle round the side's
+    axis, the ball's arc from the face to the side about its middle there, closed a hair behind both faces."""
+    n, w = np.asarray(r.normal, dtype=float), np.asarray(r.axis, dtype=float)
+    over, across = r.ways()
+    long = (r.radius + r.size) / r.cosine
+    round_it, steps = sides(long + r.size, sag), max(4, sides(r.size, sag) // 4)
+    turn = 2 * math.pi * (np.arange(round_it) + 0.25) / round_it
+    out = np.cos(turn)[:, None] * over + np.sin(turn)[:, None] * across
+    middle = r.middles(turn)
+    # From the way down to the face, to the way in to the side.
+    down, inward = np.broadcast_to(-n, out.shape), -out
+    wide = np.arccos(np.clip(np.sum(down * inward, axis=1), -1.0, 1.0))
+    share = (np.arange(steps) + 0.5) / steps
+    arc = [middle + r.size * (np.sin((1 - k) * wide)[:, None] * down + np.sin(k * wide)[:, None] * inward)
+           / np.sin(wide)[:, None] for k in share]  # fmt: skip
+    foot = np.asarray(r.point) + (r.radius - BEHIND) * out  # the side's own, a hair in, at a hair behind the face
+    foot = foot + ((-BEHIND - (foot - np.asarray(r.point)) @ n) / r.cosine)[:, None] * w
+    rows = np.stack([foot, middle + (r.size + BEHIND) * down, *arc, middle + (r.size + BEHIND) * inward], axis=1)
+    return _ringed(rows)
+
+
+def _ringed(rows: Array) -> Any:
+    """A solid ring of the polygons ``rows`` ((round it, corners, 3)), each joined to the next, the last to the first."""
+    m, k = rows.shape[:2]
+    i, j = (x.ravel() for x in np.meshgrid(np.arange(m), np.arange(k), indexing="ij"))
+    i2, j2 = (i + 1) % m, (j + 1) % k
+    a, b, c, d = i * k + j, i2 * k + j, i2 * k + j2, i * k + j2
+    faces = np.concatenate([np.stack([a, b, c], axis=1), np.stack([a, c, d], axis=1)])
+    for turned in (faces, faces[:, ::-1]):
+        made = m3().Manifold(m3().Mesh64(vert_properties=np.ascontiguousarray(rows.reshape(-1, 3)),
+                                         tri_verts=np.ascontiguousarray(turned.astype(np.uint64))))  # fmt: skip
+        if made.status() == m3().Error.NoError and made.volume() > 0:
+            return made
+    raise ValueError(f"a ring came out broken: {made.status()}")
+
+
 def _phase(way: Any) -> float:
     """Where a piece's round's vertices start (:func:`_corner_section`), by the frame axis it runs along or turns about: so two pieces running different ways, which may meet, have none at one height."""
     return (1 + int(np.argmax(np.abs(np.asarray(way, dtype=float))))) / 4
@@ -195,6 +259,10 @@ def _rounding(step: Step, sag: float = SAG) -> Any:
             c.length + before + after,
         )
         return _placed(made, np.asarray(c.start, dtype=float) - before * w, a, b, w)
+    if isinstance(step.solid, Wedge):
+        return _wedge(step.solid, low or -SHORT, high or -SHORT, sag)
+    if isinstance(step.solid, OvalRing):
+        return _oval_ring(step.solid, sag)
     r = step.solid
     assert isinstance(r, RingCorner)
     section = [(r.radius + u * r.a[0] + v * r.b[0], r.height + u * r.a[1] + v * r.b[1])
@@ -234,7 +302,7 @@ PRESSED = 1e-5
 
 
 def _solid(step: Step, sag: float = SAG, *, pressed: bool = False) -> Any:
-    if isinstance(step.solid, (Corner, RingCorner)):
+    if isinstance(step.solid, (Corner, RingCorner, Wedge, OvalRing)):
         return _rounding(step, sag)
     low, high = step.reach
     if isinstance(step.solid, Letters):
@@ -421,17 +489,19 @@ def _rod_stretch(t: Threaded, reach: float, late: float) -> Any:
 TRIM = 1.1
 
 
-def _trimmed(step: Step, zones: Sequence[tuple[Any, Any]]) -> Step | None:
-    """A rounding's straight run, each end that lies in a zone stopped :data:`TRIM` times its size short; None when nothing is left of it."""
+def _trimmed(step: Step, zones: Sequence[tuple[Any, Any]], most: float = 0.0) -> Step | None:
+    """A rounding's straight run, each end that lies in a zone stopped :data:`TRIM` times its size (a :class:`Wedge`'s: times ``most``) short; None when nothing is left of it."""
     c = step.solid
-    assert isinstance(c, Corner)
+    assert isinstance(c, (Corner, Wedge))
     start, w = np.asarray(c.start, dtype=float), np.asarray(c.along, dtype=float)
 
     def zoned(p: Array) -> bool:
         return any(bool(np.all((p >= lo) & (p <= hi))) for lo, hi in zones)
 
-    first = TRIM * c.size if zoned(start) else 0.0
-    last = TRIM * c.size if zoned(start + c.length * w) else 0.0
+    # (a leaning box's foot's: as far as any of the foot's four reaches)
+    far = TRIM * (c.size if isinstance(c, Corner) else most)
+    first = far if zoned(start) else 0.0
+    last = far if zoned(start + c.length * w) else 0.0
     if c.length - first - last <= 1e-9:
         return None
     if not (first or last):
@@ -578,8 +648,9 @@ def build(truth: Truth, sag: float = SAG, threads: set[int] | None = None) -> An
                 solid = solid.trim_by_plane(tuple(n), float(np.dot(np.asarray(kept.origin, dtype=float), n)))
             part = solid if part is None else part + solid if step.add else part - solid
             continue
-        if isinstance(step.solid, Corner):
-            found = _trimmed(step, zones)
+        if isinstance(step.solid, (Corner, Wedge)):
+            found = _trimmed(step, zones, max((s.solid.back for s in truth.steps if isinstance(s.solid, Wedge)
+                                               and (s.item, s.index) == (step.item, step.index)), default=0.0))  # fmt: skip
             if found is None:
                 continue
             step = found
@@ -628,6 +699,12 @@ def deflection(truth: Truth, sag: float = SAG, *, threads: bool = True) -> float
             continue
         if isinstance(s, Corner):
             worst = max(worst, _sag(s.size, sag) if s.round_ else 0.0)
+            continue
+        if isinstance(s, Wedge):
+            worst = max(worst, _sag(s.size, sag) if s.round_ else 0.0)
+            continue
+        if isinstance(s, OvalRing):
+            worst = max(worst, _sag((s.radius + s.size) / s.cosine + s.size, sag), _sag(s.size, sag))
             continue
         if isinstance(s, RingCorner):
             worst = max(
@@ -686,8 +763,10 @@ def moved(truth: Truth, by: Mapping[tuple[str, int], Sequence[float]]) -> Truth:
             solid = replace(solid, centre=shift(solid.centre, d))
         elif isinstance(solid, Pushed):
             solid = replace(solid, origin=shift(solid.origin, d))
-        elif isinstance(solid, Corner):
+        elif isinstance(solid, (Corner, Wedge)):
             solid = replace(solid, start=shift(solid.start, d))
+        elif isinstance(solid, OvalRing):
+            solid = replace(solid, point=shift(solid.point, d))
         else:
             solid = replace(solid, base=shift(solid.base, d))
         steps.append(replace(step, solid=solid))

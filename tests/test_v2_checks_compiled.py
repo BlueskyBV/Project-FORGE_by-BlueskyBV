@@ -53,6 +53,12 @@ PARTS: dict[str, list[dict[str, Any]]] = {
         item("a", "block", length=40, width=40, height=10),
         item("b", "block", length=16, width=12, height=14, on=("a", "+z"), tilt=20, tilt_towards="+u", place={"turn": 30.0}),
         item("x", "text", text="q%", height=4, depth=0.6, mode="emboss", on=("b", "+z"))],
+    "a boss leaning, its joint rounded, and a leaning hole's rim": [
+        item("a", "block", length=60, width=40, height=12),
+        item("b", "boss", diameter=8, height=16, on=("a", "+z"), tilt=25, tilt_towards="+u", place={"u": -14.0}),
+        item("h", "hole", on=("a", "+z"), diameter=7, depth=THROUGH, tilt=20, tilt_towards="-v", place={"u": 14.0}),
+        item("f", "fillet", radius=1.5, edges=("b", "joint", "a")),
+        item("g", "fillet", radius=1, edges=("h", "top"))],
 }  # fmt: skip
 
 
@@ -106,7 +112,8 @@ class CompiledTests(unittest.TestCase):
                     self.same(lambda part=part, centre=centre, u=u, v=v, radius=radius: judge._around(part, centre, u, v, radius))
 
     def test_a_part_covered(self) -> None:
-        for name in ("a block bored, rounded and bevelled", "letters, and a thread"):
+        for name in ("a block bored, rounded and bevelled", "letters, and a thread",
+                     "a boss leaning, its joint rounded, and a leaning hole's rim"):  # fmt: skip
             with self.subTest(name):
                 part = _part(PARTS[name])
 

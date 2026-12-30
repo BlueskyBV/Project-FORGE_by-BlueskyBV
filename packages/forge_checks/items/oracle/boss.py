@@ -48,6 +48,10 @@ class Boss(OracleKind):
             _mm(target.get("height")),
         ), []
 
+    def aslant(self, item: Item, copy: Copy, placed: Placed) -> rounds.OvalEdge | None:
+        assert copy.lean is not None
+        return rounds.OvalEdge(copy.point, copy.direction, copy.lean, _mm(item.get("diameter")) / 2)
+
     def footprint_chain(
         self,
         item: Item,

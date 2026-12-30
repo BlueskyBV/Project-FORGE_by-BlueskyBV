@@ -417,18 +417,18 @@ class DrawKind:
     # Published: asked of the feature another acts on
     # ------------------------------------------------------------------
     def round_box(self, f: Feature, target: Feature, copy: Any, which: str, size: float, part: Any,
-                  host: Any, strict: bool, rounded: float = 0.0) -> None:  # fmt: skip
+                  host: Any, strict: bool, plan: Any) -> None:  # fmt: skip
         """A box's edges, rounded (``generator._round_box``)."""
         from forge_eval import generator
 
-        generator._round_box(f, target, copy, which, size, part, host, strict, rounded)
+        generator._round_box(f, target, copy, which, size, part, host, strict, plan)
 
     def round_rod(self, f: Feature, target: Feature, copy: Any, which: str, size: float, part: Any,
-                  host: Any, strict: bool) -> None:  # fmt: skip
+                  host: Any, strict: bool, plan: Any) -> None:  # fmt: skip
         """A rod's rims, rounded (``generator._round_rod``)."""
         from forge_eval import generator
 
-        generator._round_rod(f, target, copy, which, size, part, host, strict)
+        generator._round_rod(f, target, copy, which, size, part, host, strict, plan)
 
     def round_cut(self, f: Feature, target: Feature, copy: Any, which: str, size: float, part: Any,
                   host: Any, strict: bool) -> None:  # fmt: skip

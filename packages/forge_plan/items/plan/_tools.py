@@ -592,7 +592,7 @@ def leaning_cut(chain: Chain, item: Item, copy: Instance, face: FlatFace, radius
     face there (a fuzz's hole down through a block on a plate's side, out of its far side beside the plate and on into
     it: kept to the block's far face, it ended there in the plate too: V2-stage4b-0c.md 3.5, revision 28, step 4's
     seventy-ninth part).
-    Its faces take nothing yet, so none is named; its box is the keeping box's."""
+    Its faces take nothing yet; its walls are named, for its rim; its box is the keeping box's."""
     if _into_the_tool(chain, item):
         raise PlanError("a rounding of a leaning item's edges is made early", item=item.id)
     k, w = copy.index, copy.origin
@@ -613,8 +613,10 @@ def leaning_cut(chain: Chain, item: Item, copy: Instance, face: FlatFace, radius
         on = any(past.meets(b) for b in chain.added)
         depth -= 1.0 if on else 0.0
     tools = [chain.cylinder(_id(item.id, k, "rod"), start, neg(u), 2 * radius, back + depth, item=item.id)]
+    chain.name(item.id, k, "wall", Ref(tools[0], "lateral"))
     if bore is not None:
         tools.append(chain.cylinder(_id(item.id, k, "bore"), start, neg(u), 2 * bore[0], back + bore[1], item=item.id))
+        chain.name(item.id, k, "counterbore_wall", Ref(tools[1], "lateral"))
     tool = tools[0] if len(tools) == 1 else chain.boolean(_id(item.id, k, "cylinders"), "union", tools, item=item.id)
     deepest = thick if through and not on else depth * c + widest * s + 1.0
     half = (back + depth) * s + widest / c + 1.0

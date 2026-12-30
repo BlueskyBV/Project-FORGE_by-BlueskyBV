@@ -15,7 +15,6 @@ from forge_eval.generator import (
     Feature,
     Plan,
     _drop_covered,
-    _earlier_vertical,
     _Flat,
     _Part,
     _q,
@@ -75,7 +74,7 @@ class Post(DrawKind):
             part,
             host,
             strict,
-            _earlier_vertical(f, target, plan),
+            plan,
         )
 
     def after_rounding(
