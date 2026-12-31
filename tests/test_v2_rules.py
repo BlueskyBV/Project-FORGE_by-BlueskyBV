@@ -73,6 +73,35 @@ class BothComeToTheSame(unittest.TestCase):
             with self.subTest(name):
                 self.same(items, least)
 
+    def test_loops_that_touch(self) -> None:
+        """What is round a thing that touches the face's edge, or all but parts the face there, is none of what is round the
+        face; with the built part's face in one piece or two."""
+        def outlined(*corners: tuple[float, float]) -> dict[str, object]:
+            return item("d", "extrusion", on=("p", "+z"), length=6, profile=outline(*corners))
+
+        def boss(across: float, u: float, v: float, on: str = "p", face: str = "+z") -> dict[str, object]:
+            return item("d", "boss", on=(on, face), diameter=across, height=5, place={"u": u, "v": v})
+
+        for name, items in (
+            ("a corner on an edge", [PLATE, outlined((20, 0), (15, 5), (10, 0), (15, -5))]),
+            ("corners on two", [PLATE, outlined((20, 0), (0, 8), (-20, 0), (0, -8))]),
+            ("a corner on a corner", [PLATE, outlined((20, 15), (10, 12), (5, 0), (17, 5))]),
+            ("a side along an edge", [PLATE, outlined((20, 3), (20, -3), (10, -3), (10, 3))]),
+            ("round, on an edge", [PLATE, boss(10, 15, 0)]),
+            ("round, on two", [PLATE, boss(10, 15, 10)]),
+            ("round, across the face", [PLATE, boss(30, 5, 0)]),
+            ("round, on a round edge", [ROD, boss(10, 10, 0, "c", "+end")]),
+        ):
+            with self.subTest(name):
+                self.same(items, 13)
+
+    def test_a_round_that_starts_where_a_place_was_asked(self) -> None:
+        """Rounds about one line inside and outside a bend: half way round the inside one's circle is where its wall starts,
+        and the wall is no face of the round's."""
+        ell = item("e", "extrusion", profile=outline((0, 0), (40, 0), (40, 5), (5, 5), (5, 30), (0, 30)), length=20)
+        inside, outside = (item(name, "fillet", edges=("e", [at]), radius=r) for name, at, r in (("f", [5, 5], 6), ("g", [0, 0], 11)))
+        self.same([ell, inside, outside], 12)
+
     def test_some_of_the_fuzzs(self) -> None:
         """Each quick, and wrong once: a cone on a ball, a tab turned on one, letters across a slot, a hollow seen from under a
         post, posts round a ball over a pocket's mouth, a bevel's end beside a turned post."""

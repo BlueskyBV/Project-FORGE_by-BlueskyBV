@@ -17,7 +17,7 @@ import math
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from itertools import pairwise
+from itertools import combinations, pairwise
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 import numpy as np
@@ -36,7 +36,7 @@ from .items.oracle import ORACLE
 from .items.place import PLACE
 from .moved import upright
 from .place import Copy, Face, FlatFace, Hollow, Placed, RoundBall, RoundSide, unit
-from .shapes import patches
+from .shapes import FlatPatch, Patch, patches
 
 if TYPE_CHECKING:
     from .oracle import Step
@@ -55,6 +55,8 @@ _FARTHER, _FINE = (1e-4, 1e-3, 1e-2, 0.1), 1e-8
 _WITHIN = np.array([0.17, 0.5, 0.83])
 #: And how far from there it is asked too, as much of it.
 _BESIDE = 0.013
+#: Where none of these is, at so many places each way, and along a flat piece's edge, so far within it (mm).
+_CLOSER, _BY_IT = 24, 1e-3
 #: At how many places between two edges it is asked whether a face goes on from the one to the other.
 _ACROSS = 40
 #: And how many times the stretch another surface crosses that way in is halved.
@@ -439,13 +441,20 @@ def _whole(shape: Edges, seen: Mapping[int, _Seen], steps: Steps, mouths: Mappin
         into[spot], by[spot], own[spot], round_[spot] = spot, there, its_own(there, way), [(place, np.zeros(3))]
         faces[side].append(spot)
     for (n, _), loops in faces.items():
-        for i, a in enumerate(loops):
-            for b in loops[i + 1 :]:
-                if head(a) != head(b) and by[head(a)] != by[head(b)] and _across_it(shape, n, round_[a], round_[b], steps):
-                    first, second = head(a), head(b)
-                    into[first] = second
-                    by[second] |= by[first]
-                    own[second] |= own[first]
+        apart: set[tuple[int, int]] = set()
+        joined = True
+        while joined:  # (two by the same are looked at once one of them is found to go on by another)
+            joined = False
+            for (i, a), (j, b) in combinations(enumerate(loops), 2):
+                first, second = head(a), head(b)
+                if first == second or by[first] == by[second] or (i, j) in apart:
+                    continue
+                if not _across_it(shape, n, round_[a], round_[b], steps):
+                    apart.add((i, j))
+                    continue
+                into[first], joined = second, True
+                by[second] |= by[first]
+                own[second] |= own[first]
     whole = {at: own[head(at)] or by[head(at)] for at in into if at[0] >= 0}
     return {k: replace(one, by=(whole[k, 0], whole[k, 1])) for k, one in seen.items()}
 
@@ -457,28 +466,62 @@ def _spots(shape: Edges, faces: Mapping[tuple[int, bool], Whose], steps: Steps) 
     for made in steps:
         for leaf in leaves(made.node):
             for patch in patches(leaf, made.node.lo, made.node.hi):
-                u, v = (np.repeat(_WITHIN, len(_WITHIN)) * patch.size[0], np.tile(_WITHIN, len(_WITHIN)) * patch.size[1])
-                places, square, on = patch.at(u, v)
-                places, square = places[on], square[on]
-                # And beside each, both ways: a face the place's own only touches there goes on elsewhere (the top a round
-                # as deep as half the block ends in, half way across it).
-                beside = [patch.at(u + _BESIDE * patch.size[0], v)[0][on], patch.at(u, v + _BESIDE * patch.size[1])[0][on]]
-                for n in {n for n, _ in faces} if len(places) else ():
-                    near = np.flatnonzero(functools.reduce(np.logical_and, (np.abs(shape.sides[n].gap(p)) <= _ON for p in (places, *beside))))
+                few, many = _places_on(patch), None
+                for n in {n for n, _ in faces}:
+                    near = few.near(shape, n)
                     if not len(near):
-                        continue
-                    # (on it, and along it: a rim's place is on the bevel's cone too)
-                    mine = places[near[np.abs(fv.dot(shape.facing(n, places[near]), square[near])) > 1.0 - _ALONG]]
-                    if not len(mine):
                         continue
                     for sign in (True, False):
                         if (n, sign) not in faces or made.whose <= faces[n, sign]:
                             continue
-                        out = (1.0 if sign else -1.0) * shape.facing(n, mine)
-                        for place, way, whose in zip(mine, out, _makers(mine, out, np.full(len(mine), _OFF), steps), strict=True):
-                            if whose - faces[n, sign]:
-                                found.append(((n, sign), place, way, whose))
+                        there = few.whose(shape, n, near, sign, steps)
+                        if not any(made.whose <= by for *_, by in there) and isinstance(shape.sides[n], _Flat) == isinstance(patch, FlatPatch):
+                            # Its own no more at any of these: looked for closer (what a hollow leaves of a block's foot, a
+                            # rim round it 0.67 mm wide).
+                            many = many or _places_on(patch, closer=True)
+                            there = many.whose(shape, n, many.near(shape, n), sign, steps)
+                        found += [((n, sign), place, way, by) for place, way, by in there if by - faces[n, sign]]
     return found
+
+
+@dataclass(frozen=True, eq=False)
+class _Places:
+    """Places on a piece of a solid's surface, and the ways out of it there; and one beside each, both ways: a face it only
+    touches at a place goes on elsewhere (the top a round as deep as half the block ends in, half way across it)."""
+
+    at: Array
+    square: Array
+    beside: tuple[Array, Array]
+
+    def near(self, shape: Edges, n: int) -> NDArray[np.intp]:
+        """Which are on one of a shape's surfaces, and along it (a rim's place is on the bevel's cone too)."""
+        if not len(self.at):
+            return np.zeros(0, dtype=np.intp)
+        rows = np.flatnonzero(functools.reduce(np.logical_and, (np.abs(shape.sides[n].gap(p)) <= _ON for p in (self.at, *self.beside))))
+        return rows[np.abs(fv.dot(shape.facing(n, self.at[rows]), self.square[rows])) > 1.0 - _ALONG] if len(rows) else rows
+
+    def whose(self, shape: Edges, n: int, rows: NDArray[np.intp], sign: bool, steps: Steps) -> list[tuple[Array, Array, Whose]]:
+        """Some of them, each with the way out of the shape's face there and whose that is, there and beside: where a round
+        starts from a wall, the place is both's, and that wall no face of the round's."""
+        if not len(rows):
+            return []
+        out = [(1.0 if sign else -1.0) * shape.facing(n, p[rows]) for p in (self.at, *self.beside)]
+        by = [_makers(p[rows], way, np.full(len(rows), _OFF), steps) for p, way in zip((self.at, *self.beside), out, strict=True)]
+        return [(place, way, frozenset.intersection(*each)) for place, way, each in zip(self.at[rows], out[0], zip(*by, strict=True), strict=True)]
+
+
+def _places_on(patch: Patch, closer: bool = False) -> _Places:
+    """A few places on a piece of a solid's surface, spread over it; or many (``closer``), and of a flat one, along its edge."""
+    within = (np.arange(_CLOSER) + 0.5) / _CLOSER if closer else _WITHIN
+    u, v = (np.repeat(within, len(within)) * patch.size[0], np.tile(within, len(within)) * patch.size[1])
+    far = [_BESIDE * size for size in patch.size]
+    if closer and isinstance(patch, FlatPatch):
+        a, b = patch.shape.lo
+        _, ea, eb, na, nb = patch.shape.edge(u + a, v + b)
+        u, v = np.concatenate([u, ea - 2.0 * _BY_IT * na - a]), np.concatenate([v, eb - 2.0 * _BY_IT * nb - b])
+        far = [_BY_IT, _BY_IT]
+    places, square, on = patch.at(u, v)
+    return _Places(places[on], square[on], (patch.at(u + far[0], v)[0][on], patch.at(u, v + far[1])[0][on]))
 
 
 def _along_it(shape: Edges, edge: Edge, j: int, one: _Seen) -> list[tuple[Array, Array]]:
@@ -563,7 +606,7 @@ def _face_loops(shape: Edges, seen: Mapping[int, _Seen], items: Mapping[str, Ite
         if not rule.loop:
             found |= set(mine)
             continue
-        for loop in _loops(shape, list(mine)):
+        for loop in _loops(shape, mine):
             if any(count % 2 for count in Counter(end for k in loop for end in shape.edges[k].ends or ()).values()):
                 raise NotToldError(f"letters run across the edges of {name}'s {face}: which are outer isn't told")
             if grooved is not None and grooved(np.concatenate([shape.edges[k].points for k in loop])).any():
@@ -687,25 +730,64 @@ def _flats(item: Item, copy: Copy, names: Iterable[str]) -> dict[str, _Plane]:
     return named
 
 
-def _loops(shape: Edges, mine: Sequence[int]) -> list[list[int]]:
-    """Edges in the loops they make, joined at their corners."""
-    at: dict[int, list[int]] = {}
+def _loops(shape: Edges, mine: Mapping[int, tuple[Array, Array]]) -> list[list[int]]:
+    """A flat face's edges, each with the way out of the face and into it, in the loops they make: each goes round one
+    piece of what isn't the face. Where two touch (a boss as wide as what is left beside the face's edge), the edges on
+    either side of the same air are one's: what is round the face's edge is no part of what is round the boss."""
+    at: dict[int, list[tuple[int, bool]]] = {}
     for k in mine:
-        for end in shape.edges[k].ends or ():
-            at.setdefault(end, []).append(k)
+        for end, first in zip(shape.edges[k].ends or (), (True, False), strict=False):
+            at.setdefault(end, []).append((k, first))
+    beside: dict[tuple[int, bool], list[int]] = {}
+    for ends in at.values():
+        for one in ends:
+            beside[one] = [_over_the_air(shape, mine, ends, one)] if len(ends) > 2 and len(ends) % 2 == 0 else [k for k, _ in ends if k != one[0]]
     left, found = set(mine), []
     while left:
         waiting, loop = [left.pop()], []
         while waiting:
             k = waiting.pop()
             loop.append(k)
-            for end in shape.edges[k].ends or ():
-                for other in at[end]:
+            for first in (True, False) if shape.edges[k].ends else ():
+                for other in beside[k, first]:
                     if other in left:
                         left.discard(other)
                         waiting.append(other)
         found.append(loop)
     return found
+
+
+def _over_the_air(shape: Edges, mine: Mapping[int, tuple[Array, Array]], ends: Sequence[tuple[int, bool]], one: tuple[int, bool]) -> int:
+    """At a corner where several of a flat face's edges end, the next round it from one on the side the face isn't. The
+    ways they leave are held where the nearest place on any of them is: two that leave alike bend apart there."""
+    out, into = mine[one[0]]
+    near = min(float(fv.norm(p[1] - p[0])) for k, first in ends for p in (shape.edges[k].points[:: 1 if first else -1],))
+
+    def way(end: tuple[int, bool]) -> Array:
+        p = shape.edges[end[0]].points[:: 1 if end[1] else -1]
+        if len(p) < 3:
+            return np.asarray(p[1] - p[0])
+        # Along the curve through its first three places, so far from the corner.
+        a, b = p[1] - p[0], p[2] - p[0]
+        s = float(fv.norm(a))
+        t = s + float(fv.norm(p[2] - p[1]))
+        return np.asarray(near * (near - t) / (s * (s - t)) * a + near * (near - s) / (t * (t - s)) * b)
+
+    along = way(one)
+    along = along / float(fv.norm(along))
+    square = np.asarray(np.cross(out, along))
+    middle = shape.edges[one[0]]
+    step = middle.points[len(middle.points) // 2] - middle.points[len(middle.points) // 2 - 1]
+    # The face on its left as it leaves the corner, or on its right: turned the other way from there, the air comes first.
+    left = (float(fv.matmul(np.asarray(np.cross(out, step)), into)) > 0.0) == one[1]
+    turns = []
+    for k, first in ends:
+        if (k, first) == one:
+            continue
+        v = way((k, first))
+        turn = fs.atan2(float(fv.matmul(v, square)), float(fv.matmul(v, along))) % (2.0 * math.pi)
+        turns.append((2.0 * math.pi - turn if left else turn, k))
+    return min(turns)[1]
 
 
 def _swept(edge: Edge, out: Array, into: Array) -> float:

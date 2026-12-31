@@ -16,6 +16,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
+from forge_numeric import scalar as fs
 from forge_numeric import vector as fv
 from forge_plan.items.plan import PLAN
 from forge_plan.planner import Plan
@@ -68,6 +69,9 @@ Vec = tuple[float, float, float]
 Placed = Mapping[tuple[str, int], Mapping[str, Face]]
 #: Places asked over a flat face, so many each way, to tell whose it is (:func:`_is_there`).
 _EACH_WAY = 24
+#: Places along an edge, for the area its loop goes round; and how near a corner the ways edges leave it are held, as much
+#: of the shortest's length (two that leave alike bend apart there).
+_ROUND, _NEAR = 48, 1e-3
 
 
 class CannotNameError(Exception):
@@ -149,7 +153,7 @@ def _edges(shape: Any, names: Names, plan: Plan, chain: Chain, items: Mapping[st
     made = [whose.of(face, names.of(face)) for face in listed]
     around = EdgeFaces()
     TopExp.MapShapesAndAncestors_s(shape, TopAbs_EDGE, TopAbs_FACE, around)
-    outer = [_outer(face) for face in listed]
+    outer = _outers(listed)
     found = []
     for i in range(1, around.Extent() + 1):
         edge = TopoDS.Edge(around.FindKey(i))
@@ -222,19 +226,126 @@ def _one_surface(a: Any, b: Any) -> bool:
     return bool(s.Location().Distance(t.Location()) <= _STRAIGHT)
 
 
-def _on(outer: Sequence[Any] | None, edge: Any) -> bool | None:
-    return None if outer is None else any(edge.IsSame(e) for e in outer)
+def _on(outer: Any, edge: Any) -> bool | None:
+    return None if outer is None else bool(outer.Contains(edge))
 
 
-def _outer(face: Any) -> list[Any] | None:
-    """The edges of a flat face's outer boundary; None for any other face."""
-    if not _is_flat(face):
-        return None
-    found, at = [], TopExp_Explorer(BRepTools.OuterWire_s(TopoDS.Face(face)), TopAbs_EDGE)
-    while at.More():
-        found.append(at.Current())
-        at.Next()
+@dataclass(frozen=True, eq=False)
+class _Side:
+    """An edge of a flat face run with the face on its left, seen from outside: the numbers of its corners, and its curve
+    from the one to the other."""
+
+    edge: Any
+    start: int
+    end: int
+    curve: Any
+    back: bool
+
+    def leaving(self, last: bool, by: float) -> Any:
+        """Where it is ``by`` from its start (its end, back along it): held by its way and its bend there."""
+        first = last == self.back
+        t = self.curve.FirstParameter() if first else self.curve.LastParameter()
+        at, way, bend = gp_Pnt(), gp_Vec(), gp_Vec()
+        self.curve.D2(t, at, way, bend)
+        v, a = np.array([way.X(), way.Y(), way.Z()]), np.array([bend.X(), bend.Y(), bend.Z()])
+        step = by / float(fv.norm(v)) * (1.0 if first else -1.0)
+        return step * v + step * step / 2.0 * a
+
+    def places(self) -> Any:
+        a, b = self.curve.FirstParameter(), self.curve.LastParameter()
+        found = [self.curve.Value(a + (b - a) * k / _ROUND) for k in range(_ROUND + 1)]
+        points = np.array([(p.X(), p.Y(), p.Z()) for p in found])
+        return points[::-1] if self.back else points
+
+
+def _outers(listed: Sequence[Any]) -> list[Any]:
+    """The edges of each flat face's outer boundary (None for any other face). A face goes on over all that is in its plane,
+    faces its way and meets it, if only at a point; and each loop of its edges goes round one piece of what isn't the face,
+    as the judge has it: what is round a boss that touches the face's edge is none of what is round the face."""
+    found: list[Any] = [None] * len(listed)
+    planes: dict[int, tuple[Any, float]] = {}
+    corners = IndexedMap()
+    of: list[list[int]] = [[] for _ in listed]
+    for n, face in enumerate(listed):
+        if _is_flat(face):
+            plane, held = BRepAdaptor_Surface(TopoDS.Face(face)).Plane(), TopoDS.Face(face)
+            axis, at = plane.Axis().Direction(), plane.Location()
+            out = np.array([axis.X(), axis.Y(), axis.Z()]) * (1.0 if plane.Direct() else -1.0)
+            out = -out if held.Orientation() == TopAbs_REVERSED else out
+            planes[n] = out, float(fv.dot(out, np.array([at.X(), at.Y(), at.Z()])))
+            of[n] = [corners.Add(vertex) for vertex in vertices(face)]
+    into = {n: n for n in planes}
+
+    def head(n: int) -> int:
+        while into[n] != n:
+            n = into[n]
+        return n
+
+    at_corner: dict[int, list[int]] = {}
+    for n in planes:
+        for corner in of[n]:
+            at_corner.setdefault(corner, []).append(n)
+    for there in at_corner.values():
+        for i, a in enumerate(there):
+            for b in there[i + 1 :]:
+                if head(a) != head(b) and float(fv.norm(planes[a][0] - planes[b][0])) < 1e-9 and abs(planes[a][1] - planes[b][1]) < _STRAIGHT:
+                    into[head(a)] = head(b)
+    whole: dict[int, list[int]] = {}
+    for n in planes:
+        whole.setdefault(head(n), []).append(n)
+    for pieces in whole.values():
+        outer = _round_the_outside([listed[n] for n in pieces], planes[pieces[0]][0], corners)
+        for n in pieces:
+            found[n] = outer
     return found
+
+
+def _round_the_outside(pieces: Sequence[Any], out: Any, corners: Any) -> Any:
+    """The edges round the outside of one flat face, in the pieces the build keeps it in."""
+    sides: dict[int, list[_Side]] = {}
+    known = IndexedMap()
+    for piece in pieces:
+        at = TopExp_Explorer(piece, TopAbs_EDGE)
+        while at.More():
+            edge = TopoDS.Edge(at.Current())
+            at.Next()
+            if BRep_Tool.Degenerated_s(edge):
+                continue
+            start, end = (corners.FindIndex(corner) for corner in (TopExp.FirstVertex_s(edge, True), TopExp.LastVertex_s(edge, True)))
+            sides.setdefault(known.Add(edge), []).append(_Side(edge, start, end, BRepAdaptor_Curve(edge), edge.Orientation() == TopAbs_REVERSED))
+    # (One that two pieces share, or that a face runs along both sides of, is none of its edges.)
+    round_it = [one[0] for one in sides.values() if len(one) == 1]
+    leaves: dict[int, list[_Side]] = {}
+    for one in round_it:
+        leaves.setdefault(one.start, []).append(one)
+    outer, left = IndexedMap(), {id(one): one for one in round_it}
+    while left:
+        loop = [left.pop(next(iter(left)))]
+        while (on := _over_the_air(loop[-1], leaves.get(loop[-1].end, []), out)) is not None and id(on) in left:
+            loop.append(left.pop(id(on)))
+        places = np.concatenate([one.places() for one in loop])
+        if float(fv.matmul(np.cross(places, np.roll(places, -1, axis=0)).sum(axis=0), out)) > 0.0:
+            for one in loop:
+                outer.Add(one.edge)
+    return outer
+
+
+def _over_the_air(one: _Side, leave: Sequence[_Side], out: Any) -> _Side | None:
+    """The next of a flat face's edges on from the end of one: of several that leave the corner there, the first round it
+    on the side the face isn't."""
+    if len(leave) < 2:
+        return leave[0] if leave else None
+    by = _NEAR * min(abs(each.curve.LastParameter() - each.curve.FirstParameter()) if each.curve.GetType() == GeomAbs_Line else
+                     float(np.ptp(each.places(), axis=0).max()) for each in (one, *leave))  # fmt: skip
+    back = one.leaving(True, by)
+    back = back / float(fv.norm(back))
+    square = np.cross(out, back)
+
+    def turn(each: _Side) -> float:
+        v = each.leaving(False, by)
+        return fs.atan2(float(fv.matmul(v, square)), float(fv.matmul(v, back))) % (2.0 * math.pi)
+
+    return min(leave, key=turn)
 
 
 class _Makers:

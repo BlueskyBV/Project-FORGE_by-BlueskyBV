@@ -142,6 +142,13 @@ class History:
             return bool(self._source.IsRemoved(face))
         return bool(self._source.IsDeleted(face))
 
+    def now(self, face: Any) -> list[Any]:
+        """What an input face is in the result: itself, untouched, or what it became; nothing, removed."""
+        found = getattr(self._source, "now", None)  # an operation made on another's result: asked once of each
+        if found is not None:
+            return list(found(face))
+        return self.modified(face) or ([] if self.removed(face) else [face])
+
     def generated(self, shape: Any) -> list[Any]:
         return list(self._source.Generated(shape))
 

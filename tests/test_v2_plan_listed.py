@@ -223,7 +223,7 @@ class TheGeneratorDrawsThem(unittest.TestCase):
         self.assertGreater(len(listed["beyond"]), 1)
 
     def test_what_is_drafted_places_with_nothing_asked(self) -> None:
-        case = generator.generate(48)
+        case = generator.generate(138)
         self.assertTrue([f for f in case.plan if f.id == "beyond_body"])
         draft = generator.draft_of(case.items)
         self.assertEqual(draft["schema_version"], "1.17")

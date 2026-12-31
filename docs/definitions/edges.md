@@ -309,7 +309,9 @@ it, and what is said to be made after any of these (frame.md, "The order").
   over what it stands on. A foot carried down into a round side or a ball is
   its side's (a dome's, its surface's), but for the end inside. With `loop`,
   `outer`: the edges round the outside of a flat face; `inner`: those round
-  what is cut into it, or stands on it.
+  what is cut into it, or stands on it. Each loop of edges goes round one
+  piece of what isn't the face: a boss that touches the face's edge at a point
+  still stands on it, and its foot is `inner`.
 - `along`: `x`, `y` or `z`, the part's as drafted: a straight edge that runs
   so.
 - `but_not`: an item, or several: no face beside the edge is one of theirs.

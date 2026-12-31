@@ -165,7 +165,7 @@ class GeneratedPartsAreTheirGeneratorsShape(unittest.TestCase):
         from forge_occ.view import BrepView
         from forge_plan.planner import _plan
         from forge_spec.placement import solve
-        from v2_detection import _spec
+        from v2_exit4 import _spec
         from v2_truth_occ import build
 
         for seed in range(8):

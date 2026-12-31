@@ -262,12 +262,10 @@ class TheGenerator(unittest.TestCase):
     def test_turns_the_part_now_and_then(self) -> None:
         from forge_eval.generator import draft_of, generate, mutants
 
-        case = generate(15)
+        case = generate(111)
         self.assertEqual(case.plan[0].turns, (("y", 90.0),))
         self.assertIn("the whole part then turned 90 degrees about y", case.brief)
-        # 1.16: the seed also crosses its body with a bar at its own place (1.13, test_v2_plan_at), and starts a hole
-        # out of its face (test_v2_plan_start).
-        self.assertEqual(draft_of(case.items)["schema_version"], "1.16")
+        self.assertEqual(draft_of(case.items)["schema_version"], "1.12")
         assert case.truth is not None and case.truth.turned is not None
         self.assertEqual(case.truth.turned, ((0.0, 0.0, 1.0), (0.0, 1.0, 0.0), (-1.0, 0.0, 0.0)))
         report = check_draft(number_words(case.brief), read_answer(draft_of(case.items)))
@@ -285,7 +283,7 @@ class TheGenerator(unittest.TestCase):
         from forge_occ.resolve import resolve_draft
         from forge_occ.view import BrepView
 
-        case = generate(15)
+        case = generate(111)
         b = number_words(case.brief)
         judge, shape = _built(b, resolve_draft(draft_of(case.items)).draft)
         assert case.truth is not None

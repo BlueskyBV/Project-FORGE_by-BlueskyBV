@@ -139,18 +139,19 @@ class EveryAlternativeMakesTheSameSolid(unittest.TestCase):
         self.assertGreater(tried, 25)
 
     def test_generated_parts(self) -> None:
-        from forge_eval.generator import generate
-        from forge_plan.planner import _plan
-        from forge_spec.placement import solve
-        from v2_detection import _spec
+        from forge_eval.generator import draft_of, generate
+        from forge_occ.resolve import resolve_draft
+        from forge_roles.spec_writer import read_answer
+        from forge_spec import number_words
+        from forge_spec.checks import check_draft
+        from forge_spec.lock import lock
 
         tried = 0
         for seed in range(6):
             case = generate(seed)
-            spec = _spec(case.items)
-            tried += self.check(
-                f"generated {seed}", _plan(spec, solve(spec), digest=None)
-            )
+            brief = number_words(case.brief)
+            draft = read_answer(resolve_draft(draft_of(case.items)).draft)  # the edges a rule comes to, found
+            tried += self.check(f"generated {seed}", plan(lock(check_draft(brief, draft), brief, by="draft", strict=False)))
         self.assertGreater(tried, 10)
 
     def test_holes_into_round_sides(self) -> None:

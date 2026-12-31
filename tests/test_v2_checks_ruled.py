@@ -15,7 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from forge_checks.oracle import CannotMakeError, OracleError, UntoldRuleError, oracle
 from forge_checks.place import place
 from forge_checks.rounds import Line2, Made, RoundEdge, StraightEdge, blended, parting
-from forge_spec.draft import EdgeRule, FaceOf, FoundEdge, PartSpec, read_draft
+from forge_checks.ruled import Shape
+from forge_spec.draft import EdgeRule, FaceOf, FoundEdge, On, PartSpec, read_draft
 from v2_fuzz import draft_of
 from v2_short import SO, THROUGH, item, outline
 
@@ -166,6 +167,16 @@ class NamedFaces(unittest.TestCase):
         self.assertEqual(self.rims(hollow, ("p", "inner -z")), [3] * 4)
         with self.assertRaisesRegex(CannotMakeError, "no edge"):  # open there: nothing inside it
             self.rims(hollow, ("p", "inner +z"))
+
+    def test_a_loop_that_touches_another(self) -> None:
+        """A boss as wide as what is left beside the face's edge: its foot is none of what is round the face."""
+        for at, across in (({"u": 15}, 10), ({"u": 15, "v": 10}, 10), ({"u": 5}, 30)):  # on one edge; on two; across it
+            boss = item("b", "boss", on=("p", "+z"), diameter=across, height=8, place=at)
+            for loop, turn in (("outer", "outside"), ("inner", "inside")):
+                part = spec_of([PLATE, boss])
+                found = Shape.of(oracle(part, place(part)).steps, {i.id: i for i in part.items}, place(part)).edges_by(
+                    EdgeRule("any", round=On("p", "+z"), loop=loop), 0.0)  # fmt: skip
+                self.assertEqual({found.all.edges[k].turn for k in found.mine}, {turn}, (at, loop))
 
     def test_a_foot_that_hangs_over(self) -> None:
         cap = item("c", "cylinder", on=("p", "+z"), diameter=36, length=5)

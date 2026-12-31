@@ -227,9 +227,9 @@ class BuiltAndJudged(unittest.TestCase):
 
 
 #: Seeds whose generated parts have a hole inside a tube's bore, and how it ends: a circle of six through the next face;
-#: out through the wall; through everything; up to the +x face of the block the tube stands on, at a quarter turn.
-BORED = {11: "next", 82: "through", 142: "everything", 1091: "up to"}  # 843's up to, till slots running round a rod took
-# its draws (revision 28, step 4)
+#: out through the wall; through everything; up to the -y face of the block the tube stands on, at a quarter turn.
+BORED = {11: "next", 82: "through", 142: "everything", 3238: "up to"}  # 1091's up to, till what is made after took its
+# draws (4b.0d2, step 4)
 
 
 class TheGenerator(unittest.TestCase):
@@ -253,7 +253,7 @@ class TheGenerator(unittest.TestCase):
                 self.assertEqual(said, how)
                 if how == "up to":
                     assert hole.end is not None
-                    self.assertEqual(hole.end.face, ("body", "+x"))
+                    self.assertEqual(hole.end.face, ("body", "-y"))
                     self.assertEqual((hole.angle or 0.0) % 90.0, 0.0)
                 report = check_draft(number_words(case.brief), read_answer(draft_of(case.items)))
                 self.assertEqual([p.message for p in report.problems if p.kind != "note"], [])
@@ -270,7 +270,7 @@ class TheGenerator(unittest.TestCase):
         from forge_plan import plan
         from forge_spec.lock import lock
 
-        for seed in (11, 1091):
+        for seed in (11, 3238):
             with self.subTest(seed):
                 case, _ = self._bored(seed)
                 b = number_words(case.brief)

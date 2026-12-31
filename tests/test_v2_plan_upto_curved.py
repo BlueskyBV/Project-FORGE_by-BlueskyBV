@@ -129,10 +129,11 @@ class Placed(unittest.TestCase):
 def _built(b: Any, d: dict[str, Any]) -> tuple[Any, Any]:
     from forge_checks.judge import Judge
     from forge_occ.planned import build_plan
+    from forge_occ.resolve import resolve_draft
     from forge_plan import plan
     from forge_spec.lock import lock
 
-    confirmed = lock(check_draft(b, read_answer(copy.deepcopy(d))), b, by="draft", strict=False)
+    confirmed = lock(check_draft(b, read_answer(resolve_draft(copy.deepcopy(d)).draft)), b, by="draft", strict=False)
     built = build_plan(plan(confirmed))
     assert built.result is not None, built.gap
     return Judge.of(confirmed.spec), built.result.shape

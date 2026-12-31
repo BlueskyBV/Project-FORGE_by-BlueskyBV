@@ -228,7 +228,7 @@ class BuiltAndJudged(unittest.TestCase):
 
 
 class TheGenerator(unittest.TestCase):
-    SEED = 55  # a hole into the body's -z face under a boss, 4.848 mm deep, going on 13.999 mm out of it
+    SEED = 1106  # a hole into the body's -z face, 4.757 mm deep, going on 6.385 mm out of it through what stands there
 
     def test_draws_a_hole_through_a_plate_and_its_boss_now_and_then(self) -> None:
         from forge_eval.generator import _draw, draft_of, generate

@@ -73,7 +73,9 @@ class HollowedUprightThenTurned(unittest.TestCase):
             for got, want in zip(faces[name].frame.n, way, strict=True):
                 self.assertAlmostEqual(got, want, places=9)
         self.assertEqual((faces["+x"].depth_below, faces["inner -z"].centre[2]), (2.0, 10.0))
-        self.assertIn("+z", report.layout.closed[("box", 0)])  # open: its rim takes nothing
+        rim = faces["+z"]  # open: what is left of its top, all round its mouth, takes things as any face does
+        self.assertEqual((rim.shape, rim.half, len(rim.profile.pieces)), ("profile", (15.0, 10.0), 8))
+        self.assertNotIn("+z", report.layout.closed[("box", 0)])
 
 
 @needs_occ

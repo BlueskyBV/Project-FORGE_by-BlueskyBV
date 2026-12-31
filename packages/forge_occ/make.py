@@ -857,9 +857,7 @@ def _left_after(shape: Any, made: Any, history: History, filled: Sequence[tuple[
                 taken: Sequence[tuple[Any, float]]) -> list[tuple[Any, float]]:  # fmt: skip
     """The outside edges to round as the inside ones' fills left them, ``made`` of ``shape``; and, where a fill ends at a
     face between two of them (an outline's corner that turns in, rounded with its end's edges), its own edge there."""
-    def now(old: Any) -> list[Any]:
-        return history.modified(old) or ([] if history.removed(old) else [old])
-
+    now = history.now
     found = [(new, size) for edge, size in taken for new in now(edge)]
     kept = [new for face in faces(shape) for new in now(face)]
     index = IndexedMap()
@@ -884,20 +882,22 @@ def _left_after(shape: Any, made: Any, history: History, filled: Sequence[tuple[
 
 @dataclass(frozen=True)
 class _Twice:
-    """The history of one operation made on another's result, in OpenCascade's terms."""
+    """The history of one operation made on another's result, in OpenCascade's terms. Either may be so itself, and so on
+    down: each is asked once (:meth:`now`); asked what became of a face and then whether it was removed, each asked the two
+    under it twice, and a block's edges rounded one after another took 40 minutes to say which of its faces were which."""
 
     first: History
     second: History
 
+    def now(self, face: Any) -> list[Any]:
+        return [made for one in self.first.now(face) for made in self.second.now(one)]
+
     def Modified(self, face: Any) -> list[Any]:  # noqa: N802 - OpenCascade's interface
-        between = self.first.modified(face) or ([] if self.first.removed(face) else [face])
-        found = [made for one in between
-                 for made in (self.second.modified(one) or ([] if self.second.removed(one) else [one]))]  # fmt: skip
+        found = self.now(face)
         return [] if len(found) == 1 and found[0].IsSame(face) else found
 
     def IsRemoved(self, face: Any) -> bool:  # noqa: N802
-        between = self.first.modified(face) or ([] if self.first.removed(face) else [face])
-        return all(not self.second.modified(one) and self.second.removed(one) for one in between)
+        return not self.now(face)
 
     def Generated(self, _shape: Any) -> list[Any]:  # noqa: N802
         return []

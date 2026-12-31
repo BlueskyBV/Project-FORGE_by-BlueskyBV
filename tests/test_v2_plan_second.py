@@ -280,7 +280,7 @@ class BuiltAndJudged(unittest.TestCase):
 
 
 class TheGenerator(unittest.TestCase):
-    SEED = 5  # a boss standing on the body's -z face, going on 30.768 mm behind it, through it and out of +z
+    SEED = 1088  # a post standing on the body's -z face, going on 30.739 mm behind it, through it and out of +z
 
     def test_draws_a_pin_through_a_plate_now_and_then(self) -> None:
         from forge_eval.generator import draft_of, generate
