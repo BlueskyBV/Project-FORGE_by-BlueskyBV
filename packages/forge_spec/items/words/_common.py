@@ -14,6 +14,7 @@ from forge_spec.draft import (
     At,
     AxisPosition,
     Choice,
+    EdgeRule,
     EdgeSet,
     Faces,
     FieldValue,
@@ -278,6 +279,8 @@ def _axis_of(line: _Line) -> str:
 
 
 def _edges(value: object) -> str:
+    if isinstance(value, EdgeRule):
+        return _by_rule(value)
     if not isinstance(value, EdgeSet):
         return "?"
     if value.which == "joint":
@@ -285,6 +288,45 @@ def _edges(value: object) -> str:
     if one_by_one(value.which):
         return f"{value.of}'s {said(value.which)}"
     return f"the {value.which} edges of {value.of}"
+
+
+def _by_rule(rule: EdgeRule) -> str:
+    """Edges by a rule (schema 1.18), and how many it comes to where the preview has found them."""
+    said = "every edge" if rule.every == "any" else f"every {rule.every} edge"
+    if rule.between is not None:
+        one, other = rule.between
+        said += f" between {one} and {other}" if one != other else f" between two faces of {one}"
+    if rule.round is not None:
+        loop = {"outer": " (its outer edges)", "inner": " (those round what is cut into it or stands on it)"}.get(rule.loop, "")
+        said += f" of {rule.round.item}'s {rule.round.face} face{loop}"
+    if rule.of:
+        said += f" {'of' if rule.round is None else 'that is also of'} {_listed(rule.of, 'or')}"
+    if not (rule.of or rule.between or rule.round):
+        said += " of the part"
+    if rule.along:
+        said += f" that runs along {rule.along}"
+    if rule.but_not:
+        said += f", but those of {_listed(rule.but_not, 'and')}"
+    if rule.found is not None:
+        said += f" ({len(rule.found)} of them{_whose(rule)})"
+    return said
+
+
+def _whose(rule: EdgeRule) -> str:
+    """Of whose faces the edges a rule comes to are, and which of them turn in where it takes either."""
+    by: dict[tuple[str, ...], int] = {}
+    for edge in rule.found or ():
+        by_ = tuple(dict.fromkeys(face.item for face in edge.between))
+        key = next((k for k in by if {*k} == {*by_}), by_)
+        by[key] = by.get(key, 0) + 1
+    parts = [f"{n} {'of ' + k[0] if len(k) == 1 else f'between {k[0]} and {k[1]}'}" for k, n in by.items()]
+    turned = sum(edge.turn == "inside" for edge in rule.found or ())
+    inside = f"; {turned} inside" if rule.every == "any" and turned else ""
+    return (": " + ", ".join(parts) if len(parts) > 1 and len(parts) < 9 else "") + inside
+
+
+def _listed(names: tuple[str, ...], word: str) -> str:
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} {word} {names[-1]}"
 
 
 _Template = Callable[[_Line], str]

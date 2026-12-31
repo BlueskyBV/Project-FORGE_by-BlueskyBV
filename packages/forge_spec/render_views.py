@@ -22,7 +22,9 @@ is given, and a value the writer assumed says so. The overall size is
 dimensioned too, labelled as such where no single item spans it. An item the
 layout couldn't place is listed as not drawn, never drawn as a guess.
 
-Visible edges are solid, hidden ones dashed, centre lines dash-dot.
+Visible edges are solid, hidden ones dashed, centre lines dash-dot. The edges a
+rounding's rule comes to (schema 1.18) are marked, a broad faint stroke under
+the lines, in front or behind: they are what the person confirms.
 Something is hidden when it faces away from the viewer or lies wholly behind
 one solid that nothing is cut right through where it would be seen; each
 circle of a hole (its bore, its counterbore, its countersink, the way out of
@@ -57,7 +59,9 @@ from .draft import (
     Choice,
     Counterbore,
     Countersink,
+    EdgeRule,
     Fit,
+    FoundEdge,
     Item,
     On,
     Orientation,
@@ -161,6 +165,7 @@ _ARROW_PX = 7.0
 
 #: Each kind of line: its width and dashes in pixels, and its opacity.
 _STYLES: Mapping[str, tuple[float, tuple[float, ...], float]] = {
+    "found": (6.0, (), 0.3),  # the edges a rounding's rule comes to: a marker's stroke, under the lines
     "visible": (1.6, (), 1.0),
     "hidden": (1.0, (5.0, 3.0), 0.7),
     "centre": (0.8, (12.0, 3.0, 2.0, 3.0), 0.6),
@@ -1607,12 +1612,43 @@ def render_views(report: SpecReport) -> Views:
         copies = layout.instances.get(item.id, [])
         if copies:
             _Drawing(placed[item.id], copies, layout, canvases, hiding, item).draw()
+    for item in spec.items:
+        edges = item.get("edges")
+        for edge in (edges.found or ()) if isinstance(edges, EdgeRule) else ():
+            for canvas in canvases:
+                _marked(canvas, edge)
     _overall(canvases, lo, hi, size)
     views = tuple(
         View(c.frame.name, c.frame.caption, c.svg(), tuple(c.shown)) for c in canvases
     )
     drawn = {d.item for view in views for d in view.dimensions}
     return Views(views, words, tuple(i.id for i in drawable if i.id not in drawn), size)
+
+
+def _marked(canvas: _Canvas, edge: FoundEdge) -> None:
+    """An edge a rounding's rule comes to (schema 1.18), marked on a view wherever it is, in front or behind."""
+    places = list(edge.ends)
+    if edge.centre is not None and edge.axis is not None:
+        c, w = edge.centre, edge.axis
+        out = _unit_vector([p - q for p, q in zip(places[0], c, strict=True)] if places else _cross_of(w, _unit_axis("xyz"[
+            min(range(3), key=lambda k: abs(w[k]))])))  # fmt: skip
+        side = _cross_of(w, out)
+        turn = 2 * math.pi
+        if places:
+            last = [p - q for p, q in zip(places[1], c, strict=True)]
+            turn = fs.atan2(sum(x * y for x, y in zip(last, side, strict=True)), sum(x * y for x, y in zip(last, out, strict=True))) % turn
+        count = max(2, math.ceil(24 * turn / math.pi))
+        places = []
+        for k in range(count + 1):
+            a, b = fs.cos(turn * k / count), fs.sin(turn * k / count)
+            places.append((c[0] + edge.radius * (a * out[0] + b * side[0]), c[1] + edge.radius * (a * out[1] + b * side[1]),
+                           c[2] + edge.radius * (a * out[2] + b * side[2])))  # fmt: skip
+    canvas.path([canvas.at(p) for p in places], "found", closed=False)
+
+
+def _unit_vector(way: Sequence[float]) -> Vec:
+    size = math.sqrt(sum(x * x for x in way))
+    return way[0] / size, way[1] / size, way[2] / size
 
 
 def _turned_words(spec: PartSpec) -> tuple[Dimension, ...]:

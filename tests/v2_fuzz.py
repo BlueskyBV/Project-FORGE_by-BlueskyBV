@@ -21,7 +21,10 @@ Anything else is a fault of Forge's: **refused** (nothing said, and every
 way to make it refused), **held** (built, and not what its spec says, or
 not shown to be), **error** (something raised). Every :data:`EVERY` th
 draft passed also has its three files written, each read back and judged,
-and its second kernel agreed with, as the exit harness does.
+and its second kernel agreed with, as the exit harness does. And of every
+one not turned, each rule a rounding could name its edges by is asked of
+the part and of the judge's own shape (``v2_rules``): the two come to the
+same edges, or it is held.
 
 An item the spec checks have something to say of is mostly drawn again, so
 that a draft goes on to be built: a seed is one draft on any machine, but
@@ -31,7 +34,8 @@ roundings upon roundings of one item's edges, long drafts, cuts across cuts, and
 ordinary parts, their sizes and places round numbers that fall together. From
 500,000 on they are not drawn: every plain combination, one after another
 (``v2_grid``); from 600,000 on, things that lean, rounded where they meet
-their faces.
+their faces; from 700,000 on, edges named one by one; from 800,000 on, by a
+rule, of all that was made before.
 Each seed's record is a line
 of ``records.jsonl`` in the output folder, run by the exit harness's own
 workers (a worker that dies or hangs is a fault of its seed, and the run
@@ -50,6 +54,7 @@ drafts a file of records keeps: the faults found, once closed, are kept in
 from __future__ import annotations
 
 import argparse
+import contextlib
 import copy
 import json
 import math
@@ -97,6 +102,8 @@ class Mix:
     feet: float = 0.0
     #: How often a box's rounding names its edges one by one (schema 1.17).
     listed: float = 0.0
+    #: How often the last thing made is a rounding of what a rule comes to (schema 1.18); then so often again, another.
+    ruled: float = 0.0
 
 
 #: The mix a seed draws from, by its hundred thousands; those past the last draw from the last (from 500,000 on, drawn
@@ -110,6 +117,7 @@ MIXES = (
     Mix(),
     Mix((9, 6, 12, 0.5, 0.3, 0.5, 0.3), (3, 4, 5, 6, 7, 8), leans=0.9, feet=0.9),
     Mix((6, 5, 14, 2, 0.2, 0.4, 0.3), (3, 4, 5, 6, 7), 0.5, listed=0.8),
+    Mix((6, 7, 2, 1.2, 0.3, 0.3, 0.3), (1, 2, 2, 3, 3, 4, 5), ruled=0.95),
 )
 #: A box's twelve edges, each by the two faces it lies between.
 _LISTED = tuple(s + a + t + b for a, b in ("xy", "xz", "yz") for s in "+-" for t in "+-")
@@ -713,6 +721,32 @@ class _Draw:
         item = {"id": self.id(kind), "kind": kind, "radius" if kind == "fillet" else "size": _mm(size), "edges": edges}
         return _Drawn(item)
 
+    def ruled(self) -> _Drawn:
+        """A rounding or a bevel of the edges a rule comes to, of all that is made so far."""
+        solid = [d for d in self.made if d.item["kind"] not in ("fillet", "chamfer", "text", "thread")]
+        bodies = [d for d in solid if "of" not in d.item]
+        d = self.r.choice(bodies)
+        rule: dict[str, Any] = {"every": self.r.choice(("outside", "outside", "outside", "inside", "any"))}
+        narrowed = self.r.choice(("", "", "of", "of", "between", "round", "round", "along"))
+        if narrowed == "of":
+            some = self.r.sample([one.item["id"] for one in bodies], min(len(bodies), self.r.choice((1, 1, 2))))
+            rule["of"] = some if len(some) > 1 else some[0]
+        elif narrowed == "between" and "on" in d.item:
+            rule["between"] = [d.item["id"], d.item["on"]["item"]]
+        elif narrowed == "round" and d.faces:
+            face = self.r.choice(d.faces)
+            rule["round"] = {"item": face.item, "face": face.name}
+            if face.like == "flat" and self.chance(0.4):
+                rule["loop"] = self.r.choice(("outer", "inner"))
+        if narrowed == "along" or self.chance(0.1):
+            rule["along"] = self.r.choice("xyz")
+        others = [one.item["id"] for one in solid if one is not d]
+        if others and self.chance(0.15):
+            rule["but_not"] = self.r.choice(others)
+        kind = self.r.choice(("fillet", "chamfer"))
+        size = self.part_of(min(one.size for one in bodies), 0.01, self.r.choice((0.05, 0.1, 0.3)))
+        return _Drawn({"id": self.id(kind), "kind": kind, "radius" if kind == "fillet" else "size": _mm(size), "edges": rule})
+
     def shell(self) -> _Drawn | None:
         """A body hollowed."""
         given = [d for d in self.made if d.hollow is not None]
@@ -815,6 +849,12 @@ class _Draw:
                     return self.items()
             else:
                 self.made = before
+        while self.mix.ruled and self.chance(self.mix.ruled if "every" not in self.made[-1].item.get("edges", {}) else 0.15):
+            for _ in range(6):  # (one that comes to some edge, mostly)
+                ruled = self.ruled()
+                if _comes_to_some([*self.items(), ruled.item]):
+                    break
+            self.made.append(ruled)
         return self.items()
 
 
@@ -824,6 +864,16 @@ def _clean(items: Sequence[dict[str, Any]]) -> bool:
 
     try:
         return not check_draft(*draft_of(items), strict=False).problems
+    except Exception:
+        return True
+
+
+def _comes_to_some(items: Sequence[dict[str, Any]]) -> bool:
+    """Whether the last item's rule comes to an edge, or that isn't told."""
+    from forge_occ.resolve import resolve_draft
+
+    try:
+        return resolve_draft(draft_of(items)[1]).draft["items"][-1]["edges"].get("found") != []
     except Exception:
         return True
 
@@ -879,7 +929,7 @@ def ends(items: Sequence[dict[str, Any]], *, files: bool = False, judged: bool =
     """How a draft of these items ends: its outcome, and what is said or wrong (see the module). Not ``judged``: only
     whether it is said or refused is asked, and one built has no outcome."""
     from forge_checks.judge import Judge
-    from forge_checks.oracle import CannotMakeError
+    from forge_checks.oracle import CannotMakeError, UntoldRuleError
     from forge_checks.view import ViewProxy
     from forge_cli.again import judged_again
     from forge_cli.spec import with_asked, with_unresolved
@@ -905,7 +955,7 @@ def ends(items: Sequence[dict[str, Any]], *, files: bool = False, judged: bool =
         clock = now
 
     report = check_draft(brief, given, strict=False)
-    if report.spec is not None and any("through_next" in (i.get("depth") or {}) for i in items):
+    if report.spec is not None and any("through_next" in (i.get("depth") or {}) or "every" in (i.get("edges") or {}) for i in items):
         found = resolve_draft(given)
         report = with_unresolved(with_asked(check_draft(brief, found.draft, strict=False), found.asked), found.notes)
     timed("check")
@@ -922,6 +972,9 @@ def ends(items: Sequence[dict[str, Any]], *, files: bool = False, judged: bool =
             return out
     try:
         judge = Judge.of(confirmed.spec)
+    except UntoldRuleError as why:  # as forge spec ends it: UNABLE
+        out["outcome"], out["said"], out["why"] = "said", ["unable"], [f"unable: {why}"]
+        return out
     except CannotMakeError as why:  # as forge build ends it: CAN'T
         out["outcome"], out["said"], out["why"] = "said", ["cant"], [f"cant: {why}"]
         return out
@@ -977,6 +1030,18 @@ def ends(items: Sequence[dict[str, Any]], *, files: bool = False, judged: bool =
         out["outcome"], out["why"] = "held", held[:6]
         return out
     out["outcome"] = "passed"
+    if not planned.turns:  # every rule a rounding could name its edges by, asked of the part and of the judge's shape
+        import v2_rules
+        from forge_checks.euler import NotToldError
+
+        with contextlib.suppress(NotToldError):
+            asked = v2_rules.compared({i.id: i for i in confirmed.spec.items}, judge.placed, judge.part.steps, built.result.shape,
+                                      built.result.names, planned, planned.written(built.choice).chain)  # fmt: skip
+            out["rules"] = asked.some
+            if asked.differ:
+                out["outcome"], out["why"] = "held", [f"rules: {one}" for one in asked.differ[:6]]
+                return out
+        timed("rules")
     if files:
         record: dict[str, Any] = {}
         exit4._views(None, planned, built, judge, record, judgement)
@@ -1042,7 +1107,9 @@ def _line(item: dict[str, Any]) -> str:
     text = kind
     if "on" in item:
         text += f"@{item['on']['item']}.{item['on']['face']}"
-    if "edges" in item:
+    if "every" in item.get("edges", {}):
+        text += " " + ", ".join(f"{k} {v if isinstance(v, str) else json.dumps(v)}" for k, v in item["edges"].items() if k != "found")
+    elif "edges" in item:
         text += f" {item['edges']['of']}.{item['edges']['which']}"
     if "of" in item:
         text += f" {item['of']}"
@@ -1111,8 +1178,10 @@ def _smaller(items: list[dict[str, Any]]) -> Iterator[tuple[str, list[dict[str, 
     for k in reversed(range(1, len(items))):
         gone, left = {items[k]["id"]}, []
         for item in items:
-            needs = {item.get("on", {}).get("item"), item.get("of"), item.get("edges", {}).get("of"),
-                     item.get("edges", {}).get("where_meets")}  # fmt: skip
+            edges = item.get("edges", {})
+            needs = {item.get("on", {}).get("item"), item.get("of"), edges.get("where_meets"), edges.get("round", {}).get("item")}
+            for key in ("of", "between", "but_not"):
+                needs |= {edges[key]} if isinstance(edges.get(key), str) else set(edges.get(key, ()))
             depth = item.get("depth")
             if isinstance(depth, dict) and "up_to" in depth:
                 needs.add(depth["up_to"]["item"])
@@ -1131,6 +1200,10 @@ def _smaller(items: list[dict[str, Any]]) -> Iterator[tuple[str, list[dict[str, 
             spare = copy.deepcopy(items)
             del spare[k]["tilt"], spare[k]["tilt_towards"]
             yield f"{item['id']} upright", spare
+        for key in [k for k in ("of", "between", "round", "loop", "along", "but_not") if "every" in item.get("edges", {}) and k in item["edges"]]:
+            spare = copy.deepcopy(items)
+            del spare[k]["edges"][key]
+            yield f"{item['id']} without edges.{key}", spare
         for key in list(item.get("place") or {}):
             spare = copy.deepcopy(items)
             del spare[k]["place"][key]

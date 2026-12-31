@@ -21,6 +21,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import combinations
 from typing import Any
 
 import numpy as np
@@ -58,7 +59,7 @@ from OCP.TopoDS import TopoDS
 
 from .rolled import aslant, corner_of
 
-__all__ = ["OUTS", "edge_faces", "is_inside", "tools_along"]
+__all__ = ["OUTS", "edge_faces", "is_inside", "round_across", "tools_along"]
 
 Array = NDArray[np.float64]
 Point = tuple[float, float]
@@ -176,11 +177,18 @@ def tools_along(shape: Any, chosen: Sequence[Any], sizes: Sequence[float], bevel
             if tool is None or (tool := _within(tool, kept)) is None:
                 return None
             tools.append(tool)
-    for more in (_turned_in(found, bevel, beside, out), [] if bevel else _balls_at(found)):
+    for more in (_turned_in(found, bevel, beside, out), [] if bevel else _balls_at(found, beside)):
         if more is None:
             return None
         tools += more
     return tools
+
+
+def round_across(shape: Any, chosen: Sequence[Any]) -> bool:
+    """Whether a face beside some of the edges bends square to its edge: a rod's side along its length, a ball's round it."""
+    beside = edge_faces(shape)
+    sections = (_along(TopoDS.Edge(edge), beside) for edge in chosen)
+    return any(along is not None and any(along.balls) for along in sections)
 
 
 #: How many places along an edge :func:`_apart` looks at.
@@ -500,11 +508,12 @@ def _between_two(along: _Along, aparts: Sequence[float]) -> Point | None:
     return min(ends, key=lambda p: fs.hypot(p[0] - k[0], p[1] - k[1]))
 
 
-def _balls_at(found: Sequence[tuple[_Along, float]]) -> list[Any] | None:
-    """Where three straight edges of a box, all rounded by one size, meet: what is between their three faces and the ball
-    that rests against them; None where three meet otherwise."""
-    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeSphere
-    from OCP.gp import gp_Ax2, gp_Dir
+def _balls_at(found: Sequence[tuple[_Along, float]], beside: Any) -> list[Any] | None:
+    """Where three straight edges or more, every one there is at a corner of flat faces, all rounded by one size, meet:
+    what is between the faces and the one ball that rests against them all; None where they meet otherwise, or no ball
+    does (four faces and more, but where they are alike: a box's corner under its bevelled top). Where another edge of
+    the corner is left sharp, what each of them takes is all."""
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeSphere
 
     from .make import boolean
 
@@ -518,19 +527,85 @@ def _balls_at(found: Sequence[tuple[_Along, float]]) -> list[Any] | None:
             meeting = [(a, s) for a, s in found if any(v.IsSame(w) for w in _vertices(a.edge))]
             if len(meeting) < 3:
                 continue
-            at = _xyz(BRep_Tool.Pnt_s(v))
-            ways = [w[1] for a, _ in meeting if (w := _leaving(a, at)) is not None]
-            if len(meeting) > 3 or len(ways) != 3 or any(a.axis is not None or abs(s - size) > 1e-12 for a, s in meeting):
+            if any(a.axis is not None or any(a.balls) or abs(s - size) > 1e-12 for a, s in meeting):
                 return None
-            if any(abs(float(fv.dot(ways[i], ways[j]))) > 1e-9 for i, j in ((0, 1), (0, 2), (1, 2))):
+            if len(_edges_at(v, beside)) > len(meeting):
+                continue
+            corner = _corner_of(_xyz(BRep_Tool.Pnt_s(v)), [a for a, _ in meeting], size, beside)
+            if corner is None:
                 return None
-            if float(fv.dot(np.cross(ways[0], ways[1]), ways[2])) < 0.0:
-                ways[0], ways[1] = ways[1], ways[0]
-            to = [gp_Dir(*(float(c) for c in w)) for w in ways]
-            cube = BRepPrimAPI_MakeBox(gp_Ax2(_pnt(at), to[2], to[0]), size, size, size).Solid()
-            ball = BRepPrimAPI_MakeSphere(_pnt(at + size * (ways[0] + ways[1] + ways[2])), size).Solid()
-            made.append(boolean("subtract", [cube], [ball]).shape)
+            centre, sides = corner
+            ball = BRepPrimAPI_MakeSphere(_pnt(centre), size).Solid()
+            made.append(boolean("subtract", [_flat_sided(sides)], [ball]).shape)
     return made
+
+
+def _corner_of(at: Array, meeting: Sequence[_Along], size: float, beside: Any) -> tuple[Array, list[list[Array]]] | None:
+    """The middle of the ball that rests against every face of a corner, and what is between it, where it touches them and
+    the corner, by its flat sides: on each face, from the corner along two of its edges as far as the ball reaches and back
+    to where it touches it; and square across each edge there. None where there is no such ball."""
+    faces: list[Any] = []
+    normals: list[Array] = []
+    on: list[list[int]] = []  # each edge's two faces
+    ways: list[Array] = []
+    for along in meeting:
+        way = _leaving(along, at)
+        mine = _faces_of(along.edge, beside)
+        if way is None or len(mine) != 2 or not all(_flat(face) for face in mine):
+            return None
+        ways.append(way[1])
+        _, e1, e2 = along.place((along.t0 + along.t1) / 2)
+        on.append([])
+        for face, n in zip(mine, along.out, strict=True):
+            k = next((k for k, other in enumerate(faces) if other.IsSame(face)), len(faces))
+            if k == len(faces):
+                faces.append(face)
+                normals.append((n[0] * e1 + n[1] * e2) * (-1.0 if along.inside else 1.0))
+            on[-1].append(k)
+    if len(faces) != len(meeting) or any(sum(k in two for two in on) != 2 for k in range(len(faces))):
+        return None
+    if any(float(fv.dot(n, way)) > 1e-9 for n in normals for way in ways):
+        return None  # not all of it on one side of each face
+    three = max(combinations(range(len(faces)), 3), key=lambda t: abs(float(fv.dot(np.cross(normals[t[0]], normals[t[1]]), normals[t[2]]))))
+    a, b, c = (normals[k] for k in three)
+    square = float(fv.dot(np.cross(a, b), c))
+    if abs(square) < 1e-6:
+        return None
+    to = np.asarray(-size * (np.cross(b, c) + np.cross(c, a) + np.cross(a, b)) / square, dtype=np.float64)
+    if any(abs(float(fv.dot(n, to)) + size) > 1e-9 for n in normals):
+        return None
+    reach = [float(fv.dot(to, way)) for way in ways]
+    if min(reach) < 1e-9:
+        return None
+    centre = at + to
+    touched = [centre + size * n for n in normals]
+    along_ = [at + far * way for far, way in zip(reach, ways, strict=True)]
+    sides = [[at, along_[i], touched[k], along_[j]] for k in range(len(faces))
+             for i, j in [[e for e, two in enumerate(on) if k in two]]]  # fmt: skip
+    sides += [[centre, touched[i], along_[e], touched[k]] for e, (i, k) in enumerate(on)]
+    return centre, sides
+
+
+def _flat_sided(sides: Sequence[Sequence[Array]]) -> Any:
+    """A solid of flat sides, each by its corners in order."""
+    from OCP.BRepBuilderAPI import (
+        BRepBuilderAPI_MakePolygon,
+        BRepBuilderAPI_MakeSolid,
+        BRepBuilderAPI_Sewing,
+    )
+    from OCP.BRepLib import BRepLib
+
+    sewing = BRepBuilderAPI_Sewing(1e-7)
+    for side in sides:
+        outline = BRepBuilderAPI_MakePolygon()
+        for p in side:
+            outline.Add(_pnt(p))
+        outline.Close()
+        sewing.Add(BRepBuilderAPI_MakeFace(outline.Wire(), True).Face())
+    sewing.Perform()
+    solid = BRepBuilderAPI_MakeSolid(TopoDS.Shell(sewing.SewedShape())).Solid()
+    BRepLib.OrientClosedSolid_s(solid)
+    return solid
 
 
 def _past(classifier: Any, beside: Any, along: _Along, size: float, end: int,
@@ -559,7 +634,8 @@ def _past(classifier: Any, beside: Any, along: _Along, size: float, end: int,
     way = sign * along.way(t)
     step = min(0.02 * size, 0.01)
     inward = _unit2(_add(along.into[0], along.into[1], 1.0))
-    p = along.at(t, _add(along.corner, inward, step)) + step * way
+    # (Hardly in from the edge: a face it ends on aslant is soon above what is a little way in: a mitre's end at a top.)
+    p = along.at(t, _add(along.corner, inward, 0.1 * step)) + step * way
     classifier.Perform(_pnt(p), 1e-9)
     covered = classifier.State() == TopAbs_IN
     corner = along.at(t, along.corner)
@@ -750,6 +826,12 @@ def _within(tool: Any, walls: Sequence[tuple[Any, bool]]) -> Any | None:
         hollow = direct == turned
         tool = boolean("subtract" if hollow == material else "intersect", [tool], [by]).shape
     return tool
+
+
+def _edges_at(vertex: Any, beside: Any) -> list[Any]:
+    """The edges that meet at a corner."""
+    every = (TopoDS.Edge(beside.FindKey(i)) for i in range(1, beside.Extent() + 1))
+    return [edge for edge in every if not BRep_Tool.Degenerated_s(edge) and any(vertex.IsSame(v) for v in _vertices(edge))]
 
 
 def _faces_at(ends: Sequence[Any], beside: Any, edge: Any) -> list[Any]:

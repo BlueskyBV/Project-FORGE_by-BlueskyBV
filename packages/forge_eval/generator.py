@@ -233,6 +233,9 @@ class Feature:
     #: out of it, - into it). A cut's ``depth`` is how far it goes into the face; the draft's, from its mouth, so much
     #: more. The generator draws a hole's mouth out of its face, and a pin's foot sunk into it.
     start: float | None = None
+    #: A rounding's edges as the draft gives them, by a rule (schema 1.18; edges.md, "Edges by a rule"), where the edge set
+    #: its ``choices`` name is what the rule comes to: the part is made, and judged, by that set.
+    rule: Mapping[str, Any] | None = None
 
 
 Plan = tuple[Feature, ...]
@@ -4440,6 +4443,17 @@ def edges_said(which: str, of: str, meets: str) -> str:
     return f"{edges} of {of} between its faces " + ", ".join(listed[:-1]) + (", and " if len(listed) > 1 else "") + listed[-1]
 
 
+def rule_said(rule: Mapping[str, Any], names: Mapping[str, str]) -> str:
+    """How the brief names the edges a rule comes to (schema 1.18)."""
+    said = f"every {rule['every']} edge"
+    if "between" in rule:
+        return f"{said} between {names[rule['between'][0]]} and {names[rule['between'][1]]}"
+    of = f" of {names[rule['of'][0]]}" if "of" in rule else " of the part"
+    if "round" in rule:
+        return f"{said}{of} on the {rule['round']['face']} face of {names[rule['round']['item']]}"
+    return said + of + (f" along {rule['along']}" if "along" in rule else "")
+
+
 def edges_drafted(which: str) -> str | list[str]:
     """An edge set as a draft gives it: its name, or a list of the edges."""
     return [a + b for a, b in _listed(which)] or which
@@ -6518,6 +6532,8 @@ def draft_of(items: Iterable[Mapping[str, Any]], name: str = "generated") -> dic
     turned in it (place.turn), else the first, so a part that does none of these is read, and its spec's digest
     made, as it always was."""
     found = list(items)
+    if any(isinstance(item.get("edges"), Mapping) and "every" in item["edges"] for item in found):
+        return {"schema_version": "1.18", "name": name, "items": found}  # edges by a rule
     if any(isinstance(item.get("edges"), Mapping) and isinstance(item["edges"].get("which"), list) for item in found):
         return {"schema_version": "1.17", "name": name, "items": found}  # edges named one by one
     if any("start" in item for item in found):
@@ -6643,6 +6659,55 @@ def _listed_now_and_then(rng: random.Random, plan: list[Feature]) -> None:
         beyond = {edge for edge in beyond - mine if edge in every}
         if beyond:
             _some_edges(rng, plan, target, sorted(beyond, key=sorted), "beyond", 0.75, first.sizes["radius"] - 0.25)
+
+
+#: How often a rounding whose edges a rule comes to is drafted by that rule.
+_RULED = 0.5
+
+
+def _ruled_now_and_then(rng: random.Random, plan: list[Feature]) -> None:
+    """Now and then, from a stream of its own (a seed that draws none stays as it was drawn): a rounding drafted by a rule
+    (schema 1.18) that comes to the edges its set names. The part is the same, and what the generator knows of it."""
+    for k, f in enumerate(plan):
+        if _draw(f.kind).rounds_edges and rng.random() < _RULED:
+            rule = _rule_for(f, plan)
+            if rule is not None:
+                plan[k] = replace(f, rule=rule)
+
+
+def _rule_for(f: Feature, plan: list[Feature]) -> dict[str, Any] | None:
+    """A rule that comes to the edges a rounding's set names, whatever else is on the part; None where this can't say so."""
+    target = next(t for t in plan if t.id == f.of)
+    which, earlier = f.choices["which"], [g for g in plan[: plan.index(f)] if _draw(g.kind).rounds_edges]
+    upright = target.tilt is None and target.second is None and target.start is None and target.at is None
+    if not upright or any(_draw(g.kind).hollows and g.of == target.id for g in plan) or (which != "joint" and earlier):
+        return None
+    if target.on is not None and (target.on[0], 0, target.on[1]) not in _build(tuple(plan), False).flats:
+        return None
+    if which == "joint" and target.on is not None:
+        rounds = {g.of for g in earlier} | {g.choices.get("where_meets") for g in earlier}
+        return {"every": "inside", "between": [target.id, target.on[0]]} if not {target.id, target.on[0]} & rounds else None
+    if _draw(target.kind).cut_out:
+        if which != "top" or target.on is None:
+            return None
+        return {"every": "outside", "of": [target.id], "round": {"item": target.on[0], "face": target.on[1]}}
+    # A box alone, or with nothing on it, through it or by it.
+    if {"length", "width", "height"} - {*target.sizes} or which not in ("all", "top", "bottom", "vertical"):
+        return None
+    others = [g for g in plan if g not in (target, f) and not _draw(g.kind).rounds_edges]
+    if len(others) > (0 if target.on is None else 1) or target.pattern is not None:
+        return None
+    if target.on is None:
+        whole: dict[str, Any] = {"every": "outside"}
+        sets = {"all": whole, "vertical": {**whole, "along": "z"}, "top": {**whole, "round": {"item": target.id, "face": "+z"}},
+                "bottom": {**whole, "round": {"item": target.id, "face": "-z"}}}  # fmt: skip
+        return sets[which]
+    if which not in ("top", "vertical"):
+        return None
+    mine: dict[str, Any] = {"every": "outside", "of": [target.id]}
+    if which == "top":
+        return {**mine, "round": {"item": target.id, "face": target.on[1]}}
+    return {**mine, "along": target.on[1][1]}
 
 
 def _some_edges(rng: random.Random, plan: list[Feature], target: Feature, edges: Sequence[frozenset[str]], name: str,
@@ -7541,6 +7606,7 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
     _leaning_rounded_now_and_then(random.Random(f"forge-eval leaning roundings {seed}"), plan)
     _rounded_last_now_and_then(random.Random(f"forge-eval last roundings {seed}"), plan)
     _listed_now_and_then(random.Random(f"forge-eval listed edges {seed}"), plan)
+    _ruled_now_and_then(random.Random(f"forge-eval edges by a rule {seed}"), plan)
     _part_turned_now_and_then(random.Random(f"forge-eval part turned {seed}"), plan)
     return render(tuple(plan))
 

@@ -69,7 +69,7 @@ from .shapes import (
     Torus,
 )
 
-__all__ = ["NotToldError", "counted", "euler"]
+__all__ = ["NotToldError", "TouchingError", "counted", "euler"]
 
 Array = NDArray[np.float64]
 Index = NDArray[np.int64]
@@ -117,6 +117,10 @@ _ROUND_IT = [(math.sqrt(4.0 - 2.0 * math.sqrt(2.0)) * x, math.sqrt(4.0 - 2.0 * m
 
 class NotToldError(Exception):
     """The through-holes aren't told, and why."""
+
+
+class TouchingError(NotToldError):
+    """Two of the part's surfaces touch: wherever the cells are cut from, it isn't told."""
 
 
 # ----------------------------------------------------------------------
@@ -1181,6 +1185,8 @@ def counted(steps: Sequence[tuple[Node, bool]], lo: Sequence[float], hi: Sequenc
             one = np.ones(1, dtype=np.int64)
             count.add(_Cells(ends[0][None, :], ends[1][None, :], one, one * count.number(_left((False, found), {}))))
             return count.run(), count.looked
+        except TouchingError:
+            raise
         except NotToldError as error:
             why = error
     raise why
@@ -1194,7 +1200,7 @@ def _untold(kind: int, at: Array) -> NotToldError:
         return NotToldError(f"its shape is too fine for its size: more than {_MOST:,} cells")
     if kind == 3:
         return NotToldError(f"what meets at {_said(at)} isn't told")
-    return NotToldError(f"two of its surfaces touch at {_said(at)}")
+    return TouchingError(f"two of its surfaces touch at {_said(at)}")
 
 
 def _narrow(v: Array, sure: NDArray[np.bool_], free: Array, row: Index, way: Array, spread: Array) -> None:

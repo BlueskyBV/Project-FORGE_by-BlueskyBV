@@ -22,8 +22,8 @@ ROOT = Path(__file__).resolve().parents[1]
 REGISTER = ROOT / "docs" / "V2-gaps.md"
 #: The packages whose gaps are listed: the spec, the judge, the planner, the kernel and the commands.
 PACKAGES = ("forge_spec", "forge_checks", "forge_plan", "forge_occ", "forge_cli")
-#: What raises or records a plan's gap, or a depth the preview can't find.
-_GAPS = frozenset({"Gap", "GapError", "HollowGapError", "_UnresolvedError"})
+#: What raises or records a plan's gap, a depth or an edge the preview can't find, or an edge the judge doesn't round.
+_GAPS = frozenset({"Gap", "GapError", "HollowGapError", "_UnresolvedError", "CannotNameError", "OtherEdgeError"})
 #: A register row's place: `module:function` (n).
 _ROW = re.compile(r"`(forge_\w+/[\w/]+\.py):(\w+)` \((\d+)\)")
 #: A stage of the plan a row may name as closing it.

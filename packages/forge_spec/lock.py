@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from .checks import SpecReport, check_draft
-from .draft import PartSpec
+from .draft import EdgeRule, PartSpec
 from .ends import ThroughNext, end_of
 from .placement import Assumption, Layout
 from .problems import Problem
@@ -212,6 +212,9 @@ def _clean(brief: NumberedBrief, data: dict[str, Any], strict: bool) -> SpecRepo
             # Item 2b's second step: the person confirms how deep it goes, which the preview finds.
             raise LockError(f"{item.id} goes through the next face: build the preview to find how deep, then confirm "
                             "it")  # fmt: skip
+        edges = item.get("edges")
+        if isinstance(edges, EdgeRule) and edges.found is None:  # so too the edges a rule comes to (schema 1.18)
+            raise LockError(f"{item.id} takes its edges by a rule: build the preview to find which, then confirm them")
     return report
 
 

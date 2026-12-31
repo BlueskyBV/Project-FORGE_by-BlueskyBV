@@ -6,6 +6,7 @@ import math
 import sys
 import unittest
 from collections import Counter
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -15,10 +16,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from forge_checks.csg import Node
 from forge_checks.edges import Edges, edges
-from forge_checks.euler import NotToldError
+from forge_checks.euler import NotToldError, TouchingError
 from forge_checks.oracle import oracle
 from forge_checks.place import place
 from forge_checks.shapes import Disc, Frame, Prism
+from forge_numeric import vector as fv
 from test_v2_checks_euler import BLOCK, HIGH, LOW, SHAPES, box
 from v2_occ import needs_occ
 from v2_short import SO, confirmed, item
@@ -119,6 +121,61 @@ class Letters(unittest.TestCase):
                     item("t", "text", on=("a", "+z"), text=text, height=8, depth=1.0, mode={"choose": "engrave", "from": SO},
                          place={"u": 0.0, "v": 0.0})])  # fmt: skip
                 self.assertEqual(counts(found), wanted)
+
+
+class Compiled(unittest.TestCase):
+    """The compiled edges and the NumPy ones they are held to: as many of each turn between the same surfaces, as long, and
+    the same corners; where they aren't told, for the same reason."""
+
+    #: Generated parts, each of which some of it is said in its own way: letters, holes that lean or cross, roundings.
+    SEEDS = (301, 312, 320, 344, 356)
+
+    def same(self, steps: list[tuple[Node, bool]], lo: Any, hi: Any) -> None:
+        found: list[Any] = []
+        for numpy in (False, True):
+            with fv.numpy_twin() if numpy else nullcontext():
+                try:
+                    found.append(edges(steps, lo, hi))
+                except NotToldError as why:
+                    found.append(str(why).split(" at ")[0].split(" by ")[0])
+        ours, theirs = found
+        if isinstance(ours, str) or isinstance(theirs, str):
+            self.assertEqual(ours, theirs)
+            return
+        kinds = [sorted((e.turn, e.faces, e.through, e.closed, e.out) for e in one.edges) for one in found]
+        self.assertEqual(*kinds)
+        self.assertEqual(len(ours.corners), len(theirs.corners))
+        long = [sorted(e.length for e in one.edges) for one in found]
+        np.testing.assert_allclose(*long, rtol=2e-3)
+        corners = [sorted(tuple(np.round(c.at, 5) + 0.0) for c in one.corners) for one in found]
+        np.testing.assert_allclose(*corners, atol=2e-5)
+
+    @unittest.skipIf(fv.library() is None, "no compiled library here")
+    def test_of_every_plain_shape(self) -> None:
+        for name, (steps, lo, hi, _) in SHAPES.items():
+            with self.subTest(shape=name):
+                self.same(steps, lo, hi)
+
+    @unittest.skipIf(fv.library() is None, "no compiled library here")
+    def test_of_letters_and_generated_parts(self) -> None:
+        from forge_eval.generator import generate
+        from v2_exit4 import _spec
+
+        specs = [_spec(generate(seed).items) for seed in self.SEEDS]
+        specs += [confirmed([
+            item("a", "block", length=30, width=20, height=6),
+            item("t", "text", on=("a", "+z"), text=text, height=8, depth=1.0, mode={"choose": "engrave", "from": SO},
+                 place={"u": 0.0, "v": 0.0})]).spec for text in ("L", "O")]  # fmt: skip
+        for n, spec in enumerate(specs):
+            with self.subTest(spec=n):
+                part = oracle(spec, place(spec))
+                self.same([(s.node, s.adds) for s in part.steps if s.form == "both"], part.lo, part.hi)
+
+    def test_two_surfaces_that_touch_along_a_line_are_said_to_at_once(self) -> None:
+        """A round hollow as wide as its block is high: found after thousands of cells, not millions."""
+        for numpy in (False, True):
+            with fv.numpy_twin() if numpy else nullcontext(), self.assertRaisesRegex(TouchingError, "two of its surfaces touch"):
+                edges([(BLOCK, True), (Prism(Frame.along((0.0, -15.0, 5.0), (0.0, 1.0, 0.0)), Disc(5.0), 0.0, 4.0), False)], LOW, HIGH)
 
 
 class BuiltParts(unittest.TestCase):

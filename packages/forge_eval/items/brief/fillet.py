@@ -11,7 +11,14 @@ from collections.abc import Mapping
 from typing import Any
 
 from forge_eval.brief import Writer
-from forge_eval.generator import Feature, _mm, _rounding_said, edges_drafted, edges_said
+from forge_eval.generator import (
+    Feature,
+    _mm,
+    _rounding_said,
+    edges_drafted,
+    edges_said,
+    rule_said,
+)
 from forge_eval.items.brief.protocol import BriefKind
 
 
@@ -34,9 +41,10 @@ class Fillet(BriefKind):
         edges: dict[str, Any] = {"of": f.of, "which": edges_drafted(which)}
         if meets is not None:
             edges["where_meets"] = meets
-        edges["words"] = w.cite(
-            edges_said(which, names[f.of], names[meets] if meets is not None else "")
-        )
+        if f.rule is None:
+            edges["words"] = w.cite(edges_said(which, names[f.of], names[meets] if meets is not None else ""))
+        if f.rule is not None:
+            edges = {**f.rule, "words": w.cite(rule_said(f.rule, names))}
         found["edges"] = edges
         ((size, v),) = f.sizes.items()
         w.say(" to a ")

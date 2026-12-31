@@ -81,7 +81,7 @@ __all__ = [
 
 #: Changes whenever what the writer is told changes, so a recorded answer is
 #: never replayed against instructions it wasn't written for.
-GUIDE_VERSION = 74
+GUIDE_VERSION = 75
 
 #: The worked example the writer is shown: a brief written for it (not from
 #: the corpus or a blind set), and a draft the checks pass with no problem,
@@ -293,22 +293,39 @@ def _defs() -> dict[str, Any]:
             {"text": {"type": "string", "minLength": 1}, "from": _ref("stated")},
             ("text", "from"),
         ),
-        "edges": _obj(
-            {
-                "of": _ref("id"),
-                "which": {"oneOf": [
-                    {"enum": _all_edges()},
-                    {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^[+-][xyz][+-][xyz]$"},
-                     "description": 'schema 1.17: single edges, each the two faces of the item it lies between: ["+x+z"]'},
-                    {"type": "array", "minItems": 1, "items": _ref("point"),
-                     "description": "schema 1.17: an extrusion's edges along it, each a corner of its profile: [[0, 10]]"},
-                ]},
-                "where_meets": _ref("id"),
-                "words": _ref("words"),
-            },
-            ("of", "which"),
-            "which edges; where_meets only for a joint",
-        ),
+        "edges": {"oneOf": [
+            _obj(
+                {
+                    "of": _ref("id"),
+                    "which": {"oneOf": [
+                        {"enum": _all_edges()},
+                        {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^[+-][xyz][+-][xyz]$"},
+                         "description": 'schema 1.17: single edges, each the two faces of the item it lies between: ["+x+z"]'},
+                        {"type": "array", "minItems": 1, "items": _ref("point"),
+                         "description": "schema 1.17: an extrusion's edges along it, each a corner of its profile: [[0, 10]]"},
+                    ]},
+                    "where_meets": _ref("id"),
+                    "words": _ref("words"),
+                },
+                ("of", "which"),
+                "which edges; where_meets only for a joint",
+            ),
+            _obj(
+                {
+                    "every": {"enum": ["outside", "inside", "any"]},
+                    "of": _ref("ids"),
+                    "between": {"type": "array", "items": _ref("id"), "minItems": 2, "maxItems": 2},
+                    "round": _ref("on"),
+                    "loop": {"enum": ["outer", "inner"]},
+                    "along": {"enum": list(AXES)},
+                    "but_not": _ref("ids"),
+                    "words": _ref("words"),
+                },
+                ("every",),
+                "schema 1.18: every edge of the part so far that turns so, narrowed by the rest",
+            ),
+        ]},
+        "ids": {"oneOf": [_ref("id"), {"type": "array", "items": _ref("id"), "minItems": 1}]},
         "point": {
             "type": "array",
             "items": {"type": "number"},
@@ -1033,6 +1050,21 @@ on a face has no edges at its foot but its "joint". An extrusion's edges along i
 ("fillet the inside corner of the L"), one by one: "which" is a list of corners of \
 its profile, each point as the profile gives it: [[5, 5]]. Name a whole set by its \
 name.
+
+Edges by a rule, where the brief asks for them so ("break all the sharp edges \
+0.5 mm", "round every inside corner", "deburr the holes on the top face"): "edges" \
+gives, instead of "of" and "which", "every": "outside" (sharp edges and corners that \
+stick out: what "every edge" means unless it says otherwise), "inside" (corners that \
+turn in) or "any", and whatever narrows it: "of" (an item, or a list: one of the \
+edge's two faces is theirs), "between" (two items: one face each), "round" (an item \
+and its face: the edges of that face; with "loop": "outer", its outline's, "inner", \
+those round what is cut into it or stands on it), "along" ("x", "y" or "z": the \
+straight ones that run so), "but_not" (items whose edges are left as they are) \
+("schema_version": "1.18"). It takes the part as every item but the roundings listed \
+after it leaves it: list a rounding of "all the edges" last, but before any thread. \
+Letters' and threads' own edges are never a rule's. Forge finds which edges those are and shows them to \
+the person: write none. One item's one whole set is named by its name, as above; \
+sets of several items of one size are as many roundings, each citing the size's words.
 
 ## An example
 

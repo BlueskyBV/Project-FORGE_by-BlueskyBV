@@ -60,6 +60,8 @@ def item(name: str, kind: str, **fields: Any) -> dict[str, Any]:
             out["place"] = _place(x)
         elif field == "at":
             out["at"] = {a: value(c) for a, c in zip("xyz", x, strict=True)}
+        elif field == "edges" and isinstance(x, dict):  # by a rule (schema 1.18)
+            out["edges"] = x
         elif field == "edges":
             out["edges"] = {"of": x[0], "which": x[1], **({"where_meets": x[2]} if len(x) > 2 else {})}
         elif field == "start":
@@ -106,6 +108,10 @@ def confirmed(items: list[dict[str, Any]]) -> Any:
     brief, draft = v2_fuzz.draft_of(items)
     from forge_spec.checks import check_draft
 
+    if any("every" in i.get("edges", {}) or "through_next" in (i.get("depth") or {}) for i in items):
+        from forge_occ.resolve import resolve_draft  # what the preview finds
+
+        draft = resolve_draft(draft).draft
     return lock(check_draft(brief, draft, strict=False), brief, by="draft", strict=False)
 
 

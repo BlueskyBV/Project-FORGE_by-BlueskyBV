@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
 from forge_numeric import scalar as fs
@@ -102,6 +103,6 @@ def _moved_box(box: Box, motion: Rigid) -> Box:
 
 
 def _moved_ref(ref: Ref, motion: Rigid) -> Ref:
-    if not ref.normal:
+    if not ref.normal and not ref.flat:
         return ref
-    return Ref(ref.step, ref.role, motion.vector(ref.normal))
+    return replace(ref, normal=motion.vector(ref.normal) if ref.normal else (), flat=motion.vector(ref.flat) if ref.flat else ())

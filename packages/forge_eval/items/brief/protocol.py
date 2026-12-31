@@ -18,6 +18,7 @@ from forge_eval.generator import (
     _mm,
     edges_drafted,
     edges_said,
+    rule_said,
 )
 
 
@@ -64,9 +65,10 @@ class BriefKind:
         edges: dict[str, Any] = {"of": f.of, "which": edges_drafted(which)}
         if meets is not None:
             edges["where_meets"] = meets
-        edges["words"] = w.cite(
-            edges_said(which, names[f.of], names[meets] if meets is not None else "")
-        )
+        if f.rule is None:
+            edges["words"] = w.cite(edges_said(which, names[f.of], names[meets] if meets is not None else ""))
+        if f.rule is not None:
+            edges = {**f.rule, "words": w.cite(rule_said(f.rule, names))}
         found["edges"] = edges
         ((size, v),) = f.sizes.items()
         w.say(" by ")

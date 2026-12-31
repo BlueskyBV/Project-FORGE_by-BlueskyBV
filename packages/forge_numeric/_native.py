@@ -21,7 +21,7 @@ from ._core import ABI, HERE, SOURCE, fnv1a, library_path, source_digest
 __all__ = ["ABI", "HERE", "LIB", "SOURCE", "WHY_NOT", "fnv1a", "library_path", "source_digest"]
 
 _P, _N, _I, _D = ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int64, ctypes.c_double
-#: The judge's solids' (``src/solids.rs``, ``src/euler.rs``), which :mod:`forge_checks.compiled` calls: what each takes and gives.
+#: The judge's solids' (``src/solids.rs``, ``src/euler.rs``, ``src/edges.rs``), which :mod:`forge_checks.compiled` calls: what each takes and gives.
 _SOLIDS: dict[str, tuple[list[Any], Any]] = {
     "fsol_make": ([_P, _N, _P, _N], _P),
     "fsol_free": ([_P], None),
@@ -42,6 +42,9 @@ _SOLIDS: dict[str, tuple[list[Any], Any]] = {
     "fsol_places_take": ([_P, _P, _P], None),
     "fsol_around": ([_P, _P, _P, _P, _D, _P, _N], _N),
     "feul_count": ([_P, _N, _P, _N, _P, _D, _N, _P, _P], _I),
+    "fedg_find": ([_P, _N, _P, _N, _P, _D, _N, _P, _P], _P),
+    "fedg_many": ([_P, _P], None),
+    "fedg_take": ([_P, _P, _P], None),
 }
 #: The second kernel's outlines and fields (``src/outlines.rs``, ``src/fields.rs``), which :mod:`forge_occ.fields` calls.
 _FIELDS: dict[str, tuple[list[Any], Any]] = {

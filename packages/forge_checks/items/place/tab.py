@@ -34,6 +34,9 @@ class Tab(PlaceKind):
         """On a ball's surface, or a cone's side, as a post there (revision 28, step 4's twenty-ninth part)."""
         return True
 
+    def round_ended(self, item: Item) -> bool:
+        return _choice(item, "end") == "round"
+
     def turnable(self, item: Item) -> bool:
         return True
 

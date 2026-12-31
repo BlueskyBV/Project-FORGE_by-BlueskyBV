@@ -371,13 +371,13 @@ class TheProofsRefuse(unittest.TestCase):
         target = spec.spec.items[0]
         chain = Chain()
         chain.add_box(Box((-20, -15, 0), (20, 15, 20), "box", 0))
-        self.assertTrue(early_applies(chain, target, copies, 2.0, "r"))
+        self.assertTrue(early_applies(chain, target, copies, "vertical", 2.0, "r"))
         # A body stacked flush on top touches the edges only at their ends: the rounding stops there either way.
         chain.add_box(Box((-20, -15, 20), (20, 15, 30), "lid", 0))
-        self.assertTrue(early_applies(chain, target, copies, 2.0, "r"))
+        self.assertTrue(early_applies(chain, target, copies, "vertical", 2.0, "r"))
         # A wall flush against a side covers two of the edges.
         chain.add_box(Box((20, -15, 0), (25, 15, 20), "wall", 0))
-        self.assertFalse(early_applies(chain, target, copies, 2.0, "r"))
+        self.assertFalse(early_applies(chain, target, copies, "vertical", 2.0, "r"))
 
     def test_a_foot_over_a_cut_isnt_sunk(self) -> None:
         plate = item("plate", "block", length=a(60), width=a(40), height=a(5))

@@ -58,6 +58,7 @@ from forge_roles.spec_writer import write_spec
 from forge_spec import NumberedBrief, number_words
 from forge_spec.checks import SpecProblem, SpecReport, check_draft, sizes_asked
 from forge_spec.compare import Difference, differences
+from forge_spec.draft import EdgeRule
 from forge_spec.ends import ThroughNext, end_of
 from forge_spec.lock import ConfirmedSpec, lock
 from forge_spec.questions import (
@@ -381,51 +382,76 @@ def run_spec(brief: str, provider: Provider, *, ask: Ask, say: Say, private: Pri
 
 
 def _resolved(numbered: NumberedBrief, report: SpecReport, strict: bool) -> SpecReport:
-    """The draft as the spec stage reads it, each round: each cut through the next face given how deep it goes
-    (:func:`_depths_found`), and asked its size where every size is assumed (:func:`forge_spec.checks.sizes_asked`)."""
-    return sizes_asked(_depths_found(numbered, report, strict), numbered)
+    """The draft as the spec stage reads it, each round: each cut through the next face given how deep it goes, and each
+    rounding by a rule the edges it comes to (:func:`_previewed`), and asked its size where every size is assumed (:func:`forge_spec.checks.sizes_asked`)."""
+    return sizes_asked(_previewed(numbered, report, strict), numbered)
 
 
-def _depths_found(numbered: NumberedBrief, report: SpecReport, strict: bool) -> SpecReport:
-    """The draft with each cut through the next face given how deep it goes, as the preview finds it (item 2b's second
-    step; :mod:`forge_occ.resolve`), checked again: found afresh every round, so an answer that moves what it goes
-    through moves it too. A draft with none is as it is; one the preview can't find is left without it, and is an
-    UNABLE: the spec can't be locked without it (:func:`forge_spec.lock.lock`), and Forge can't yet find it."""
-    if report.spec is None or not any(isinstance(end_of(item), ThroughNext) for item in report.spec.items):
+def _previewed(numbered: NumberedBrief, report: SpecReport, strict: bool) -> SpecReport:
+    """The draft with each cut through the next face given how deep it goes (item 2b's second step), and each rounding by
+    a rule the edges it comes to (schema 1.18), as the preview finds them (:mod:`forge_occ.resolve`), checked again: found
+    afresh every round, so an answer that moves what they are asked of moves them too. A draft with neither is as it is;
+    one the preview can't find is left without it, and is an UNABLE: the spec can't be locked without it
+    (:func:`forge_spec.lock.lock`), and Forge can't yet find it."""
+    if report.spec is None or not any(
+            isinstance(end_of(item), ThroughNext) or isinstance(item.get("edges"), EdgeRule) for item in report.spec.items):
         return report
     from forge_occ.resolve import resolve_draft
 
     found = resolve_draft(to_wire(report.spec))
     checked = check_draft(numbered, found.draft, strict=strict)
-    return with_unresolved(with_asked(checked, found.asked), found.notes)
+    return ruled_alike(with_unresolved(with_asked(checked, found.asked), found.notes))
+
+
+def ruled_alike(report: SpecReport) -> SpecReport:
+    """A report with nothing else wrong, held to the judge where a rounding's edges are by a rule (schema 1.18): with an
+    UNABLE where the judge, asking the rule of the spec's own shape, can't tell which edges it comes to, or finds others
+    than the preview; before a person is asked to confirm them, not after (a build so judged would be held)."""
+    from forge_checks.oracle import CannotMakeError, OracleError, oracle
+    from forge_checks.place import PlaceError, place
+
+    if report.spec is None or report.problems:
+        return report
+    by_rule = [n for n, item in enumerate(report.spec.items) if isinstance(item.get("edges"), EdgeRule)]
+    if not by_rule:
+        return report
+    try:
+        oracle(report.spec, place(report.spec))
+    except CannotMakeError:
+        return report  # (a CAN'T, which the judge says before anything is built)
+    except (OracleError, PlaceError) as why:
+        return replace(report, problems=(*report.problems, SpecProblem(
+            "unable", f"/items/{by_rule[0]}/edges", f"Forge can't hold the edges to their rule: {why}")))  # fmt: skip
+    return report
 
 
 def with_asked(report: SpecReport, asked: Sequence[tuple[str, str, str]]) -> SpecReport:
-    """A report with what the preview found the draft itself leaves wrong at a cut through the next face (``asked``,
-    each the item, a question or a CAN'T, and why): the brief's or the draft's to settle, not a gap of Forge's (2b's
+    """A report with what the preview found the draft itself leaves wrong, at a cut through the next face or before a
+    rounding by a rule (``asked``, each the item, a question or a CAN'T, and what it says): the brief's or the draft's to settle, not a gap of Forge's (2b's
     fourth step: a cut with no material under its mouth was an UNABLE)."""
     if not asked:
         return report
     where = {item.id: n for n, item in enumerate(report.spec.items)} if report.spec is not None else {}
     found = tuple(
-        SpecProblem(kind, f"/items/{where[item]}/depth" if item in where else "/items",
-                    f"{item} goes through the next face, but {why}")
+        SpecProblem(kind, f"/items/{where[item]}/depth" if item in where else "/items", why)
         for item, kind, why in asked
     )  # fmt: skip
     return replace(report, problems=(*report.problems, *found))
 
 
 def with_unresolved(report: SpecReport, notes: Sequence[tuple[str, str]]) -> SpecReport:
-    """A report with an UNABLE for each cut through the next face the preview couldn't find how deep goes (``notes``,
-    each the item and why). Where the report has a fault or a question already, it is as it was: the preview found no
+    """A report with an UNABLE for each cut through the next face the preview couldn't find how deep goes, and each
+    rounding by a rule it couldn't find the edges of (``notes``, each the item and why). Where the report has a fault or a question already, it is as it was: the preview found no
     depth because the spec isn't settled yet, and an UNABLE would end the run before what it asks is answered (corpus:
     a cross hole running past a face's edge, asked, behind an UNABLE for the hole the preview couldn't place after
     it). Once it is answered, the redraft is previewed again."""
     if not notes or any(problem.kind in ("fault", "question") for problem in report.problems):
         return report
     where = {item.id: n for n, item in enumerate(report.spec.items)} if report.spec is not None else {}
+    by_rule = {item.id for item in report.spec.items if isinstance(item.get("edges"), EdgeRule)} if report.spec else set()
     unable = tuple(
-        SpecProblem("unable", f"/items/{where[item]}/depth" if item in where else "/items",
+        SpecProblem("unable", f"/items/{where[item]}/{'edges' if item in by_rule else 'depth'}" if item in where else "/items",
+                    f"the preview couldn't find which edges {item}'s rule comes to: {why}" if item in by_rule else
                     f"the preview couldn't find how deep {item} goes through the next face: {why}")
         for item, why in notes
     )  # fmt: skip

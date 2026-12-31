@@ -30,7 +30,7 @@ from dataclasses import replace
 from typing import Any
 
 from forge_numeric import scalar as fs
-from forge_spec.draft import EdgeSet, Faces, Item, PartSpec
+from forge_spec.draft import EdgeRule, EdgeSet, FaceOf, Faces, FoundEdge, Item, PartSpec
 from forge_spec.edge_names import by_corners, by_faces, faces_of, one_by_one
 from forge_spec.geometry import (
     BallFace,
@@ -44,12 +44,13 @@ from forge_spec.outline import Line, Shape
 from forge_spec.placement import Instance, Layout
 from forge_spec.schema import DIRECTIONS, KINDS
 
-from .errors import PlanError
+from .errors import GapError, PlanError
 from .items.plan import PLAN
 from .items.plan._edges import (
     Queries,
     _count,
     _crossing,
+    _vec,
     _within,
     box_queries,
     circle_where,
@@ -82,6 +83,7 @@ __all__ = [
     "outline_corners",
     "pairs_for",
     "rounded_early",
+    "ruled_groups",
     "runs",
     "whole_sets",
 ]
@@ -206,6 +208,74 @@ def edge_reference(chain: Chain, rounding: Item, *, items: Mapping[str, Item],
     if not queries.found:
         raise PlanError("it names no edge the part has", item=rounding.id)
     return {"queries": queries.found, "at_least": 1}, named
+
+
+def ruled_groups(chain: Chain, rounding: Item, how: str = "") -> list[list[dict[str, Any]]]:
+    """The queries of the edges a rounding's rule comes to (schema 1.18), as the preview found them and the person confirmed:
+    each between its two faces, on the line or circle it runs along, no farther than it runs; of one of them, where the
+    other is a rounding's made another way, whose faces have no name. All together; or, by ``how``, "apart", in groups that
+    meet one another nowhere; or "outside" (or "inside") those that turn so, then the rest."""
+    rule = rounding.get("edges")
+    if not isinstance(rule, EdgeRule) or not rule.found:
+        raise PlanError("a rounding by a rule has the edges it comes to", item=rounding.id)
+    made: dict[tuple[str, int], list[Ref]] = {}
+    for (_, copy), each in chain.rounded.items():
+        for done in each:
+            made.setdefault((done.rounding, copy), []).extend(done.refs)
+    own = chain.rounds()
+
+    def refs(face: FaceOf) -> Sequence[Ref]:
+        named = chain.names_of(face.item, face.copy).get(face.face) or made.get((face.item, face.copy))
+        return named or own.get(face.item, [])
+
+    groups: list[tuple[set[object], Queries]] = []
+    for edge in rule.found:
+        where = _where_it_runs(edge)
+        ends: set[object] = {(round(p[0], 6), round(p[1], 6), round(p[2], 6)) for p in edge.ends} if how == "apart" else {
+            edge.turn if how else ""}  # fmt: skip
+        touching = [g for g in groups if g[0] & ends]
+        group = (ends.union(*(g[0] for g in touching)), Queries([q for g in touching for q in g[1].found]))
+        one, other = (refs(face) for face in edge.between)
+        if one and other:
+            group[1].add(one, other, where=where, count=(1, _PIECES))
+        elif one or other:
+            group[1].of(one or other, where=where, count=(1, _PIECES))
+        else:
+            raise GapError(f"neither face of the edge between {edge.between[0].item}'s {edge.between[0].face} and "
+                           f"{edge.between[1].item}'s {edge.between[1].face} has a name in the part", item=rounding.id)  # fmt: skip
+        groups = [g for g in groups if g not in touching] + [group]
+    return [g[1].found for g in sorted(groups, key=lambda g: how in ("outside", "inside") and how not in g[0])]
+
+
+#: In how many pieces an edge a rule comes to may be built (split where a face's own seam comes to it).
+_PIECES = 8
+
+
+def _where_it_runs(edge: FoundEdge) -> dict[str, Any]:
+    """The line or the circle an edge a rule comes to lies on, and the box of the stretch of it."""
+    if edge.centre is None or edge.axis is None:
+        a, b = edge.ends[0], edge.ends[-1]
+        run = fs.dist(a, b)
+        lo, hi = zip(*((min(p, q), max(p, q)) for p, q in zip(a, b, strict=True)), strict=True)
+        return {"kind": "line", "axis": _vec([(q - p) / run for p, q in zip(a, b, strict=True)]), "through": _vec(a),
+                "within": _within(lo, hi)}  # fmt: skip
+    where = circle_where(edge.centre, edge.axis, edge.radius)
+    if edge.ends:
+        first = [(p - c) / edge.radius for p, c in zip(edge.ends[0], edge.centre, strict=True)]
+        last = [(p - c) / edge.radius for p, c in zip(edge.ends[1], edge.centre, strict=True)]
+        w = edge.axis
+        side = [w[1] * first[2] - w[2] * first[1], w[2] * first[0] - w[0] * first[2], w[0] * first[1] - w[1] * first[0]]
+        turn = fs.atan2(sum(x * y for x, y in zip(last, side, strict=True)),
+                        sum(x * y for x, y in zip(last, first, strict=True))) % (2 * math.pi)  # fmt: skip
+        at = [edge.ends[0], edge.ends[1]]
+        for k in range(3):  # where it reaches farthest along each axis, either way
+            high = fs.atan2(side[k], first[k]) % math.pi
+            at += [(edge.centre[0] + edge.radius * (fs.cos(t) * first[0] + fs.sin(t) * side[0]),
+                    edge.centre[1] + edge.radius * (fs.cos(t) * first[1] + fs.sin(t) * side[1]),
+                    edge.centre[2] + edge.radius * (fs.cos(t) * first[2] + fs.sin(t) * side[2]))
+                   for t in (high, high + math.pi) if t < turn]  # fmt: skip
+        where["within"] = _within([min(p[k] for p in at) for k in range(3)], [max(p[k] for p in at) for k in range(3)])
+    return where
 
 
 def _off_its_face(item: Item, copy: Instance, pairs: frozenset[frozenset[str]],

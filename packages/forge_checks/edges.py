@@ -26,26 +26,34 @@ corner; every cell it goes through is ticked off, and a cell left over starts
 another. Round one place of each edge the part is asked which of the ways out
 are material: less than half, an outside edge; more, an inside one; and where
 the two faces there have one normal, a smooth one.
+
+It is compiled (``native/forge_numeric_native/src/edges.rs``), a cell at a time and some hundred times as fast; this
+says what it does, computes it where no library is, and is held to it (``tests/test_v2_checks_edges.py``).
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
+from functools import partial
 from itertools import combinations
 
 import numpy as np
 from forge_numeric import vector as fv
 from numpy.typing import NDArray
 
+from . import compiled
 from .csg import Node
 from .euler import (
+    _MOST,
     _ONE,
     _ROOM,
     _ROUND,
     _SMALLEST,
+    Made,
     NotToldError,
+    TouchingError,
     _beside,
     _Cells,
     _Count,
@@ -62,6 +70,7 @@ from .euler import (
     _touch,
     _tried,
     _untold,
+    _written,
 )
 
 __all__ = ["Corner", "Edge", "Edges", "edges"]
@@ -84,6 +93,12 @@ _RINGS = (1.0, 0.1, 0.01, 0.001)
 _CORNER, _TINY = 0.005, 1e-3
 #: Surfaces that pass nearer than this (mm) to one place meet there.
 _BAND = 1e-6
+#: How many times as far from a corner as a way out of it is found it is asked again which surfaces go along it.
+_ALONG = 4.0
+#: How far from where two surfaces touch it is asked how the one turns from the other (mm).
+_OFF = 1e-3
+#: After how many cells one left is asked whether two surfaces touch along a line in it.
+_LOOKED = 4000
 
 
 @dataclass(frozen=True, eq=False)
@@ -110,6 +125,8 @@ class Edge:
     closed: bool
     #: The numbers of the corners it ends at (:attr:`Edges.corners`).
     ends: tuple[int, int] | None
+    #: Of each of its two faces, whether its surface's own way out (:meth:`Edges.facing`) is out of the material there.
+    out: tuple[bool, bool] = (True, True)
 
     @property
     def length(self) -> float:
@@ -125,6 +142,10 @@ class Edges:
     corners: tuple[Corner, ...]
     sides: tuple[_Side, ...]
 
+    def facing(self, side: int, points: Array) -> Array:
+        """The way one of the surfaces faces at places on it, of its own two."""
+        return _facing(self.sides[side], points)
+
 
 def edges(steps: Sequence[tuple[Node, bool]], lo: Sequence[float], hi: Sequence[float]) -> Edges:
     """The edges of what these steps make in order (a solid, whether it is added or taken away), all of it within a box;
@@ -133,18 +154,92 @@ def edges(steps: Sequence[tuple[Node, bool]], lo: Sequence[float], hi: Sequence[
     made = tuple((adds, sides.made(node)) for node, adds in steps)
     a, b = np.asarray(lo, dtype=np.float64), np.asarray(hi, dtype=np.float64)
     size = float((b - a).max())
+    every, folds = _folded(sides.each)
+    write = partial(_put, every, len(sides.each), folds, made)
     why = NotToldError("nothing was tried")
     for more in _ROUND:
         room = np.array(more) * size + 0.01
-        cells = _Meets(sides.each, size)
-        one = np.ones(1, dtype=np.int64)
         try:
+            told = compiled.edges(write, (a - room, b + room * 1.0179, a - 1.0, b + 1.0), size, _MOST)
+            if told is not None:
+                if isinstance(told[0], int):
+                    raise _why(told[0], told[1])
+                return _read(told[0], told[1], every)
+            cells = _Meets(sides.each, size)
+            one = np.ones(1, dtype=np.int64)
             cells.add(_Cells((a - room)[None, :], (b + room * 1.0179)[None, :], one, one * cells.number(_left((False, made), {}))))
             cells.run()
             return _Walk(cells, made, a - 1.0, b + 1.0).edges()
+        except TouchingError:
+            raise
         except NotToldError as error:
             why = error
     raise why
+
+
+#: Why the edges aren't told, by the numbers the library says it by (those below them are :func:`.euler._untold`'s).
+_WHY = {
+    5: "an edge goes on past the part from {}",
+    6: "an edge at {} doesn't end where it is told to",
+    7: "an edge by {} changes along its way",
+    8: "two lines of letters cross at {}",
+    9: "an edge isn't followed from the corner at {}",
+    10: "an edge isn't followed on from {}",
+    11: "an edge from {} never ends",
+    12: "the part touches itself along an edge at {}",
+    13: "what face is by an edge at {} isn't told",
+}
+
+
+def _why(kind: int, at: Array) -> NotToldError:
+    return NotToldError(_WHY[kind].format(_place(at))) if kind in _WHY else _untold(kind, at)
+
+
+def _folded(sides: Sequence[_Side]) -> tuple[list[_Side], dict[int, Array]]:
+    """The sides, a plane across each corner of the letters' outlines among them after them, and where those corners are."""
+    folds = {n: _folds(side) for n, side in enumerate(sides) if isinstance(side, _Outline)}
+    return [*sides, *(fold for _, each in folds.values() for fold in each)], {n: at for n, (at, _) in folds.items()}
+
+
+def _put(every: Sequence[_Side], own: int, folds: Mapping[int, Array], made: Sequence[tuple[bool, Made]],
+         w: compiled.Writer) -> None:  # fmt: skip
+    """The sides and the steps as the library reads them."""
+    w.ints.append(len(every))
+    for side in every:
+        side.write(w)
+    w.ints += [own, len(folds)]
+    for n, at in folds.items():
+        w.ints += [n, len(at)]
+        w.put(*at.ravel().tolist())
+    w.ints.append(len(made))
+    for adds, of in made:
+        w.ints.append(int(adds))
+        _written(of, w)
+
+
+def _read(ints: Index, floats: Array, every: Sequence[_Side]) -> Edges:
+    """What the library found."""
+    numbers, at = iter(ints.tolist()), 0
+
+    def places(count: int) -> Array:
+        nonlocal at
+        at += 3 * count
+        return floats[at - 3 * count : at].reshape(-1, 3)
+
+    many, count = next(numbers), next(numbers)
+    corners = []
+    for _ in range(many):
+        sides = tuple(next(numbers) for _ in range(next(numbers)))
+        corners.append(Corner(places(1)[0], sides))
+    found = []
+    for _ in range(count):
+        a, b, turn, closed, first, last, p, q, long, along = (next(numbers) for _ in range(10))
+        through = tuple(next(numbers) for _ in range(along))
+        angle = float(floats[at])
+        at += 1
+        found.append(Edge((a, b), through, ("smooth", "outside", "inside")[turn], angle, places(long), bool(closed),
+                          None if first < 0 else (first, last), (bool(p), bool(q))))  # fmt: skip
+    return Edges(tuple(found), tuple(corners), tuple(every))
 
 
 # ----------------------------------------------------------------------
@@ -154,11 +249,11 @@ class _Meets(_Count):
     """The box cut into cells until what meets in each is simple: a curve, a corner, or nothing."""
 
     def __init__(self, sides: Sequence[_Side], size: float) -> None:
-        folds = {n: _folds(side) for n, side in enumerate(sides) if isinstance(side, _Outline)}
-        super().__init__([*sides, *(fold for _, each in folds.values() for fold in each)], size)
+        every, folds = _folded(sides)
+        super().__init__(every, size)
         #: By a letters' outline's number, where it turns a corner (in its frame, (n, 2)), and a plane across each corner's
         #: edge, which goes along no face of the part: the edge is where the outline crosses it.
-        self.folds = {n: at for n, (at, _) in folds.items()}
+        self.folds = folds
         #: By the surfaces along each: a place on it in every cell one goes through.
         self.curves: dict[tuple[int, ...], list[Array]] = {}
         self.corners: list[Corner] = []
@@ -267,6 +362,13 @@ class _Meets(_Count):
             done[rest] = self._corner(cells.some(rest), names, [(w[rest], off[rest]) for w, off in one])
         for k in np.flatnonzero(~done & (half.max(axis=1) < self.near)).tolist():
             done[k] = self._touched(middle[k], half[k], names)
+        if len(names) == 2 and self.looked > _LOOKED and not any(isinstance(side, _Outline) for side in sides):  # (cut smaller, no cell along such a line is told)
+            for k in np.flatnonzero(~done).tolist():
+                for alike in (1, -1):
+                    place = _touch(sides[0], sides[1], middle[k], alike)
+                    if place is not None and np.all(np.abs(place - middle[k]) <= half[k]) and _along_a_line(
+                            sides[0], sides[1], place):  # fmt: skip
+                        raise _untold(4, place)
         return done
 
     def _corners_by(self, cells: _Cells, n: int) -> Index:
@@ -331,6 +433,8 @@ class _Meets(_Count):
         for at in found:
             if at is not None and np.all(np.abs(at - middle) <= 100.0 * half) and all(
                     abs(float(side.gap(at[None, :])[0])) <= _BAND for side in sides) and not _goes_on(sides, at, float(half.max())):  # fmt: skip
+                if len(names) == 2 and _along_a_line(sides[0], sides[1], at):
+                    raise _untold(4, at)
                 self.touches.append(Corner(at, tuple(names)))
                 self.corners.append(self.touches[-1])
                 return bool(np.all(np.abs(at - middle) <= 2.0 * half + _ROOM))
@@ -432,6 +536,36 @@ def _goes_on(sides: Sequence[_Side], at: Array, far: float) -> bool:
     return all(float(np.abs(side.gap(y)).max()) <= 3.0 * _ONE for side in sides)
 
 
+def _along_a_line(a: _Side, b: _Side, at: Array) -> bool:
+    """Whether two sides that touch at a place touch all along a line through it (a counterbore as wide as its plate is
+    thick, the plate's face): what is an edge there isn't told. By how the one's way turns from the other's a little way
+    off: along the line, not at all."""
+
+    def on(x: Array) -> Array:
+        for _ in range(3):
+            x = x - a.gap(x)[:, None] * _facing(a, x)
+        return x
+
+    def turned(x: Array) -> Array:
+        n, m = _facing(a, x), _facing(b, x)
+        return np.asarray((m - fv.dot(m, n)[:, None] * n)[0])
+
+    n = _facing(a, at[None, :])
+    e = _cross(n, np.eye(3)[[int(np.argmin(np.abs(n[0])))]])
+    e = e / float(fv.norm(e[0]))
+    f = _cross(n, e)
+    p, q = (turned(on(at + _OFF * way)) / _OFF for way in (e, f))
+    (s, t), (u, v) = ((float(fv.matmul(way[0], x)) for way in (e, f)) for x in (p, q))
+    most = max(abs(s), abs(t), abs(u), abs(v))
+    if most > 1e-9 and abs(s * v - t * u) > 1e-5 * most * most:
+        return False
+    # Square to the way it turns the most.
+    line = (-t * e + s * f) if max(abs(s), abs(t)) >= max(abs(u), abs(v)) else (-v * e + u * f)
+    size = float(fv.norm(line[0]))
+    y = on(at + 10.0 * _OFF * (line / size if size > 1e-9 else e))
+    return abs(float(b.gap(y)[0])) <= 1e-9
+
+
 def _brushed(a: _Side, b: _Side, c: _Side, near: Array) -> Array | None:
     """Where a side touches the curve two more cross in without going through it, near a place; None: it doesn't, or that
     isn't found. Along the curve, by how the side's gap grows along it and how that changes."""
@@ -488,8 +622,11 @@ class _Walk:
         self.corners: list[Corner] = []
         for corner in cells.corners:
             exact = self._exact(corner)
-            if not any(float(np.abs(held.at - exact.at).max()) <= (1e-6 if held.sides != exact.sides else 1e-3) for held in self.corners):
+            same = next((k for k, held in enumerate(self.corners) if self._same(held, exact)), None)
+            if same is None:
                 self.corners.append(exact)
+            elif len(exact.sides) > len(self.corners[same].sides):
+                self.corners[same] = exact
         at = np.array([c.at for c in self.corners]).reshape(-1, 3)
         self.at = at
         apart = min((float(fv.norm(at[k + 1 :] - at[k], axis=1).min()) for k in range(len(at) - 1)), default=math.inf)
@@ -497,6 +634,13 @@ class _Walk:
         self.off = min(1e-2, 0.1 * apart)
         #: By side: which corners it goes through.
         self.on: dict[int, Rows] = {}
+
+    @staticmethod
+    def _same(a: Corner, b: Corner) -> bool:
+        """Whether two places are one corner: one of them found where some of its surfaces touch, as near as that is told,
+        and not by the others through it (a mitre's end, its two rounds touching the box's sides there)."""
+        one, other = {*a.sides}, {*b.sides}
+        return float(np.abs(a.at - b.at).max()) <= (1e-3 if one <= other or other <= one else 1e-6)
 
     def _exact(self, corner: Corner) -> Corner:
         """A corner, by the three of the surfaces through it that are the most square to each other, and all that go
@@ -530,7 +674,7 @@ class _Walk:
                 if end is None:
                     if self._turn(start.key, points[len(points) // 2], 1e-5) is None:  # (another runs beside it by the corner)
                         continue
-                    raise NotToldError(f"an edge goes on past the part from {_place(start.at)}")
+                    raise _why(5, start.at)
                 points = np.concatenate([points, self.at[end][None, :]])
                 edge = self._edge(start.key, points, False, (k, end))
                 if edge is None:  # (another runs beside it by the corner)
@@ -552,11 +696,11 @@ class _Walk:
                     continue
                 points, end = self._follow(key, at[k], self._way(self._pair(key, at[k][None, :]), at[k][None, :])[2][0], at[k])
                 if end != -1:  # (every edge that ends has been followed from its corners)
-                    raise NotToldError(f"an edge at {_place(at[k])} doesn't end where it is told to")
+                    raise _why(6, at[k])
                 self._tick(key, np.concatenate([points, points[:2]]))
                 edge = self._edge(key, points, True, None)
                 if edge is None:
-                    raise NotToldError(f"an edge by {_place(at[k])} changes along its way")
+                    raise _why(7, at[k])
                 found.append(edge)
         return self._plain(found)
 
@@ -626,7 +770,7 @@ class _Walk:
             if isinstance(one, _Outline):
                 one, other = other, one
             if isinstance(one, _Outline):
-                raise NotToldError(f"two lines of letters cross at {_place(at)}")
+                raise _why(8, at)
             n = one.ways(x, none)[1][:1]
             e = _cross(n, np.eye(3)[[int(np.argmin(np.abs(n[0])))]])
             e = e / float(fv.norm(e[0]))
@@ -642,10 +786,14 @@ class _Walk:
                 y = (ring[t] + (p / (p - q)) * (ring[after] - ring[t]))[None, :]
                 y, held = _onto(one, other, _facing(one, y), _facing(other, y), y)
                 if not held[0]:
-                    raise NotToldError(f"an edge isn't followed from the corner at {_place(at)}")
-                key = tuple(n for n in corner.sides if abs(float(self.sides[n].gap(y)[0])) <= 1e-10)
+                    raise _why(9, at)
+                # (Farther along, too: a ring's tube that runs on from the corner another way is as near a little way off.)
+                on, far = _onto(one, other, _facing(one, y), _facing(other, y), at + _ALONG * (y - at))
+                places = np.concatenate([y, on]) if far[0] else y
+                key = tuple(n for n in corner.sides if float(np.abs(self.sides[n].gap(places)).max()) <= 1e-10)
                 # (Come to again round another of the surfaces along the same curve, a little nearer the corner or farther.)
-                if any(float(fv.norm(start.at - y[0])) <= (2e-2 if start.key == key else 1e-4) * self.off for start in found):
+                if any(float(fv.norm(start.at - y[0])) <= 2e-2 * self.off
+                       and all(float(np.abs(self.sides[n].gap(places)).max()) <= 1e-9 for n in start.key) for start in found):  # fmt: skip
                     continue
                 found.append(_Start(y[0], key, (y[0] - at) / float(fv.norm(y[0] - at))))
         return found
@@ -708,7 +856,7 @@ class _Walk:
                     return np.array(points), numbers[int(there[np.argmin(along[there])])]
                 step /= 2.0
                 if step < 1e-9:
-                    raise NotToldError(f"an edge isn't followed on from {_place(x[0])}")
+                    raise _why(10, x[0])
                 continue
             to = ends - x[0]
             along = fv.matmul(to, gone) / long
@@ -722,7 +870,7 @@ class _Walk:
             points.append(y[0])
             x = y
             step *= 1.6 if turned < 0.03 else 1.0
-        raise NotToldError(f"an edge from {_place(start)} never ends")
+        raise _why(11, start)
 
     def _tick(self, key: tuple[int, ...], points: Array) -> None:
         """Ticks off the cells a curve followed goes through."""
@@ -753,12 +901,13 @@ class _Walk:
         if all(t is None for t in told):
             return None
         if first is None or any(t is None or t[:2] != first[:2] for t in told[1:]):
-            raise NotToldError(f"an edge by {_place(points[count // 2])} changes along its way")
-        return Edge(first[1], key, first[0], max(t[2] for t in told if t), points, closed, ends)
+            raise _why(7, points[count // 2])
+        return Edge(first[1], key, first[0], max(t[2] for t in told if t), points, closed, ends, first[3])
 
-    def _turn(self, key: tuple[int, ...], at: Array, most: float) -> tuple[str, tuple[int, int], float] | None:
+    def _turn(self, key: tuple[int, ...], at: Array, most: float) -> tuple[str, tuple[int, int], float, tuple[bool, bool]] | None:
         """How the part lies round a place on a curve, no farther off than ``most``: which way its edge turns there, its
-        two faces' surfaces, and the angle between their normals; None: it is no edge there."""
+        two faces' surfaces, the angle between their normals, and whether each surface's own way out is the material's;
+        None: it is no edge there."""
         x = at[None, :]
         _, _, way = self._way(self._pair(key, x), x)
         across = _cross(way, np.eye(3)[[int(np.argmin(np.abs(way[0])))]])
@@ -776,10 +925,10 @@ class _Walk:
             if real and all(n in key for n in real):
                 return self._between(at, way, [(n, ring[t], bool(inside[t])) for n, t in zip(real, turns, strict=True)])
         if len(turns) != 2:
-            raise NotToldError(f"the part touches itself along an edge at {_place(at)}")
+            raise _why(12, at)
         if all(n >= 0 for n in real):  # (its face there is another's, which has edges of its own)
             return None
-        raise NotToldError(f"what face is by an edge at {_place(at)} isn't told")
+        raise _why(13, at)
 
     def _changes(self, ends: Array) -> int:
         """The surface the part changes at between two places near each other: of several gone through by there (a rounding
@@ -795,23 +944,26 @@ class _Walk:
                 real.append(n)
         return real[0] if len(real) == 1 else -1
 
-    def _between(self, at: Array, way: Array, by: Sequence[tuple[int, Array, bool]]) -> tuple[str, tuple[int, int], float] | None:
+    def _between(self, at: Array, way: Array,
+                 by: Sequence[tuple[int, Array, bool]]) -> tuple[str, tuple[int, int], float, tuple[bool, bool]] | None:  # fmt: skip
         """Which way an edge turns between its two faces, each with a place just off the edge by it, and whether that is in
         the material."""
-        normals, into = [], []
+        normals, into, out = [], [], []
         for n, place, held in by:
             side, to = self.sides[n], place - at
             near = at + 1e-8 / float(fv.norm(to)) * to if isinstance(side, _Outline) else at  # (on its own side of a corner)
             outward = 1.0 if bool(side.gap(place[None, :])[0] < 0.0) == held else -1.0
+            out.append(outward > 0.0)
             normals.append(outward * _facing(side, near[None, :])[0])
             along = _cross(way, normals[-1][None, :])[0]
             into.append(along if float(fv.matmul(along, to)) > 0.0 else -along)
         size = float(fv.norm(normals[0] - normals[1]))
         between = 2.0 * float(fv.arcsin(np.array([min(size / 2.0, 1.0)]))[0])
         two = (min(by[0][0], by[1][0]), max(by[0][0], by[1][0]))
+        outs = (out[0], out[1]) if by[0][0] == two[0] else (out[1], out[0])
         if between < _SMOOTH:  # (one surface goes on past where another only touches it)
-            return None if two[0] == two[1] else ("smooth", two, between)
-        return ("outside" if float(fv.matmul(into[0], normals[1])) < 0.0 else "inside"), two, between
+            return None if two[0] == two[1] else ("smooth", two, between, outs)
+        return ("outside" if float(fv.matmul(into[0], normals[1])) < 0.0 else "inside"), two, between, outs
 
     def _inside(self, points: Array) -> Rows:
         """Which places are in the material."""

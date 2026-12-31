@@ -44,6 +44,7 @@ from forge_spec.draft import (
     AxisPosition,
     Choice,
     Countersink,
+    EdgeRule,
     EdgeSet,
     Faces,
     Fit,
@@ -1277,6 +1278,8 @@ def _depends_on(item: Item) -> set[str]:
     if isinstance(of, str):
         found.add(of)
     edges = item.get("edges")
+    if isinstance(edges, EdgeRule):
+        found |= set(edges.names())
     if isinstance(edges, EdgeSet):
         found.add(edges.of)
         if edges.where_meets:

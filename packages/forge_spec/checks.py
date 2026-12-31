@@ -60,6 +60,7 @@ from .draft import (
     Counterbore,
     Countersink,
     Designation,
+    EdgeRule,
     EdgeSet,
     Faces,
     Fit,
@@ -260,7 +261,7 @@ def item_words(item: Item) -> WordRef:
     """
     cited = [*item.words]
     for raw in item.fields.values():
-        if isinstance(raw, EdgeSet):
+        if isinstance(raw, (EdgeRule, EdgeSet)):
             cited += raw.words
         for _, thing, _ in _provenances(raw, "", None):
             provenance = (
@@ -299,7 +300,7 @@ def _check_values(spec: PartSpec, c: _Collect) -> None:
                 _check_one(thing, at, label, words, c)
             if isinstance(raw, Place):
                 _copies_named(item, raw, c)
-            if isinstance(raw, EdgeSet) and c.words_exist(
+            if isinstance(raw, (EdgeRule, EdgeSet)) and c.words_exist(
                 raw.words, base + pointer(name, "words")
             ):
                 c.mentions.append(raw.words)
@@ -384,6 +385,10 @@ def _counts_held(spec: PartSpec, c: _Collect) -> None:
             # What a kind holds by what it is: a whole ball on a face is half sunk into it (corpus C14).
             _numbers_named((i,), c, lambda reading: True)
         for raw in item.fields.values():
+            if isinstance(raw, EdgeRule) and raw.found is not None:  # "all twelve edges": what its rule comes to
+                for i, n in _count_words((*item.words, *raw.words), brief):
+                    if n == len(raw.found):
+                        _numbers_named((i,), c, _reads(n))
             if not isinstance(raw, EdgeSet) or raw.where_meets is not None or raw.of not in kinds:
                 continue
             edges = len(edges_of(kinds[raw.of], raw.which, "+z"))

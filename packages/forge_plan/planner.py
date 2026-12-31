@@ -17,7 +17,16 @@ from typing import Any
 from forge_ir.v2 import DocumentV2
 from forge_numeric import scalar as fs
 from forge_spec.checks import SpecReport
-from forge_spec.draft import Choice, EdgeSet, Item, On, Orientation, PartSpec, UpTo
+from forge_spec.draft import (
+    Choice,
+    EdgeRule,
+    EdgeSet,
+    Item,
+    On,
+    Orientation,
+    PartSpec,
+    UpTo,
+)
 from forge_spec.edge_names import by_corners
 from forge_spec.ends import ThroughNext, end_of
 from forge_spec.geometry import BallFace, ConeFace, FlatFace, SideFace, rect
@@ -25,7 +34,14 @@ from forge_spec.lock import ConfirmedSpec
 from forge_spec.placement import Instance, Layout, placed_spec
 from forge_spec.values import Value
 
-from .edges import edge_reference, outline_corners, rounded_early, runs, whole_sets
+from .edges import (
+    edge_reference,
+    outline_corners,
+    rounded_early,
+    ruled_groups,
+    runs,
+    whole_sets,
+)
 from .errors import GapError, PlanError
 from .items.plan import PLAN
 from .items.plan._tools import turn_of, turned_on
@@ -56,6 +72,7 @@ from .write import (
     Chain,
     Done,
     Early,
+    Ref,
     Vec,
     direction,
     length,
@@ -585,6 +602,38 @@ def _rounding(ctx: Context, item: Item, part: str | None) -> Construction:
 def _runs(ctx: Context, edges: EdgeSet) -> frozenset[str]:
     """Where the edges a rounding names are, on the item it rounds (:func:`~forge_plan.edges.runs`)."""
     return runs(edges.which, ctx.layout.instances.get(edges.of, ()))
+
+
+def _by_rule(item: Item, how: str = "") -> Construction:
+    """A rounding of the edges its rule comes to (schema 1.18; edges.md, "Edges by a rule"): one fillet or chamfer of them
+    all on the part made so far; or one after another, by ``how`` (:func:`~.edges.ruled_groups`): of each group of them
+    that meets none of the others ("apart": the same, as no round of one reaches another's), or of those that turn one
+    way, then of the rest ("outside", "inside": how they meet at a corner is its zone's)."""
+    bevel = PLAN[item.kind].bevel
+    value = item.get("size" if bevel else "radius")
+    if not isinstance(value, Value):
+        raise PlanError("a rounding has a size", item=item.id)
+    mm = value.made_in("mm")
+    op, name = ("chamfer", "distance") if bevel else ("fillet", "radius")
+
+    def write(chain: Chain) -> None:
+        if chain.head is None:
+            raise PlanError("a rounding before any body", item=item.id)
+        steps = []
+        for n, queries in enumerate(ruled_groups(chain, item, how)):
+            step = chain.step(f"{chain.planning}.{op}{n if how else ''}", op,
+                              {name: length(mm), "edges": {"queries": queries, "at_least": 1}},
+                              item=item.id, inputs=(chain.head,))  # fmt: skip
+            chain.head = step
+            steps.append(Ref(step, "bevel" if bevel else "round"))
+            for query in queries:
+                lo, hi = query["where"]["within"]
+                chain.note(Box((lo[0], lo[1], lo[2]), (hi[0], hi[1], hi[2]), item.id, -1))
+        chain.rounded.setdefault((item.id, 0), []).append(
+            Done(steps[0].step, bevel, mm, frozenset(), tuple(steps), rounding=item.id))  # fmt: skip
+
+    named = {"": "by_its_rule", "apart": "by_its_rule, apart"}.get(how, f"by_its_rule, {how} first")
+    return Construction(named, "4.7", write, lambda chain: not how or len(ruled_groups(chain, item, how)) > 1)
 
 
 def _sooner(ctx: Context, item: Item, part: str | None, ends: bool = True, joint: bool = True) -> Construction | None:
@@ -1347,6 +1396,8 @@ def _constructions(
     entry = PLAN[item.kind]
     if entry.made_into_tools:
         return _item_constructions(ctx, item)
+    if entry.rounding and isinstance(item.get("edges"), EdgeRule):
+        return tuple(_by_rule(item, how) for how in ("", "outside", "inside", "apart"))
     if entry.rounding:
         turned = (_turned_bevel(ctx, item, part) or _turned_rim(ctx, item, part)
                   or _turned_early(ctx, item, part))  # fmt: skip

@@ -356,6 +356,8 @@ class KindSpec:
     #: How its edges may be named one by one too (schema 1.17; :mod:`.edge_names`): a box's, each by the two "faces" it
     #: lies between; an extrusion's along its axis, by the "points" its outline turns at; not at all.
     single_edges: str = ""
+    #: Whether a rule may come to its own edges (schema 1.18): not letters', nor a thread's.
+    ruled_edges: bool = True
     #: Whether a count of more than one makes sense ("4 holes"; not "2 shells").
     countable: bool = False
     #: Whether a shell may hollow it (shell.md: a block, a cylinder, a cone or a sphere).
@@ -972,6 +974,7 @@ KINDS: Mapping[str, KindSpec] = {
                 ),
             ),
             verification="exact",
+            ruled_edges=False,
         ),
         KindSpec(
             "thread",
@@ -997,6 +1000,7 @@ KINDS: Mapping[str, KindSpec] = {
                 ),
             ),
             verification="bounded",
+            ruled_edges=False,
         ),
         KindSpec(
             "region",

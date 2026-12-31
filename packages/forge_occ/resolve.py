@@ -1,4 +1,5 @@
-"""The preview resolves a cut's end the shape decides (V2-stage4b-0c.md, 3.5; item 2b's second and third steps).
+"""The preview resolves what the shape decides: a cut's end (V2-stage4b-0c.md, 3.5; item 2b's second and third steps), and
+the edges a rounding's rule comes to (V2-stage4b-0d2.md, 4; :mod:`.ruled`).
 
 A cut **through the next face** (``{"through_next": true}``, schema 1.8)
 goes on until it is out of the part all across its mouth for the first
@@ -34,15 +35,16 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from forge_numeric import scalar as fs
-from forge_plan.planner import _plan
+from forge_plan.planner import Plan, _plan
 from forge_plan.tools import CARRY
-from forge_spec.draft import Choice, Item, PartSpec, read_draft
+from forge_spec.draft import MOST_FOUND, Choice, EdgeRule, Item, PartSpec, read_draft
 from forge_spec.ends import ThroughNext, end_of
 from forge_spec.geometry import BallFace, ConeFace, FlatFace, SideFace
 from forge_spec.items.solve import SOLVE
 from forge_spec.orientation import upright
 from forge_spec.outline import Arc, Line, Shape
 from forge_spec.placement import Instance, Layout, curved_named, solve, turned_outline
+from forge_spec.wire import found_to_wire
 from OCP.Bnd import Bnd_Box
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
 from OCP.BRepBndLib import BRepBndLib
@@ -58,7 +60,9 @@ from OCP.gp import gp_Ax2, gp_Ax3, gp_Circ, gp_Dir, gp_Pnt, gp_Trsf, gp_Vec
 
 from .errors import OccError
 from .occt import boundary, box_limits, solids, volume
-from .planned import build_plan
+from .planned import PlannedBuild, build_plan
+from .ruled import CannotNameError, found_edges
+from .spent import Spent, nothing_to_cut
 
 __all__ = ["Resolved", "reaches", "resolve_draft"]
 
@@ -75,11 +79,11 @@ _SOLID = 1e-9
 
 @dataclass(frozen=True)
 class Resolved:
-    """What resolving a draft came to: the draft (its cuts through the next face given how deep they go), what
-    couldn't be found, each with the item it is about (``notes``: Forge can't find it yet), and what the draft itself
+    """What resolving a draft came to: the draft (its cuts through the next face given how deep they go, and each
+    rounding's rule the edges it comes to), what couldn't be found, each with the item it is about (``notes``: Forge can't find it yet), and what the draft itself
     leaves wrong there (``asked``: each item, the problem's kind, a question or a CAN'T, and what it says; 2b's
     fourth step: a cut through the next face with no material under its mouth is the brief's or the draft's, not a
-    gap of Forge's)."""
+    gap of Forge's; nor is a cut before it with nothing left to take, :mod:`.spent`)."""
 
     draft: dict[str, Any]
     notes: tuple[tuple[str, str], ...] = ()
@@ -101,7 +105,7 @@ def resolve_draft(draft: Mapping[str, Any]) -> Resolved:
         return Resolved(out)
     through_next = [n for n, item in enumerate(spec.items) if isinstance(end_of(item), ThroughNext)]
     if not through_next:
-        return Resolved(out)
+        return _ruled(Resolved(out))
     layout = solve(spec)
     order = {name: k for k, name in enumerate(layout.order)}
     items = spec.items
@@ -116,7 +120,10 @@ def resolve_draft(draft: Mapping[str, Any]) -> Resolved:
         try:
             found = reaches(spec, layout, item)
         except _AskedError as why:
-            asked.append((item.id, why.kind, str(why)))
+            asked.append((item.id, why.kind, f"{item.id} goes through the next face, but {why}"))
+            continue
+        except _SpentError as why:
+            asked.append((why.item, "cant", str(why)))
             continue
         except _UnresolvedError as why:  # what is made before it not placing is said by that item's own problem too
             notes.append((item.id, str(why)))
@@ -133,7 +140,64 @@ def resolve_draft(draft: Mapping[str, Any]) -> Resolved:
             again, _ = read_draft(out)
             if again is not None:
                 spec, layout = again, solve(again)
-    return Resolved(out, tuple(notes), tuple(asked))
+    return _ruled(Resolved(out, tuple(notes), tuple(asked)))
+
+
+def _ruled(so_far: Resolved) -> Resolved:
+    """A draft with each rounding's rule given the edges it comes to on what is made before it (``found``), each in the
+    order they are made. One that comes to none is given none, which the spec's checks ask about."""
+    spec, problems = read_draft(so_far.draft)
+    if spec is None or problems.faults:
+        return so_far
+    by_rule = [n for n, item in enumerate(spec.items) if isinstance(item.get("edges"), EdgeRule)]
+    if not by_rule:
+        return so_far
+    layout = solve(spec)
+    order = {name: k for k, name in enumerate(layout.order)}
+    notes, asked = list(so_far.notes), list(so_far.asked)
+    raw_items = so_far.draft.get("items", [])
+    items = {item.id: item for item in spec.items}
+    for n in sorted(by_rule, key=lambda n: order.get(spec.items[n].id, len(order))):
+        item = spec.items[n]
+        rule = item.get("edges")
+        given = raw_items[n].get("edges") if n < len(raw_items) and isinstance(raw_items[n], dict) else None
+        if not isinstance(rule, EdgeRule) or not isinstance(given, dict):
+            continue
+        given.pop("found", None)
+        if any(name in layout.unplaced for name in items if name != item.id):
+            continue  # what it is asked of isn't settled: its own problems say so
+        again, _ = read_draft(so_far.draft)  # with those before it found
+        assert again is not None
+        before = set(layout.order[: layout.order.index(item.id)]) if item.id in layout.order else set()
+        if any(i.id in before and isinstance(edges := i.get("edges"), EdgeRule) and not edges.found for i in again.items):
+            continue  # nor where one before it comes to no edge, or isn't told
+        try:
+            built, plan = _built_before(again, layout, item)
+            chain = plan.written(built.choice).chain
+            assert built.result is not None
+            found = found_edges(built.result.shape, built.result.names, plan, chain, items, rule)
+        except _SpentError as why:
+            asked.append((why.item, "cant", str(why)))
+            continue
+        except (_UnresolvedError, CannotNameError) as why:
+            notes.append((item.id, str(why)))
+            continue
+        except OccError as error:
+            notes.append((item.id, f"OpenCascade refused finding them ({error.message})"))
+            continue
+        if len(found) > MOST_FOUND:
+            notes.append((item.id, f"it comes to {len(found)} edges: more than {MOST_FOUND} aren't kept"))
+            continue
+        given["found"] = [found_to_wire(edge) for edge in found]
+    return replace(so_far, notes=tuple(notes), asked=tuple(dict.fromkeys(asked)))
+
+
+class _SpentError(Exception):
+    """A cut made before what is looked for has nothing left to take, and says so (:mod:`.spent`)."""
+
+    def __init__(self, spent: Spent) -> None:
+        super().__init__(spent.message())
+        self.item = spent.item
 
 
 class _UnresolvedError(Exception):
@@ -162,8 +226,15 @@ def reaches(spec: PartSpec, layout: Layout, item: Item) -> float:
 
 
 def _made_before(spec: PartSpec, layout: Layout, item: Item) -> Any:
-    """What is made before a cut, built: the spec's items made before it, in the order the part is made, through the
-    build loop."""
+    """What is made before a cut, built."""
+    built, _ = _built_before(spec, layout, item)
+    assert built.result is not None
+    return built.result.shape
+
+
+def _built_before(spec: PartSpec, layout: Layout, item: Item) -> tuple[PlannedBuild, Plan]:
+    """What is made before an item, built, and its plan: the spec's items made before it, in the order the part is made,
+    through the build loop."""
     before = layout.order[: layout.order.index(item.id)]
     wanted = set(before)
     # As drafted, not turned (schema 1.12): the mouth is where the layout has it.
@@ -173,11 +244,15 @@ def _made_before(spec: PartSpec, layout: Layout, item: Item) -> Any:
     solved = solve(prefix)
     if solved.issues:
         raise _UnresolvedError(f"what is made before it doesn't place: {solved.issues[0].message}")
-    built = build_plan(_plan(prefix, solved, digest=None))
+    plan = _plan(prefix, solved, digest=None)
+    built = build_plan(plan)
     if built.result is None or built.gap is not None:
+        spent = nothing_to_cut(plan, built)
+        if spent is not None:
+            raise _SpentError(spent)
         earlier = f": {built.gap.item}, {built.gap.reason}" if built.gap is not None else ""
         raise _UnresolvedError(f"what is made before it doesn't build{earlier}")
-    return built.result.shape
+    return built, plan
 
 
 def _comes_out(made: Any, item: Item, instance: Instance, layout: Layout) -> float:

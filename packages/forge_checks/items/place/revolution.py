@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from typing import ClassVar
 
@@ -72,6 +73,11 @@ class Revolution(PlaceKind):
             return None
         inner, k = slopes[-1]
         return inner, inner - k, 1.0
+
+    def end_height(self, item: Item, top: bool) -> float | None:
+        """Its outline's greatest or least height, where it runs straight across the axis there."""
+        end = _turned_end(section_of(item), top)
+        return math.inf if end is None else end[0]
 
     def far(self, up: str) -> str:
         """Its far end, where it stands round a side, on a ball or on a cone."""

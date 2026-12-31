@@ -196,6 +196,15 @@ class PlaceKind:
         """An outlined body's two far corners, its flat ends put in ``faces``."""
         raise PlaceError(item.id, f"a {item.kind} has no outline")
 
+    def round_ended(self, item: Item) -> bool:
+        """Whether its far end is round, not flat (a tab's half-disc)."""
+        return False
+
+    def end_height(self, item: Item, top: bool) -> float | None:
+        """How far up its axis its flat ``+end`` is (``-end``: ``top`` False), where others of its faces may face that
+        way too (a revolution's shoulders; infinite where it has no flat end there); None where only its end does."""
+        return None
+
     def far(self, up: str) -> str:
         """The face that takes things where it stands round a side: its far one."""
         return up

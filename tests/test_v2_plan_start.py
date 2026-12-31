@@ -293,7 +293,7 @@ class TheGenerator(unittest.TestCase):
                 self.assertEqual([_draw(f.kind).stands(f) and f.start < 0 for f in started if f.start is not None],
                                  [sunk])  # fmt: skip
                 found = draft_of(case.items)
-                self.assertEqual(found["schema_version"], "1.16")
+                self.assertGreaterEqual(tuple(map(int, found["schema_version"].split("."))), (1, 16))
                 report = check_draft(number_words(case.brief), read_answer(found))
                 self.assertEqual([p.message for p in report.problems if p.kind != "note"], [])
 

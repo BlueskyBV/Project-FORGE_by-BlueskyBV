@@ -795,6 +795,9 @@ def _vec(x: Array) -> Vec:
 
 #: An edge of a chain and which end of it: whether where it starts.
 _End = tuple[Edge, bool]
+#: Where a rounding's run stops: the edge, how far along it, whether it runs on forwards from there, and how far from the
+#: edge it reaches.
+Stop = tuple[Edge, float, bool, float]
 
 
 def _round_corners(chains: Sequence[Chain], size: float, held: Held, places: Places, fill: bool) -> list[
@@ -893,6 +896,8 @@ class Made:
     corners: tuple[RoundCorner, ...] = ()
     #: Round the ellipse a leaning round side meets a flat face in, whole (:func:`make_oval`).
     ovals: tuple[tuple[Node, OvalEdge], ...] = ()
+    #: Where its runs stop, but for those that end in the air or at a corner that is known.
+    stops: tuple[Stop, ...] = ()
 
 
 def make(
@@ -918,7 +923,7 @@ def make(
     corners = _round_corners(chains, size, held, places, fill) if fillet else []
     known = {(id(edge), at_start): foot for corner, at in corners for (edge, at_start), foot in zip(at, corner.feet, strict=True)}
     ends: list[tuple[Array, float, bool]] = []
-    ways: list[tuple[Array, float]] = []  # which way each end's edge goes from it, and how far its rounding reaches
+    stops: list[Stop] = []
     edged = False
     asked = iter(_pieces([(e, touches(e, size, fillet)) for chain in chains for e in chain.edges], held, places, turns, fill))
     for chain in chains:
@@ -993,14 +998,13 @@ def make(
                 wide = zone if clean else max(zone, min(_between(stretches, i, at_start, chain, zone), _runs_on(
                     edge, s_, at_start, held, places, turns, fill, touches(edge, size, fillet), zone)) + size / 10)  # fmt: skip
                 ends.append((point, wide, clean))
-                ways.append((_leaving(edge, s_, at_start), sections[e_index].reach))
+                stops.append((edge, s_, at_start, sections[e_index].reach))
         # Corners within the chain where its edges meet at an angle, and the rounding turns or stops there.
         for j, smooth in enumerate(chain.smooth):
             if not smooth and (id(chain.edges[j]), False) not in known and (
                     j in through or (j + 1) % len(chain.edges) in through):
                 last, after = chain.edges[j], (j + 1) % len(chain.edges)
-                turned = _turned_out(_leaving(last, last.span, False), _leaving(chain.edges[after], 0.0, True),
-                                     max(sections[j].reach, sections[after].reach))  # fmt: skip
+                turned = parting((last, last.span, False, sections[j].reach), (chain.edges[after], 0.0, True, sections[after].reach))
                 zones.append(_ball(last, last.span, max(zone, turned + size / 10)))
         # Where it isn't known whether the edge is there: the whole stretch, and on past its ends as past a run's (a
         # fuzz's block standing out of a cone, 4 mm of its edge bare below where the cone's side goes over it: its bevel
@@ -1020,14 +1024,18 @@ def make(
         sharing = [j for j, (other, _, _) in enumerate(ends) if j != at and float(fv.norm(point - other)) <= 1e-9]
         if not clean or sharing:
             for j in sharing:
-                turned = _turned_out(ways[at][0], ways[j][0], max(ways[at][1], ways[j][1]))
-                radius = max(radius, turned + size / 10)
+                radius = max(radius, parting(stops[at], stops[j]) + size / 10)
             zones.append(
                 Ball((float(point[0]), float(point[1]), float(point[2])), radius)
             )
-    return Made(tuple(pieces), tuple(zones), fill, size, fillet, edged, tuple(corner for corner, _ in corners))
+    short = [stop for stop in stops if stop[1] != (0.0 if stop[2] else stop[0].span)]
+    zones += blended(short, stops, size)
+    return Made(tuple(pieces), tuple(zones), fill, size, fillet, edged, tuple(corner for corner, _ in corners), stops=tuple(stops))
 
 
+#: How many times as far from a corner as two roundings part one that takes away and one that fills may still show each
+#: other: the first ends on the other's face carried on under it (a post's upright edge bevelled, and its joint).
+FILLED = 1.7
 #: The places round an ellipse what is there is asked at.
 _ROUND_OVAL = 180
 
@@ -1150,6 +1158,56 @@ def _turned_out(a: Array, b: Array, reach: float) -> float:
     from the corner, the zone 2: V2-stage4b-0c.md 3.5, revision 28, step 4's seventy-eighth part)."""
     half = math.sqrt(max(1.0 - float(fv.matmul(a, b)), 0.0) / 2)
     return reach / half if half > 1e-6 else reach
+
+
+def parting(a: Stop, b: Stop) -> float:
+    """How far from a corner two rounded edges leaving it still meet each other's rounding: by the ways they leave it
+    (:func:`_turned_out`); farther where one bends round towards the other (a fuzz's tube through a block, its end's rim
+    and where the end meets the block's face bevelled 0.15 mm: 27 degrees apart, they part 0.76 mm on, not 0.64)."""
+    reach = max(a[3], b[3])
+    found = _turned_out(_leaving(*a[:3]), _leaving(*b[:3]), reach)
+    if isinstance(a[0], StraightEdge) and isinstance(b[0], StraightEdge):
+        return found
+
+    def gone(stop: Stop, far: float) -> Array:
+        edge, s, at_start, _ = stop
+        turn = far / (edge.rho if isinstance(edge, RoundEdge) else 1.0)
+        return edge.at(min(s + turn, edge.span) if at_start else max(s - turn, 0.0))[0]
+
+    def apart(far: float) -> bool:
+        return float(fv.norm(gone(a, far) - gone(b, far))) >= 2.0 * reach
+
+    far = found
+    while not apart(far) and far < 40.0 * reach:
+        far *= 1.25
+    low = found
+    for _ in range(12):
+        middle = (low + far) / 2.0
+        low, far = (low, middle) if apart(middle) else (middle, far)
+    return far
+
+
+def blended(some: Sequence[Stop], others: Sequence[Stop], size: float, farther: float = 1.0) -> list[Node]:
+    """Where the runs of two roundings, made at once, come to one corner, or stop short of it by less than they part in:
+    how they blend there isn't known, as far on as they meet each other's (a bevel along where a tube's end meets a
+    block's face, and one round its rim: the first stops where the end isn't as wide as it reaches, 0.32 mm on); so many
+    times ``farther``."""
+
+    def corner(stop: Stop) -> tuple[Array, Stop]:
+        edge, _, at_start, reach = stop
+        end = 0.0 if at_start else edge.span
+        return edge.at(end)[0], (edge, end, at_start, reach)
+
+    found: list[Node] = []
+    for a in some:
+        for b in others:
+            (p, at), (q, beside) = corner(a), corner(b)
+            if a[0] is b[0] or float(fv.norm(p - q)) > 1e-6:  # (a ring's own start is no corner)
+                continue
+            far = farther * parting(at, beside) + size / 10
+            if max(float(fv.norm(s[0].at(s[1])[0] - p)) for s in (a, b)) <= far:
+                found.append(Ball((float(p[0]), float(p[1]), float(p[2])), far))
+    return found
 
 
 def _runs_on(edge: Edge, s: float, at_start: bool, held: Held, places: Places, turns: Turns, fill: bool,

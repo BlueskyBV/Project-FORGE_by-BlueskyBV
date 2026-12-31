@@ -17,9 +17,11 @@ from .draft import (
     Choice,
     Counterbore,
     Countersink,
+    EdgeRule,
     EdgeSet,
     Faces,
     Fit,
+    FoundEdge,
     On,
     Orientation,
     PartSpec,
@@ -155,6 +157,8 @@ def _field(value: Any) -> Any:
         if value.words:
             edges["words"] = list(value.words)
         return edges
+    if isinstance(value, EdgeRule):
+        return _rule(value)
     if isinstance(value, Faces):
         return {
             "faces": list(value.faces),
@@ -188,6 +192,36 @@ def _field(value: Any) -> Any:
     if isinstance(value, str):
         return value
     raise TypeError(f"no wire form for {type(value).__name__}")  # pragma: no cover
+
+
+def _rule(rule: EdgeRule) -> dict[str, Any]:
+    """Edges by a rule (schema 1.18), with what they came to where that is found."""
+    out: dict[str, Any] = {"every": rule.every}
+    for name, given in (("of", rule.of), ("between", rule.between or ()), ("but_not", rule.but_not)):
+        if given:
+            out[name] = list(given)
+    if rule.round is not None:
+        out["round"] = {"item": rule.round.item, "face": rule.round.face}
+    for name, word in (("loop", rule.loop), ("along", rule.along)):
+        if word:
+            out[name] = word
+    if rule.found is not None:
+        out["found"] = [found_to_wire(edge) for edge in rule.found]
+    if rule.words:
+        out["words"] = list(rule.words)
+    return out
+
+
+def found_to_wire(edge: FoundEdge) -> dict[str, Any]:
+    """An edge a rule comes to, as a draft holds it."""
+    out: dict[str, Any] = {"between": [[face.item, face.copy, face.face] for face in edge.between]}
+    if edge.turn != "outside":
+        out["turn"] = edge.turn
+    if edge.centre is not None and edge.axis is not None:
+        out |= {"centre": list(edge.centre), "axis": list(edge.axis), "radius": edge.radius}
+    if edge.ends:
+        out["ends"] = [list(p) for p in edge.ends]
+    return out
 
 
 def to_wire(spec: PartSpec, version: Version = CURRENT) -> dict[str, Any]:

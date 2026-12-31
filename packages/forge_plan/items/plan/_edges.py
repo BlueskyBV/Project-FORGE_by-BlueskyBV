@@ -35,6 +35,11 @@ class Queries:
         })  # fmt: skip
 
 
+    def of(self, a: Sequence[Ref], *, where: Mapping[str, Any], count: tuple[int, int]) -> None:
+        """The edges of a face there, whatever is on their other side (a face the part has no name for)."""
+        self.found.append({"of": _faces(a), "where": dict(where), "match": {"count": [count[0], count[1]]}})
+
+
 def _faces(refs: Sequence[Ref]) -> Any:
     listed = [r.as_json() for r in sorted(set(refs))]
     return listed[0] if len(listed) == 1 else listed

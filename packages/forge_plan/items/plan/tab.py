@@ -112,13 +112,13 @@ def _round_tab(chain: Chain, item: Item, copy: Instance, halves: Mapping[str, fl
                 item.id, k, d, Ref(stadium, "start_face" if d == low else "end_face")
             )
         elif d[1] == wide:
-            chain.name(item.id, k, d, Ref(stadium, "side"))
+            chain.name(item.id, k, d, Ref(stadium, "side", flat=unit(d)))
         else:  # along its length: its foot is the box's face behind it; its far end the round side
             foot = d != ("+" if dot(u, unit("+" + up)) > 0 else "-") + up
             chain.name(
-                item.id, k, d, Ref(keep, role_of(d)) if foot else Ref(stadium, "side")
+                item.id, k, d, Ref(keep, role_of(d)) if foot else Ref(stadium, "side", bent=True)
             )
-    chain.name(item.id, k, "end", Ref(stadium, "side"))
+    chain.name(item.id, k, "end", Ref(stadium, "side", bent=True))
     if record:  # round a side, the feature's box is its caller's
         lo, hi = _span_box(w, u, -below, height, halves)
         chain.add_box(Box(lo, hi, item.id, k))
@@ -176,19 +176,21 @@ def _turned_round_tab(chain: Chain, item: Item, copy: Instance, axes: tuple[str,
     # Named as an unturned tab's (_round_tab): the stadium's faces, turned with it; its foot, the keeping box's.
     low = ("-" if datum_sign > 0 else "+") + thin
     rises = ("+" if dot(u, unit("+" + up)) > 0 else "-") + up
+    motion = Rigid.turn_about(w, square, *turn)
     for d in DIRECTIONS:
         if d[1] == thin:
             chain.name(item.id, k, d, Ref(stadium, "start_face" if d == low else "end_face"))
-        elif d[1] == wide or d == rises:
-            chain.name(item.id, k, d, Ref(stadium, "side"))
+        elif d[1] == wide:
+            chain.name(item.id, k, d, Ref(stadium, "side", flat=motion.vector(unit(d))))
+        elif d == rises:
+            chain.name(item.id, k, d, Ref(stadium, "side", bent=True))
         else:
             chain.name(item.id, k, d, Ref(keep, "start_face" if mode == "normal" else "end_face"))
-    chain.name(item.id, k, "end", Ref(stadium, "side"))
+    chain.name(item.id, k, "end", Ref(stadium, "side", bent=True))
     foot = Shape.rect((0.0, 0.0), (halves[axes[0]], halves[axes[1]])).turned(*turn)
     h1, h2 = turned_halves(foot)
     chain.add_box(Box(*_span_box(w, u, 0.0, height, {axes[0]: h1, axes[1]: h2}), item.id, k))
-    c, s = turn
-    chain.motions[(item.id, k)] = (*_span_box(w, u, 0.0, height, halves), Rigid.turn_about(w, square, c, s))
+    chain.motions[(item.id, k)] = (*_span_box(w, u, 0.0, height, halves), motion)
     return tool
 
 

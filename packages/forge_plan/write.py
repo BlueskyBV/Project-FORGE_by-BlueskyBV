@@ -161,6 +161,11 @@ class Ref:
     step: str
     role: str
     normal: Vec | tuple[()] = ()
+    #: Of a round-ended tab's faces round its outline, all ``side``, which this one is: the flat one facing this way,
+    #: or its round end. No query says so (each takes all it needs of them): only whose face a built one is
+    #: (:mod:`forge_occ.ruled`).
+    flat: Vec | tuple[()] = field(default=(), compare=False)
+    bent: bool = field(default=False, compare=False)
 
     def as_json(self) -> dict[str, Any]:
         found: dict[str, Any] = {"created_by": self.step, "role": self.role}
@@ -372,6 +377,15 @@ class Chain:
         self.steps.append(written)
         self.owners[step_id] = self.planning or item
         return step_id
+
+    def rounds(self) -> dict[str, list[Ref]]:
+        """The faces the steps of each rounding or bevel make of their own, by its item: a round's, or a bevel's."""
+        found: dict[str, list[Ref]] = {}
+        for step in self.steps:
+            if "edges" in step["params"]:  # (of edges: a round by its radius, a bevel by how far it is from them)
+                role = "bevel" if "distance" in step["params"] else "round"
+                found.setdefault(step["for_items"][0], []).append(Ref(step["id"], role))
+        return found
 
     def made_of(self, step_id: str) -> set[str]:
         """A step, and every step it is made of."""

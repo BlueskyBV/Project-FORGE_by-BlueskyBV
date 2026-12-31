@@ -26,8 +26,9 @@ back for faces at a narrower angle).
 ### `edges`
 
 Which edges: the item (`of`), its edge set (`which`), and for a `joint`
-the item it meets (`where_meets`). See [edges.md](edges.md) and the item's
-own page.
+the item it meets (`where_meets`). Or a rule (`every`, and what narrows it):
+every edge of the part so far that meets it. See [edges.md](edges.md) and the
+item's own page.
 
 ### `radius`
 

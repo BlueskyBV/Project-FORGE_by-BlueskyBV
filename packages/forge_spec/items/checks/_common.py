@@ -18,6 +18,7 @@ from forge_spec.draft import (
     Choice,
     Counterbore,
     Countersink,
+    EdgeRule,
     EdgeSet,
     Faces,
     Item,
@@ -607,6 +608,9 @@ def check_rounding(
     from forge_spec.items.checks import SPEC_CHECKS
 
     edges = item.get("edges")
+    if isinstance(edges, EdgeRule):
+        check_rule(spec, item, edges, at + pointer("edges"), layout, c)
+        return
     if not isinstance(edges, EdgeSet):
         return
     target = spec.item(edges.of)
@@ -764,6 +768,36 @@ def check_rounding(
                         "flat between them): " if whole else
                         f"{target.id} doesn't fit (at most {half:g} mm): ")
                      + "which edges get it, or how big may the rim's be?", size_value, thickness)  # fmt: skip
+
+
+def check_rule(spec: PartSpec, item: Item, rule: EdgeRule, at: str, layout: Layout, c: Collect) -> None:
+    """A rounding's edges by a rule (schema 1.18; edges.md, "Edges by a rule"): the items it names are there and have edges
+    a rule may take, the face it names is one, and it comes to some edge, once the preview has found which."""
+    for name, listed_ in (("of", rule.of), ("between", rule.between or ()), ("but_not", rule.but_not)):
+        for one in listed_:
+            other = spec.item(one)
+            if other is None or other is item:
+                c.fault(at + pointer(name), f"no other item {one!r} whose edges to take" if other is None else
+                        f"{one} makes no edge before it is made")  # fmt: skip
+                return
+            if name != "but_not" and not KINDS[other.kind].ruled_edges:
+                c.fault(at + pointer(name), f"{one}'s own edges are never a rule's: name what it is on")
+                return
+    if rule.round is not None:
+        host = spec.item(rule.round.item)
+        if host is None or rule.round.face not in KINDS[host.kind].faces:
+            there = f"no item {rule.round.item!r}" if host is None else (
+                f"a {host.kind} has no face {rule.round.face!r}: its faces are {list(KINDS[host.kind].faces)}"
+                if KINDS[host.kind].faces else f"a {host.kind}'s faces have no names: say of whose edges, in of")  # fmt: skip
+            c.fault(at + pointer("round"), there)
+            return
+        faces = [layout.faces.get((host.id, copy.index), {}).get(rule.round.face) for copy in layout.instances.get(host.id) or []]
+        if rule.loop and any(face is not None and not isinstance(face, FlatFace) for face in faces):
+            c.fault(at + pointer("loop"), f"{host.id}'s {rule.round.face} isn't flat: only a flat face has an outer edge")
+            return
+    if rule.found is not None and not rule.found:
+        c.add("question", at, f"no edge of the part, as it is when {item.id} is made, meets its rule. Which edges are meant, "
+                              "or should they be left?")  # fmt: skip
 
 
 def outline_corners(target: Item, which: str) -> frozenset[int] | None:

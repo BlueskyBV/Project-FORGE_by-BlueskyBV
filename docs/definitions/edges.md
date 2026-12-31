@@ -278,6 +278,64 @@ copies' rims rounded within twice its size do: you are asked, further
 apart or a smaller rounding (its fifty-eighth part: four posts round a
 ball's pole, their corners 0.34 mm apart, bevelled 0.5 mm).
 
+## Edges by a rule
+
+Schema 1.18. A rounding or a chamfer may name its edges by a rule instead of
+an item's edge set: every edge of the part that turns one way, narrowed by
+what is said of it. It is asked of the part **as it is when the rounding is
+made**: after everything but the roundings, chamfers and threads listed after
+it (frame.md, "The order").
+
+- `every`: `outside` (every outside edge: "sharp edges", "corners"),
+  `inside`, or `any`. Where the part's surface runs on smoothly there is no
+  edge.
+- `of`: an item, or several: a face either side of the edge is one of
+  theirs. A face is the item's that **made** it: a hole's wall the hole's,
+  the face it is cut into its body's, a round the rounding's. A hollow's
+  faces are the shell's and its body's both; and where one item's face lies
+  flush with another's and runs on into it, the two are one face, made by both
+  (a tab's top level with its plate's). It is as the part is made that counts:
+  a cut's floor that comes out just at the foot of what stands beyond is the
+  cut's alone, and what stands over a hole's mouth keeps its own foot there.
+  Where a rounding ends flush with a face, that face goes on: a rounding's own
+  is its round, or its bevel.
+- `between`: two items, one face made by each ("the edge between the boss and
+  the plate"); the same item twice, both faces its own.
+- `round`: a face, by its item and its name: it is an edge of that face, on
+  every copy of the item. Any face the item's page names, whether or not
+  anything can be placed on it: the side of an extrusion or a revolution (all
+  of it but its flat ends), the rim an open end leaves, a foot where it hangs
+  over what it stands on. A foot carried down into a round side or a ball is
+  its side's (a dome's, its surface's), but for the end inside. With `loop`,
+  `outer`: the edges round the outside of a flat face; `inner`: those round
+  what is cut into it, or stands on it.
+- `along`: `x`, `y` or `z`, the part's as drafted: a straight edge that runs
+  so.
+- `but_not`: an item, or several: no face beside the edge is one of theirs.
+
+An edge meets the rule where all of these hold. Letters' own edges, and a
+thread's, never do; and an edge a thread's groove runs out over is known only
+within limits, so a rounding by a rule that takes it is listed before the
+thread (else UNABLE).
+
+- **Smoothly on.** A ball rolled along an edge rolls on where the edge runs
+  on smoothly into another. So an edge that runs on smoothly from one the rule
+  comes to is the rounding's too: round a corner an earlier fillet rounded,
+  into the edge beyond.
+- **What it comes to is shown.** Forge finds the edges on the part it builds
+  before the rounding, and writes them beside the rule (`found`), each by its
+  two faces and where it runs. You confirm those. The judge asks the rule
+  again, of the spec's own shape, and holds what you confirmed to it: none
+  missing, none more. A rule that comes to no edge, you are asked about.
+- **Each edge as one named.** Outside edges lose what the round or the bevel
+  takes, inside ones are filled, as anywhere on this page; where one rounding
+  does both, how the two blend at a corner is known only within limits, as
+  where any roundings meet.
+- Straight edges, and edges round a circle whose two faces are both turned
+  about its axis. Any other (where a hole crosses a rod's side, a mitre two
+  rounds meet in) Forge doesn't round by a rule yet (UNABLE), and the
+  rounding with it: leave its items out with `but_not`.
+
 ## Edges named one by one
 
 Schema 1.17. `which` may be a list of an item's edges instead of an edge

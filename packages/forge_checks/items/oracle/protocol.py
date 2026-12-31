@@ -10,12 +10,16 @@ ways of making a hollow, a rounding and a thread.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from forge_registry import reserved
 from forge_spec.schema import KINDS, Category
 
 from forge_checks.items.oracle._shapes import OracleError, box_footprint
+
+#: How far past where it comes out a cut through the next face is made (mm).
+_PAST_NEXT = 0.01
 
 if TYPE_CHECKING:
     from forge_spec.draft import Item
@@ -84,21 +88,23 @@ class OracleKind:
         """One copy's step: its solid taken from the part (a cut's), or added to it and kept as the copy's own. On a
         ball's surface or a cone's side, what it runs along named by its copy's axes (revision 28, step 4's
         twenty-seventh and twenty-ninth parts: :func:`~forge_checks.place.curved_named`)."""
+        from forge_spec.ends import ThroughNext, end_of
+
         from forge_checks.place import RoundBall, RoundCone, curved_named
 
         if isinstance(face, (RoundBall, RoundCone)) and copy.axes is not None:
             item = curved_named(item, copy.axes, face.up[1] if isinstance(face, RoundBall) else face.axis)
         if self.taken:
             assert face is not None
-            return [
-                making.step(
-                    item, copy, False, self.node(item, copy, face, making.placed)
-                )
-            ]
+            cut = copy
+            if copy.span is not None and isinstance(end_of(item), ThroughNext):
+                # Through the next face it has no end there: where it comes out at a slant, one just as deep as its last
+                # point would touch the face there, or leave a sliver of a floor the depth's rounding high (a fuzz's
+                # pocket out into a bore, 0.0001 mm of its floor's corner). The preview found air for more past it.
+                cut = replace(copy, span=(copy.span[0], copy.span[1] + _PAST_NEXT))
+            return [making.step(item, copy, False, self.node(item, cut, face, making.placed))]
         if copy.behind > 0.0 or copy.longer > 0.0:  # a second direction (schema 1.14), a start off its face (1.16):
             # made from its far end behind, so much longer
-            from dataclasses import replace
-
             from forge_checks.place import lengthened
 
             back = tuple(copy.point[k] - copy.behind * copy.direction[k] for k in range(3))

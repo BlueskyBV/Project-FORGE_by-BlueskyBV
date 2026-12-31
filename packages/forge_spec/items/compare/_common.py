@@ -9,9 +9,17 @@ from __future__ import annotations
 
 import itertools
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
-from forge_spec.draft import Choice, Counterbore, Countersink, EdgeSet, Item, Place
+from forge_spec.draft import (
+    Choice,
+    Counterbore,
+    Countersink,
+    EdgeRule,
+    EdgeSet,
+    Item,
+    Place,
+)
 from forge_spec.edge_names import faces_of
 from forge_spec.ends import Blind, ThroughAll, ThroughEverything, UpToFace, end_of
 from forge_spec.geometry import (
@@ -326,6 +334,10 @@ def rounding_features(n: int, item: Item, layout: Layout, field: str) -> list[Fe
     kind = item.kind
     edges = item.get("edges")
     size = _length(item, field)
+    if isinstance(edges, EdgeRule) and size is not None:  # by its rule: the same rule in both is the same edges
+        rule = replace(edges, found=None, words=())
+        return [Feature(n, item.id, kind, "edge", None, None, (kind, _r(size), "rule", *_ruled(rule)), (),
+                        field=field)]  # fmt: skip
     if (
         not isinstance(edges, EdgeSet) or size is None
     ):  # pragma: no cover - a checked draft has both
@@ -333,6 +345,11 @@ def rounding_features(n: int, item: Item, layout: Layout, field: str) -> list[Fe
     return [Feature(n, item.id, kind, "edge", extent, middle, (kind, _r(size), *what), ((along, False),),
                     field=field, of=edges.of)
             for middle, along, what, extent in _edges(edges, layout)]  # fmt: skip
+
+
+def _ruled(rule: EdgeRule) -> tuple[object, ...]:
+    face = () if rule.round is None else (rule.round.face, rule.loop)
+    return rule.every, len(rule.of), rule.between is not None, *face, rule.along, len(rule.but_not)
 
 
 def _edges(edges: EdgeSet, layout: Layout) -> Iterable[_Edge]:

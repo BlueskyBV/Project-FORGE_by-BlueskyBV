@@ -8,6 +8,9 @@ use std::collections::HashMap;
 use super::super::{bounds, hypot2, sincos1, Bounds};
 use super::*;
 
+#[path = "edges.rs"]
+mod edges;
+
 const ROOM: f64 = 1e-9;
 const ONE: f64 = 1e-8;
 const SMALLEST: f64 = 1e-7;

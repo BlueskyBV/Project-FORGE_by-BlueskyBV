@@ -29,11 +29,19 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 from forge_numeric import vector as fv
-from forge_spec.draft import Item, PartSpec
+from forge_spec.draft import EdgeRule, Item, PartSpec
 from numpy.typing import NDArray
 
 from .kinds.told import Tells
-from .oracle import INNER, OUTER, CannotMakeError, Oracle, OracleError, oracle
+from .oracle import (
+    INNER,
+    OUTER,
+    CannotMakeError,
+    Oracle,
+    OracleError,
+    UntoldRuleError,
+    oracle,
+)
 from .place import PlaceError, place
 from .view import Side
 
@@ -59,18 +67,25 @@ class Alternative:
 
 @dataclass(frozen=True)
 class Telling:
-    """What the points found, for each other choice: the points that tell it from the spec's (``told``), or that its shape differs from the spec's by no more than the part may, so that no point can (``untold``, by name), or at no point asked (``same``). ``bounded``: some of the points were where a shape is only bounded, and what differs may be there."""
+    """What the points found, for each other choice: the points that tell it from the spec's (``told``), or that its shape differs from the spec's by no more than the part may, so that no point can (``untold``, by name), or at no point asked (``same``). ``bounded``: some of the points were where a shape is only bounded, and what differs may be there. ``unmade``: those whose shape isn't told, for the edges a rounding's rule comes to on it aren't."""
 
     told: tuple[Tells, ...]
     untold: tuple[str, ...] = ()
     same: tuple[str, ...] = ()
     bounded: bool = False
+    unmade: tuple[str, ...] = ()
 
 
 def _with(spec: PartSpec, item: Item) -> PartSpec:
-    return replace(
-        spec, items=tuple(item if i.id == item.id else i for i in spec.items)
-    )
+    """The spec with another item in the place of its own; a rule's edges then what it comes to on that part."""
+    return replace(spec, items=tuple(_afresh(item if i.id == item.id else i) for i in spec.items))
+
+
+def _afresh(item: Item) -> Item:
+    edges = item.get("edges")
+    if not isinstance(edges, EdgeRule) or edges.found is None:
+        return item
+    return replace(item, fields={**item.fields, "edges": replace(edges, found=None)})
 
 
 def _drawn(parts: Iterable[Oracle], item_id: str, pad: float, rng: fv.Draws) -> Array | None:
@@ -137,6 +152,7 @@ def tells(
     """For each other choice that can be made and makes a different shape, the points that tell the spec's from it; or that none can. ``each_step``: drawn round each of the item's steps (:func:`_drawn`), not round all of them at once."""
     found: list[Tells] = []
     untold: list[str] = []
+    unmade: list[str] = []
     same: list[str] = []
     bounded = False
     rng = fv.Draws(_seed(item.id, field))
@@ -144,6 +160,9 @@ def tells(
         changed = _with(spec, other.item)
         try:
             theirs = oracle(changed, place(changed))
+        except UntoldRuleError:
+            unmade.append(other.name)
+            continue
         except (PlaceError, OracleError, CannotMakeError, ValueError):
             continue  # (ValueError: no such outline, a slot shorter than its round ends)
         pad = 2 * clearance
@@ -186,7 +205,7 @@ def tells(
                 tuple(int(s) for s in sides[kept]),
             )
         )
-    return Telling(tuple(found), tuple(untold), tuple(same), bounded)
+    return Telling(tuple(found), tuple(untold), tuple(same), bounded, tuple(unmade))
 
 
 def clearance_for(bands: Iterable[float]) -> float:

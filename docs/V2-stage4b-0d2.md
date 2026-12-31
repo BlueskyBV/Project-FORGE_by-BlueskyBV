@@ -31,8 +31,8 @@ own, with old against new after it (the same endings on what is already drawn).
 
 1. **Edges by their two faces** (schema 1.17; 3): one edge or some of a box's, an
    outline's corners by their points.
-2. **Several edge sets in one rounding, and edges by a rule** (schema 1.18; 4),
-   resolved before confirmation, shown, and judged by the rule on the oracle's shape.
+2. **Edges by a rule** (schema 1.18; 4), resolved before confirmation, shown, and judged
+   by the rule on the oracle's shape.
 3. **A rim, and a floor with a hole in it, as faces** (5), which take what a flat face
    takes, by what is left of them.
 4. **The order as a graph** (schema 1.19; 6): `after`, and `as_of`.
@@ -74,33 +74,34 @@ those named, as it does already of the ones a shell leaves inside; the planner n
 by its two faces and the line it lies on, as it does every edge; the generator draws them
 from the faces of its own model.
 
-## 4. Several sets, and rules (step 2)
+## 4. Edges by a rule (step 2)
 
-**Several sets.** `edges` may be a list of edge sets, of one item or of several: "round
-the plate's upright corners and the boss's top 2 mm". It is read as that many roundings
-of one size, made one after another in the order listed: items of their own from there
-on, named after the first (`round`, `round_2`), so that every program sees only what it
-already knows (item 20's composites, begun with this one).
-
-**A rule.** `{"edges": "outside" | "inside" | "all", ...}` and what narrows it: `of` (items
-that made a face beside the edge), `round` (a face, whose own edges they are, its outer
-loop or the loops of what is cut into it), `between` (two items, or two faces), `along`
-(an axis: the straight edges that run along it), and `but_not` (sets or rules left out).
-It is asked of the shape as it stands when the rounding is made.
+**A rule.** `{"every": "outside" | "inside" | "any", ...}` and what narrows it: `of` (items
+that made a face beside the edge), `between` (two items, a face of each), `round` (a face,
+whose own edges they are, with `loop`: its `outer` one, or the `inner` ones of what is cut
+into it), `along` (an axis: the straight edges that run along it), and `but_not` (items
+whose edges are left). It is asked of the shape as it stands when the rounding is made,
+and the rounding stays one item, made once, last with the others in the spec's order.
 
 **Resolved before confirmation**, as a cut through the next face is
-(`forge_occ.resolve`): the preview builds what is made before the rounding, takes the
-edges that meet the rule, by which way they turn and by the faces they lie between (each
-built face known by the item and the face that made it), and writes them into the draft
-as explicit edge sets beside the rule. The person confirms those: they are said, and
-drawn. An edge that meets the rule and that no edge set can name (two holes crossing) is
-said too, UNABLE until 4b.3 rounds any edge.
+(`forge_occ.resolve`, `forge_occ.ruled`): the preview builds what is made before the
+rounding, takes the edges that meet the rule, by which way they turn and by the faces they
+lie between (each built face known by the item and the face that made it), and writes them
+into the draft beside the rule, as `found`: each edge by its two faces, which way it
+turns, and the line or the circle it runs along, from where to where. The person confirms
+those. An edge that is neither straight nor round a circle (two holes crossing) is said,
+UNABLE until 4b.3 rounds any edge.
 
 **Judged by the rule itself.** The judge asks the rule of the edges the oracle finds on
-the spec's own shape, nothing built (`forge_checks.edges`), and holds the confirmed sets
-to it both ways: every edge that meets the rule is in them, and every edge in them meets
-the rule. `edges.py` is compiled for it, as the count was. The generator draws a rule with
-the sets its own model says it comes to.
+the spec's own shape, nothing built (`forge_checks.edges`, `forge_checks.ruled`), rounds
+what it comes to there, and holds what was confirmed to it both ways: every edge that
+meets the rule is in it, and every edge in it meets the rule. `edges.py` is compiled for
+it, as the count was. The generator drafts a rounding by a rule where its own model knows
+the set the rule comes to.
+
+**Several sets of one size** ("round the plate's upright corners and the boss's top 2 mm")
+stay several roundings, each citing the same words: one item for them is item 20's
+(composites), where every kind's are.
 
 ## 5. A rim, and a floor with a hole, as faces (step 3)
 
@@ -175,7 +176,65 @@ views each in its own colour, and clearances between bodies are measured.
 
 Tests: `tests/test_v2_plan_listed.py`.
 
-## 9. The exit
+## 9. Step 2, as built (31 December 2026)
+
+- **In the spec**: `draft.EdgeRule`, `FoundEdge`; `items.checks._common.check_rule`; the
+  lock refuses a rule nothing was found for yet; how it is said counts what it comes to
+  ("every outside edge of p's +z face (4 of them)"), and a brief's own count is held to it.
+- **What a rule leaves out**: letters' and threads' own edges (`KindSpec.ruled_edges`).
+- **Smoothly on.** What a rule comes to is closed under running on smoothly, as step 1's
+  lists have to be: a fillet's corner between two edges of it is its too, though the rule
+  alone would not have taken it.
+- **Which item made a face** is asked of the steps: in the judge, whose solid has its own
+  surface there; in the preview, whose step made it, by the names each step gave. A
+  hollow's faces are its body's too.
+- **The judge's edges compiled** (`native/forge_numeric_native/src/edges.rs`): from 0.2 to
+  20 seconds a part to 3 to 100 thousandths, held to the NumPy ones on every plain shape,
+  letters and generated parts. The judge asks for them once for the part and once for
+  every other choice it tells the part from (a rule's edges are another part's there).
+  Two surfaces that touch along a line are said to at once, not after a million cells;
+  where a ring's tube runs on from a corner beside a rod's side, each curve keeps to its
+  own surfaces.
+- **Faces whole.** Where one item's face lies flush with another's and runs on into it,
+  the built part has one face there, both items'; so the judge joins them: by the edges
+  round each, and across it from one ring of edges to another.
+- **Where rounds of others meet** (the corner of a box whose top is rounded, its upright
+  edges sharp) the judge knows the part only within limits: it asks the rule as if they
+  met in a mitre, and says so where an edge that is all in there matters.
+- **Outside and inside at once.** One rounding may take away and fill (`any`): where the
+  two come to one corner, how they blend is a zone's, as wide as each may show the other.
+  The planner makes them at once, or one sort before the other, or each group of edges
+  that meets no other by itself.
+- **Found by it:** a bevel on a round face was OpenCascade's, its size measured straight
+  from the edge, where the definitions measure it along the face (2 micrometres' worth on
+  a 1 mm bevel of a 9 mm rod's side): made by Forge's own sections now; two rounded edges
+  that bend towards each other part farther from their corner than their ways there say,
+  and the zone reaches that far; a box's edges rounded with its bevelled top's, four of
+  them meeting at a corner, OpenCascade held only loosely, and Forge's sections cut a
+  mitre's end short: Forge makes the ball that rests against all four faces, and of a
+  corner with another edge left sharp what each of the others takes; a cut before the
+  rounding with nothing left to take was said as the preview's failing, not the cut's own.
+
+- **Shown.** The confirmation views mark each edge a rule comes to, in front or behind, and
+  the fixed wording says how many are of whose faces ("16 of them: 12 of p, 1 between p and
+  b, ...; 1 inside").
+- **Every rule asked of both** (`tests/v2_rules.py`). Of any part, every item, face, loop of
+  a face, pair of items and axis is a rule; each is asked of the built part's own edges and
+  of the judge's shape, and the two must come to the same. The fuzz asks them of every part
+  it passes, some 50 to 100 rules a part. The first 200 parts found what drafting rules by
+  the hundred had not: a face nothing can be placed on (an outline's side, an open end's
+  rim, a foot) wasn't known to the judge, nor a cone's foot carried down as its side; a
+  revolution's end counted as its side too, and a round-ended tab's end as its narrow
+  sides; one copy's wall was taken for the next one's floor, facing the same way; a rod's
+  foot in the plane of a floor beside it, facing the other way, was taken for the floor's;
+  a hollow's faces without a name weren't its body's; and a pocket through the next face,
+  as deep as the draft says to a millionth of a millimetre, left the judge a sliver of its
+  floor, so such a cut is made a hundredth past there.
+
+Tests: `tests/test_v2_plan_ruled.py`, `tests/test_v2_checks_ruled.py`,
+`tests/test_v2_rules.py`; the fuzz's mix from 800,000 on.
+
+## 10. The exit
 
 Every ability of 1 drawn by the generator with its mutants and near-misses, two sources
 agreeing on every counted seed; the drafts already drawn ending as they did; and the

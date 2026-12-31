@@ -71,6 +71,7 @@ import numpy as np
 from forge_numeric import scalar as fs
 from forge_numeric import vector as fv
 from forge_spec.draft import (
+    EdgeRule,
     EdgeSet,
     Item,
     On,
@@ -304,6 +305,9 @@ class Step:
     zones: tuple[Node, ...] = ()
     #: The items whose edges a rounding rounds, or the one a thread is on.
     of: frozenset[str] = frozenset()
+    #: A rounding's exact solid as it would be with no zones: each of its runs on to its end, so that two meet in a mitre.
+    #: What the edges a later rule comes to are asked of (:mod:`.ruled`), those in a zone left unsaid.
+    drawn: Node | None = None
     lo: Vec = field(init=False)
     hi: Vec = field(init=False)
 
@@ -943,6 +947,10 @@ def _assemble(
 # ----------------------------------------------------------------------
 # Roundings and chamfers (forge_checks.rounds), and the hollows that follow them
 # ----------------------------------------------------------------------
+class UntoldRuleError(OracleError):
+    """Which edges a rounding's rule comes to isn't told, or it comes to one Forge doesn't round yet (an UNABLE)."""
+
+
 class CannotMakeError(OracleError):
     """The spec's shape can't be made: a rounding none of whose edges are left, or that doesn't fit them (a CAN'T)."""
 
@@ -1005,6 +1013,8 @@ def _rounding(
 ) -> list[Step]:
     """A rounding (``fillet``) or a chamfer, made on the shape made so far: on each copy of what it rounds."""
     edges = item.get("edges")
+    if isinstance(edges, EdgeRule):
+        return _ruled(item, edges, making, fillet)
     if not isinstance(edges, EdgeSet):
         raise OracleError(f"{item.id}: a rounding names its edges")
     size = _mm(item.get("radius" if fillet else "size"))
@@ -1119,6 +1129,47 @@ def _rounding(
     return found
 
 
+def _ruled(item: Item, rule: EdgeRule, making: _Making, fillet: bool) -> list[Step]:
+    """A rounding or a chamfer of the edges its rule comes to, asked of the shape made so far itself (edges.md, "Edges by a
+    rule"; :mod:`.ruled`), and held to what was confirmed."""
+    from .euler import NotToldError
+    from .ruled import OtherEdgeError, Shape, agrees, chains, unsaid
+
+    size = _mm(item.get("radius" if fillet else "size"))
+    part = _assemble(making.steps)
+    shape = Shape.of(making.steps, making.items, making.placed)
+    try:
+        found = shape.edges_by(rule, 2 * size)
+        unsaid(found, rule.found, shape.bounded)
+        made = chains(found)
+    except NotToldError as why:
+        raise UntoldRuleError(f"{item.id}: which edges its rule comes to isn't told: {why}") from None
+    except OtherEdgeError as why:
+        raise UntoldRuleError(f"{item.id}: its rule comes to {why}, which Forge doesn't round yet") from None
+    if not made:
+        raise CannotMakeError(f"{item.id}: no edge of the shape the spec makes meets its rule")
+    if rule.found is not None:
+        why_not = agrees(found, rule.found, shape.bounded)
+        if why_not is not None:
+            raise OracleError(f"{item.id}: what was confirmed isn't what its rule comes to: {why_not}")
+
+    def places(origin: Array, direction: Array, length: float) -> Array:
+        return _places(part, origin[None, :], direction[None, :], np.array([length]))[1]
+
+    steps: list[Step] = []
+    of = frozenset(name for one in shape.solids for name, _ in one.whose)
+    try:
+        results = [rounds.make(group, size, fillet, fill, part.held_all, places, part.around) for group, fill in made]
+    except rounds.CannotMakeError as why:
+        raise CannotMakeError(f"{item.id}: {why}") from None
+    # What is taken away and what is filled, at one corner.
+    blends = rounds.blended(results[0].stops, results[1].stops, size, rounds.FILLED) if len(results) == 2 else []
+    for result in results:
+        making.rounded += [Rounded(item.id, 0, edge, a, b, size, fillet, result.fill) for _, edge, a, b in result.pieces]
+        steps += [replace(step, of=of) for step in _rounding_steps(item.id, 0, result, blends, None)]
+    return steps
+
+
 def _note_crossed(item: str, edges: EdgeSet, index: int, zones: Sequence[Node], size: float, fillet: bool,
                   making: _Making, part: Oracle) -> None:  # fmt: skip
     """The edge a rounding known only by a zone runs along, for the check that measures it (:mod:`.crossing`): where what
@@ -1193,9 +1244,10 @@ def _rounding_steps(
         node: Node = pieces[0] if len(pieces) == 1 else Union(tuple(pieces))
         if within is not None and not result.fill:
             node = Inter((node, within))
+        drawn = node
         if zones:
             node = Minus(node, zones[0] if len(zones) == 1 else Union(tuple(zones)))
-        found.append(Step(item, copy, result.fill, node, BOTH, True, zones=apart))
+        found.append(Step(item, copy, result.fill, node, BOTH, True, zones=apart, drawn=drawn))
     if zones:
         zone: Node = zones[0] if len(zones) == 1 else Union(tuple(zones))
         if result.fill:
@@ -1396,7 +1448,8 @@ def _edge_chains(
         chains, single = entry.rim_chains(target, copy, which, pairs, making, whole, hollow)
         return chains, False, [], whole, single
     found, single = entry.rim_chains(target, base, which, pairs, making, moved_node(whole, motion.inverse()), hollow)
-    moved = {id(chain): moved_chain(chain, motion) for chain in found}
+    # (A single edge of those that run on round a corner is a chain of its own: its own part of theirs.)
+    moved = {id(chain): moved_chain(chain, motion) for chain in (*found, *(chain for chain, _ in single))}
     if copy.lean is not None:  # its long edges run down to the face it leans on, aslant
         moved = {k: replace(chain, foot=(copy.point, copy.direction)) for k, chain in moved.items()}
     return [moved[id(c)] for c in found], False, [], whole, [(moved[id(c)], faces) for c, faces in single]

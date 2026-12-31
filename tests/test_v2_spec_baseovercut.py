@@ -67,7 +67,7 @@ def _round(b: Any, which: str, bevel: bool = True) -> dict[str, Any]:
 
 def _asked(which: str, bevel: bool = True) -> str:
     return (f"p copy 1 cut into k's +z face runs under the foot of c: c's base is open over it, and r would "
-            f"{'bevel' if bevel else 'round'} its edges there with the rest ({which}), which can't be made")  # fmt: skip
+            f"{'bevel' if bevel else 'round'} its edges there with the rest ({which} edges), which can't be made")  # fmt: skip
 
 
 #: Each part, and what is said of it, or None where it is built and judged.

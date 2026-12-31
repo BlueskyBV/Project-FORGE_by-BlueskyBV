@@ -414,6 +414,31 @@ def cells(write: Callable[[Writer], None], ends: tuple[Array, Array], size: floa
     return said, int(found[0]), int(found[1]), at
 
 
+def edges(write: Callable[[Writer], None], ends: Sequence[Array], size: float, most: int) -> tuple[int, Array] | tuple[Index, Array] | None:
+    """One try of :func:`.edges.edges`: what was found, as numbers and floats; or why it isn't told, as a number, and where;
+    None where NumPy computes, or the library has no form for a side."""
+    lib = _library()
+    if lib is None:
+        return None
+    writer = Writer()
+    try:
+        write(writer)
+    except _UnwrittenError:
+        return None
+    ints, floats, boxes = np.array(writer.ints, dtype=np.int64), np.array(writer.floats, dtype=np.float64), _f(np.stack(ends))
+    said, at = np.zeros(2, dtype=np.int64), np.zeros(3)
+    found = lib.fedg_find(ints.ctypes.data, len(ints), floats.ctypes.data, len(floats), boxes.ctypes.data, size, most,
+                          said.ctypes.data, at.ctypes.data)  # fmt: skip
+    if int(said[0]) < 0:
+        raise AssertionError("the compiled judge couldn't read what it was handed")
+    if not found:
+        return int(said[0]), at
+    lib.fedg_many(found, said.ctypes.data)
+    numbers, places = np.zeros(int(said[0]), dtype=np.int64), np.zeros(int(said[1]))
+    lib.fedg_take(found, numbers.ctypes.data, places.ctypes.data)
+    return numbers, places
+
+
 def threads(most: int) -> int:
     """How many threads each question is shared among from now on (1 at first), and how many before. The answers are the
     same: one part's judging alone on a machine may take them all, runs that keep a worker a core take one."""

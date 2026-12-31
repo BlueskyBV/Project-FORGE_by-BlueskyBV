@@ -56,6 +56,7 @@ from forge_spec.draft import (
     Choice,
     Counterbore,
     Countersink,
+    EdgeRule,
     EdgeSet,
     Item,
     On,
@@ -2394,7 +2395,10 @@ class _Compiler:
             # differ. Face accounting holds every built face to the spec's, and so holds the choice.
             self.skip(item, name, f"{' and '.join(found.untold)} would differ from it by less than the part's "
                       "tolerances: no point tells them apart", held_by="face accounting")  # fmt: skip
-        if found.told or not found.untold:
+        if found.unmade:
+            self.skip(item, name, f"with {' or '.join(found.unmade)}, which edges a rule comes to isn't told, or takes one "
+                      "Forge doesn't round: no such part to tell this from", held_by="face accounting")  # fmt: skip
+        if found.told or not (found.untold or found.unmade):
             self.check(item, name, kind, 0.0, None, Told(found.told), None, _SIDES)
 
     def by_their_shape(self) -> None:
@@ -2581,8 +2585,6 @@ class _Compiler:
     def _rounding(self, item: Item, value_name: str) -> None:
         """A fillet's radius or a chamfer's size, along every stretch of edge the oracle rounds exactly; its edges, told from the other edge sets."""
         edges = item.get("edges")
-        assert isinstance(edges, EdgeSet)
-        body = self.spec.item(edges.of)
         size = _mm(item.get(value_name))
         self.size(item, size)
         tolerance = self.tol(item.get(value_name), RADIUS)
@@ -2618,6 +2620,12 @@ class _Compiler:
                 value_name,
                 "none of its stretches is along a straight edge between flat faces, or round a rim between a flat face and a round one",
             )
+        if isinstance(edges, EdgeRule):  # the oracle has held what was confirmed to the rule, asked of the spec's own shape
+            self.skip(item, "edges", "a rule's edges are what it comes to on the spec's own shape, not one of a list: every "
+                                     "face of the part is one that shape has", "face accounting")  # fmt: skip
+            return
+        assert isinstance(edges, EdgeSet)
+        body = self.spec.item(edges.of)
         if body is None:
             return
         alternatives = [

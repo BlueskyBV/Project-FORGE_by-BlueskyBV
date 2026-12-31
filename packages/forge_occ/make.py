@@ -120,6 +120,7 @@ def boolean(
     remade: int | None = None,
     also_allowed: frozenset[str] = frozenset(),
     shared: bool = False,
+    tried_again: bool = True,
 ) -> Boolean:
     """``union``, ``subtract`` or ``intersect`` of the arguments with the tools; flags read.
 
@@ -133,7 +134,8 @@ def boolean(
     of the same intersections: a thread's groove's of a rod take seven
     seconds, and what a cut takes was measured by intersecting the two again.
 
-    One OpenCascade warns of, or can't do, is tried again on the same solids
+    One OpenCascade warns of, or can't do, is refused where the caller has
+    another way (``tried_again`` False), or else tried again on the same solids
     remade (:data:`REMADE`): copied afresh, the copies then free to be changed
     (:data:`FREELY`), then with each face that closes
     on itself (a rod's side, a ball's face, round its seam) in two, then in
@@ -161,7 +163,7 @@ def boolean(
         refused = error
     from . import bounded
 
-    for parts in REMADE:
+    for parts in REMADE if tried_again else ():
         # Tried first where OpenCascade can't end the build with itself (forge_occ.bounded).
         if bounded.survived(kind, arguments, tools, also_allowed, parts) is not None:
             continue
@@ -620,6 +622,7 @@ def round_edges(
     from . import bounded
     from .aftercheck import too_loose
     from .crossing import fitted_faces, patches_cross
+    from .sections import round_across
 
     what = "a chamfer" if bevel else "a fillet"
     before = loosest_tolerance(shape)
@@ -640,8 +643,10 @@ def round_edges(
             maker, unsound = None, maker
         # Fitted, a surface is close to what the definitions say; by its section, where it has one, it is that itself: and
         # sooner than OpenCascade's own made again.
+        # And OpenCascade measures a bevel's size on a round face straight from the edge; the definitions, along the face.
         fitted = [] if maker is None else fitted_faces(shape, maker.Shape())
-        by_sections = maker is None or bool(fitted) or too_loose(loosest_tolerance(maker.Shape()))
+        by_sections = (maker is None or bool(fitted) or too_loose(loosest_tolerance(maker.Shape()))
+                       or (bevel and round_across(shape, chosen)))  # fmt: skip
         if by_sections:
             own = _by_sections(shape, chosen, sizes, bevel)
             if own is not None:
@@ -725,32 +730,52 @@ def _by_sections(shape: Any, chosen: Sequence[Any], sizes: Sequence[float], beve
         history: History | None = None
         try:
             for kind, each in (("union", filled), ("subtract", taken)):
-                now = _left_after(shape, made, history, filled, each) if history is not None else each
+                now = each
+                if history is not None:
+                    # A stub of one a fill's end has gone past is an inside edge now: how they blend there isn't told.
+                    after_ = edge_faces(made)
+                    now = [(e, s) for e, s in _left_after(shape, made, history, filled, each) if not is_inside(e, after_)]
                 if not now:
                     continue
                 tools = tools_along(made, [e for e, _ in now], [s for _, s in now], bevel, out)
                 if tools is None:
                     return None
-                # All at once; or, where OpenCascade left one out without a word, one after another.
-                for sets in ([tools], [[tool] for tool in tools]):
-                    after, then_ = made, history
-                    for some in sets:
-                        done = boolean(kind, [after], some)
-                        # A fill ends flush with the face it ends at: one with it, their edge between them gone.
-                        merged = unify(done.shape)
-                        after, then = merged.shape, History(_Twice(done.history, merged.history))
-                        then_ = then if then_ is None else History(_Twice(then_, then))
-                    if _took(after, [e for e, _ in now], kind == "union"):
+                # All at once; or, where OpenCascade left one out without a word, or can't, one after another.
+                for some in ([tools], [[tool] for tool in tools]) if len(tools) > 1 else ([tools],):
+                    after = _joined_on(kind, made, some)
+                    if after is not None and _took(after[0], [e for e, _ in now], kind == "union"):
                         break
                 else:
                     raise OperationError("a rounding made by its sections left some of its edges as they were")
-                made, history = after, then_
+                made, history = after[0], after[1] if history is None else History(_Twice(history, after[1]))
         except OccError:
             continue
         if (history is not None and len(solids(made)) == len(solids(shape)) and is_valid(made)
                 and not open_edges(made) and not too_loose(loosest_tolerance(made))):  # fmt: skip
             return Rounded(made, history, tuple(chosen), (), tuple(sizes))
     return None
+
+
+def _joined_on(kind: str, made: Any, sets: Sequence[Sequence[Any]]) -> tuple[Any, History] | None:
+    """Solids added to a part or taken from it, one set after another, and the history from the part given. Of several in
+    one set, None where OpenCascade can't: each is then done by itself (four posts on a ball, every edge of them bevelled:
+    96 solids at once were refused, and tried again on the solids remade five ways, minutes for nothing)."""
+    history: History | None = None
+    for some in sets:
+        try:
+            done = boolean(kind, [made], some, tried_again=len(some) == 1)
+        except BooleanFlagError:
+            if len(some) == 1:
+                raise
+            return None
+        if len(some) > 1 and not is_valid(done.shape):
+            return None
+        # A fill ends flush with the face it ends at: one with it, their edge between them gone.
+        merged = unify(done.shape)
+        made, then = merged.shape, History(_Twice(done.history, merged.history))
+        history = then if history is None else History(_Twice(history, then))
+    assert history is not None
+    return made, history
 
 
 def _two_at_most(chosen: Sequence[Any]) -> bool:

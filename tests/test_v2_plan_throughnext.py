@@ -236,10 +236,10 @@ class WhatThePreviewFindsWrong(unittest.TestCase):
         from forge_cli.spec import with_asked, with_unresolved
 
         report = _report(_draft(CASES["a solid box"][0]))
-        why = "there is no material under its mouth: where is it to go?"
+        why = "hole goes through the next face, but there is no material under its mouth: where is it to go?"
         asked = with_asked(report, [("hole", "question", why)])
         self.assertEqual([(p.kind, p.at, p.message) for p in asked.problems],
-                         [("question", "/items/1/depth", f"hole goes through the next face, but {why}")])  # fmt: skip
+                         [("question", "/items/1/depth", why)])
         # Asked, an UNABLE waits for the answer.
         self.assertIs(with_unresolved(asked, [("hole", "what is made before it doesn't build")]), asked)
 

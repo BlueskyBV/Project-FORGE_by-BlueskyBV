@@ -93,9 +93,12 @@ __all__ = [
     "Counterbore",
     "Countersink",
     "Designation",
+    "EdgeRule",
     "EdgeSet",
+    "FaceOf",
     "Faces",
     "Fit",
+    "FoundEdge",
     "Item",
     "Limit",
     "NotModelled",
@@ -208,6 +211,59 @@ class EdgeSet:
     which: str
     where_meets: str | None
     words: WordRef
+
+
+@dataclass(frozen=True)
+class FaceOf:
+    """A face of the part: the item that made it, which copy of it, and the name it has there: the item's own (``+x``,
+    ``side``), a cut's ``wall`` or ``floor``, a rounding's ``round`` or ``bevel``; ``face`` where it has none."""
+
+    item: str
+    copy: int
+    face: str
+
+
+@dataclass(frozen=True)
+class FoundEdge:
+    """An edge a rule comes to (schema 1.18), as the preview found it: the two faces it lies between, which way it turns
+    (``outside``, or ``inside``, a rounding filling it), and where it runs:
+    a straight one from the first of its ``ends`` to the last; round a circle (``centre``, ``axis``, ``radius``)
+    anticlockwise about its axis from the first to the last, all round where it has none; any other through its places
+    in order."""
+
+    between: tuple[FaceOf, FaceOf]
+    ends: tuple[tuple[float, float, float], ...] = ()
+    centre: tuple[float, float, float] | None = None
+    axis: tuple[float, float, float] | None = None
+    radius: float = 0.0
+    turn: str = "outside"
+
+
+@dataclass(frozen=True)
+class EdgeRule:
+    """The edges a rounding rounds, by a rule (schema 1.18; edges.md, "Edges by a rule"): every edge of the part as it is
+    when the rounding is made that turns ``every`` way (``outside``, ``inside``, or ``any``) and that every narrowing
+    given lets through. ``found``: what it comes to, written by Forge from the preview; the person confirms it."""
+
+    every: str
+    #: A face either side of it is made by one of these items.
+    of: tuple[str, ...] = ()
+    #: One made by the first, the other by the second.
+    between: tuple[str, str] | None = None
+    #: It is an edge of this face: of all its boundary, or of its ``outer`` one, or of the ``inner`` ones round what is cut
+    #: into it.
+    round: On | None = None
+    loop: str = ""
+    #: It is straight and runs along this axis of the part (as drafted).
+    along: str = ""
+    #: No face beside it is made by one of these.
+    but_not: tuple[str, ...] = ()
+    found: tuple[FoundEdge, ...] | None = None
+    words: WordRef = ()
+
+    def names(self) -> tuple[str, ...]:
+        """Every item it names."""
+        return (*self.of, *(self.between or ()), *((self.round.item,) if self.round is not None else ()), *self.but_not)
 
 
 @dataclass(frozen=True)
@@ -343,6 +399,7 @@ FieldValue = (
     | Counterbore
     | Countersink
     | EdgeSet
+    | EdgeRule
     | Faces
     | Profile
     | Place
@@ -642,7 +699,9 @@ def _on(raw: Any, at: str, problems: Problems) -> On | None:
     return On(item, face)
 
 
-def _edges(raw: Any, at: str, problems: Problems) -> EdgeSet | None:
+def _edges(raw: Any, at: str, problems: Problems) -> EdgeSet | EdgeRule | None:
+    if isinstance(raw, Mapping) and "every" in raw:
+        return _edge_rule(raw, at, problems)
     obj = _object(
         raw, at, problems, "an edge set", {"of", "which", "where_meets", "words"}
     )
@@ -672,6 +731,98 @@ def _edges(raw: Any, at: str, problems: Problems) -> EdgeSet | None:
         return None
     words = _words_or_empty(obj.get("words"), at + pointer("words"), problems)
     return EdgeSet(of, which, meets if isinstance(meets, str) else None, words)
+
+
+def _edge_rule(raw: Any, at: str, problems: Problems) -> EdgeRule | None:
+    """Edges by a rule (schema 1.18): which way they turn, and what narrows them."""
+    keys = {"every", "of", "between", "round", "loop", "along", "but_not", "found", "words"}
+    obj = _object(raw, at, problems, "a rule for edges", keys)
+    if obj is None:
+        return None
+    faults = len(problems.faults)
+    every, loop, along = obj.get("every"), obj.get("loop", ""), obj.get("along", "")
+    if every not in ("outside", "inside", "any"):
+        problems.fault(at + pointer("every"), 'every "outside" edge, every "inside" one, or "any"')
+    if "loop" in obj and loop not in ("outer", "inner"):
+        problems.fault(at + pointer("loop"), 'a face\'s "outer" edges, or the "inner" ones round what is cut into it')
+    if "loop" in obj and "round" not in obj:
+        problems.fault(at + pointer("loop"), "only of the edges round a face: name it in round")
+    if "along" in obj and along not in AXES:
+        problems.fault(at + pointer("along"), "an axis of the part: x, y or z")
+    of, but_not = (_ids(obj.get(name), at + pointer(name), problems) if name in obj else () for name in ("of", "but_not"))
+    between = _ids(obj["between"], at + pointer("between"), problems) if "between" in obj else None
+    if between is not None and "between" in obj and len(between) != 2:
+        problems.fault(at + pointer("between"), "two items, one either side of the edge (twice the same: both faces its own)")
+    face = _on(obj["round"], at + pointer("round"), problems) if "round" in obj else None
+    found = _found_edges(obj["found"], at + pointer("found"), problems) if obj.get("found") is not None else None
+    words = _words_or_empty(obj.get("words"), at + pointer("words"), problems)
+    if len(problems.faults) > faults:
+        return None
+    return EdgeRule(str(every), of, None if between is None else (between[0], between[1]), face, str(loop), str(along),
+                    but_not, found, words)  # fmt: skip
+
+
+def _ids(raw: Any, at: str, problems: Problems) -> tuple[str, ...]:
+    """An item's id, or a list of them."""
+    listed = [raw] if isinstance(raw, str) else raw
+    if not isinstance(listed, list) or not listed or not all(isinstance(i, str) for i in listed):
+        problems.fault(at, "an item's id, or a list of them")
+        return ()
+    return tuple(listed)
+
+
+#: The most edges a rule may come to.
+MOST_FOUND = 2000
+
+
+def _found_edges(raw: Any, at: str, problems: Problems) -> tuple[FoundEdge, ...] | None:
+    """What a rule comes to, as Forge writes it."""
+    if not isinstance(raw, list) or len(raw) > MOST_FOUND:
+        problems.fault(at, "found is a list of edges, which Forge writes: leave it out")
+        return None
+    out: list[FoundEdge] = []
+    for n, edge in enumerate(raw):
+        read = _found_edge(edge)
+        if read is None:
+            problems.fault(at + pointer(n), "found is what Forge finds the rule comes to: leave it out")
+            return None
+        out.append(read)
+    return tuple(out)
+
+
+def _found_edge(raw: Any) -> FoundEdge | None:
+    def place(x: Any) -> tuple[float, float, float] | None:
+        if not isinstance(x, list) or len(x) != 3 or any(
+                isinstance(c, bool) or not isinstance(c, (int, float)) or not math.isfinite(c) for c in x):  # fmt: skip
+            return None
+        return float(x[0]), float(x[1]), float(x[2])
+
+    if not isinstance(raw, Mapping) or not {*raw} <= {"between", "turn", "ends", "centre", "axis", "radius"}:
+        return None
+    faces = raw.get("between")
+    if not isinstance(faces, list) or len(faces) != 2:
+        return None
+    sides = []
+    for face in faces:
+        if (not isinstance(face, list) or len(face) != 3 or not isinstance(face[0], str) or not isinstance(face[2], str)
+                or isinstance(face[1], bool) or not isinstance(face[1], int) or face[1] < 0):  # fmt: skip
+            return None
+        sides.append(FaceOf(face[0], face[1], face[2]))
+    turn = raw.get("turn", "outside")
+    if turn not in ("outside", "inside"):
+        return None
+    listed = raw.get("ends", [])
+    ends = [place(p) for p in listed] if isinstance(listed, list) else [None]
+    if any(p is None for p in ends):
+        return None
+    given = tuple(p for p in ends if p is not None)
+    if "centre" not in raw:
+        return FoundEdge((sides[0], sides[1]), given, turn=turn) if len(given) >= 2 else None
+    centre, axis, radius = place(raw["centre"]), place(raw.get("axis")), raw.get("radius")
+    if (centre is None or axis is None or isinstance(radius, bool) or not isinstance(radius, (int, float))
+            or not math.isfinite(radius) or radius <= 0 or len(given) not in (0, 2)):  # fmt: skip
+        return None
+    return FoundEdge((sides[0], sides[1]), given, centre, axis, float(radius), turn)
 
 
 def _faces(raw: Any, at: str, problems: Problems) -> Faces | None:
@@ -1505,6 +1656,9 @@ def read_draft(raw: Any) -> tuple[PartSpec | None, Problems]:
                     problems.fault(pointer("items", n, "start"),
                                    'where an item starts is schema 1.16\'s: give the draft\'s "schema_version": "1.16"')  # fmt: skip
                 edges = item.get("edges")
+                if isinstance(edges, EdgeRule) and version < (1, 18):
+                    problems.fault(pointer("items", n, "edges"),
+                                   'edges by a rule are schema 1.18\'s: give the draft\'s "schema_version": "1.18"')  # fmt: skip
                 if isinstance(edges, EdgeSet) and one_by_one(edges.which) and version < (1, 17):
                     problems.fault(pointer("items", n, "edges", "which"),
                                    'edges named one by one are schema 1.17\'s: give the draft\'s '

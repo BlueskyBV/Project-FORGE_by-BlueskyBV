@@ -51,6 +51,7 @@ from .draft import (
     Choice,
     Counterbore,
     Countersink,
+    EdgeRule,
     EdgeSet,
     Faces,
     Item,
@@ -379,6 +380,8 @@ def _depends_on(item: Item) -> set[str]:
     if isinstance(of, str):
         needs.add(of)
     edges = item.get("edges")
+    if isinstance(edges, EdgeRule):
+        needs |= set(edges.names())
     if isinstance(edges, EdgeSet):
         needs.add(edges.of)
         if edges.where_meets:
