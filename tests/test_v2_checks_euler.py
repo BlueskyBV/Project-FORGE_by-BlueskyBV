@@ -7,6 +7,7 @@ import sys
 import unittest
 from contextlib import nullcontext
 from dataclasses import replace
+from importlib.util import find_spec
 from pathlib import Path
 from unittest.mock import patch
 
@@ -306,6 +307,8 @@ class BoundedTest(unittest.TestCase):
         for some, sure in ((items, False), ([items[0], items[2]], True)):
             spec = confirmed(some).spec
             self.assertEqual(oracle_module._euler(oracle(spec, place(spec))), (1, sure, ""))
+        if find_spec("OCP") is None:
+            self.skipTest("built by OpenCascade, which isn't here")
         self.assertEqual(ending(items)[0], "passed")
 
 

@@ -103,13 +103,17 @@ def ending(items: list[dict[str, Any]]) -> tuple[str, str]:
 
 
 def confirmed(items: list[dict[str, Any]]) -> Any:
+    from importlib.util import find_spec
+
+    from forge_spec.checks import check_draft
     from forge_spec.lock import lock
 
     brief, draft = v2_fuzz.draft_of(items)
-    from forge_occ.resolve import resolve_draft  # what the preview finds
-    from forge_spec.checks import check_draft
+    if find_spec("OCP") is not None:  # where the compiled library is tested alone there is no kernel, nor a draft with anything to find
+        from forge_occ.resolve import resolve_draft  # what the preview finds
 
-    return lock(check_draft(brief, resolve_draft(draft).draft, strict=False), brief, by="draft", strict=False)
+        draft = resolve_draft(draft).draft
+    return lock(check_draft(brief, draft, strict=False), brief, by="draft", strict=False)
 
 
 def ways(items: list[dict[str, Any]], key: str) -> dict[str, bool]:
