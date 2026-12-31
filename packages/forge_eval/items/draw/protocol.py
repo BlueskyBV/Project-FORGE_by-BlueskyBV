@@ -14,8 +14,6 @@ import random
 from collections.abc import Callable, Iterator
 from typing import Any
 
-from forge_registry import reserved
-
 from forge_eval.generator import (
     GAP,
     OPPOSITE,
@@ -106,6 +104,9 @@ class DrawKind:
     rounding_size = "radius"
     #: It hollows another (a shell).
     hollows = False
+    #: Its rank in the order the part is made in (frame.md): of what can be made, the lowest first (a rounding and a thread,
+    #: 1, after what doesn't say it is made after one).
+    order_rank = 0
     #: What it makes follows the roundings already made (a rounding's, a shell's), not kept clear of them.
     follows_roundings = False
     #: Published: a rounding rounds its rim, on a flat face (a hole's, a pocket's): never recessed, nor round a side.
@@ -726,19 +727,14 @@ class DrawKind:
         """Whether its mouth is a circle (a hole's, a round pocket's)."""
         return False
 
-    # Reserved (V2-stage4b-0b.md, 3 and 4): named and owned now, filled by the step named, never added then.
-
-    @reserved("4b.0d2")
     def acts_on(self, f: Feature) -> tuple[str, ...]:
-        """The items it acts on, by id (item 11): the order's graph, as the generator draws it at random."""
-        raise NotImplementedError
-
-    @reserved("4b.0d2")
-    def order_rank(self) -> int:
-        """Its rank in the canonical order (item 11), the default inferred and shown at confirmation."""
-        raise NotImplementedError
-
-    @reserved("4b.0d2")
-    def as_of(self, f: Feature) -> str | None:
-        """The item after which stood the shape it acts on, where it says (item 11's ``as_of``)."""
-        raise NotImplementedError
+        """The items it acts on, by id, made before it: what it stands on or is cut into, what it changes and what that meets,
+        the item whose face it is cut up to, and the one it takes the part as of."""
+        found = [f.of, f.choices.get("where_meets"), None if f.on is None else f.on[0]]
+        if f.end is not None:
+            found += [f.end.as_of, None if f.end.face is None else f.end.face[0]]
+        if f.rule is not None:
+            named = f.rule.get("of", ()), f.rule.get("between", ()), f.rule.get("but_not", ())
+            found += [name for one in named for name in ([one] if isinstance(one, str) else one)]
+            found += [f.rule["round"]["item"]] if "round" in f.rule else []
+        return tuple(dict.fromkeys(name for name in found if name))

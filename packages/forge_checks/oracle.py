@@ -66,6 +66,7 @@ import itertools
 import math
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING
 
 import numpy as np
 from forge_numeric import scalar as fs
@@ -165,6 +166,9 @@ from .shapes import (
 )
 from .tree import Tree, reached
 from .view import Box, Resolution, Side
+
+if TYPE_CHECKING:
+    from .ruled import Shape as ShapeAsked
 
 __all__ = [
     "BOTH",
@@ -1139,7 +1143,7 @@ def _ruled(item: Item, rule: EdgeRule, making: _Making, fillet: bool) -> list[St
     part = _assemble(making.steps)
     shape = Shape.of(making.steps, making.items, making.placed)
     try:
-        found = shape.edges_by(rule, 2 * size)
+        found = shape.edges_by(rule, 2 * size) if not rule.as_of else shape.along(_then(rule, making).edges_by(rule, 2 * size), 2 * size)
         unsaid(found, rule.found, shape.bounded)
         made = chains(found)
     except NotToldError as why:
@@ -1168,6 +1172,20 @@ def _ruled(item: Item, rule: EdgeRule, making: _Making, fillet: bool) -> list[St
         making.rounded += [Rounded(item.id, 0, edge, a, b, size, fillet, result.fill) for _, edge, a, b in result.pieces]
         steps += [replace(step, of=of) for step in _rounding_steps(item.id, 0, result, blends, None)]
     return steps
+
+
+def _then(rule: EdgeRule, making: _Making) -> ShapeAsked:
+    """The part as it stood once the item a rule takes it as of was made (schema 1.19), as a rule is asked of it."""
+    from .place import stood
+    from .ruled import Shape
+
+    order = stood(making.placed.order, rule.as_of)
+    made = {step.item for step in order}
+    if missing := [name for name in rule.names() if name not in made]:
+        raise OracleError(f"{missing[0]} isn't made yet once {rule.as_of} is")
+    hollows = {key: hollow for key, hollow in making.placed.hollows.items() if hollow.shell in made}
+    return Shape.of([step for step in making.steps if step.item in made], {name: item for name, item in making.items.items() if name in made},
+                    replace(making.placed, order=order, hollows=hollows))
 
 
 def _note_crossed(item: str, edges: EdgeSet, index: int, zones: Sequence[Node], size: float, fillet: bool,
@@ -2252,13 +2270,19 @@ def _bend(patch: Patch, size_u: Array, size_v: Array) -> Array:
     return np.full((len(size_u), 2), np.nan)
 
 
-def _coverage(part: Oracle, resolution: Resolution, finest: float) -> OracleCoverage:
+class _TooManyError(Exception):
+    """A covering is of more points than it may have."""
+
+
+def _coverage(part: Oracle, resolution: Resolution, finest: float, *, beside: Resolution | None = None,
+              most: int | None = None) -> OracleCoverage:  # fmt: skip
     """Every piece of every surface, split into cells until each is shown on the part's surface, off it, or as small as ``finest``.
 
     A cell is split until it is no wider than the radius anywhere it may
     reach, and its finest is a quarter of that radius in a finer box, or the
-    finest everywhere if that is smaller (docs/V2-stage4.md, 13.10). Each round settles the cells of every
-    surface together.
+    finest everywhere if that is smaller (docs/V2-stage4.md, 13.10); or, where ``beside`` is given, what
+    that is there. Each round settles the cells of every surface together. ``most``: how many points it may
+    have, :class:`_TooManyError` raised where they are more.
     """
     radius = resolution.radius
     if not (radius > 0 and 0 < finest <= radius):
@@ -2281,6 +2305,7 @@ def _coverage(part: Oracle, resolution: Resolution, finest: float) -> OracleCove
     kept_normals: list[Array] = []
     kept_surface: list[NDArray[np.int64]] = []
     cells: Iterator[_Cells] = _first_cells(part, surfaces, radius)
+    count = 0
     while True:
         # A share of the round's cells at a time, in order of their surface: each
         # cell is settled on its own, so the cells kept and split, and their order,
@@ -2288,7 +2313,10 @@ def _coverage(part: Oracle, resolution: Resolution, finest: float) -> OracleCove
         # their quarters made a share at a time in the next round.
         split_parts: list[_Cells] = []
         for which, u, v, size_u, size_v in _in_shares(cells):
-            kept, split = _settle_cells(part, surfaces, pieces, owner_of, resolution, finest, which, u, v, size_u, size_v)
+            kept, split = _settle_cells(part, surfaces, pieces, owner_of, resolution, finest, beside, which, u, v, size_u, size_v)
+            count += len(kept[0])
+            if most is not None and count > most:
+                raise _TooManyError
             kept_points.append(kept[0])
             kept_normals.append(kept[1])
             kept_surface.append(kept[2])
@@ -2463,6 +2491,7 @@ def _settle_cells(
     owner_of: NDArray[np.int64],
     resolution: Resolution,
     finest: float,
+    beside: Resolution | None,
     which: NDArray[np.int64],
     u: Array,
     v: Array,
@@ -2503,7 +2532,8 @@ def _settle_cells(
     wide = np.maximum(size_u, size_v)
     local = resolution.at(points, reach)
     # Exactly ``finest`` where the radius there is the radius everywhere.
-    small = wide <= np.where(local < resolution.radius, np.minimum(finest, local / _SPLIT), finest)
+    small = wide <= (np.where(local < resolution.radius, np.minimum(finest, local / _SPLIT), finest)
+                     if beside is None else beside.at(points, reach))  # fmt: skip
     fits = wide <= local * (1 + 1e-9)
     asked = (where == 1) & fits & ~small
     near = _near_other(part, points, corners, normals, reach + OFF, owner_of[which], bend, ~asked)
@@ -3517,8 +3547,10 @@ def _voids(part: Oracle, resolution: float | None) -> tuple[int | None, str]:
     size = resolution if resolution is not None else _grid_step(part)
     lo, hi = np.array(part.lo), np.array(part.hi)
     reason = ""
-    if _all_open(part, _few_seeds(part, size)):
+    few = _few_seeds(part, resolution)
+    if few is not None and _all_open(part, few):
         return 0, ""
+    del few
     for _ in range(_FINER + 1):
         counts = np.ceil((hi - lo) / size).astype(np.int64) + 5
         if int(np.prod(counts)) > _GRID:
@@ -3552,7 +3584,13 @@ def _voids(part: Oracle, resolution: float | None) -> tuple[int | None, str]:
 
 
 def _grid_step(part: Oracle) -> float:
-    """A quarter of the narrowest thing that makes air, and at most a hundredth of the part's size.
+    """A quarter of the narrowest thing that makes air, and at most a hundredth of the part's size (:func:`_steps`)."""
+    everywhere, there = _steps(part)
+    return min([everywhere, *(size for _, size in there)])
+
+
+def _steps(part: Oracle) -> tuple[float, list[tuple[Solid, float]]]:
+    """A hundredth of the part's size, and a quarter of how narrow each thing that makes air is, where that is less.
 
     Roundings and chamfers don't count: what they take away lies along
     edges, beside air already there, and opens no way between two pieces of
@@ -3561,10 +3599,8 @@ def _grid_step(part: Oracle) -> float:
     made again finer).
     """
     extent = float(max(np.array(part.hi) - np.array(part.lo)))
-    narrow = [
-        _width(leaf) for step in part.steps if not step.finish for leaf in _air(step)
-    ]
-    return max(min([extent / 100, *(w / 4 for w in narrow)]), 1e-3)
+    narrow = [(leaf, _width(leaf) / 4) for step in part.steps if not step.finish for leaf in _air(step)]
+    return max(extent / 100, 1e-3), [(leaf, max(size, 1e-3)) for leaf, size in narrow if size < extent / 100]
 
 
 def _air(step: Step) -> Iterator[Solid]:
@@ -3642,6 +3678,9 @@ class _Seeds:
 #: The surface is covered for seeds to this many grid steps, and its finest cells this part of one; to this many where
 #: every piece of air needs only one of them (:func:`_all_open`).
 _SEED_RADIUS, _SEED_FINEST, _OPEN_RADIUS = 2.0, 0.25, 8.0
+#: The surface is covered so finely everywhere where nothing that makes air is narrower than four of these shares of the
+#: part's size; else so finely as the narrower ones ask by them alone. And the most points there may be.
+_OPEN_SHARE, _MOST_SEEDS = 1e-3, 4_000_000
 
 
 def _seeds(part: Oracle, size: float) -> _Seeds:
@@ -3657,14 +3696,49 @@ def _seeds(part: Oracle, size: float) -> _Seeds:
     return _Seeds(cover.points + OFF * cover.normals, cover.normals, spacing, np.zeros(len(cover.points), np.int8))
 
 
-def _few_seeds(part: Oracle, size: float) -> _Seeds:
-    """Seeds enough to have one in every piece of air a grid of ``size`` would see (:func:`_all_open`): one on each
-    surface in each cube that wide."""
-    cover = part.coverage(_OPEN_RADIUS * size, _SEED_FINEST * size)
-    cells = np.floor((cover.points - np.array(part.lo)) / size).astype(np.int64) + 1
-    _, first = np.unique(cover.surface * (1 << 45) + ((cells[:, 0] << 30) + (cells[:, 1] << 15) + cells[:, 2]), return_index=True)
-    points, normals = cover.points[np.sort(first)], cover.normals[np.sort(first)]
+def _few_seeds(part: Oracle, resolution: float | None) -> _Seeds | None:
+    """Seeds enough to have one in every piece of air a grid (of a step of ``resolution``, or :func:`_grid_step`) would
+    see (:func:`_all_open`): one on each surface in each cube that wide. None where they are too many.
+
+    The cells beside where two surfaces meet are what finds a narrow piece of air: they are as fine as the narrowest
+    asks everywhere on most parts; where that is less than :data:`_OPEN_SHARE` of the part's size, only round each such
+    thing, by its own (a random part's tab with a hole 0.005 mm across asked for fifty million points all over a tube
+    53 mm across, and gigabytes)."""
+    lo, hi = np.array(part.lo), np.array(part.hi)
+    there: list[tuple[Solid, float]] = []
+    if resolution is not None:
+        size = resolution
+    else:
+        everywhere, there = _steps(part)
+        least = max(float(max(hi - lo)) * _OPEN_SHARE, 1e-3)
+        size = max(min([everywhere, *(each for _, each in there)]), least)
+        there = [(leaf, each) for leaf, each in there if each < size]
+    boxes = []
+    for leaf, each in there:
+        (x0, y0, z0), (x1, y1, z1) = np.maximum(leaf.lo, lo - 1.0) - 2 * each, np.minimum(leaf.hi, hi + 1.0) + 2 * each
+        if x0 < x1 and y0 < y1 and z0 < z1:  # else all of it is out in the air
+            boxes.append((Box((float(x0), float(y0), float(z0)), (float(x1), float(y1), float(z1))), _SEED_FINEST * each))
+    beside = Resolution(_SEED_FINEST * size, tuple(boxes))
+    try:
+        cover = _coverage(part, Resolution(_OPEN_RADIUS * size), _SEED_FINEST * size, beside=beside, most=_MOST_SEEDS)
+    except _TooManyError:
+        return None
+    wide = beside.at(cover.points) / _SEED_FINEST
+    cells = np.floor((cover.points - lo) / wide[:, None]).astype(np.int64) + 1
+    first = _first_of_each(cover.surface, np.searchsorted(np.unique(wide), wide), *cells.T)
+    points, normals = cover.points[first], cover.normals[first]
     return _Seeds(points + OFF * normals, normals, 2 * (_OPEN_RADIUS + 1.0) * size, np.zeros(len(points), np.int8))
+
+
+def _first_of_each(*columns: NDArray[np.int64]) -> NDArray[np.int64]:
+    """The first row of each kind there is, in their order: rows alike in every column (each of whole numbers, none less
+    than nought by more than the rows are many)."""
+    kind = np.zeros(len(columns[0]), dtype=np.int64)
+    for column in columns:
+        if len(column):
+            column = column - column.min()
+            _, kind = np.unique(kind * (int(column.max()) + 1) + column, return_inverse=True)
+    return np.sort(np.unique(kind, return_index=True)[1])
 
 
 #: Of the seeds left after the lines one way out, the share fewer that is worth another way, and how many ways in turn

@@ -525,6 +525,8 @@ def _numeric(brief: NumberedBrief, index: int) -> bool:
         return False
     if word.text.lower() == "one" and _pronoun(brief, index):
         return False
+    if word.text.lower() == "once" and _when(brief, index):
+        return False
     return is_numeric_word(word.text)
 
 
@@ -535,6 +537,29 @@ _DETERMINERS = frozenset({"the", "this", "that", "each", "every", "another", "an
 #: What may follow such a "one": it names nothing itself, so no noun it counts follows it.
 _AFTER_PRONOUN = frozenset({"in", "on", "at", "of", "from", "near", "nearest", "closest", "to", "is", "has", "with",
                             "and", "or", "goes", "sits", "lies", "being", "which", "that"})  # fmt: skip
+
+
+#: What "once" is a count before: "once per side", "once along the top"; before anything else it says when.
+_ONCE_A_COUNT = frozenset({
+    "per", "more", "again", "only", "each", "every", "at", "in", "on", "through", "along", "around", "round", "across", "down", "up",
+    "over", "by", "for", "to", "from", "and", "or", "then",
+})  # fmt: skip
+
+
+def _when(brief: NumberedBrief, index: int) -> bool:
+    """Whether "once" says when, not how often.
+
+    >>> from forge_spec.words import number_words
+    >>> b = number_words("Once the plate is made, drill it all at once. Notch it once per side, and once, near the end.")
+    >>> [_numeric(b, w.index) for w in b.words if w.text.lower() == "once"]
+    [False, False, True, True]
+    """
+    word = brief.words[index]
+    if index and brief.words[index - 1].sentence == word.sentence and brief.words[index - 1].text.lower() == "at":
+        return True
+    after = brief.words[index + 1] if index + 1 < len(brief.words) else None
+    return (after is not None and after.sentence == word.sentence and after.text.lower() not in _ONCE_A_COUNT
+            and _CLAUSE_END.search(brief.text[word.end : after.start]) is None)  # fmt: skip
 
 
 def _pronoun(brief: NumberedBrief, index: int) -> bool:

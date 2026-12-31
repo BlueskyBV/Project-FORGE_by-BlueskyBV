@@ -358,6 +358,8 @@ class KindSpec:
     single_edges: str = ""
     #: Whether a rule may come to its own edges (schema 1.18): not letters', nor a thread's.
     ruled_edges: bool = True
+    #: Whether it may say what it is made after (schema 1.19): not a shell, whose body is hollowed as it is made.
+    ordered: bool = True
     #: Whether a count of more than one makes sense ("4 holes"; not "2 shells").
     countable: bool = False
     #: Whether a shell may hollow it (shell.md: a block, a cylinder, a cone or a sphere).
@@ -937,6 +939,7 @@ KINDS: Mapping[str, KindSpec] = {
                 ),
             ),
             verification="exact",
+            ordered=False,
         ),
         KindSpec(
             "text",
@@ -1020,6 +1023,7 @@ KINDS: Mapping[str, KindSpec] = {
                 ),
             ),
             verification="constrained",
+            ordered=False,
         ),
     )
 }

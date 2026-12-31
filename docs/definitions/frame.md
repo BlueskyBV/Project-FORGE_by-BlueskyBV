@@ -337,8 +337,8 @@ The part is made one item at a time.
 
 1. Each time, the next item made is the earliest in the spec of those whose
    dependencies are all made. An item depends on what it stands on or cuts
-   into, what it is concentric with, what it hollows, rounds or threads, and
-   the item whose face it is cut up to.
+   into, what it is concentric with, what it hollows, rounds or threads, the
+   item whose face it is cut up to, and what it says it is made `after`.
 2. A body or a standing feature adds its points to the part.
 3. A cut takes its points away from what has been made so far. What is made
    after it is not cut by it: a post standing on a pocket's floor stands in
@@ -356,6 +356,18 @@ The part is made one item at a time.
    or Forge asks (edges.md).
 5. Every other rounding and chamfer, and every thread, is made last, in the
    spec's order, on the shape made so far.
+6. An item may say what it is made **`after`** (schema 1.19): the ids of
+   other items, a rounding, a chamfer or a thread among them. Then all that
+   doesn't wait on a rounding is made first, as above; when all that is left
+   to make waits on one, the roundings are made in the spec's order, up to
+   the one waited on; then what waited; and so on until all is made. So a
+   hole drilled `after` a rounding cuts the round as it stands, and may run
+   over it; a boss, a post, a rib or a tab stood `after` one stands wholly
+   on what the rounding has left of its face; a rounding of an edge that
+   hole made comes after the hole. A rounding of a hollowed body's own edges
+   that says what it is made after is made there, not with the body (4). A
+   shell says nothing of the kind: its body is hollowed as it is made. Items
+   that wait on each other in a loop are a fault.
 
 The **part** is the one solid all of this makes. Every body stands on an
 earlier one, so the part is one piece; a cut that would cut it in two is a

@@ -22,8 +22,10 @@ from __future__ import annotations
 import sys
 
 import forge_spec.placement as _placement
+from forge_checks.oracle import CannotMakeError
 from forge_checks.place import PlaceError, compare_layouts, place
 from forge_spec.draft import PartSpec, Text
+from forge_spec.ends import ThroughNext, end_of
 from forge_spec.font import missing_letters
 from forge_spec.placement import Layout
 from forge_spec.schema import KINDS, FieldType
@@ -50,6 +52,9 @@ def _refused_by_the_spec_checks(spec: PartSpec) -> bool:
                 and missing_letters(value.text)
             ):
                 return True
+        end = end_of(item)
+        if isinstance(end, ThroughNext) and end.reaches is None:
+            return True  # not found yet: the preview asks where a cut with no material under its mouth is to go
         outer, inner = item.get("outer_diameter"), item.get("inner_diameter")
         if (
             isinstance(outer, Value)
@@ -66,6 +71,8 @@ def _solve_and_compare(spec: PartSpec) -> Layout:
         return layout
     try:
         placed = place(spec)
+    except CannotMakeError:
+        return layout  # a rounding a cut through the next face is made after, which nothing makes: the spec checks say so
     except PlaceError as exc:
         if _refused_by_the_spec_checks(spec):
             return layout

@@ -137,9 +137,11 @@ def _place(place: Place | None) -> str:
 
 def _depth(value: object) -> str:
     if isinstance(value, Through):
-        if value.next:  # item 2b's second step: as deep as the preview found, once it has
-            found = "" if value.reaches is None else f" ({_n(value.reaches)} mm deep, as the preview found it)"
-            return "right through the next face it comes out of" + found + _tag(value.provenance)
+        if value.next or value.as_of:  # item 2b's second step: as deep as the preview found, once it has
+            stood = f", of the part as it stood once {value.as_of} was made" if value.as_of else ""
+            found = "" if value.reaches is None else f" ({_n(round(value.reaches, 6))} mm deep, as the preview found it)"
+            return ("right through the next face it comes out of" if value.next else "right through everything behind it") \
+                + stood + found + _tag(value.provenance)
         return ("right through everything behind it" if value.everything else "right through") + _tag(value.provenance)
     if isinstance(value, UpTo):  # item 2b's first step
         back = "" if value.offset is None else f", {_v(value.offset)} short of it"
@@ -307,6 +309,8 @@ def _by_rule(rule: EdgeRule) -> str:
         said += f" that runs along {rule.along}"
     if rule.but_not:
         said += f", but those of {_listed(rule.but_not, 'and')}"
+    if rule.as_of:
+        said += f", as the part stood once {rule.as_of} was made,"
     if rule.found is not None:
         said += f" ({len(rule.found)} of them{_whose(rule)})"
     return said

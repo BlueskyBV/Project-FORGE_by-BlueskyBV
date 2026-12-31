@@ -106,13 +106,10 @@ def confirmed(items: list[dict[str, Any]]) -> Any:
     from forge_spec.lock import lock
 
     brief, draft = v2_fuzz.draft_of(items)
+    from forge_occ.resolve import resolve_draft  # what the preview finds
     from forge_spec.checks import check_draft
 
-    if any("every" in i.get("edges", {}) or "through_next" in (i.get("depth") or {}) for i in items):
-        from forge_occ.resolve import resolve_draft  # what the preview finds
-
-        draft = resolve_draft(draft).draft
-    return lock(check_draft(brief, draft, strict=False), brief, by="draft", strict=False)
+    return lock(check_draft(brief, resolve_draft(draft).draft, strict=False), brief, by="draft", strict=False)
 
 
 def ways(items: list[dict[str, Any]], key: str) -> dict[str, bool]:

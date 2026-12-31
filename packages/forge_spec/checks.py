@@ -79,7 +79,9 @@ from .draft import (
 )
 from .geometry import FlatFace
 from .items.checks import SPEC_CHECKS
+from .items.checks._common import as_it_stands
 from .items.checks.pattern import PATTERN_CHECKS
+from .items.solve import SOLVE
 from .outline import Shape, sizes
 from .placement import (
     Assumption,
@@ -1862,7 +1864,8 @@ def _physical(spec: PartSpec, layout: Layout, c: _Collect) -> None:
             if spec_field.type is FieldType.LENGTH and isinstance(value, Value) and name != "top_diameter" \
                     and (value.nominal == 0 or value.made.nominal == 0):  # fmt: skip
                 c.fault(at + pointer(name), f"{name} can't be 0{made_note(value)}")
-        SPEC_CHECKS[item.kind].physical(spec, item, at, layout, c)
+        now = as_it_stands(spec, item, layout) if SOLVE[item.kind].order_rank else spec
+        SPEC_CHECKS[item.kind].physical(now, item, at, layout, c)
 
 
 # ----------------------------------------------------------------------

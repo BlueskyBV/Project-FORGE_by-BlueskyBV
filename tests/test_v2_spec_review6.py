@@ -390,8 +390,12 @@ class NothingHeldUpByNothing(unittest.TestCase):
         post = item(
             "p", "post", on=on("k", "bottom"), length=a(4), width=a(4), height=a(3)
         )
-        self.assertIn(("unable", "k's floor has the bore through it: Forge doesn't place on that yet"),
+        # Its floor is a face round the bore (pocket.md, "Over a hole"): a post over the bore is asked about, one beside isn't.
+        self.assertIn(("question", "p copy 1 breaks into the hole in the middle of face bottom"),
                       issues(layout_of(tube, pocket, post)))  # fmt: skip
+        beside = item("p", "post", on=on("k", "bottom"), length=a(1), width=a(1), height=a(3),
+                      place={"x": {"offset": a(11.2)}})  # fmt: skip
+        self.assertEqual(issues(layout_of(tube, pocket, beside)), [])
 
 
 class PlacesFromAnEdge(unittest.TestCase):

@@ -409,12 +409,13 @@ class Shape:
     # --- inside, and how far ----------------------------------------------------------
     def inside(self, p: Point) -> bool:
         """Whether ``p`` is inside, by the crossing rule (a point on the outline may go either way: use :meth:`contains`)."""
-        crossed = 0
-        for q in self.pieces:
-            for (_, y0), (_, y1), x_at in _monotone(q, 1):
-                if (y0 > p[1]) != (y1 > p[1]) and x_at(p[1]) > p[0]:
-                    crossed += 1
-        return crossed % 2 == 1
+        runs = [run for q in self.pieces for run in _monotone(q, 1)]
+        level = p[1]
+        while any(abs(level - y) < 1e-9 for (_, y0), (_, y1), _ in runs for y in (y0, y1)):
+            # Level with an end two pieces share, to within rounding (an arc's, met by a line's): a hair past it, where the
+            # line across crosses one of them or neither, not one end's side of it and not the other's.
+            level += 1e-8
+        return sum((y0 > level) != (y1 > level) and x_at(level) > p[0] for (_, y0), (_, y1), x_at in runs) % 2 == 1
 
     def distance(self, p: Point) -> float:
         """How far ``p`` is from the outline itself."""
@@ -1098,13 +1099,18 @@ def rounded(shape: Shape, size: float, bevel: bool) -> Shape | None:
     return rounded_at(shape, dict.fromkeys(range(len(shape.pieces)), (size, bevel)))
 
 
-def rounded_at(shape: Shape, sizes: Mapping[int, tuple[float, bool]]) -> Shape | None:
+def rounded_at(shape: Shape, sizes: Mapping[int, tuple[float, bool]], *, meeting: bool = False) -> Shape | None:
     """An outline with some of its corners rounded or bevelled, each by its own size and way (``sizes``, by the place of
-    the piece that ends there: :func:`corner_numbers`); None where that doesn't fit.
+    the piece that ends there: :func:`corner_numbers`); None where that doesn't fit. ``meeting``: two may meet half way
+    along a straight piece, and nothing of it be left (a round-ended hollow's: its body's corners rounded to half its
+    width).
 
     >>> end = rounded_at(Shape.rect((0.0, 0.0), (5.0, 2.0)), {0: (2.0, False), 1: (1.0, True)})
     >>> len(end.pieces), round(end.area() + (4.0 - math.pi) + 0.5, 9)
     (6, 40.0)
+    >>> all_ = dict.fromkeys(range(4), (2.0, False))
+    >>> rounded_at(Shape.rect((0.0, 0.0), (5.0, 2.0)), all_), len(rounded_at(Shape.rect((0.0, 0.0), (5.0, 2.0)), all_, meeting=True).pieces)
+    (None, 6)
     """
     count = len(shape.pieces)
     at: list[tuple[float, float] | None] = []  # each corner's setbacks, by the piece before it
@@ -1120,15 +1126,23 @@ def rounded_at(shape: Shape, sizes: Mapping[int, tuple[float, bool]]) -> Shape |
         at.append(found)
     pieces: list[Piece] = []
     rounds: list[tuple[int, Piece]] = []  # each round, and the corner it is at
+    gone: set[int] = set()  # the pieces nothing is left of
     for n, q in enumerate(shape.pieces):
         before, after_ = at[n - 1], at[n]
         first, last = before[1] if before is not None else 0.0, after_[0] if after_ is not None else 0.0
-        if _long(q) - first - last <= TOL:
-            return None
+        left_of_it = _long(q) - first - last
+        if left_of_it <= TOL:
+            if not (meeting and isinstance(q, Line) and left_of_it >= -TOL):
+                return None
+            gone.add(n)
+            p = q.at(first / _long(q))
+            pieces.append(Line(p, p))
+            continue
         pieces.append(_shortened(q, first, last))
     joined: list[Piece] = []
     for n, q in enumerate(pieces):
-        joined.append(q)
+        if n not in gone:
+            joined.append(q)
         if at[n] is None:
             continue
         a, b = q.ends()[1], pieces[(n + 1) % count].ends()[0]
@@ -1136,7 +1150,8 @@ def rounded_at(shape: Shape, sizes: Mapping[int, tuple[float, bool]]) -> Shape |
         if bevel:
             made: Piece = Line(a, b)
         else:
-            t_in, t_out = _direction(q, True), _direction(pieces[(n + 1) % count], False)
+            t_in, t_out = (_direction(shape.pieces[k] if k in gone else pieces[k], end)
+                           for k, end in ((n, True), ((n + 1) % count, False)))  # fmt: skip
             left = 1.0 if t_in[0] * t_out[1] - t_in[1] * t_out[0] > 0 else -1.0
             centre = (a[0] - left * size * t_in[1], a[1] + left * size * t_in[0])
             start = fs.atan2(a[1] - centre[1], a[0] - centre[0])
@@ -1145,8 +1160,9 @@ def rounded_at(shape: Shape, sizes: Mapping[int, tuple[float, bool]]) -> Shape |
         joined.append(made)
         rounds.append((n, made))
     for n, made in rounds:
-        others = [q for k, q in enumerate(pieces) if k not in (n, (n + 1) % count)]
-        others += [q for k, q in rounds if k != n]
+        others = [q for k, q in enumerate(pieces) if k not in (n, (n + 1) % count) and k not in gone]
+        met = {k for k, piece in (((n - 1) % count, n), ((n + 1) % count, (n + 1) % count)) if piece in gone}
+        others += [q for k, q in rounds if k != n and k not in met]
         near = [q for q in others if apart(made, q) <= TOL]
         # Its neighbours along a piece meet it at that piece's ends only where the piece is gone, which is held above.
         if near:
@@ -1172,7 +1188,7 @@ def moved_left(shape: Shape, by: Sequence[float]) -> Shape | None:
     :func:`inset` moves it in all round.
 
     >>> moved_left(Shape.rect((0.0, 0.0), (5.0, 2.0)), [1.0, 0.0, 0.0, 0.0]).area()
-    36.0
+    30.0
     """
     count = len(shape.pieces)
     moved = [_beside(q, side) for q, side in zip(shape.pieces, by, strict=True)]

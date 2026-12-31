@@ -14,7 +14,7 @@ class Fillet(SolveKind):
     key = "fillet"
 
     rounding = True
-    made_last = True
+    order_rank = 1
 
 
 ENTRY = Fillet()

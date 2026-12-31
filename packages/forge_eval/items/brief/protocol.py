@@ -16,6 +16,7 @@ from forge_eval.generator import (
     Feature,
     _item_said,
     _mm,
+    _order_said,
     edges_drafted,
     edges_said,
     rule_said,
@@ -46,6 +47,7 @@ class BriefKind:
         name = names[f.id]
         w.say(name[0].upper() + name[1:] + " ")
         _item_said(f, w, names, found)
+        _order_said(f, w, names, found)
         w.end()
         return found
 

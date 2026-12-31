@@ -101,7 +101,11 @@ class OracleKind:
                 # Through the next face it has no end there: where it comes out at a slant, one just as deep as its last
                 # point would touch the face there, or leave a sliver of a floor the depth's rounding high (a fuzz's
                 # pocket out into a bore, 0.0001 mm of its floor's corner). The preview found air for more past it.
-                cut = replace(copy, span=(copy.span[0], copy.span[1] + _PAST_NEXT))
+                # Of the part as it stood once an item was made (schema 1.19), what was made since may be there: its end is
+                # exactly there then.
+                past = replace(copy, span=(copy.span[0], copy.span[1] + _PAST_NEXT))
+                if not self._closed_since(item, copy, self.node(item, past, face, making.placed), making):
+                    cut = past
             return [making.step(item, copy, False, self.node(item, cut, face, making.placed))]
         if copy.behind > 0.0 or copy.longer > 0.0:  # a second direction (schema 1.14), a start off its face (1.16):
             # made from its far end behind, so much longer
@@ -113,6 +117,34 @@ class OracleKind:
             node = self.node(item, copy, face, making.placed)
         making.made[(item.id, copy.index)] = node
         return [making.step(item, copy, True, node)]
+
+    def _closed_since(self, item: Item, copy: Copy, node: Node, making: _Making) -> bool:
+        """Whether something made since the item a cut takes the part as of (schema 1.19) may be past the cut's end, by the
+        boxes: over what the cut, carried past there (``node``), covers, and as deep."""
+        from itertools import product
+
+        from forge_spec.ends import ThroughNext, end_of
+
+        from forge_checks.csg import box
+        from forge_checks.moved import moved_node
+        from forge_checks.place import stood
+
+        end = end_of(item)
+        if not isinstance(end, ThroughNext) or not end.as_of or copy.span is None:
+            return False
+        then = {step.item for step in stood(making.placed.order, end.as_of)}
+        placed = next(one for one in making.placed.copies[item.id] if one.index == copy.index)  # where it is moved to
+        lo, hi = box(node if placed.frame is None else moved_node(node, placed.frame))
+        for step in making.steps:
+            if not step.adds or step.item in then:
+                continue
+            a, b = box(step.node)
+            if any(a[k] >= hi[k] or b[k] <= lo[k] for k in range(3)):
+                continue
+            deep = [sum((placed.point[k] - c[k]) * placed.direction[k] for k in range(3)) for c in product(*zip(a, b, strict=True))]
+            if min(deep) < copy.span[1] + _PAST_NEXT and max(deep) > copy.span[1] + 1e-9:
+                return True
+        return False
 
     def left_unchecked(self, item: Item) -> str | None:
         """Why the oracle leaves the item's shape unchecked, where it does."""
@@ -175,21 +207,6 @@ class OracleKind:
         return None
 
     # Reserved (V2-stage4b-0b.md, 3 and 4): named and owned now, filled by the step named, never added then.
-
-    @reserved("4b.0d2")
-    def acts_on(self, item: Item) -> tuple[str, ...]:
-        """The items it acts on, by id (item 11): the order's graph, as the judge evaluates it on its own."""
-        raise NotImplementedError
-
-    @reserved("4b.0d2")
-    def order_rank(self) -> int:
-        """Its rank in the canonical order (item 11), the default inferred and shown at confirmation."""
-        raise NotImplementedError
-
-    @reserved("4b.0d2")
-    def as_of(self, item: Item) -> str | None:
-        """The item after which stood the shape it acts on, where it says (item 11's ``as_of``)."""
-        raise NotImplementedError
 
     @reserved("4b.0d2")
     def face_roles(self, item: Item) -> tuple[str, ...]:

@@ -135,6 +135,8 @@ class Shape:
     #: Where it is known only within limits: where roundings meet, and all a thread's groove is within; and that last alone.
     zones: tuple[Node, ...]
     grooves: tuple[Node, ...]
+    #: Whether something made since stands over letters: what they left open under it has edges of its own.
+    covered: bool = False
 
     @classmethod
     def of(cls, steps: Iterable[Step], items: Mapping[str, Item], placed: Placed) -> Shape:
@@ -146,20 +148,30 @@ class Shape:
         solids = tuple(Made(step.node, step.adds, frozenset((name, step.copy) for name in (step.item, bodies.get(step.item)) if name),
                             step.finish) for step in exact)  # fmt: skip
         loose = [step for step in steps if step.form != "both"]
+        covered = any(step.item in fine and any(later.adds and _meet(box(step.node), box(later.node)) for later in exact[n + 1 :] if later.item not in fine)
+                      for n, step in enumerate(exact))  # fmt: skip
         return cls(items, placed, solids, tuple(one for one, step in zip(solids, exact, strict=True) if step.item not in fine),
                    tuple(step.node for step in exact if step.item in fine),
                    tuple(zone for step in steps for zone in step.zones) + tuple(step.node for step in loose),
-                   tuple(step.node for step in loose if step.item in fine))  # fmt: skip
+                   tuple(step.node for step in loose if step.item in fine), covered)  # fmt: skip
 
     def bounded(self, points: Array) -> NDArray[np.bool_]:
         """Which places are where the shape is known only within limits."""
         return _within(self.zones, points)
 
+    def along(self, then: Ruled, near: float) -> Ruled:
+        """The edges of it that run along those a rule came to on the part as it stood (schema 1.19), turning as they did,
+        and those these run on into."""
+        found = self._ask(then, self.edges, self.plain)
+        if self.covered or _comes_by(found.places(), self.lettered, near):
+            return self._ask(then, self.lettered_edges, self.solids)
+        return found
+
     def edges_by(self, rule: EdgeRule, near: float) -> Ruled:
         """The edges it comes to. Letters' own are no rule's: the shape is asked without them first, and with them where
-        they come within ``near`` of an edge."""
+        they come within ``near`` of an edge, or something stands over them."""
         found = self._ask(rule, self.edges, self.plain)
-        if self.lettered and _comes_by(found.places(), self.lettered, near):
+        if self.covered or _comes_by(found.places(), self.lettered, near):
             return self._ask(rule, self.lettered_edges, self.solids)
         return found
 
@@ -182,9 +194,11 @@ class Shape:
         lo, hi = (tuple(pick(b[k][j] for b in boxes) for j in range(3)) for k, pick in ((0, min), (1, max)))
         return edges_of([(one.node, one.adds) for one in solids], lo, hi)
 
-    def _ask(self, rule: EdgeRule, edges: Edges, solids: Steps) -> Ruled:
+    def _ask(self, rule: EdgeRule | Ruled, edges: Edges, solids: Steps) -> Ruled:
         if id(edges) not in self._faces:  # whose each edge's faces are: the same whatever the rule
             self._faces[id(edges)] = _faces_of(edges, solids, self.items, self.placed)
+        if isinstance(rule, Ruled):
+            return _still(edges, self._faces[id(edges)], self.items, rule)
         return ruled(edges, self._faces[id(edges)], self.items, self.placed, rule, functools.partial(_within, self.grooves))
 
 
@@ -193,6 +207,11 @@ def _within(nodes: Sequence[Node], points: Array) -> NDArray[np.bool_]:
     for node in nodes:
         held |= bound(node, points) <= 1e-6
     return held
+
+
+def _meet(a: tuple[Vec, Vec], b: tuple[Vec, Vec]) -> bool:
+    """Whether two boxes meet, or touch."""
+    return all(a[0][k] <= b[1][k] + _FINE and b[0][k] <= a[1][k] + _FINE for k in range(3))
 
 
 def _comes_by(points: Array, nodes: Sequence[Node], far: float) -> bool:
@@ -204,7 +223,7 @@ def _faces_of(shape: Edges, steps: Steps, items: Mapping[str, Item], placed: Pla
     """Each of a shape's edges as a rule asks of it, whose each face is of all of it; but for letters' own."""
     plain = [k for k, edge in enumerate(shape.edges) if not any(isinstance(shape.sides[n], _Outline) for n in edge.faces)]
     mouths = {(i.id, copy.index): _Mouth(((copy.lean or copy.direction),)) for i in items.values() if PLACE[i.kind].taken
-              for copy in placed.copies[i.id]}  # fmt: skip
+              for copy in placed.copies.get(i.id, ())}  # fmt: skip
     mouths |= {(hollow.shell, hollow.index): _Mouth(_left_open(hollow, placed), (hollow.item, hollow.index)) for hollow in placed.hollows.values()}
     return _whole(shape, _seen(shape, plain, steps), steps, mouths)
 
@@ -357,6 +376,21 @@ def _left_open(hollow: Hollow, placed: Placed) -> tuple[Vec, ...]:
         else:
             ways.append(way if motion is None else motion.vector(way))
     return tuple(ways)  # type: ignore[arg-type]
+
+
+def _still(shape: Edges, seen: Mapping[int, _Seen], items: Mapping[str, Item], then: Ruled) -> Ruled:
+    """The edges of a shape that run along those a rule came to on it as it stood, all their length, turning as they did."""
+    fine = {i.id for i in items.values() if not KINDS[i.kind].ruled_edges}
+    meant = [(edge, _places(edge.points, edge.closed)) for edge in (then.all.edges[k] for k in then.mine)]
+    found = []
+    for k, one in seen.items():
+        edge = shape.edges[k]
+        if edge.turn == "smooth" or {item for by in one.by for item, _ in by} & fine:
+            continue
+        same = [(other, at) for other, at in meant if other.turn == edge.turn]
+        if all(any(_runs_by(then.all, other, at, p) for other, at in same) for p in _some(_places(edge.points, edge.closed))):
+            found.append(k)
+    return Ruled(shape, tuple(sorted(_smoothly_on(shape, seen, found))))
 
 
 def _whole(shape: Edges, seen: Mapping[int, _Seen], steps: Steps, mouths: Mapping[tuple[str, int], _Mouth]) -> dict[int, _Seen]:
@@ -900,15 +934,6 @@ def agrees(found: Ruled, confirmed: Sequence[FoundEdge], bounded: Callable[[Arra
     shape = found.all
     mine = [(shape.edges[k], _places(shape.edges[k].points, shape.edges[k].closed)) for k in found.mine]
 
-    def on(edge: Edge, at: Array, p: Array) -> bool:  # on both its faces, and by a chord as near as they turn there
-        if any(abs(float(shape.sides[n].gap(p[None, :])[0])) > _NEAR for n in edge.faces):
-            return False
-        way = at[1:] - at[:-1]
-        long = fv.norm(way, axis=1)
-        turn = fv.norm((way / long[:, None])[1:] - (way / long[:, None])[:-1], axis=1)
-        turn = np.maximum(np.concatenate([[0.0], turn]), np.concatenate([turn, [0.0]]))
-        return bool(np.any(_offs(p, at) <= 0.3 * long * turn + _NEAR))
-
     theirs = [(edge.turn, _along(edge)) for edge in confirmed]
     for edge, at in mine:
         for share in (0.5, 0.2, 0.8):
@@ -918,7 +943,7 @@ def agrees(found: Ruled, confirmed: Sequence[FoundEdge], bounded: Callable[[Arra
                 return f"the edge by {_said(edge.points[len(edge.points) // 2])} meets the rule, and isn't among them"
     for turn, line in theirs:
         p = line[len(line) // 2]
-        if not bool(bounded(p[None, :])[0]) and not any(turn == edge.turn and on(edge, at, p) for edge, at in mine):
+        if not bool(bounded(p[None, :])[0]) and not any(turn == edge.turn and _runs_by(shape, edge, at, p) for edge, at in mine):
             return f"the edge by {_said(p)} doesn't meet the rule"
     return None
 
@@ -930,9 +955,26 @@ def unsaid(found: Ruled, confirmed: Sequence[FoundEdge] | None, bounded: Callabl
     for k in found.mine:
         edge = found.all.edges[k]
         at = _places(edge.points, edge.closed)
-        some = at[[int(share * (len(at) - 1)) for share in (0.5, 0.2, 0.8)]]
+        some = _some(at)
         if bool(bounded(some).all()) and not any(_off(some[0], _along(one)) <= _NEAR for one in confirmed or ()):
             raise NotToldError(f"an edge by {_said(some[0])} is where others' rounds meet, or a thread's groove runs, known only within limits")
+
+
+def _runs_by(shape: Edges, edge: Edge, at: Array, p: Array) -> bool:
+    """Whether an edge of a shape, through the places ``at``, runs by a place: on both its faces, and by a chord as near as
+    they turn there."""
+    if any(abs(float(shape.sides[n].gap(p[None, :])[0])) > _NEAR for n in edge.faces):
+        return False
+    way = at[1:] - at[:-1]
+    long = fv.norm(way, axis=1)
+    turn = fv.norm((way / long[:, None])[1:] - (way / long[:, None])[:-1], axis=1)
+    turn = np.maximum(np.concatenate([[0.0], turn]), np.concatenate([turn, [0.0]]))
+    return bool(np.any(_offs(p, at) <= 0.3 * long * turn + _NEAR))
+
+
+def _some(at: Array) -> Array:
+    """Places half way along a line through places in order, and either side of that."""
+    return np.asarray(at[[int(share * (len(at) - 1)) for share in (0.5, 0.2, 0.8)]])
 
 
 def _places(points: Array, closed: bool) -> Array:

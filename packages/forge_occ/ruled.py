@@ -21,9 +21,12 @@ from forge_plan.items.plan import PLAN
 from forge_plan.planner import Plan
 from forge_plan.write import Chain, Ref
 from forge_spec.draft import EdgeRule, FaceOf, FoundEdge, Item, On
+from forge_spec.geometry import Face, FlatFace, disc
 from forge_spec.schema import KINDS
 from OCP.BRep import BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
+from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
+from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.BRepLProp import BRepLProp_SLProps
 from OCP.BRepTools import BRepTools
 from OCP.collections import (
@@ -32,6 +35,7 @@ from OCP.collections import (
 from OCP.collections import (
     IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher as IndexedMap,
 )
+from OCP.ElSLib import ElSLib
 from OCP.GeomAbs import (
     GeomAbs_Circle,
     GeomAbs_Cone,
@@ -41,23 +45,29 @@ from OCP.GeomAbs import (
     GeomAbs_Sphere,
     GeomAbs_Torus,
 )
-from OCP.gp import gp_Pnt, gp_Vec
-from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_REVERSED
+from OCP.gp import gp_Pnt, gp_Pnt2d, gp_Vec
+from OCP.IntTools import IntTools_FClass2d
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_IN, TopAbs_REVERSED
 from OCP.TopExp import TopExp, TopExp_Explorer
 from OCP.TopoDS import TopoDS
 
 from .names import Names
-from .occt import boundary, faces, vertices
+from .occt import boundary, edges, faces, vertices
 
-__all__ = ["CannotNameError", "found_edges"]
+__all__ = ["Asked", "CannotNameError", "found_edges"]
 
 #: Two faces whose ways out differ by less than this along an edge run on smoothly into each other (radians), as the
 #: judge has it; and two edges whose ways do (their cosine from 1).
 _SMOOTH, _ALONG = math.radians(0.01), 1e-6
 #: How far off an axis an edge that runs along it may be (mm).
 _STRAIGHT = 1e-6
+#: How far off an edge of the part as it stood one that runs along it now may be (mm).
+_OFF = 1e-5
 
 Vec = tuple[float, float, float]
+Placed = Mapping[tuple[str, int], Mapping[str, Face]]
+#: Places asked over a flat face, so many each way, to tell whose it is (:func:`_is_there`).
+_EACH_WAY = 24
 
 
 class CannotNameError(Exception):
@@ -80,21 +90,61 @@ class _Edge:
     ends: tuple[Any, Any] = field(default=(None, None))
 
 
-def found_edges(shape: Any, names: Names, plan: Plan, chain: Chain, items: Mapping[str, Item],
-                rule: EdgeRule) -> tuple[FoundEdge, ...]:  # fmt: skip
-    """The edges of a built part a rule comes to, in the order of the shape."""
+@dataclass(frozen=True, eq=False)
+class Asked:
+    """A built part a rule is asked of: its shape, whose its faces are, and how it was made."""
+
+    shape: Any
+    names: Names
+    plan: Plan
+    chain: Chain
+    items: Mapping[str, Item]
+    #: Each item's faces where the solver has them, by its copy.
+    placed: Placed
+
+
+def found_edges(part: Asked, rule: EdgeRule, then: Asked | None = None) -> tuple[FoundEdge, ...]:
+    """The edges of a built part a rule comes to, in the order of the shape; asked of the part as it stood ``then``
+    (schema 1.19), those of it now that run along one it came to then and turn as that did."""
     with boundary("finding the edges a rule comes to"):
-        every = _edges(shape, names, plan, chain, items)
-        fine = {i.id for i in items.values() if not KINDS[i.kind].ruled_edges}
-        mine = [e for e in every if e.turn != "smooth" and not (e.by[0] | e.by[1]) & fine and _meets(e, rule)]
-        return _joined([_written(e, items) for e in _smoothly_on(every, mine)])
+        every = _of(part)
+        if then is None:
+            return _joined([_written(e, part.items) for e in _come_to(part, every, rule)])
+        before = _of(then)
+        meant = _come_to(then, before, rule)
+        still = [e for e in _sharp(part, every) if _runs_on(e, [one for one in meant if one.turn == e.turn])]
+        return _joined([_written(e, part.items) for e in _smoothly_on(every, still)])
+
+
+def _of(part: Asked) -> list[_Edge]:
+    return _edges(part.shape, part.names, part.plan, part.chain, part.items, part.placed)
+
+
+def _sharp(part: Asked, every: Sequence[_Edge]) -> list[_Edge]:
+    """The edges a rule may take: where the part turns, but for letters' own and a thread's."""
+    fine = {i.id for i in part.items.values() if not KINDS[i.kind].ruled_edges}
+    return [e for e in every if e.turn in ("outside", "inside") and not (e.by[0] | e.by[1]) & fine]
+
+
+def _come_to(part: Asked, every: Sequence[_Edge], rule: EdgeRule) -> list[_Edge]:
+    return _smoothly_on(every, [e for e in _sharp(part, every) if _meets(e, rule)])
+
+
+def _runs_on(e: _Edge, others: Sequence[_Edge]) -> bool:
+    """Whether an edge runs along others, within their ends, all its length (a ball's seam cuts one in two, or no more)."""
+    first, last = e.curve.FirstParameter(), e.curve.LastParameter()
+    for share in (0.2, 0.5, 0.8):
+        place = BRepBuilderAPI_MakeVertex(e.curve.Value(first + share * (last - first))).Vertex()
+        if not any(BRepExtrema_DistShapeShape(place, other.edge).Value() <= _OFF for other in others):
+            return False
+    return True
 
 
 # ----------------------------------------------------------------------
 # The part's edges
 # ----------------------------------------------------------------------
-def _edges(shape: Any, names: Names, plan: Plan, chain: Chain, items: Mapping[str, Item]) -> list[_Edge]:
-    whose = _Makers(plan, chain, items)
+def _edges(shape: Any, names: Names, plan: Plan, chain: Chain, items: Mapping[str, Item], placed: Placed) -> list[_Edge]:
+    whose = _Makers(plan, chain, items, placed)
     listed = faces(shape)
     made = [whose.of(face, names.of(face)) for face in listed]
     around = EdgeFaces()
@@ -190,7 +240,8 @@ def _outer(face: Any) -> list[Any] | None:
 class _Makers:
     """Who made a face: by the step that made it and the role it gave it."""
 
-    def __init__(self, plan: Plan, chain: Chain, items: Mapping[str, Item]) -> None:
+    def __init__(self, plan: Plan, chain: Chain, items: Mapping[str, Item], placed: Placed) -> None:
+        self.placed = placed
         #: A hollow's faces are its body's too.
         self.bodies = {i.id: str(i.get("of")) for i in items.values() if PLAN[i.kind].hollows}
         item_of = {planned.key: planned.item for planned in plan.items}
@@ -225,12 +276,49 @@ class _Makers:
                 made |= {who.item, *({self.step[name.step]} & self.bodies.keys() if name.step in self.step else ())}
                 if who not in found:
                     found.append(who)
+        # What was one face as it was made, and is left of one item's alone: a cone's end within another's, taken away with
+        # that one's hollow (its name is on what is left of the other's still).
+        if len({who.item for who in found}) > 1 and _is_flat(face):
+            gone = [who for who in found if isinstance(at := self.placed.get((who.item, who.copy), {}).get(who.face), FlatFace)
+                    and not _is_there(face, at)]  # fmt: skip
+            if gone and len(gone) < len(found):
+                found = [who for who in found if who not in gone]
+                made -= {who.item for who in gone} - {who.item for who in found}
         # A turned outline's flat end is one of all it swept, its sides: it is the end (revolution.md, "Faces").
         ends = {(who.item, who.copy) for who in found if who.face in ("+end", "-end")}
         found = [who for who in found if who.face != "side" or (who.item, who.copy) not in ends]
         # By its names, where it has any: a cut's tool that starts flush with a face ends on it, and makes none of it.
         by = made or {self.step[name.step] for name in names if name.step in self.step}
         return frozenset(by | {self.bodies[one] for one in by if one in self.bodies}), tuple(found)
+
+
+def _is_there(face: Any, own: FlatFace) -> bool:
+    """Whether some of a flat face of the part is where an item's own face is, as the solver has it: a place on the one,
+    or on its edges, that is on the other."""
+    built = TopoDS.Face(face)
+    frame, point = own.frame, disc(0.0)
+
+    def holds(p: Any) -> bool:
+        return own.holds((point,), frame.on((p.X(), p.Y(), p.Z())))
+
+    for edge in edges(built):
+        curve = BRepAdaptor_Curve(TopoDS.Edge(edge))
+        a, b = curve.FirstParameter(), curve.LastParameter()
+        if any(holds(curve.Value(a + (b - a) * k / 8)) for k in range(9)):
+            return True
+    plane, inside = BRepAdaptor_Surface(built).Plane(), IntTools_FClass2d(built, 1e-7)
+    u0, u1, v0, v1 = BRepTools.UVBounds_s(built)
+    steps = [(k + 0.5) / _EACH_WAY for k in range(_EACH_WAY)]
+    if any(inside.Perform(gp_Pnt2d(u, v)) == TopAbs_IN and holds(ElSLib.Value_s(u, v, plane))
+           for u in (u0 + (u1 - u0) * s for s in steps) for v in (v0 + (v1 - v0) * t for t in steps)):  # fmt: skip
+        return True
+    h1, h2 = own.half
+    for p1, p2 in ((h1 * (2 * s - 1), h2 * (2 * t - 1)) for s in steps for t in steps):
+        if own.holds((point,), (p1, p2)):
+            u, v = ElSLib.Parameters_s(plane, gp_Pnt(*frame.at(p1, p2)))
+            if inside.Perform(gp_Pnt2d(u, v)) == TopAbs_IN:
+                return True
+    return False
 
 
 def _is_flat(face: Any) -> bool:
@@ -262,11 +350,14 @@ def _way_out(face: Any, edge: Any, t: float) -> Any:
 
 
 def _turn(edge: Any, curve: Any, a: Any, b: Any) -> str:
-    """Which way an edge turns, half way along it: outside, inside or smooth."""
+    """Which way an edge turns, half way along it: outside, inside or smooth; or folded, its faces flat against each
+    other there (under what stands on the line a round starts from), which is no edge a rule asks of."""
     t = (curve.FirstParameter() + curve.LastParameter()) / 2.0
     n, m = _way_out(a, edge, t), _way_out(b, edge, t)
     if 2.0 * float(fv.norm(n - m)) / 2.0 < _SMOOTH:
         return "smooth"
+    if float(fv.norm(n + m)) < _SMOOTH:
+        return "folded"
     at, along = gp_Pnt(), gp_Vec()
     curve.D1(t, at, along)
     way = np.array([along.X(), along.Y(), along.Z()])

@@ -86,7 +86,6 @@ class TheRuleIsRead(unittest.TestCase):
 
     def test_a_fault_below_its_version(self) -> None:
         _, draft = v2_fuzz.draft_of([PLATE, ruled()])
-        self.assertEqual(draft["schema_version"], "1.18")
         _, problems = read_draft({**draft, "schema_version": "1.17"})
         self.assertRegex(" ".join(p.message for p in problems.faults), "1.18")
 

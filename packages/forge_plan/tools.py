@@ -50,7 +50,7 @@ from forge_spec.geometry import (
 )
 from forge_spec.items.solve import SOLVE
 from forge_spec.outline import Arc, Line, Shape, turned_extremes
-from forge_spec.placement import Instance, Layout, curved_named
+from forge_spec.placement import Instance, Layout, curved_named, made_by
 from forge_spec.values import Value
 
 from .edges import outline_corners, runs
@@ -292,6 +292,17 @@ def clear_of(
     """
     probe = Box(box[0], box[1], "", -1)
     return not any(probe.meets(b, by=-_WRITTEN) for b in chain.added if (b.item, b.copy) not in (but, nor))
+
+
+def _clear_since(chain: Chain, ctx: Context, item: Item, box: tuple[Vec, Vec]) -> bool:
+    """Whether a box past a cut's end is clear of all made since the item it takes the part as of (schema 1.19): what was
+    made by then the preview has shown to be. Of all of it, where it takes the part as it is."""
+    end = end_of(item)
+    if not isinstance(end, ThroughNext) or not end.as_of:
+        return True
+    then = {*made_by(ctx.layout.order, end.as_of)}
+    probe = Box(box[0], box[1], "", -1)
+    return not any(probe.meets(b, by=-_WRITTEN) for b in chain.added if b.item not in then)
 
 
 # ----------------------------------------------------------------------
@@ -634,9 +645,14 @@ def carried_ways(
     On a turned item's face, or round the side of what stands on one: worked out as it is cut upright, each region then
     moved onto the part with it, where the part made so far is (moved.py). Past the far end of a cut through the next
     face, the preview has shown the air on the part made before it (forge_occ.resolve): under all its mouth, at least
-    twice :data:`CARRY` deep past where it first comes out, or it found no depth."""
+    twice :data:`CARRY` deep past where it first comes out, or it found no depth; of the part as it stood once an item
+    was made (schema 1.19), what was made since is asked of its boxes."""
     end = end_of(item)
-    shown = isinstance(end, ThroughNext) and end.reaches is not None
+    found = isinstance(end, ThroughNext) and end.reaches is not None
+
+    def shown(past: tuple[Vec, Vec]) -> bool:
+        return found and _clear_since(chain, ctx, item, past)
+
     if copy.frame is not None:
         assert copy.local is not None
         motion, upright = copy.frame, copy.local
@@ -645,7 +661,7 @@ def carried_ways(
         standing = (upright.host[0], upright.host[1])
         return (
             mouth is not None and clear_of(chain, motion.box(*mouth), but=standing),
-            far is not None and (shown or clear_of(chain, motion.box(*far), but=standing)
+            far is not None and (shown(motion.box(*far)) or clear_of(chain, motion.box(*far), but=standing)
                                  or _into_hollow_past(chain, ctx, item, copy, motion.box(*far), standing)),
         )
     face = ctx.face(copy)
@@ -655,14 +671,14 @@ def carried_ways(
         host = None
         if far is not None and copy.host is not None and _out_of_its_slope(ctx, item, copy, face):
             owner = (copy.host[0], copy.host[1])
-            return mouth is not None and clear_of(chain, mouth), shown or clear_of(chain, far, but=owner)
+            return mouth is not None and clear_of(chain, mouth), shown(far) or clear_of(chain, far, but=owner)
     else:
         mouth, far = side_air_boxes(ctx, item, copy)
         assert copy.host is not None
         host = (copy.host[0], copy.host[1])
     return (
         mouth is not None and clear_of(chain, mouth, but=host),
-        far is not None and (shown or clear_of(chain, far, but=host)),
+        far is not None and (shown(far) or clear_of(chain, far, but=host)),
     )
 
 

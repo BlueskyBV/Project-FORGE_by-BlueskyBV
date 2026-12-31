@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from forge_eval.brief import Writer
-from forge_eval.generator import Feature, _rounding_said
+from forge_eval.generator import Feature, _order_said, _rounding_said
 from forge_eval.items.brief.protocol import BriefKind
 
 
@@ -23,6 +23,7 @@ class Chamfer(BriefKind):
         name = names[f.id]
         w.say(name[0].upper() + name[1:] + " ")
         _rounding_said(f, w, names, found)
+        _order_said(f, w, names, found)
         w.end()
         return found
 

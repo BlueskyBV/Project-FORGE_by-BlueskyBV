@@ -8,7 +8,8 @@ how deep that is, on what is made before the cut, built:
 
 1. What is made before it, in the order the part is made (frame.md): the
    spec's items up to it, built through the build loop as the preview
-   builds any draft (its roundings made last aren't made yet).
+   builds any draft (its roundings made last aren't made yet); or, where it
+   says so (``as_of``, schema 1.19), up to an item made earlier.
 2. Its mouth, carried along its axis past all of that, taken in common with
    it: each solid of what is left lies across a stretch of depths along the
    axis, exactly (its bounds on the axis, from its own surfaces); where no
@@ -37,13 +38,28 @@ from typing import Any
 from forge_numeric import scalar as fs
 from forge_plan.planner import Plan, _plan
 from forge_plan.tools import CARRY
-from forge_spec.draft import MOST_FOUND, Choice, EdgeRule, Item, PartSpec, read_draft
+from forge_spec.draft import (
+    MOST_FOUND,
+    Choice,
+    EdgeRule,
+    Item,
+    On,
+    PartSpec,
+    read_draft,
+)
 from forge_spec.ends import ThroughNext, end_of
 from forge_spec.geometry import BallFace, ConeFace, FlatFace, SideFace
 from forge_spec.items.solve import SOLVE
 from forge_spec.orientation import upright
 from forge_spec.outline import Arc, Line, Shape
-from forge_spec.placement import Instance, Layout, curved_named, solve, turned_outline
+from forge_spec.placement import (
+    Instance,
+    Layout,
+    curved_named,
+    made_by,
+    solve,
+    turned_outline,
+)
 from forge_spec.wire import found_to_wire
 from OCP.Bnd import Bnd_Box
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
@@ -58,10 +74,11 @@ from OCP.BRepPrimAPI import BRepPrimAPI_MakePrism
 from OCP.GC import GC_MakeArcOfCircle
 from OCP.gp import gp_Ax2, gp_Ax3, gp_Circ, gp_Dir, gp_Pnt, gp_Trsf, gp_Vec
 
+from .cache import StepCache
 from .errors import OccError
 from .occt import boundary, box_limits, solids, volume
 from .planned import PlannedBuild, build_plan
-from .ruled import CannotNameError, found_edges
+from .ruled import Asked, CannotNameError, found_edges
 from .spent import Spent, nothing_to_cut
 
 __all__ = ["Resolved", "reaches", "resolve_draft"]
@@ -91,105 +108,128 @@ class Resolved:
 
 
 def resolve_draft(draft: Mapping[str, Any]) -> Resolved:
-    """A draft with each cut through the next face given how deep it goes (``reaches``), as the preview finds it.
+    """A draft with each cut through the next face given how deep it goes (``reaches``), and each rounding's rule the edges
+    it comes to (``found``), as the preview finds them.
 
-    A draft with none, or that doesn't read or place, is given back as it
-    is. Each is found in turn, on what is made before it with those before
-    it found. A cut whose depth can't be found (what is made before it doesn't
-    build, it doesn't come out, its copies come out at different depths,
-    OpenCascade refused a step of finding it) is left without one, and said.
+    A draft with neither, or that doesn't read or place, is given back as it
+    is. Each is found in turn, in the order the part is made, on what is made
+    before it with those before it found. A cut whose depth can't be found
+    (what is made before it doesn't build, it doesn't come out, its copies
+    come out at different depths, OpenCascade refused a step of finding it) is
+    left without one, and said; so are a rule's edges. A rule that comes to
+    none is given none, which the spec's checks ask about.
     """
     out = copy.deepcopy(dict(draft))
     spec, problems = read_draft(out)
     if spec is None or problems.faults:
         return Resolved(out)
-    through_next = [n for n, item in enumerate(spec.items) if isinstance(end_of(item), ThroughNext)]
-    if not through_next:
-        return _ruled(Resolved(out))
-    layout = solve(spec)
-    order = {name: k for k, name in enumerate(layout.order)}
-    items = spec.items
-    through_next.sort(key=lambda n: order.get(items[n].id, len(order)))  # as the part is made
-    notes: list[tuple[str, str]] = []
-    asked: list[tuple[str, str, str]] = []
+    asking = [n for n, item in enumerate(spec.items)
+              if isinstance(end_of(item), ThroughNext) or isinstance(item.get("edges"), EdgeRule)]  # fmt: skip
+    if not asking:
+        return Resolved(out)
     raw_items = out.get("items", [])
-    for n in through_next:
-        item = spec.items[n]
-        if item.id in layout.unplaced or not layout.instances.get(item.id):
+    for raw in raw_items:  # found again
+        if isinstance(raw, dict) and isinstance(raw.get("edges"), dict):
+            raw["edges"].pop("found", None)
+    spec, _ = read_draft(out)
+    assert spec is not None
+    finding = _Finding(spec, solve(spec))
+    order = {name: k for k, name in enumerate(finding.layout.order)}
+    items = spec.items
+    for n in sorted(asking, key=lambda n: order.get(items[n].id, len(order))):  # as the part is made
+        raw = raw_items[n] if n < len(raw_items) else None
+        if not isinstance(raw, dict):
             continue
+        given: Any
+        found: Any
+        if isinstance(end_of(items[n]), ThroughNext):
+            given, name, found = raw.get("depth"), "reaches", finding.reaches(items[n].id)
+        else:
+            given, name, found = raw.get("edges"), "found", finding.edges(items[n].id)
+        if found is None or not isinstance(given, dict):
+            continue
+        given[name] = found
+        # What is made before the next is made with this one as it goes now (generated part 1534: a hole through the
+        # next face from a pocket's floor on a dome came out into an earlier one's way, made as deep as the material
+        # under its mouth before it was found, 2.5 mm short of where it is).
+        again, _ = read_draft(out)
+        if again is not None:
+            finding.spec, finding.layout = again, solve(again)
+    return Resolved(out, tuple(finding.notes), tuple(dict.fromkeys(finding.asked)))
+
+
+class _Finding:
+    """What a draft leaves the preview to find, found one by one; what couldn't be, and what the draft leaves wrong there."""
+
+    def __init__(self, spec: PartSpec, layout: Layout) -> None:
+        self.spec, self.layout = spec, layout
+        #: What was built to find one is the most of what the next is found on.
+        self.cache = StepCache()
+        self.notes: list[tuple[str, str]] = []
+        self.asked: list[tuple[str, str, str]] = []
+
+    def reaches(self, name: str) -> float | None:
+        """How deep a cut through the next face goes; None where it can't be found, said."""
+        item = self.spec.item(name)
+        if item is None or name in self.layout.unplaced or not self.layout.instances.get(name) or not self._stood(item):
+            return None
         try:
-            found = reaches(spec, layout, item)
+            return reaches(self.spec, self.layout, item, self.cache)
         except _AskedError as why:
-            asked.append((item.id, why.kind, f"{item.id} goes through the next face, but {why}"))
-            continue
+            end = end_of(item)
+            how = "through everything" if isinstance(end, ThroughNext) and end.last else "through the next face"
+            self.asked.append((name, why.kind, f"{name} goes {how}, but {why}"))
         except _SpentError as why:
-            asked.append((why.item, "cant", str(why)))
-            continue
+            self.asked.append((why.item, "cant", str(why)))
         except _UnresolvedError as why:  # what is made before it not placing is said by that item's own problem too
-            notes.append((item.id, str(why)))
-            continue
+            self.notes.append((name, str(why)))
         except OccError as error:  # building what is made before it, or its mouth, refused: said, not raised
-            notes.append((item.id, f"OpenCascade refused finding it ({error.message})"))
-            continue
-        depth = raw_items[n].get("depth") if n < len(raw_items) and isinstance(raw_items[n], dict) else None
-        if isinstance(depth, dict):
-            depth["reaches"] = found
-            # What is made before the next is made with this one as deep as it goes now (generated part 1534: a hole
-            # through the next face from a pocket's floor on a dome came out into an earlier one's way, made as deep
-            # as the material under its mouth before it was found, 2.5 mm short of where it is).
-            again, _ = read_draft(out)
-            if again is not None:
-                spec, layout = again, solve(again)
-    return _ruled(Resolved(out, tuple(notes), tuple(asked)))
+            self.notes.append((name, f"OpenCascade refused finding it ({error.message})"))
+        return None
 
-
-def _ruled(so_far: Resolved) -> Resolved:
-    """A draft with each rounding's rule given the edges it comes to on what is made before it (``found``), each in the
-    order they are made. One that comes to none is given none, which the spec's checks ask about."""
-    spec, problems = read_draft(so_far.draft)
-    if spec is None or problems.faults:
-        return so_far
-    by_rule = [n for n, item in enumerate(spec.items) if isinstance(item.get("edges"), EdgeRule)]
-    if not by_rule:
-        return so_far
-    layout = solve(spec)
-    order = {name: k for k, name in enumerate(layout.order)}
-    notes, asked = list(so_far.notes), list(so_far.asked)
-    raw_items = so_far.draft.get("items", [])
-    items = {item.id: item for item in spec.items}
-    for n in sorted(by_rule, key=lambda n: order.get(spec.items[n].id, len(order))):
-        item = spec.items[n]
-        rule = item.get("edges")
-        given = raw_items[n].get("edges") if n < len(raw_items) and isinstance(raw_items[n], dict) else None
-        if not isinstance(rule, EdgeRule) or not isinstance(given, dict):
-            continue
-        given.pop("found", None)
-        if any(name in layout.unplaced for name in items if name != item.id):
-            continue  # what it is asked of isn't settled: its own problems say so
-        again, _ = read_draft(so_far.draft)  # with those before it found
-        assert again is not None
-        before = set(layout.order[: layout.order.index(item.id)]) if item.id in layout.order else set()
-        if any(i.id in before and isinstance(edges := i.get("edges"), EdgeRule) and not edges.found for i in again.items):
-            continue  # nor where one before it comes to no edge, or isn't told
+    def edges(self, name: str) -> list[dict[str, Any]] | None:
+        """The edges a rounding's rule comes to, as a draft holds them; None where they can't be found, said."""
+        item, layout = self.spec.item(name), self.layout
+        rule = item.get("edges") if item is not None else None
+        if item is None or not isinstance(rule, EdgeRule) or not self._stood(item):
+            return None
+        if any(one.id in layout.unplaced for one in self.spec.items if one.id != name):
+            return None  # what it is asked of isn't settled: its own problems say so
+        before = set(layout.order[: layout.order.index(name)]) if name in layout.order else set()
+        if any(i.id in before and isinstance(edges := i.get("edges"), EdgeRule) and not edges.found for i in self.spec.items):
+            return None  # nor where one before it comes to no edge, or isn't told
+        items = {one.id: one for one in self.spec.items}
         try:
-            built, plan = _built_before(again, layout, item)
-            chain = plan.written(built.choice).chain
-            assert built.result is not None
-            found = found_edges(built.result.shape, built.result.names, plan, chain, items, rule)
+            then = _asked_of(*_built_before(self.spec, layout, item, rule.as_of, self.cache), items, layout) if rule.as_of else None
+            now = _asked_of(*_built_before(self.spec, layout, item, cache=self.cache), items, layout)
+            found = found_edges(now, rule, then)
         except _SpentError as why:
-            asked.append((why.item, "cant", str(why)))
-            continue
+            self.asked.append((why.item, "cant", str(why)))
+            return None
         except (_UnresolvedError, CannotNameError) as why:
-            notes.append((item.id, str(why)))
-            continue
+            self.notes.append((name, str(why)))
+            return None
         except OccError as error:
-            notes.append((item.id, f"OpenCascade refused finding them ({error.message})"))
-            continue
+            self.notes.append((name, f"OpenCascade refused finding them ({error.message})"))
+            return None
         if len(found) > MOST_FOUND:
-            notes.append((item.id, f"it comes to {len(found)} edges: more than {MOST_FOUND} aren't kept"))
-            continue
-        given["found"] = [found_to_wire(edge) for edge in found]
-    return replace(so_far, notes=tuple(notes), asked=tuple(dict.fromkeys(asked)))
+            self.notes.append((name, f"it comes to {len(found)} edges: more than {MOST_FOUND} aren't kept"))
+            return None
+        return [found_to_wire(edge) for edge in found]
+
+    def _stood(self, item: Item) -> bool:
+        """Whether what the item says the part stood as once made was made before it, with all it asks of it: else the
+        placement says what is wrong."""
+        name = SOLVE[item.kind].as_of(item)
+        on, edges = item.get("on"), item.get("edges")
+        asked = (on.item,) if isinstance(on, On) else edges.names() if isinstance(edges, EdgeRule) else ()
+        return not name or (item.id != name and {*asked} <= {*made_by(self.layout.order, name)} != set())
+
+
+def _asked_of(built: PlannedBuild, plan: Plan, items: Mapping[str, Item], layout: Layout) -> Asked:
+    """A part built, as a rule is asked of it."""
+    assert built.result is not None
+    return Asked(built.result.shape, built.result.names, plan, plan.written(built.choice).chain, items, layout.faces)
 
 
 class _SpentError(Exception):
@@ -213,10 +253,13 @@ class _AskedError(_UnresolvedError):
         self.kind = kind
 
 
-def reaches(spec: PartSpec, layout: Layout, item: Item) -> float:
+def reaches(spec: PartSpec, layout: Layout, item: Item, cache: StepCache | None = None) -> float:
     """How deep a cut through the next face goes, as the preview finds it on what is made before it (see the module):
     the same for every copy, to :data:`_PLACES` places."""
-    made = _made_before(spec, layout, item)
+    end = end_of(item)
+    built, _ = _built_before(spec, layout, item, end.as_of if isinstance(end, ThroughNext) else "", cache)
+    assert built.result is not None
+    made = built.result.shape
     found: list[float] = []
     for instance in layout.instances[item.id]:
         found.append(_comes_out(made, item, instance, layout))
@@ -225,17 +268,11 @@ def reaches(spec: PartSpec, layout: Layout, item: Item) -> float:
     return round(found[0], _PLACES) + 0.0
 
 
-def _made_before(spec: PartSpec, layout: Layout, item: Item) -> Any:
-    """What is made before a cut, built."""
-    built, _ = _built_before(spec, layout, item)
-    assert built.result is not None
-    return built.result.shape
-
-
-def _built_before(spec: PartSpec, layout: Layout, item: Item) -> tuple[PlannedBuild, Plan]:
+def _built_before(spec: PartSpec, layout: Layout, item: Item, once: str = "",
+                  cache: StepCache | None = None) -> tuple[PlannedBuild, Plan]:  # fmt: skip
     """What is made before an item, built, and its plan: the spec's items made before it, in the order the part is made,
-    through the build loop."""
-    before = layout.order[: layout.order.index(item.id)]
+    through the build loop; or the part as it stood ``once`` another was made (schema 1.19)."""
+    before = made_by(layout.order, once) if once else layout.order[: layout.order.index(item.id)]
     wanted = set(before)
     # As drafted, not turned (schema 1.12): the mouth is where the layout has it.
     prefix = replace(upright(spec), items=tuple(i for i in upright(spec).items if i.id in wanted))
@@ -245,7 +282,7 @@ def _built_before(spec: PartSpec, layout: Layout, item: Item) -> tuple[PlannedBu
     if solved.issues:
         raise _UnresolvedError(f"what is made before it doesn't place: {solved.issues[0].message}")
     plan = _plan(prefix, solved, digest=None)
-    built = build_plan(plan)
+    built = build_plan(plan, cache=cache)
     if built.result is None or built.gap is not None:
         spent = nothing_to_cut(plan, built)
         if spent is not None:
@@ -316,12 +353,14 @@ def _comes_out(made: Any, item: Item, instance: Instance, layout: Layout) -> flo
             raise _UnresolvedError("the preview couldn't take its mouth in common with what is made before it")
         stretches = sorted(_along(piece, instance.origin, n) for piece in solids(common.Shape())
                            if volume(piece) > _SOLID)  # fmt: skip
-    return _first_out(stretches, far)
+    end = end_of(item)
+    return _out(stretches, far, last=isinstance(end, ThroughNext) and end.last)
 
 
-def _first_out(stretches: Sequence[tuple[float, float]], far: float) -> float:
+def _out(stretches: Sequence[tuple[float, float]], far: float, *, last: bool = False) -> float:
     """Where the stretches of material along a cut (each its depths, in order) that begin at its face end, ``far`` past
-    all of them: and that the air past there is at least twice :data:`CARRY` deep, its tool carried on into it."""
+    all of them, or where the ``last`` does: and that the air past there is at least twice :data:`CARRY` deep, its tool
+    carried on into it."""
     # What ends before its face is in front of a curved one, met by its mouth lifted off it: no material of its way (a
     # fuzz's pocket in a cone's side, the cone on a post under a wider end: found to come out 0.88 mm before its face).
     stretches = [(start, stop) for start, stop in stretches if stop > _MEET]
@@ -332,6 +371,8 @@ def _first_out(stretches: Sequence[tuple[float, float]], far: float) -> float:
         if start > end + _MEET:
             break
         end = max(end, stop)
+    if last:
+        end = max(stop for _, stop in stretches)
     if end >= far - _PAST / 2:
         raise _AskedError("cant", "it never comes out of what is made before it")
     room = min([start for start, _ in stretches if start > end + _MEET] or [far]) - end

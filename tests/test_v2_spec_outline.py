@@ -115,6 +115,13 @@ class InsideAreaAndBox(unittest.TestCase):
         self.assertAlmostEqual(NOTCHED.signed_distance((0, 8)), 2.0, places=12)
         self.assertAlmostEqual(NOTCHED.signed_distance((0, 0)), -6.0, places=12)
 
+    def test_level_with_where_an_arc_meets_a_line(self) -> None:
+        """A flat with a half circle on it: the arc's end a rounding off the line's (5.000000000000001 and 5)."""
+        d = Shape((Line((0, 0), (10, 0)), Line((10, 0), (10, 5)), Arc((5, 5), 5, 0.0, math.pi), Line((0, 5), (0, 0))))
+        for x, there in ((-0.5, False), (0.5, True), (5.0, True), (9.5, True), (10.5, False)):
+            self.assertEqual(d.inside((x, 5.0)), there, x)
+        self.assertAlmostEqual(d.signed_distance((-0.5, 5.0)), 0.5, places=12)
+
     def test_against_a_fine_polygon_at_random_points(self) -> None:
         rng = random.Random(4)
         for name, shape in (

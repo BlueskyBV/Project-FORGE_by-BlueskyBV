@@ -507,7 +507,7 @@ def build_plan(
             plan.gaps[0] if plan.gaps else Gap("", "the spec makes nothing"),
             0,
         )
-    found = _Search(plan, cache or StepCache(), most, apart).run()
+    found = _Search(plan, StepCache() if cache is None else cache, most, apart).run()
     if plan.gaps and found.gap is None:
         return PlannedBuild(
             found.result,
@@ -541,7 +541,7 @@ def other_builds(
     Each construction's proof says it makes the same part, so whichever its
     judge passes is the part; which, only the judge can say.
     """
-    search = _Search(plan, cache or StepCache(), 2 * most)
+    search = _Search(plan, StepCache() if cache is None else cache, 2 * most)
     search.forgiven = built.unproven if built.forgiving else None
     written = plan.written(built.choice)
     made = written.made

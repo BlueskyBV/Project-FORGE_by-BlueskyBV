@@ -13,6 +13,7 @@ from forge_eval.items.draw.protocol import DrawKind
 
 class Fillet(DrawKind):
     key = "fillet"
+    order_rank = 1
     follows_roundings = True
     rounds_edges = True
 

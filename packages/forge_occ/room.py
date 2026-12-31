@@ -51,6 +51,7 @@ from OCP.TopExp import TopExp
 from OCP.TopoDS import TopoDS
 
 from .backend import OccBackend
+from .cache import StepCache
 from .errors import OccError
 from .occt import edges, plane_of, vertices
 from .refs import RUNS_ON, resolve_reference
@@ -68,6 +69,8 @@ _ASKED = 129
 _LEANS = 0.7072
 #: How little of a face left beside a round is as good as none (mm): what the spec's checks leave (``SLIVER``).
 _LEFT = 0.01
+#: How many of the ways a rounding was refused its room is measured in.
+_WAYS = 6
 
 
 @dataclass(frozen=True)
@@ -147,50 +150,52 @@ def no_room(planned: Any, built: Any, judge: Any = None, *, backend: Any = None)
     post's upright edges, where its top's rounded ones meet over them), which
     has no room where it is made after it, as such are (4.7): that one's room
     (the eighty-second part)."""
-    choice = dict(built.choice)
+    choice, cache = dict(built.choice), StepCache()
     if built.gap is not None:
         # As its definitions' order has it: nothing planned after it made before it (a post's upright edges bevelled on
         # its own tool, their bevels then in the way of its top's, which comes first).
         keys = [found.key for found in planned.items]
         at = max(n for n, found in enumerate(planned.items) if found.item == built.gap.item)
         choice = {key: way for key, way in choice.items() if keys.index(key) <= at}
-    found = _no_room(planned, choice, None if built.gap is None else built.gap.item, judge, backend)
+    found = _no_room(planned, choice, None if built.gap is None else built.gap.item, judge, backend, cache)
     if found is None and built.gap is not None and choice != dict(built.choice):
         # Made after it, that one is refused where this one isn't (a block's bottom edges rounded 2.31 mm, its upright
         # ones then bevelled, their bevels running on into the rounds): what the two leave of an edge between two, made
         # whichever way, is nothing (V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-third part).
-        found = _no_room(planned, dict(built.choice), built.gap.item, None, backend)
+        found = _no_room(planned, dict(built.choice), built.gap.item, None, backend, cache)
         found = found if isinstance(found, NoRoom) and found.row else None
     if found is None and built.gap is None and built.unproven is not None:
         # Made a last way its judge held, every way that is surely the definition's refused: its room as those had it (a
         # fuzz's holes in a rod standing in a cone's side, their rims bevelled 1.5 mm, 0.2 mm from the cone).
         refused = next((r for r in built.refusals if planned.planned(r.item).item == built.unproven.item), None)
-        found = None if refused is None else _no_room(planned, refused.choice, built.unproven.item, None, backend)
+        found = None if refused is None else _no_room(planned, refused.choice, built.unproven.item, None, backend, cache)
     if found is None and built.gap is not None:
         # Made sooner, too, before what was made since took what it lacks room on (a block over the edge of an M20 rod's
-        # end, its joint rounded 0.5 mm, 0.13 mm of the end left beside it, and that the thread's).
-        for sooner in [r.choice for r in reversed(built.refusals) if planned.planned(r.item).item == built.gap.item][:2]:
-            found = found or _no_room(planned, sooner, built.gap.item, None, backend)
+        # end, its joint rounded 0.5 mm, 0.13 mm of the end left beside it, and that the thread's). Every way it was made,
+        # the last first: one made in parts may have none of its later parts' edges left (edges by a rule, outside and
+        # inside, a slot's mouth 0.135 mm from the block's edge).
+        for sooner in [r.choice for r in reversed(built.refusals) if planned.planned(r.item).item == built.gap.item][:_WAYS]:
+            found = found or _no_room(planned, sooner, built.gap.item, None, backend, cache)
         found = found if isinstance(found, NoRoom) else None
     if found is not None or built.gap is None or RUNS_ON not in built.gap.reason:
         return found
     for key, choice in {r.item: r.choice for r in built.refusals}.items():
         item = planned.planned(key).item
         if item != built.gap.item and planned.planned(key).kind == "fillet":  # (a bevel's mitres meet the edges at an angle)
-            found = _no_room(planned, choice, item, None, backend)
+            found = _no_room(planned, choice, item, None, backend, cache)
             if isinstance(found, NoRoom):
                 return found
     return None
 
 
-def _no_room(planned: Any, choice: Mapping[str, int], gap: str | None, judge: Any,
-             backend: Any) -> NoRoom | NoEdge | None:  # fmt: skip
+def _no_room(planned: Any, choice: Mapping[str, int], gap: str | None, judge: Any, backend: Any,
+             cache: StepCache) -> NoRoom | NoEdge | None:  # fmt: skip
     """:func:`no_room` of one build, made as ``choice`` says: where its ``gap`` (an item) is refused, or None."""
     written = planned.written(choice)
     products: dict[str, Any] = {}
     refused = None
     try:
-        (backend or OccBackend()).build(written.document, "part", kept=products)
+        (backend or OccBackend()).build(written.document, "part", kept=products, cache=cache)
     except OccError as error:
         refused = str(error.detail.get("step", ""))
         owner = written.owners.get(refused)

@@ -54,6 +54,7 @@ fn sound(way: &Way) -> bool {
         && way.knots.windows(2).all(|k| k[0] <= k[1])
 }
 
+guarded! {
 /// A curve's net (its poles, `wide` numbers each) and its derivative's, each summed at each of `n` parameters: written
 /// to `points` and `ways`. Nought where it can't be done.
 #[no_mangle]
@@ -105,7 +106,9 @@ pub unsafe extern "C" fn fspl_curve(
     }
     1
 }
+}
 
+guarded! {
 /// A surface's net (its poles, `wide` numbers each, those along its second parameter together), and its derivatives'
 /// along each, summed at each of `n` places (`u`, `v`): written to `points`, `along_u`, `along_v`. Nought where it can't
 /// be done.
@@ -187,4 +190,5 @@ pub unsafe extern "C" fn fspl_surface(
         }
     });
     1
+}
 }

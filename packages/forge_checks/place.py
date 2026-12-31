@@ -44,7 +44,6 @@ from forge_spec.draft import (
     AxisPosition,
     Choice,
     Countersink,
-    EdgeRule,
     EdgeSet,
     Faces,
     Fit,
@@ -58,7 +57,6 @@ from forge_spec.draft import (
     Symmetric,
     Text,
     Through,
-    UpTo,
     axis_names,
 )
 from forge_spec.ends import (
@@ -1299,30 +1297,14 @@ def _through(item: Item) -> bool:
     return isinstance(end_of(item), ThroughAll)
 
 
-def _depends_on(item: Item) -> set[str]:
-    """What must be made first (frame.md, "The order"): what it stands on or cuts into,
-    is concentric with, or hollows, rounds or threads."""
-    found: set[str] = set()
-    on = _on(item)
-    if on is not None:
-        found.add(on.item)
-    place = _place(item)
-    if place is not None and place.concentric:
-        found.add(place.concentric)
-    of = item.get("of")
-    if isinstance(of, str):
-        found.add(of)
-    edges = item.get("edges")
-    if isinstance(edges, EdgeRule):
-        found |= set(edges.names())
-    if isinstance(edges, EdgeSet):
-        found.add(edges.of)
-        if edges.where_meets:
-            found.add(edges.where_meets)
-    depth = item.get("depth")
-    if isinstance(depth, UpTo):  # the face it is cut up to (item 2b's first step)
-        found.add(depth.face.item)
-    return found
+def stood(order: Sequence[Step], once: str) -> tuple[Step, ...]:
+    """What is made of a part, in its order, once an item is (schema 1.19): all up to it, and it; whole, where some of a
+    rounding of a hollowed body is made with its hollow's rim."""
+    last = max((n for n, step in enumerate(order) if step.item == once), default=None)
+    if last is None:
+        raise PlaceError(once, "the part is taken as it stood once this was made, and it isn't made")
+    made = {step.item for step in order[: last + 1]}
+    return tuple(step for step in order if step.item in made)
 
 
 def _entry(kind: str) -> PlaceKind:
@@ -1422,31 +1404,33 @@ def _rod_body(item: Item, layout: _Layout, key: tuple[str, int], point: Vec, up:
 
 
 def _sequence(spec: PartSpec) -> list[Item]:
-    """Every item that isn't a change to another, in the order made: each time, the earliest
-    in the spec whose dependencies are all made."""
-    makes = [i for i in spec.items if _entry(i.kind).made]
+    """Every item but the shells, in the order made: each time, the earliest in the spec whose dependencies are all made
+    of those that make something of their own; where none is left that can be made yet, the earliest that rounds or
+    threads what there is."""
+    makes = [i for i in spec.items if _entry(i.kind).made or _entry(i.kind).order_rank]
+    late = [_entry(i.kind).order_rank for i in makes]
     position = {item.id: n for n, item in enumerate(makes)}
     known = {item.id for item in spec.items}
     waiting: dict[str, set[str]] = {}
     for item in makes:
-        needs = _depends_on(item) - {item.id}
-        missing = needs - known
-        if missing:
+        needs = (_entry(item.kind).acts_on(item) | {*item.after}) - {item.id}
+        missing = needs - known if _entry(item.kind).made else {*item.after} - known  # (what a rounding is of: as it is made)
+        if missing or item.id in item.after:
             raise PlaceError(
-                item.id, f"it depends on {sorted(missing)}, which aren't in the spec"
+                item.id, f"it depends on {sorted(missing) or 'itself'}, which aren't in the spec"
             )
         waiting[item.id] = {n for n in needs if n in position}
-    ready = [position[i] for i, needs in waiting.items() if not needs]
+    ready = [(late[position[i]], position[i]) for i, needs in waiting.items() if not needs]
     heapq.heapify(ready)
     done: list[Item] = []
     while ready:
-        item = makes[heapq.heappop(ready)]
+        item = makes[heapq.heappop(ready)[1]]
         done.append(item)
         for other, needs in waiting.items():
             if item.id in needs:
                 needs.discard(item.id)
                 if not needs:
-                    heapq.heappush(ready, position[other])
+                    heapq.heappush(ready, (late[position[other]], position[other]))
     if len(done) < len(makes):
         loop = [i.id for i in makes if i not in done]
         raise PlaceError(loop[0], f"items depend on each other in a loop: {loop}")
@@ -1546,9 +1530,10 @@ def place(spec: PartSpec) -> Placed:
     layout = _Layout(spec)
     for item in spec.items:
         _entry(item.kind).read(item, layout)
-    sequence = _sequence(spec)
-    in_turn = {item.id for item in sequence}
+    whole = _sequence(spec)
+    in_turn = {item.id for item in whole if _entry(item.kind).made}
     changes = [item for item in spec.items if item.id not in in_turn]
+    sequence = whole[: 1 + max((n for n, item in enumerate(whole) if item.id in in_turn), default=-1)]
     looked = [(*changes, *sequence[: k + 1]) for k in range(len(sequence))]
     keys = [(len(changes), *map(id, items)) for items in looked]
     start = next((k + 1 for k in range(len(sequence) - 1, -1, -1) if keys[k] in _SO_FAR), 0)
@@ -1557,6 +1542,9 @@ def place(spec: PartSpec) -> Placed:
         layout.go_on(_SO_FAR[keys[start - 1]][1])
     first = not start
     for k, item in enumerate(sequence[start:], start):
+        if item.id not in in_turn:  # a rounding something is made after: it has no place of its own
+            layout.made.append(item)
+            continue
         on = _on(item)
         if _entry(item.kind).is_body and on is None and item.get("at") is not None:
             if first:
@@ -1589,7 +1577,7 @@ def place(spec: PartSpec) -> Placed:
         copies=dict(layout.copies),
         faces={k: dict(v) for k, v in layout.faces.items()},
         closed={k: dict(v) for k, v in layout.closed.items()},
-        order=_order(sequence, layout),
+        order=_order(whole, layout),
         diameters=dict(layout.diameters),
         hollows=dict(layout.hollows),
     )
@@ -2976,7 +2964,7 @@ def _next_depth(item: Item, face: FlatFace, point: Vec, mouth: Outline, layout: 
 
     from forge_checks.oracle import oracle
 
-    made = _made_so_far(layout)
+    made = _made_so_far(layout, item)
     across = [*_rim_of(mouth, 8)]
     (c1, c2), (h1, h2) = mouth.centre, mouth.half
     across += [(c1 + h1 * a, c2 + h2 * b) for a in (-0.6, -0.3, 0.0, 0.3, 0.6) for b in (-0.6, -0.3, 0.0, 0.3, 0.6)
@@ -3011,7 +2999,7 @@ def _next_moved(item: Item, face: FlatFace, point: Vec, motion: Motion, layout: 
 
     from forge_checks.oracle import oracle
 
-    made = _made_so_far(layout)
+    made = _made_so_far(layout, item)
     mouth = _mouth(item, layout, face, face.frame.plane(point))
     across = [*_rim_of(mouth, 32)]
     (c1, c2), (h1, h2) = mouth.centre, mouth.half
@@ -3025,11 +3013,15 @@ def _next_moved(item: Item, face: FlatFace, point: Vec, motion: Motion, layout: 
     return _comes_out(item, placed(across), n, oracle(layout.spec, made), layout, lambda: placed(_all_over(mouth)))
 
 
-def _made_so_far(layout: _Layout) -> Placed:
-    """What is placed so far, as the oracle makes it (its roundings made last not made yet): what a cut through the
-    next face is found on."""
-    order = tuple(step for step in _order(layout.made, layout)
-                  if step.edges is not None or not _entry(layout.items[step.item].kind).made_last)  # fmt: skip
+def _made_so_far(layout: _Layout, item: Item) -> Placed:
+    """What is placed so far, as the oracle makes it (its roundings made last not made yet, but those the cut is made
+    after), or as it stood once an item was made (schema 1.19): what a cut through the next face is found on."""
+    order, end = _order(layout.made, layout), end_of(item)
+    if isinstance(end, ThroughNext) and end.as_of:
+        order = stood(order, end.as_of)
+        on = _on(item)
+        if on is not None and all(step.item != on.item for step in order):
+            raise PlaceError(item.id, f"{on.item}, which it is cut into, isn't made yet once {end.as_of} is")
     return Placed(kinds={i.id: i.kind for i in layout.spec.items}, copies=dict(layout.copies),
                   faces={k: dict(v) for k, v in layout.faces.items()},
                   closed={k: dict(v) for k, v in layout.closed.items()}, order=order,
@@ -3071,7 +3063,7 @@ def _next_outlined(item: Item, mouth: Outline, first: Vec, second: Vec, point: V
     def placed(points: Iterable[tuple[float, float]]) -> Any:
         return np.array([p + u * e1 + v * e2 for u, v in points], dtype=np.float64)
 
-    return _comes_out(item, placed(across), n, oracle(layout.spec, _made_so_far(layout)), layout,
+    return _comes_out(item, placed(across), n, oracle(layout.spec, _made_so_far(layout, item)), layout,
                       lambda: placed(_all_over(mouth)))  # fmt: skip
 
 
@@ -3089,7 +3081,7 @@ def _next_round(item: Item, point: Vec, direction: Vec, radius: float, layout: _
 
     from forge_checks.oracle import oracle
 
-    made = _made_so_far(layout)
+    made = _made_so_far(layout, item)
     n = np.asarray(direction, dtype=np.float64)
     helper = np.array([1.0, 0.0, 0.0]) if abs(n[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
     e1 = np.cross(helper, n)
@@ -3160,8 +3152,13 @@ def _comes_out(item: Item, base: Any, n: Any, shape: Any, layout: _Layout, all_o
 
     ts = _NEXT_STEP * np.arange(1, int(reach / _NEXT_STEP) + 2)
 
+    end = end_of(item)
+    last = isinstance(end, ThroughNext) and end.last  # of the part as it stood then, all of it (schema 1.19)
+
     def first(open_too: bool = False) -> float:
         clear = out(ts, open_too)
+        if last:  # out from here on, however deep
+            clear = np.logical_and.accumulate(clear[::-1])[::-1]
         if not clear.any():
             raise PlaceError(item.id, "it doesn't come out of the part")
         k = int(np.argmax(clear))
@@ -3177,7 +3174,7 @@ def _comes_out(item: Item, base: Any, n: Any, shape: Any, layout: _Layout, all_o
         return high
 
     found = first()
-    reaches = end_of(item).reaches if isinstance(end_of(item), ThroughNext) else None  # type: ignore[union-attr]
+    reaches = end.reaches if isinstance(end, ThroughNext) else None
     if reaches is not None:
         band = general(found)
         if reaches - found > band.plus + TOL:
@@ -4701,13 +4698,16 @@ def _walls(
 # The order the part is made in (frame.md)
 # ----------------------------------------------------------------------
 def _order(sequence: Sequence[Item], layout: _Layout) -> tuple[Step, ...]:
-    """Each item in the order made: a hollowed body whole (itself, its own edges' roundings,
-    its hollow, its rim's roundings), then every other rounding, chamfer and thread."""
+    """Each item in the order made, as ``sequence`` has them: a hollowed body whole (itself, its own edges' roundings,
+    its hollow, its rim's roundings), those roundings nowhere else; one said to come after something isn't of them."""
     from .moved import upright  # moved reads this module
 
     steps: list[Step] = []
-    rounds = [i for i in layout.spec.items if _entry(i.kind).rounds_edges]
+    rounds = [i for i in layout.spec.items if _entry(i.kind).rounds_edges and not i.after]
+    of_its_own: set[str] = set()  # made with a hollowed body
     for item in sequence:
+        if item.id in of_its_own:
+            continue
         steps.append(Step(item.id))
         shell = layout.shells.get(item.id)
         if shell is None:
@@ -4748,12 +4748,7 @@ def _order(sequence: Sequence[Item], layout: _Layout) -> tuple[Step, ...]:
             if rim:
                 after.append(Step(rounding.id, rim))
         steps += [*before, Step(shell.id), *after]
-    made = {s.item for s in steps}
-    steps += [
-        Step(i.id)
-        for i in layout.spec.items
-        if _entry(i.kind).made_last and i.id not in made
-    ]
+        of_its_own |= {step.item for step in (*before, *after)}
     return tuple(steps)
 
 

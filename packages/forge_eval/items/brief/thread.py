@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from typing import Any, ClassVar
 
 from forge_eval.brief import Writer
-from forge_eval.generator import Feature, _chosen, _mm, _words_value
+from forge_eval.generator import Feature, _chosen, _mm, _order_said, _words_value
 from forge_eval.items.brief.protocol import BriefKind
 
 
@@ -35,6 +35,7 @@ class Thread(BriefKind):
         if "length" in f.sizes:
             w.say(", ")
             found["length"] = _mm(w, f.sizes["length"], after=" long")
+        _order_said(f, w, names, found)
         w.end()
         return found
 

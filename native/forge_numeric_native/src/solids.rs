@@ -1260,6 +1260,7 @@ impl Reader<'_> {
     }
 }
 
+guarded! {
 /// A part's steps, read from what `forge_checks.compiled` wrote; null where it can't be read.
 #[no_mangle]
 pub unsafe extern "C" fn fsol_make(
@@ -1335,12 +1336,15 @@ pub unsafe extern "C" fn fsol_make(
         order,
     }))
 }
+}
 
+guarded! {
 #[no_mangle]
 pub unsafe extern "C" fn fsol_free(part: *mut Part_) {
     if !part.is_null() {
         drop(Box::from_raw(part));
     }
+}
 }
 
 #[inline(always)]
@@ -1351,6 +1355,7 @@ unsafe fn points<'a>(p: *const f64, n: usize) -> &'a [V3] {
 // ----------------------------------------------------------------------
 // What is asked of a part
 // ----------------------------------------------------------------------
+guarded! {
 /// `csg.bound` of the k-th step's solid at each point.
 #[no_mangle]
 pub unsafe extern "C" fn fsol_bound(
@@ -1371,7 +1376,9 @@ pub unsafe extern "C" fn fsol_bound(
         }
     });
 }
+}
 
+guarded! {
 /// `oracle._fold` at each point: `form` 1 the inner, 2 the outer; `reach` each point's.
 #[no_mangle]
 pub unsafe extern "C" fn fsol_fold(
@@ -1393,7 +1400,9 @@ pub unsafe extern "C" fn fsol_fold(
         }
     });
 }
+}
 
+guarded! {
 /// Each point's side of the part's inner form and of its outer (`Oracle._replay`): 1 in, -1 out, 0 on it, 2 not known
 /// (a cone's point), 3 where the Python must say (on a letter's edge).
 #[no_mangle]
@@ -1413,6 +1422,7 @@ pub unsafe extern "C" fn fsol_sides(
             [*i, *o] = part.sides(&p[first + k], &bd);
         }
     });
+}
 }
 
 impl Part_ {
@@ -1861,6 +1871,7 @@ impl Reader<'_> {
     }
 }
 
+guarded! {
 /// The pieces of a part's surface, read from what `forge_checks.compiled` wrote; null where they can't be read.
 #[no_mangle]
 pub unsafe extern "C" fn fsol_patches(
@@ -1888,17 +1899,21 @@ pub unsafe extern "C" fn fsol_patches(
     }
     Box::into_raw(Box::new(found))
 }
+}
 
 /// One piece (opaque to the caller).
 pub struct Patch_(Patch);
 
+guarded! {
 #[no_mangle]
 pub unsafe extern "C" fn fsol_patches_free(patches: *mut Vec<Patch_>) {
     if !patches.is_null() {
         drop(Box::from_raw(patches));
     }
 }
+}
 
+guarded! {
 /// Whether each cell is on its piece: `Patch.inside` of the `which`-th at its middle, by half its diagonal (`reach`,
 /// written too).
 #[no_mangle]
@@ -1927,7 +1942,9 @@ pub unsafe extern "C" fn fsol_cells_on(
             .inside(u[k], v[k], reach[k], &bd);
     }
 }
+}
 
+guarded! {
 /// Each cell's middle: its point, outward normal and whether it is on its piece; its four corners; and its bend.
 #[no_mangle]
 pub unsafe extern "C" fn fsol_cells_at(
@@ -1967,6 +1984,7 @@ pub unsafe extern "C" fn fsol_cells_at(
         ];
         bend[k] = patch.bend(su[k], sv[k]);
     }
+}
 }
 
 /// A cell of the surface: its middle, corners, outward normal, how far it reaches from its middle, and its bend.
@@ -2121,6 +2139,7 @@ fn apart_revolved(
     deepest < -ON
 }
 
+guarded! {
 /// `oracle._near_other`: whether another solid's surface than its own (`owners`) comes within reach of each cell, other
 /// than lying on it all over (1), and whether it lies on one covered already (2). `out` holds 1 for each cell asked only
 /// the second.
@@ -2157,6 +2176,7 @@ pub unsafe extern "C" fn fsol_near_other(
             *o = near_other(part, &cell, owners[k], *o != 0, &bd);
         }
     });
+}
 }
 
 #[inline]
@@ -2226,6 +2246,7 @@ fn lies_on(leaf: &Solid, plain: &Solid, cell: &Cell, bd: &Bounds) -> bool {
     true
 }
 
+guarded! {
 /// Whether the part's surface is at each point, seen from [`OFF`] either side of it along its normal: 1 where it faces
 /// along the normal, -1 against it, 0 where it isn't there, 2 where the steps' first-order models must say
 /// (`oracle._sides`).
@@ -2256,6 +2277,7 @@ pub unsafe extern "C" fn fsol_faces(
             };
         }
     });
+}
 }
 
 impl Part_ {
@@ -2686,6 +2708,7 @@ pub(crate) fn gathered<T: Send>(
     found.into_iter().flatten().collect()
 }
 
+guarded! {
 /// `Resolution.at`: the least radius anywhere within reach of each point, of `radius` and the finer boxes' (`lo`, `hi`,
 /// `radii`, `boxes` of them) that come that near.
 #[no_mangle]
@@ -2715,6 +2738,7 @@ pub unsafe extern "C" fn fsol_radii(
             *o = found;
         }
     });
+}
 }
 
 // ----------------------------------------------------------------------
@@ -3325,6 +3349,7 @@ pub struct Places {
     at: Vec<f64>,
 }
 
+guarded! {
 /// `oracle._places`: every place each segment meets a surface of a solid of a step near it, in order along it; those
 /// nearer the one before than twice `ON` left out.
 #[no_mangle]
@@ -3357,6 +3382,7 @@ pub unsafe extern "C" fn fsol_places(
         all.at.extend(some);
     }
     Box::into_raw(Box::new(all))
+}
 }
 
 impl Part_ {
@@ -3405,6 +3431,7 @@ struct Held {
     found: Vec<f64>,
 }
 
+guarded! {
 /// Whether the part is air all along each segment (`oracle._clear`): in the middle of every piece of it between the
 /// places it meets a surface, and at every such place. 1 it is, 0 it isn't, 2 where the Python must say. A segment's
 /// first piece that is no air settles it, the rest not asked.
@@ -3453,19 +3480,24 @@ pub unsafe extern "C" fn fsol_air(
         }
     });
 }
+}
 
+guarded! {
 /// How many places were found in all.
 #[no_mangle]
 pub unsafe extern "C" fn fsol_places_many(places: *const Places) -> usize {
     (*places).at.len()
 }
+}
 
+guarded! {
 /// The places, handed over (how many of each, and where) and let go of.
 #[no_mangle]
 pub unsafe extern "C" fn fsol_places_take(places: *mut Places, counts: *mut i64, at: *mut f64) {
     let found = Box::from_raw(places);
     slice::from_raw_parts_mut(counts, found.counts.len()).copy_from_slice(&found.counts);
     slice::from_raw_parts_mut(at, found.at.len()).copy_from_slice(&found.at);
+}
 }
 
 // ----------------------------------------------------------------------
@@ -3719,6 +3751,7 @@ impl Solid {
     }
 }
 
+guarded! {
 /// `oracle._around`: every place a circle meets the surface of a solid of a step near it, in order round it; those
 /// nearer the one before than twice `ON` round it left out. How many there are is returned, `most` of them written.
 #[no_mangle]
@@ -3761,4 +3794,5 @@ pub unsafe extern "C" fn fsol_around(
         last = a;
     }
     many
+}
 }

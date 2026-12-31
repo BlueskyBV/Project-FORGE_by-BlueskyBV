@@ -484,6 +484,7 @@ impl Reader<'_> {
     }
 }
 
+guarded! {
 /// A field from the two arrays its solids are written in; null where they don't say one.
 #[no_mangle]
 pub unsafe extern "C" fn ffield_make(
@@ -505,12 +506,16 @@ pub unsafe extern "C" fn ffield_make(
         _ => std::ptr::null_mut(),
     }
 }
+}
 
+guarded! {
 #[no_mangle]
 pub unsafe extern "C" fn ffield_free(field: *mut Field) {
     drop(Box::from_raw(field));
 }
+}
 
+guarded! {
 /// The field of its `k`-th solid at each of `n` points.
 #[no_mangle]
 pub unsafe extern "C" fn ffield_at(
@@ -528,4 +533,5 @@ pub unsafe extern "C" fn ffield_at(
             *o = field.at(k, q);
         }
     });
+}
 }

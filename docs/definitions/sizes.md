@@ -91,6 +91,11 @@ flat face:
   leave some of the hole below it, and it is checked as that depth, within
   the general tolerance for it.
 
+- Either of these two **as the part stood earlier** (schema 1.19):
+  `{"through_all": true, "as_of": "wall", "from": ...}`, or `through_next`
+  (below), of the part as it stood once that item was made; see "As of an
+  item".
+
 ## Through the next face
 
 Schema 1.8 (item 2b's second step). `{"through_next": true, "from": ...}`:
@@ -168,6 +173,31 @@ mouth, which is least at its rim across the bore's axis.
 For now up to a face is cut by a hole only from a curved face (not a
 keyway, nor into a tab's round end), and none of them leaning: Forge says it
 can't, and why.
+
+## As of an item
+
+Schema 1.19. A cut through the next face, or through everything, may be
+**as of** an item made before it: `{"through_next": true, "as_of": "plate",
+"from": ...}`. How deep it goes is then asked of the part as it stood once
+that item was made, all made up to it in the order the part is made
+(frame.md) and that item too, whatever was made since left out:
+
+- `through_next`: until it was out of the part, as it stood then, all across
+  its mouth for the first time;
+- `through_all`: until it was out of it for the last time, on through any
+  hollow between.
+
+It is cut that deep into the part as it is now, and through all that is in
+its way down to there, what was made since too. Where that puts its end in
+the material (a boss made since stands under the plate it goes through), it
+has a flat end there, in the plane where the part ended then; it has no
+floor to place on. The preview finds the depth, writes it in `"reaches"` and
+the judge finds it again, for both.
+
+What the cut is cut into was made by then: else you are told which item to
+name. The item itself is one that is made: a shell, a rounding too, not a
+region. A body made after the cut and standing in its way short of its end
+would close it, and Forge asks; one that stands on past its end wouldn't.
 
 ## Sizes from standard tables
 

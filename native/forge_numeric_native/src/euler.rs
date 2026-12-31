@@ -1840,6 +1840,7 @@ impl Reader<'_> {
     }
 }
 
+guarded! {
 /// The Euler number of what some steps make within a box (`forge_checks.euler.euler`, one try of it): the sides and the
 /// steps as it writes them, the box's ends, the part's size and the most cells to look at. Put in `found`: the number and
 /// how many cells were looked at; in `at`, where it isn't told. 0 where it is told; 1, a corner of the cells lies on the
@@ -1895,4 +1896,5 @@ pub unsafe extern "C" fn feul_count(
     };
     slice::from_raw_parts_mut(at, 3).copy_from_slice(&place);
     code
+}
 }

@@ -7,6 +7,7 @@ asked of the registry.
 
 from __future__ import annotations
 
+import functools
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
@@ -71,6 +72,7 @@ from forge_spec.placement import (
     edges_named,
     footing_values,
     height_of,
+    made_by,
     mm,
 )
 from forge_spec.problems import pointer
@@ -608,6 +610,7 @@ def check_rounding(
 ) -> None:
     """A fillet's or a chamfer's size, against the edges it rounds: ``size_name`` its own field (a radius, a size)."""
     from forge_spec.items.checks import SPEC_CHECKS
+    from forge_spec.items.solve import SOLVE
 
     edges = item.get("edges")
     if isinstance(edges, EdgeRule):
@@ -745,6 +748,10 @@ def check_rounding(
     if roundings_meet(spec, item, target, edges, size, size_name, layout, at, c):
         return
     reached_into(spec, item, target, edges, size, size_name == "size", layout, at, c)
+    # What is made after it: what is cut there cuts it as it stands, but a boss, a post, a rib or a tab stands on the face.
+    later = tuple(other for other in made_since(item, layout) if _solid(other) and not SOLVE[other.kind].body)
+    if later:
+        reached_into(replace(spec, items=(target, item, *later)), item, target, edges, size, size_name == "size", layout, at, c, True)
     base_over_cut(spec, item, target, edges, size_name == "size", layout, at, c)
     stood_across(spec, item, target, edges, size_name == "size", layout, at, c)
     floor_reached_into(spec, item, target, edges, size, size_name == "size", layout, at, c)
@@ -785,6 +792,8 @@ def check_rule(spec: PartSpec, item: Item, rule: EdgeRule, at: str, layout: Layo
             if name != "but_not" and not KINDS[other.kind].ruled_edges:
                 c.fault(at + pointer(name), f"{one}'s own edges are never a rule's: name what it is on")
                 return
+    if rule.as_of and (rule.as_of not in layout.order or any(one not in made_by(layout.order, rule.as_of) for one in rule.names())):
+        return  # said where the part is placed (schema 1.19)
     if rule.round is not None:
         host = spec.item(rule.round.item)
         if host is None or rule.round.face not in KINDS[host.kind].faces:
@@ -956,8 +965,31 @@ def _rounded_face(face: FlatFace, name: str, pairs: list[tuple[str, str]], size:
     return replace(face, shape="profile", profile=outline, half=half), middle
 
 
+def made_since(item: Item, layout: Layout) -> list[Item]:
+    """What is made after a rounding, a bevel or a thread, as it says or as what it waits on does (schema 1.19): none
+    where nothing says so, however a hollowed body made whole comes before what is on it."""
+    from forge_spec.placement import made_late
+
+    late = made_late(layout)
+    if not late or item.id not in layout.order:
+        return []
+    last = len(layout.order) - 1 - layout.order[::-1].index(item.id)
+    return [layout.items[name] for name in layout.order[last + 1 :] if name in late]
+
+
+def as_it_stands(spec: PartSpec, item: Item, layout: Layout) -> PartSpec:
+    """The spec as a rounding, a bevel or a thread finds it: without what is made after it, in the order made, where
+    anything says what it is made after; else as it is."""
+    if not any(other.after for other in spec.items):
+        return spec
+    since = {other.id for other in made_since(item, layout)}
+    order = {name: n for n, name in enumerate(layout.order)}
+    kept = [other for other in spec.items if other.id not in since]
+    return replace(spec, items=tuple(sorted(kept, key=lambda other: order.get(other.id, len(order)))))
+
+
 def reached_into(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, size: float, bevel: bool, layout: Layout,
-                 at: str, c: Collect) -> None:  # fmt: skip
+                 at: str, c: Collect, since: bool = False) -> None:  # fmt: skip
     """What is on a face a rounding (a bevel) of a body's edges takes some of, made before it: asked about.
 
     A rounding is made after what is on the faces either side of its edge
@@ -974,8 +1006,10 @@ def reached_into(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, size:
     Just touching a round's band is within it: the round would end right on
     the hole's mouth or on what stands there, which OpenCascade doesn't make
     (a hole's rim on the line where a rod's rounded rim starts: not built). A
-    bevel ending there is made.
+    bevel ending there is made. ``since``: of what stands there and is made after the rounding instead (schema 1.19): it
+    stands on what the rounding has left.
     """
+    asked = functools.partial(_asked, since=since)
     from forge_spec.items.checks import SPEC_CHECKS
     from forge_spec.items.solve import SOLVE
     from forge_spec.placement import (
@@ -1017,7 +1051,7 @@ def reached_into(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, size:
                                 continue
                             shapes = print_shapes(other, inst.local or inst, face, layout)
                             if any(not left.holds(s, (-middle[0], -middle[1]), cut=True) for s in shapes):
-                                _asked(item, other, inst.index, target, name, float(f"{band:.4g}"), bevel, at, c,
+                                asked(item, other, inst.index, target, name, float(f"{band:.4g}"), bevel, at, c,
                                        _place_values(other))  # fmt: skip
                                 break
                 continue
@@ -1032,12 +1066,12 @@ def reached_into(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, size:
                         high = sum((moved.origin[i] - copy.origin[i]) * copy.normal[i] for i in range(3)) / face.radius
                         low = fs.asin(min(max(high, -1.0), 1.0)) - fs.asin(min(w / face.radius, 1.0))
                         if low < run / face.radius - EPS:
-                            _asked(item, other, moved.index, target, name, shown, bevel, at, c, _place_values(other))
+                            asked(item, other, moved.index, target, name, shown, bevel, at, c, _place_values(other))
                             break
                 for other, inst, points in coming_through(spec, face, (target.id, copy.index, name), layout):
                     highs = [sum((p[i] - copy.origin[i]) * copy.normal[i] for i in range(3)) / face.radius for p in points]
                     if fs.asin(min(max(min(highs), -1.0), 1.0)) < (run + SLIVER) / face.radius:
-                        _asked(item, other, inst.index, target, name, shown, bevel, at, c, _place_values(other),
+                        asked(item, other, inst.index, target, name, shown, bevel, at, c, _place_values(other),
                                where="coming out on")  # fmt: skip
                 continue
             if isinstance(face, (SideFace, ConeFace)) and ends:
@@ -1065,11 +1099,11 @@ def reached_into(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, size:
                             where = other.get("place")
                             along_values = [p.distance for a, p in where.axes.items() if a == face.axis] if isinstance(
                                 where, Place) else []  # fmt: skip
-                            _asked(item, other, inst.index, target, name, shown, bevel, at, c, along_values)  # not round it
+                            asked(item, other, inst.index, target, name, shown, bevel, at, c, along_values)  # not round it
                             break
                 for other, inst, points in coming_through(spec, face, (target.id, copy.index, name), layout):
                     if any(p[axis] < low + SLIVER or p[axis] > high - SLIVER for p in points):  # or a sliver from it
-                        _asked(item, other, inst.index, target, name, shown, bevel, at, c, _place_values(other),
+                        asked(item, other, inst.index, target, name, shown, bevel, at, c, _place_values(other),
                                where="coming out on")  # fmt: skip
                 continue
             if not isinstance(face, FlatFace):
@@ -1100,7 +1134,7 @@ def reached_into(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, size:
                     on = face.holds(footprint, (p1, p2), cut=cut)
                     if (on and not rounded.holds(footprint, (p1 - middle[0], p2 - middle[1]), cut=cut)) or (
                             not on and _over_rounded_side(face, rounded, middle, footprint, (p1, p2))):  # fmt: skip
-                        _asked(item, other, inst.index, target, name, shown, bevel, at, c, _place_values(other),
+                        asked(item, other, inst.index, target, name, shown, bevel, at, c, _place_values(other),
                                whole=target.id in layout.shells)  # fmt: skip
                         told.add(other.id)
                         break
@@ -1111,7 +1145,7 @@ def reached_into(spec: PartSpec, item: Item, target: Item, edges: EdgeSet, size:
             if other.id not in told and any(
                     face.holds(s, (0.0, 0.0), cut=True) and not rounded.holds(s, (-middle[0], -middle[1]), cut=True)
                     for s in shapes):  # fmt: skip
-                _asked(item, other, inst.index, target, host[2], shown, bevel, at, c, _place_values(other),
+                asked(item, other, inst.index, target, host[2], shown, bevel, at, c, _place_values(other),
                        where="coming out on")  # fmt: skip
                 return
 
@@ -2550,9 +2584,9 @@ def _copies_near(item: Item, standing: Item, host: Item, copy: Instance, other: 
 
 def _asked(item: Item, other: Item, index: int, target: Item, face: str, size: float, bevel: bool, at: str,
            c: Collect, placed: Sequence[object] | None = None, edge: str | None = None, where: str = "on",
-           whole: bool = False) -> None:  # fmt: skip
+           whole: bool = False, since: bool = False) -> None:  # fmt: skip
     """Ask about what is within a rounding's (a bevel's) reach of an edge; ``whole``: of a hollowed body, rounded before
-    anything is cut into it or stands on it (frame.md, "The order")."""
+    anything is cut into it or stands on it (frame.md, "The order"); ``since``: what stands on a face made after it."""
     from forge_spec.items.solve._common import _item_values
     from forge_spec.placement import _outline_fields, _place_values
 
@@ -2562,7 +2596,8 @@ def _asked(item: Item, other: Item, index: int, target: Item, face: str, size: f
               f"{other.id} copy {index + 1} {where} {target.id}'s {face}{'' if where == 'round' else ' face'} is within "
               f"{size:g} mm of {near}: the "
               + (f"{what} leaves none of the face under some of it ({target.id} is hollowed: it is made whole first, its "
-                 "edges rounded). " if whole else f"{what}, made after it, would run into it. ")
+                 "edges rounded). " if whole else f"{what}, made before it, leaves nothing under some of its foot. " if since
+                 else f"{what}, made after it, would run into it. ")
               + f"Should it be further from {'it' if edge else 'the edge'}, or the {what} smaller?",
               item.get("size" if bevel else "radius"), *_item_values(other, *_outline_fields(other)),
               *(placed if placed is not None else _place_values(other)))  # fmt: skip

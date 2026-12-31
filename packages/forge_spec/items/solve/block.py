@@ -138,7 +138,7 @@ class Block(SolveKind):
                 followed[(k + 1) % 4] = (size, bevel)
         if all(stands):
             mouth = Shape(tuple(Line(a, b) for a, b in zip(mouth_at, mouth_at[1:] + mouth_at[:1], strict=True)))
-            mouth = rounded_at(mouth, {(n - 1) % 4: how for n, how in followed.items()}) or mouth
+            mouth = rounded_at(mouth, {(n - 1) % 4: how for n, how in followed.items()}, meeting=True) or mouth
             return replace(face, shape="profile", profile=Shape(Shape.rect((0.0, 0.0), face.half).pieces + mouth.reversed().pieces))
         pieces: list[Piece] = []
         for k in range(4):
@@ -146,7 +146,8 @@ class Block(SolveKind):
                 run = next(n for n in range(1, 4) if not stands[(k + n) % 4])
                 corners = [outer_at[(k + n) % 4] for n in range(run + 1)] + [mouth_at[(k + n) % 4] for n in range(run, -1, -1)]
                 loop = Shape(tuple(Line(a, b) for a, b in zip(corners, corners[1:] + corners[:1], strict=True)))
-                loop = rounded_at(loop, {2 * run - n: followed[(k + n) % 4] for n in range(1, run) if (k + n) % 4 in followed}) or loop
+                loop = rounded_at(loop, {2 * run - n: followed[(k + n) % 4] for n in range(1, run) if (k + n) % 4 in followed},
+                                  meeting=True) or loop  # fmt: skip
                 if sum(stands) == 1:
                     return _alone(face, loop)
                 pieces += loop.pieces

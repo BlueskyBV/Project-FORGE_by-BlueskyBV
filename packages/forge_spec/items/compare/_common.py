@@ -21,7 +21,14 @@ from forge_spec.draft import (
     Place,
 )
 from forge_spec.edge_names import faces_of
-from forge_spec.ends import Blind, ThroughAll, ThroughEverything, UpToFace, end_of
+from forge_spec.ends import (
+    Blind,
+    ThroughAll,
+    ThroughEverything,
+    ThroughNext,
+    UpToFace,
+    end_of,
+)
 from forge_spec.geometry import (
     EPS,
     BallFace,
@@ -235,9 +242,11 @@ def cut_features(n: int, item: Item, copy: Instance, layout: Layout, material: f
     mouth, into = copy.origin, _neg(copy.direction if copy.direction is not None else copy.normal)
     end = end_of(item)
     blind = cut_depth(item, copy, layout) if isinstance(end, (Blind, UpToFace)) else None
+    if isinstance(end, ThroughNext) and end.as_of:  # of the part as it stood earlier: as deep as that comes to
+        blind = end.reaches
     deep = blind if blind is not None else material
     # Through everything behind its mouth (item 2b's first step) is through what is under it too.
-    through = isinstance(end, (ThroughAll, ThroughEverything)) or deep >= material - EPS
+    through = (isinstance(end, (ThroughAll, ThroughEverything)) and blind is None) or deep >= material - EPS
     deep = min(deep, material)
     head: tuple[object, ...]
     tail: tuple[object, ...]
@@ -349,7 +358,7 @@ def rounding_features(n: int, item: Item, layout: Layout, field: str) -> list[Fe
 
 def _ruled(rule: EdgeRule) -> tuple[object, ...]:
     face = () if rule.round is None else (rule.round.face, rule.loop)
-    return rule.every, len(rule.of), rule.between is not None, *face, rule.along, len(rule.but_not)
+    return rule.every, len(rule.of), rule.between is not None, *face, rule.along, len(rule.but_not), bool(rule.as_of)
 
 
 def _edges(edges: EdgeSet, layout: Layout) -> Iterable[_Edge]:

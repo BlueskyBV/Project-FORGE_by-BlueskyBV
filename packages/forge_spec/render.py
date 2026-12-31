@@ -50,6 +50,8 @@ class RenderedSpec:
     requirements: tuple[str, ...] = ()
     #: What the brief asks that Forge can't make yet (schema 1.10): first, it decides the part.
     unable: tuple[str, ...] = ()
+    #: The items in the order they are made, where that isn't the order of the lines.
+    order: str = ""
 
     def text(self) -> str:
         out = [self.title, ""]
@@ -72,6 +74,8 @@ class RenderedSpec:
             out += [f"  - {c}" for c in self.caveats]
             out.append("")
         out += [f"{n}. {line}" for n, line in enumerate(self.lines, start=1)]
+        if self.order:
+            out += ["", f"Made in this order: {self.order}."]
         if self.not_modelled:
             out += ["", "Not modelled:"] + [f"  - {x}" for x in self.not_modelled]
         if self.silent:
@@ -101,6 +105,8 @@ def _line(item: Item) -> str:
     line = _Line(item)
     text = WORDS[item.kind].sentence(line)
     text += line.rest()
+    if item.after:
+        text += f"; made after {' and '.join(repr(name) for name in item.after)}"
     return text[0].upper() + text[1:]
 
 
@@ -146,5 +152,7 @@ def render(report: SpecReport, brief: NumberedBrief, *,
         else ()
     ) + tuple(_limit_line(limit) for limit in spec.requirements.limits)
     unable = tuple(f"{e.what}: {_quote(brief, e.words)}" for e in spec.unable)
+    made = tuple(report.layout.order) if report.layout is not None and not report.layout.issues else ()
+    order = ", ".join(made) if made != tuple(item.id for item in spec.items) else ""
     return RenderedSpec(f"{spec.name} - {len(spec.items)} item(s)", assumptions, caveats,
-                        tuple(lines), not_modelled, tuple(silent), answers, requirements, unable)  # fmt: skip
+                        tuple(lines), not_modelled, tuple(silent), answers, requirements, unable, order)  # fmt: skip

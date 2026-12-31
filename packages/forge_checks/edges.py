@@ -790,7 +790,8 @@ class _Walk:
                 # (Farther along, too: a ring's tube that runs on from the corner another way is as near a little way off.)
                 on, far = _onto(one, other, _facing(one, y), _facing(other, y), at + _ALONG * (y - at))
                 places = np.concatenate([y, on]) if far[0] else y
-                key = tuple(n for n in corner.sides if float(np.abs(self.sides[n].gap(places)).max()) <= 1e-10)
+                # (the two it is come to by, however near it was: on surfaces nearly along each other)
+                key = tuple(n for n in corner.sides if n in (a, b) or float(np.abs(self.sides[n].gap(places)).max()) <= 1e-10)
                 # (Come to again round another of the surfaces along the same curve, a little nearer the corner or farther.)
                 if any(float(fv.norm(start.at - y[0])) <= 2e-2 * self.off
                        and all(float(np.abs(self.sides[n].gap(places)).max()) <= 1e-9 for n in start.key) for start in found):  # fmt: skip

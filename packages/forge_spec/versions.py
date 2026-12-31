@@ -41,7 +41,10 @@ true}``), or its depth half each way (``{"symmetric": true}``); 1.16,
 face (``{"offset": size}``); 1.17, a rounding's or a bevel's edges named one by
 one, each by the two faces it lies between (``"which": ["+x+z"]``); 1.18, a
 rounding's or a bevel's edges by a rule (``{"every": "outside"}``), with what
-the preview found it comes to, ``found``.
+the preview found it comes to, ``found``; 1.19, what an item is made ``after``,
+besides what it names, a rounding among them (``"after": ["ease"]``), and what
+a cut through the next face or through everything, or a rule, takes the part
+``as_of``: as it stood once an item was made.
 
 >>> version_of({"schema_version": "1.1"})
 (1, 1)
@@ -72,7 +75,7 @@ __all__ = [
 Version = tuple[int, int]
 
 #: The version Forge writes, and the latest it reads.
-CURRENT: Version = (1, 18)
+CURRENT: Version = (1, 19)
 
 #: The major steps, in order: (from this major version, to the next, the migration), from :mod:`.migrations`.
 MIGRATIONS: tuple[tuple[int, int, Migration], ...] = STEPS

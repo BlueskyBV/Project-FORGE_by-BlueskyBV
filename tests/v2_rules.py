@@ -65,13 +65,14 @@ def rules(items: Mapping[str, Item]) -> Iterator[EdgeRule]:
         yield EdgeRule("any", between=(a.id, b.id))
 
 
-def compared(items: Mapping[str, Item], placed: Any, steps: Sequence[Any], shape: Any, names: Any, plan: Any, chain: Any) -> Compared:
-    """Every rule asked of a built part and of the judge's shape of its spec. Raises NotToldError where the judge's edges
+def compared(items: Mapping[str, Item], placed: Any, steps: Sequence[Any], shape: Any, names: Any, plan: Any, chain: Any,
+             faces: Any) -> Compared:  # fmt: skip
+    """Every rule asked of a built part (``faces``, its items' as the solver has them) and of the judge's shape of its spec. Raises NotToldError where the judge's edges
     aren't told at all."""
     from forge_occ import ruled as builts
 
     judged = judges.Shape.of(steps, items, placed)
-    edges, every = judged.edges, builts._edges(shape, names, plan, chain, items)
+    edges, every = judged.edges, builts._edges(shape, names, plan, chain, items, faces)
     lettered = {i.id for i in items.values() if not KINDS[i.kind].ruled_edges}
     near = _Near(judged, every, lettered)
     pairs, differ = near.pairs()
@@ -79,7 +80,7 @@ def compared(items: Mapping[str, Item], placed: Any, steps: Sequence[Any], shape
     for rule in rules(items):
         asked += 1
         try:
-            met = [e for e in every if e.turn != "smooth" and not (e.by[0] | e.by[1]) & lettered and builts._meets(e, rule)]
+            met = [e for e in every if e.turn in ("outside", "inside") and not (e.by[0] | e.by[1]) & lettered and builts._meets(e, rule)]
             on = {id(e) for e in builts._smoothly_on(every, met)}
             built: set[int] | None = {n for n, e in enumerate(every) if id(e) in on}
         except builts.CannotNameError:
@@ -114,15 +115,15 @@ class _Near:
 
     def __init__(self, judged: judges.Shape, every: Sequence[Any], lettered: set[str]) -> None:
         self.judged, self.edges, self.every, self.lettered = judged, judged.edges.edges, every, lettered
-        self.middles = np.array([e.points[len(e.points) // 2] if len(e.points) > 2 else e.points.mean(axis=0) for e in self.edges])
+        self.middles = np.array([e.points[len(e.points) // 2] if len(e.points) > 2 else e.points.mean(axis=0) for e in self.edges], dtype=np.float64).reshape(-1, 3)
         ends = [(e.curve.FirstParameter(), e.curve.LastParameter()) for e in every]
         built = [e.curve.Value((a + b) / 2) for e, (a, b) in zip(every, ends, strict=True)]
-        self.built = np.array([(p.X(), p.Y(), p.Z()) for p in built])
-        plain = np.array([not any(isinstance(judged.edges.sides[n], _Outline) for n in e.faces) for e in self.edges])
-        short = np.array([float(np.ptp(e.points, axis=0).max()) < _SHORT for e in self.edges])
+        self.built = np.array([(p.X(), p.Y(), p.Z()) for p in built], dtype=np.float64).reshape(-1, 3)  # (a ball has no edge)
+        plain = np.array([not any(isinstance(judged.edges.sides[n], _Outline) for n in e.faces) for e in self.edges], dtype=bool)
+        short = np.array([float(np.ptp(e.points, axis=0).max()) < _SHORT for e in self.edges], dtype=bool)
         self.loose_mine = judged.bounded(self.middles) | self._lettered(self.middles) | short | ~plain
-        firsts = np.array([(p.X(), p.Y(), p.Z()) for p in (e.curve.Value(a) for e, (a, _) in zip(every, ends, strict=True))])
-        lasts = np.array([(p.X(), p.Y(), p.Z()) for p in (e.curve.Value(b) for e, (_, b) in zip(every, ends, strict=True))])
+        firsts = np.array([(p.X(), p.Y(), p.Z()) for p in (e.curve.Value(a) for e, (a, _) in zip(every, ends, strict=True))], dtype=np.float64).reshape(-1, 3)
+        lasts = np.array([(p.X(), p.Y(), p.Z()) for p in (e.curve.Value(b) for e, (_, b) in zip(every, ends, strict=True))], dtype=np.float64).reshape(-1, 3)
         small = np.maximum(np.abs(firsts - self.built), np.abs(lasts - self.built)).max(axis=1) < _SHORT / 2
         self.loose_built = judged.bounded(self.built) | self._lettered(self.built) | small
 
@@ -168,10 +169,12 @@ class _Near:
                 held = True  # (off its chord by no more than the curve can be)
                 if self._far(n, q[i]) < _AT and self._far(n, q[i + 1]) < _AT:
                     found.add((k, n))
-            if not held and one.turn != "smooth" and not self.loose_built[n] and not (one.by[0] | one.by[1]) & self.lettered:
+            if not held and one.turn in ("outside", "inside") and not self.loose_built[n] and not (one.by[0] | one.by[1]) & self.lettered:
                 differ.append(f"only the built part has the {one.turn} edge by {p.round(3).tolist()}")
+        # (One that turns as it does there is it: another only touches it, a round's edge 0.00002 mm from a ball's foot.)
+        alike = {k for k, n in found if self.edges[k].turn == self.every[n].turn and self._far(n, self.middles[k]) < _AT}
         differ += [f"the judge's {self.edges[k].turn} edge by {self.middles[k].round(3).tolist()} turns {self.every[n].turn} on the built part"
-                   for k, n in sorted(found) if self.edges[k].turn != self.every[n].turn and not self.loose_mine[k] and not self.loose_built[n]]  # fmt: skip
+                   for k, n in sorted(found) if k not in alike and self.edges[k].turn != self.every[n].turn and not self.loose_mine[k] and not self.loose_built[n]]  # fmt: skip
         return sorted(found), differ
 
 
@@ -190,12 +193,11 @@ def of_draft(items: list[dict[str, Any]], again: bool = True) -> Compared | str:
     from forge_plan import plan
     from forge_spec.checks import check_draft
     from forge_spec.lock import lock
+    from forge_spec.placement import solve
 
     upright = [{k: v for k, v in item.items() if k != "orientation"} for item in items]
     brief, given = v2_fuzz.draft_of(upright)
-    if any("through_next" in (i.get("depth") or {}) or "every" in (i.get("edges") or {}) for i in upright):
-        given = resolve_draft(given).draft
-    report = check_draft(brief, given, strict=False)
+    report = check_draft(brief, resolve_draft(given).draft, strict=False)
     if report.problems:
         return f"said: {report.problems[0].message}"
     confirmed = lock(report, brief, by="draft", strict=False)
@@ -211,7 +213,7 @@ def of_draft(items: list[dict[str, Any]], again: bool = True) -> Compared | str:
         if not judged.passed or built.result is None:
             return "held"
         return compared({i.id: i for i in confirmed.spec.items}, judge.placed, judge.part.steps, built.result.shape,
-                        built.result.names, planned, planned.written(built.choice).chain)  # fmt: skip
+                        built.result.names, planned, planned.written(built.choice).chain, solve(confirmed.spec).faces)  # fmt: skip
     except (OracleError, PlaceError, NotToldError) as why:
         return f"not told: {why}"
 

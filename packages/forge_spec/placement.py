@@ -63,7 +63,6 @@ from .draft import (
     Start,
     Symmetric,
     Through,
-    UpTo,
     axis_names,
 )
 from .edge_names import by_faces, faces_of
@@ -368,29 +367,39 @@ def footing_values(item: Item, axes: tuple[str, str], k: int) -> list[object]:
     return found + _place_values(item, axes[k])
 
 
-def _depends_on(item: Item) -> set[str]:
-    """What must be made before an item: what it stands on or cuts into, is concentric with, or changes."""
-    needs: set[str] = set()
-    on = item.get("on")
-    if isinstance(on, On):
-        needs.add(on.item)
-    place = _place_of(item)
-    if place is not None and place.concentric:
-        needs.add(place.concentric)
-    of = item.get("of")
-    if isinstance(of, str):
-        needs.add(of)
-    edges = item.get("edges")
-    if isinstance(edges, EdgeRule):
-        needs |= set(edges.names())
-    if isinstance(edges, EdgeSet):
-        needs.add(edges.of)
-        if edges.where_meets:
-            needs.add(edges.where_meets)
-    depth = item.get("depth")
-    if isinstance(depth, UpTo):  # the face it is cut up to (item 2b's first step)
-        needs.add(depth.face.item)
-    return needs
+def depends_on(item: Item) -> set[str]:
+    """What must be made before an item: what it acts on, and what it says it is made after."""
+    return SOLVE[item.kind].acts_on(item) | {*item.after}
+
+
+def made_by(order: Sequence[str], name: str) -> tuple[str, ...]:
+    """What is made once an item is, in the order made: all up to it, and it."""
+    return tuple(order[: len(order) - order[::-1].index(name)]) if name in order else ()
+
+
+def _check_as_of(spec: PartSpec, layout: Layout) -> None:
+    """The part as it stood once an item was made (schema 1.19): that item is there and is made, and what the cut is cut
+    into, or whose faces the rule names, stood by then."""
+    for n, item in enumerate(spec.items):
+        name = SOLVE[item.kind].as_of(item)
+        if not name:
+            continue
+        here = pointer("items", n, "edges" if isinstance(item.get("edges"), EdgeRule) else "depth", "as_of")
+        other = spec.item(name)
+        if other is None or other is item:
+            layout.issue("fault", here, f"no item {name!r} the part could stand as once made" if other is None else
+                         f"the part as it stood before {name} was made, not after: name an item made before it")  # fmt: skip
+            continue
+        if not KINDS[other.kind].ordered and not SOLVE[other.kind].hollows:
+            layout.issue("fault", here, f"a {other.kind} isn't made: name an item that is")
+            continue
+        if name not in layout.order or item.id not in layout.order:
+            continue  # its own problem says why
+        on, edges = item.get("on"), item.get("edges")
+        named = (on.item,) if isinstance(on, On) else edges.names() if isinstance(edges, EdgeRule) else ()
+        since = next((one for one in named if one in layout.order and one not in made_by(layout.order, name)), None)
+        if since is not None:
+            layout.issue("fault", here, f"{since} is made after {name}: name {since}, or an item made after it")
 
 
 def _order(spec: PartSpec, layout: Layout) -> list[Item]:
@@ -398,14 +407,21 @@ def _order(spec: PartSpec, layout: Layout) -> list[Item]:
 
     Each time, the next item is the earliest in the spec whose dependencies
     (what it stands on or cuts into, what it is concentric with, what it
-    hollows, rounds or threads) are all made. Items caught in a loop are
+    hollows, rounds or threads, what it says it is made after) are all made;
+    a rounding, a chamfer or a thread only when nothing else can be made: all
+    of them last, but what is made after one. Items caught in a loop are
     reported once and left out. Iterative, so a long chain can't exhaust the
     stack.
     """
+    for n, item in enumerate(spec.items):
+        for k, name in enumerate(item.after):
+            if name == item.id or spec.item(name) is None:
+                layout.issue("fault", pointer("items", n, "after", k),
+                             f"{item.id} is made after itself" if name == item.id else f"no item {name!r} to be made after")  # fmt: skip
     by_id = {item.id: item for item in spec.items}
     position = {item.id: n for n, item in enumerate(spec.items)}
     needs = {
-        item.id: {n for n in _depends_on(item) if n in by_id and n != item.id}
+        item.id: {n for n in depends_on(item) if n in by_id and n != item.id}
         for item in spec.items
     }
     waiting_on: dict[str, list[str]] = {}
@@ -413,16 +429,17 @@ def _order(spec: PartSpec, layout: Layout) -> list[Item]:
         for other in wanted:
             waiting_on.setdefault(other, []).append(item_id)
     left = {item_id: len(wanted) for item_id, wanted in needs.items()}
-    ready = [position[i] for i, n in left.items() if n == 0]
+    last = {item.id: SOLVE[item.kind].order_rank for item in spec.items}
+    ready = [(last[i], position[i]) for i, n in left.items() if n == 0]
     heapq.heapify(ready)
     done: list[Item] = []
     while ready:
-        item = spec.items[heapq.heappop(ready)]
+        item = spec.items[heapq.heappop(ready)[1]]
         done.append(item)
         for later in waiting_on.get(item.id, ()):
             left[later] -= 1
             if left[later] == 0:
-                heapq.heappush(ready, position[later])
+                heapq.heappush(ready, (last[later], position[later]))
     if len(done) < len(spec.items):
         made = {item.id for item in done}
         loop = [item.id for item in spec.items if item.id not in made]
@@ -3568,8 +3585,10 @@ def _make_order(spec: PartSpec, sequence: Sequence[Item], layout: Layout) -> lis
     A hollowed body is made whole: itself; the roundings and chamfers of its
     own edges that border no open face, in the spec's order; its shell; then
     those of its edges that border an open face, which round the rim. One
-    rounding with edges of both sorts is listed in both places. Every other
-    rounding, chamfer and thread comes last, in the spec's order.
+    rounding with edges of both sorts is listed in both places; one that says
+    what it is made after isn't one of these. Every other rounding, chamfer
+    and thread comes last, in the spec's order, but what is made after one
+    after it: as ``sequence`` has them.
     """
     before: dict[str, list[str]] = {}
     after: dict[str, list[str]] = {}
@@ -3579,6 +3598,7 @@ def _make_order(spec: PartSpec, sequence: Sequence[Item], layout: Layout) -> lis
             not SOLVE[item.kind].rounding
             or not isinstance(edges, EdgeSet)
             or edges.which == "joint"
+            or item.after
         ):
             continue
         shell, target = layout.shells.get(edges.of), layout.items.get(edges.of)
@@ -3595,9 +3615,10 @@ def _make_order(spec: PartSpec, sequence: Sequence[Item], layout: Layout) -> lis
             before.setdefault(edges.of, []).append(item.id)
         if any(open_faces & set(pair) for pair in found):
             after.setdefault(edges.of, []).append(item.id)
+    whole = {i for listed in (*before.values(), *after.values()) for i in listed}
     order: list[str] = []
     for item in sequence:
-        if SOLVE[item.kind].modifies:
+        if SOLVE[item.kind].modifies and (not SOLVE[item.kind].order_rank or item.id in whole):
             continue
         order.append(item.id)
         if item.id in layout.shells:
@@ -3606,10 +3627,25 @@ def _make_order(spec: PartSpec, sequence: Sequence[Item], layout: Layout) -> lis
                 layout.shells[item.id].id,
                 *after.get(item.id, []),
             ]
-    made = set(order)
-    return order + [
-        i.id for i in spec.items if SOLVE[i.kind].made_last and i.id not in made
-    ]
+    return order
+
+
+def made_late(layout: Layout) -> dict[str, tuple[str, ...]]:
+    """What is made after a rounding, a chamfer or a thread, because it says so or something it waits on does (schema
+    1.19): each such item, with those of them it waits on, in the order made. None where nothing says what it is made
+    after."""
+    if not any(item.after for item in layout.items.values()):
+        return {}
+    waits: dict[str, set[str]] = {}
+    for name in layout.order:
+        item = layout.items[name]
+        needs = [n for n in depends_on(item) if n in layout.items]
+        on = {n for n in needs if SOLVE[layout.items[n].kind].order_rank} | {w for n in needs for w in waits.get(n, ())}
+        if on:
+            waits[name] = on
+    place = {name: n for n, name in enumerate(layout.order)}
+    return {name: tuple(sorted(on, key=place.__getitem__)) for name, on in waits.items()
+            if not SOLVE[layout.items[name].kind].order_rank and on <= place.keys()}  # fmt: skip
 
 
 def edges_of(kind: str, which: str, up: str) -> list[tuple[str, str]]:
@@ -3825,6 +3861,7 @@ def solve(spec: PartSpec) -> Layout:
     _check_pinched(spec, layout, position)
     _check_letters_held(spec, layout, position)
     _check_closed(spec, layout)
+    _check_as_of(spec, layout)
     _check_filled(spec, layout)
     _check_stood_in(spec, layout, position)
     _check_hidden(spec, layout, _check_buried(spec, layout))
@@ -4128,8 +4165,9 @@ def _check_closed(spec: PartSpec, layout: Layout) -> None:
         end = end_of(item)
         if not SOLVE[item.kind].cut or not isinstance(end, (ThroughEverything, ThroughNext)) or item.id in layout.unplaced:
             continue
+        closable = isinstance(end, ThroughNext) and not end.as_of  # as the part stood earlier, it may end in the material
         # Through the next face, it comes out at its depth: a body made after it standing over where it does closes it.
-        past = _CLOSED_PAST if isinstance(end, ThroughNext) else 0.0
+        past = _CLOSED_PAST if closable else 0.0
         how = "goes through the next face" if isinstance(end, ThroughNext) else "goes through everything made before it"
         for cut in layout.instances.get(item.id, []):
             face = layout.faces.get(cut.host[:2], {}).get(cut.host[2]) if cut.host is not None else None

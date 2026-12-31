@@ -755,7 +755,7 @@ class Hollows(unittest.TestCase):
         # Its rim takes things (shell.md, "The rim"); its middle is the hollow's mouth.
         boss = item("b", "boss", on=on("tray", "+z"), diameter=a(5), height=a(5))
         self.assertIn(
-            "runs past the edge of face +z",
+            "breaks into the hole in the middle of face +z",
             issues(layout_of(self.tray, self.hollow, boss))[0][1],
         )
 

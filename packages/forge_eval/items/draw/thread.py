@@ -16,6 +16,7 @@ from forge_eval.items.draw.protocol import DrawKind
 
 class Thread(DrawKind):
     key = "thread"
+    order_rank = 1
 
     def build_one(self, f: Feature, plan: Plan, part: _Part, strict: bool) -> None:
         _thread_on(f, plan, part, strict)

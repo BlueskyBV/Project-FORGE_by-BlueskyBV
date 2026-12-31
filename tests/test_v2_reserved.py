@@ -105,7 +105,7 @@ def expected() -> set[tuple[str, str, str, str]]:
 class TheTablesAreTheDesigns(unittest.TestCase):
     def test_both_tables_are_read(self) -> None:
         self.assertEqual(len(slots()), 8)  # item 6's eight slots
-        self.assertEqual(len({m for m, _, _ in methods()}), 13)
+        self.assertEqual(len({m for m, _, _ in methods()}), 10)
         for method, step, role in methods():
             with self.subTest(method=method, role=role):
                 self.assertIn(role, ROLES)
@@ -175,9 +175,9 @@ class ReservedMethodsRefuseToRun(unittest.TestCase):
         from forge_spec.items.solve import SOLVE
 
         with self.assertRaisesRegex(
-            NotYetError, r"\.acts_on is reserved, not yet filled: 4b\.0d2"
+            NotYetError, r"\.edge_roles is reserved, not yet filled: 4b\.0d2"
         ):
-            SOLVE["block"].acts_on(None)  # type: ignore[arg-type]
+            SOLVE["block"].edge_roles(None)  # type: ignore[arg-type]
 
 
 if __name__ == "__main__":

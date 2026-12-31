@@ -677,6 +677,16 @@ class TheCompiledTwinIsNumPysBitForBit(unittest.TestCase):
                         np.array_equal(native.view(np.uint64), numpy.view(np.uint64))
                     )
 
+    def test_a_fault_of_its_own_stops_the_call_alone(self) -> None:
+        """A panic in the library is raised where the call was made, and the program goes on."""
+        from forge_numeric import _native
+
+        self.assertEqual(_native.LIB.fnum_fault(0), 0)
+        for _ in range(2):
+            with self.assertRaisesRegex(_native.CompiledFaultError, "fnum_fault"):
+                _native.LIB.fnum_fault(3)
+            self.assertEqual(_native.LIB.fnum_fault(0), 0)
+
     def test_the_library_is_built_from_the_source_beside_it(self) -> None:
         from forge_numeric import _native
 

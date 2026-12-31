@@ -195,11 +195,11 @@ def section(k: Point, b1: Boundary, b2: Boundary, size: float, fillet: bool) -> 
     if fillet:
         centre = _ball_centre(k, b1, b2, size)
         t1, t2 = _touch(b1, centre, size), _touch(b2, centre, size)
-        corners = [t1, centre, t2, _closing(k, b1, b2, t1, t2)]
+        corners = [t1, centre, t2, *_closing(k, b1, b2, t1, t2)]
         circle: tuple[Point, float] | None = (centre, size)
     else:
         t1, t2 = _step(b1, b2, k, size), _step(b2, b1, k, size)
-        corners = [t1, t2, _closing(k, b1, b2, t1, t2)]
+        corners = [t1, t2, *_closing(k, b1, b2, t1, t2)]
         circle = None
     ring = _anticlockwise(corners)
     # What it changes lies between the corner and where it meets the faces:
@@ -288,16 +288,25 @@ def _step(b: Boundary, other: Boundary, k: Point, size: float) -> Point:
     return (ox + b.radius * fs.cos(a), oy + b.radius * fs.sin(a))
 
 
-def _closing(k: Point, b1: Boundary, b2: Boundary, p1: Point, p2: Point) -> Point:
-    """The corner that closes the section: where the tangents at ``p1`` and ``p2`` meet, or the corner point.
+def _closing(k: Point, b1: Boundary, b2: Boundary, p1: Point, p2: Point) -> tuple[Point, ...]:
+    """The corners that close the section, on from ``p2``: where the tangents at ``p1`` and ``p2`` meet, or the corner
+    point.
 
     A circle bulging out of the region (the region inside it) is closed by
     its tangent, so the sliver between it and its chord is in the section;
-    otherwise the corner point closes it.
+    otherwise the corner point closes it. Beside one the region is outside
+    of, the corner point too, and where its tangents there and at its end
+    meet: the other's tangent would leave out the sliver between it and that
+    circle (a boss's side in a tube's bore, their edge rounded: a fuzz's).
     """
     bulges = [isinstance(b, Circle2) and b.inside for b in (b1, b2)]
     if not any(bulges):
-        return k
+        return (k,)
+    if any(isinstance(b, Circle2) and not b.inside for b in (b1, b2)):
+        b, p = (b1, p1) if bulges[0] else (b2, p2)
+        assert isinstance(b, Circle2)
+        between = _meet(_tangent(b, p, k), _tangent(b, k, k))
+        return (k,) if between is None else (k, between) if bulges[0] else (between, k)
     t1 = _tangent(b1, p1, k)
     t2 = _tangent(b2, p2, k)
     found = _meet(t1, t2)
@@ -305,7 +314,7 @@ def _closing(k: Point, b1: Boundary, b2: Boundary, p1: Point, p2: Point) -> Poin
         raise CannotMakeError(
             "the faces either side of the edge are flat to each other: there is no edge"
         )
-    return found
+    return (found,)
 
 
 def _tangent(b: Boundary, p: Point, k: Point) -> tuple[Point, Point]:

@@ -9,7 +9,7 @@ class Chamfer(PlaceKind):
     key = "chamfer"
 
     rounds_edges = True
-    made_last = True
+    order_rank = 1
 
 
 ENTRY = Chamfer()

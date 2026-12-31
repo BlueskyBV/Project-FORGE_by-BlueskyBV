@@ -232,9 +232,13 @@ class Outline2:
                 on |= _near_segment(u, v, a, b)
                 continue
             cx, cy = centre
-            for start, end in _monotone(a0, sweep):
+            turns = _monotone(a0, sweep)
+            for k, (start, end) in enumerate(turns):
                 side = 1.0 if fs.cos((start + end) / 2) > 0 else -1.0
-                ys, ye = cy + r * fs.sin(start), cy + r * fs.sin(end)
+                # (its own ends as the pieces beside it have them, not a rounding off: a ray level with one crosses both or
+                # neither)
+                ys = a[1] if k == 0 else cy + r * fs.sin(start)
+                ye = b[1] if k == len(turns) - 1 else cy + r * fs.sin(end)
                 spans = (ys <= v) != (ye <= v)
                 x = cx + side * np.sqrt(np.maximum(r * r - fv.sq(v - cy), 0.0))
                 crossings += spans & (x > u)

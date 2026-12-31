@@ -167,11 +167,14 @@ class End:
     before it, ``face`` None (its feature's ``depth`` None too); or up to the plane of ``face`` (an item's, by the
     item and the face's name), ``offset`` back from it towards its mouth (its feature's ``depth`` how deep that is
     as drawn; as built, the generator reads it from its own faces). ``next`` (schema 1.8, its second step): through
-    the next face, out of what is made before it all across its mouth for the first time, as its own shape says."""
+    the next face, out of what is made before it all across its mouth for the first time, as its own shape says.
+    ``as_of`` (schema 1.19): either, of the part as it stood once that item was made: the first body's material under its
+    mouth, as the generator draws it, whatever stands on its far face since (:func:`_as_it_stood_now_and_then`)."""
 
     face: tuple[str, str] | None = None
     offset: float = 0.0
     next: bool = False
+    as_of: str = ""
 
 
 @dataclass(frozen=True)
@@ -236,6 +239,12 @@ class Feature:
     #: A rounding's edges as the draft gives them, by a rule (schema 1.18; edges.md, "Edges by a rule"), where the edge set
     #: its ``choices`` name is what the rule comes to: the part is made, and judged, by that set.
     rule: Mapping[str, Any] | None = None
+    #: What the draft says it is made after (schema 1.19; frame.md, "The order the part is made in"): a cut after a rounding
+    #: is made after it here too, and may run over it. The plan is in the order made: roundings and threads last, but for
+    #: such cuts.
+    after: tuple[str, ...] = ()
+    #: Its place in the draft's list, where that isn't the plan's.
+    listed: int | None = None
 
 
 Plan = tuple[Feature, ...]
@@ -2279,6 +2288,8 @@ def _on_flat(
     if face.turned and not _turns_with(f, face):
         raise DoesNotFitError(f"{f.id}: on a turned face, the generator puts a hole, a slot, a pocket, a boss, a "
                               "cylinder, a block, a post, a rib, an extrusion or a revolution")  # fmt: skip
+    if late := _made_late(f, part):  # over a round made before it: held to its face as it was before that
+        face = replace(face, margin=(0.0, 0.0, 0.0, 0.0), rim=0.0)
     half, corner = _footprint(f, face.axes)
     if f.turn is not None and not _draw(f.kind).turns_its_outline:
         # what it covers, as the generator keeps it: the box round its turned outline
@@ -2291,7 +2302,7 @@ def _on_flat(
     beyond = _overhang(f, face, feet, strict) if plain else frozenset()
     if strict:
         for k, foot in enumerate(feet):
-            if not face.holds(foot, GAP, flush, beyond) and not (plain and _round_its_mouth(f, face, foot)):
+            if not face.holds(foot, _LATE_GAP if late else GAP, flush, beyond) and not (plain and _round_its_mouth(f, face, foot)):
                 raise DoesNotFitError(
                     f"{f.id} copy {k} doesn't lie wholly on {face.key}"
                 )
@@ -2323,7 +2334,9 @@ def _on_flat(
                 if deep < _recess_depth(f) + GAP - 0.001:  # as _sizes_hold holds a blind one's drawn depth
                     raise DoesNotFitError(f"{f.id}: a hole up to a face goes on past its {f.recess[0] if f.recess else ''}")
             past = True
-            if sampled:  # how deep from its own shape, round its mouth (item 2b's third step)
+            if f.end is not None and f.end.as_of:
+                depth, past = _as_it_stood(f, face, feet[k], part)
+            elif sampled:  # how deep from its own shape, round its mouth (item 2b's third step)
                 depth, past = _comes_out_alike(f, [(p, n, e1, e2)], f.sizes["diameter"] / 2, part, copy_index)
                 if strict and not past:
                     raise DoesNotFitError(_TOO_LITTLE_AIR.format(f.id))
@@ -2389,6 +2402,8 @@ def _on_flat(
                     )
             elif strict and face.exit is not None and not everything:  # through everything: its own (above)
                 out = part.flats[face.exit]
+                if late:
+                    out = replace(out, margin=(0.0, 0.0, 0.0, 0.0), rim=0.0)
                 mine = _on_exit(face, out, feet[k])  # what it covers (a drawn outline's box is off its point)
                 if through and not out.holds(mine):
                     raise DoesNotFitError(
@@ -2445,6 +2460,37 @@ def _on_flat(
         face.taken.append(face.foot(f, at))
         _draw(f.kind).marks(f, face, at, half, corner, part)
     return made
+
+
+#: How near a face's edge a cut made after its rounding comes (mm): over the round, most of the way.
+_LATE_GAP = 0.1
+
+
+def _made_late(f: Feature, part: _Part) -> bool:
+    """Whether it is made after a rounding or a thread, as it says."""
+    return any(_draw(part.kinds[name]).order_rank for name in f.after if name in part.kinds)
+
+
+def _as_it_stood(f: Feature, face: _Flat, foot: _Foot, part: _Part) -> tuple[float, bool]:
+    """How deep a cut as of the first body goes (:func:`_as_it_stood_now_and_then`), into a face of that body: the
+    material under it, to the plane of the far face; and whether it comes out there into the air: not where something
+    round stands over all of its end."""
+    if face.exit is None or face.exit not in part.flats or face.key[0] != next(iter(part.kinds)):
+        raise DoesNotFitError(f"{f.id}: the generator cuts the first body as it stood, right through")
+    out = part.flats[face.exit]
+    mine = _on_exit(face, out, foot)
+    if not out.holds(mine):
+        raise DoesNotFitError(f"{f.id} doesn't come to {face.exit} wholly")
+    over = [other for other in out.taken if not mine.clear_of(other, GAP)]
+    if any(not (mine._disc() and other._disc() and _apart(mine, other) + mine.corner <= other.corner - GAP) for other in over):
+        raise DoesNotFitError(f"{f.id} ends across the edge of something on {face.exit}")
+    if any(not mine.clear_of(other, 0.0) for other, _ in out.dug):
+        raise DoesNotFitError(f"{f.id} ends in a cut from the far side")
+    return face.material, not over
+
+
+def _apart(a: _Foot, b: _Foot) -> float:
+    return fs.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1])
 
 
 def _round_its_mouth(f: Feature, face: _Flat, foot: _Foot) -> bool:
@@ -4532,6 +4578,13 @@ def _draft(f: Feature, w: Writer, names: Mapping[str, str]) -> dict[str, Any]:
     return _brief(f.kind).draft(f, w, names)
 
 
+def _order_said(f: Feature, w: Writer, names: Mapping[str, str], found: dict[str, Any]) -> None:
+    """What it is said to be made after (schema 1.19), the end of its sentence."""
+    if f.after:
+        w.say(f", made after {' and '.join(names[name] for name in f.after)}")
+        found["after"] = list(f.after)
+
+
 def _rounding_said(f: Feature, w: Writer, names: Mapping[str, str], found: dict[str, Any]) -> None:  # fmt: skip
     _brief(f.kind).rounding_said(f, w, names, found)
 
@@ -4566,7 +4619,11 @@ def _item_said(f: Feature, w: Writer, names: Mapping[str, str], found: dict[str,
         found[size] = _mm(w, v, before=before, after=after)
     if own.cut_out and f.end is not None:  # through everything, or up to a face (schema 1.7, item 2b's first step)
         w.say(", ")
-        if f.end.next:  # through the next face (schema 1.8, its second step): how deep, the preview finds
+        if f.end.as_of:  # of the part as it stood (schema 1.19): how deep, the preview finds
+            how, said_so = ("through_next", "the next face it comes out of") if f.end.next else ("through_all", "all there was")
+            found["depth"] = {how: True, "as_of": f.end.as_of, "from": {"words": w.cite(
+                f"right through {said_so} once {names[f.end.as_of]} alone was made")}}  # fmt: skip
+        elif f.end.next:  # through the next face (schema 1.8, its second step): how deep, the preview finds
             found["depth"] = {"through_next": True, "from": {"words": w.cite("right through the next face it comes out of")}}
         elif f.end.face is None:
             found["depth"] = {"through_all": True, "from": {"words": w.cite("right through everything behind it")}}
@@ -4833,6 +4890,9 @@ def _build_next(f: Feature, plan: Plan, part: _Part, strict: bool) -> None:
     made = (len(part.steps), len(part.late))
     threads = list(part.threads)
     _build_one(f, plan, part, strict)
+    if _made_late(f, part) and not _draw(f.kind).order_rank:  # after the roundings it is made after
+        part.late += part.steps[made[0] :]
+        del part.steps[made[0] :]
     if strict:
         new = (*part.steps[made[0] :], *part.late[made[1] :])
         _threads_whole(f, threads, new, part)
@@ -4850,6 +4910,8 @@ def _build_next(f: Feature, plan: Plan, part: _Part, strict: bool) -> None:
         for step in (*part.steps[made[0] :], *part.late[made[1] :]):
             lo, hi = bounds(step.solid)
             for who, a, b, root in part.kept:
+                if who.split("'")[0] in f.after:  # a rounding it is made after, and may run over
+                    continue
                 if root not in chain and np.all(lo <= b) and np.all(a <= hi):
                     raise DoesNotFitError(f"{f.id} reaches into {who}")
 
@@ -6472,9 +6534,11 @@ def render(plan: Plan, strict: bool = True) -> Case:
     """The part a plan makes: every copy, the solids in the order made, and the draft; a :class:`DoesNotFitError` if it isn't valid (``strict``)."""
     part = _build(plan, strict)
     if strict:
-        _cross_cleanly(part.steps)
-        _leaning_rods_cross_cleanly(part.steps)
-        _walls_crossed(plan, part.steps)
+        late = {f.id for f in plan if not _draw(f.kind).order_rank}  # (made after a rounding, some of them)
+        steps = [*part.steps, *(step for step in part.late if step.item in late)]
+        _cross_cleanly(steps)
+        _leaning_rods_cross_cleanly(steps)
+        _walls_crossed(plan, steps)
     truth = Truth(
         {k: tuple(v) for k, v in part.copies.items()},
         (*part.steps, *part.late),
@@ -6486,7 +6550,7 @@ def render(plan: Plan, strict: bool = True) -> Case:
         _cuts_sided(plan, truth)
     names = _names(plan)
     w = Writer()
-    drafts = [_draft(f, w, names) for f in plan]
+    drafts = [_draft(f, w, names) for f in sorted(plan, key=lambda f: plan.index(f) if f.listed is None else f.listed)]
     brief, items = w.finish(drafts)
     return Case(plan, brief, items, truth)
 
@@ -6553,13 +6617,15 @@ def _option_since(item: Mapping[str, Any]) -> tuple[int, int]:
 
 def draft_of(items: Iterable[Mapping[str, Any]], name: str = "generated") -> dict[str, Any]:
     """A generated part's draft: its items, in the least schema version that reads them (forge_spec.versions):
-    1.17 where a rounding names edges one by one, 1.16 where an item starts off its face, 1.15 where a cut goes on out of its face, 1.14 where a body goes on behind its face, 1.13 where a body is at its own
+    1.19 where an item says what it is made after, or a cut takes the part as it stood, 1.17 where a rounding names edges one by one, 1.16 where an item starts off its face, 1.15 where a cut goes on out of its face, 1.14 where a body goes on behind its face, 1.13 where a body is at its own
     place, 1.12 where the whole part is turned, 1.9 where it chooses an option 1.9 added (a hexagonal pocket), 1.8 where a cut goes through the next face, 1.7 where one goes through everything or up to a face, 1.6 where an
     item is on a ball's surface (place.latitude), 1.5 where a body leans on its face, 1.4 where an item names its face's own axes (u and v), 1.3 where one leans
     on its face (tilt), 1.2 where one is
     turned in it (place.turn), else the first, so a part that does none of these is read, and its spec's digest
     made, as it always was."""
     found = list(items)
+    if any("after" in item or (isinstance(item.get("depth"), Mapping) and "as_of" in item["depth"]) for item in found):
+        return {"schema_version": "1.19", "name": name, "items": found}  # what it is made after; the part as it stood
     if any(isinstance(item.get("edges"), Mapping) and "every" in item["edges"] for item in found):
         return {"schema_version": "1.18", "name": name, "items": found}  # edges by a rule
     if any(isinstance(item.get("edges"), Mapping) and isinstance(item["edges"].get("which"), list) for item in found):
@@ -6687,6 +6753,147 @@ def _listed_now_and_then(rng: random.Random, plan: list[Feature]) -> None:
         beyond = {edge for edge in beyond - mine if edge in every}
         if beyond:
             _some_edges(rng, plan, target, sorted(beyond, key=sorted), "beyond", 0.75, first.sizes["radius"] - 0.25)
+
+
+#: How often a cut right through the first body stops where that ended, a boss standing over its end made before it; and
+#: how often by all there was of it, not the next face.
+_AS_IT_STOOD, _ALL_THERE_WAS = 0.15, 0.4
+
+
+def _as_it_stood_now_and_then(rng: random.Random, plan: list[Feature]) -> None:
+    """Now and then, after a part's other items, from a stream of its own (a seed that draws none stays as it was drawn): a
+    boss on a face of a first body that isn't hollow, and a hole into the face opposite that ends in the plane the boss
+    stands on: through the next face, or everything, of the part as it stood before the boss (schema 1.19; sizes.md, "As
+    of an item"). As of the first body, or of any item before the boss: the hole meets none of them, or comes out of the
+    first body alone all the same. Kept only if the part it makes is valid, and the hole without the boss goes as deep."""
+    first = plan[0]
+    if rng.random() >= _AS_IT_STOOD or any(_draw(g.kind).hollows and g.of == first.id for g in plan):
+        return
+    part = _build(tuple(plan), True)
+    faces = [(key, face) for key, face in part.flats.items()
+             if key[:2] == (first.id, 0) and face.exit is not None and face.exit in part.flats and face.level]  # fmt: skip
+    if not faces:
+        return
+    key, face = rng.choice(sorted(faces, key=lambda one: one[0]))
+    assert face.exit is not None
+    wide = min(face.half)
+    for _ in range(6):
+        across = _q(rng.uniform(4.0, max(4.5, min(20.0, 1.2 * wide))))
+        d = _q(rng.uniform(1.0, across - 2 * GAP - 0.5))
+        at = [rng.uniform(-1.0, 1.0) * max(half - across / 2 - GAP, 0.0) for half in face.half[: len(face.axes)]]
+        off = (across - d) / 2 - GAP
+        place = {axis: Position("offset", _q(x)) for axis, x in zip(face.axes, at, strict=False)}
+        beside = {axis: Position("offset", _q(x + 0.6 * off * rng.uniform(-1.0, 1.0))) for axis, x in zip(face.axes, at, strict=False)}
+        k = _next_index(plan)
+        boss = Feature(f"i{k}", "boss", {"diameter": across, "height": _q(rng.uniform(2.0, 15.0))}, (first.id, face.exit[2]), place=place)
+        nxt = rng.random() >= _ALL_THERE_WAS
+        hole = Feature(f"i{k + 1}", "hole", {"diameter": d}, (first.id, key[2]), place=beside, end=End(next=nxt))
+        stood = rng.choice([g.id for g in plan if not _draw(g.kind).order_rank and not _draw(g.kind).hollows])
+        try:
+            alone = _build((*plan, replace(hole, end=End(next=True))), True)
+            if abs(alone.outs[hole.id] - face.material) > 1e-9:
+                continue
+            hole = replace(hole, end=End(next=nxt, as_of=stood))
+            render((*plan, boss, hole))
+        except DoesNotFitError:
+            continue
+        plan += [boss, hole]
+        return
+
+
+#: How often a cut is made across a rounded or bevelled edge of a face, after it.
+_ACROSS_A_ROUND = 0.35
+
+
+def _across_a_round_now_and_then(rng: random.Random, plan: list[Feature]) -> None:
+    """Now and then, after a part's roundings, from a stream of its own (a seed that draws none stays as it was drawn): a
+    hole or a pocket into a flat face, over the round or the bevel along one of its edges, made after it (schema 1.19):
+    the part's own shape there is the rounded one, less the cut. Kept only if the part it makes is valid."""
+    ids = tuple(g.id for g in plan if _draw(g.kind).order_rank and not _with_its_hollow(g, plan))
+    if not ids or rng.random() >= _ACROSS_A_ROUND:
+        return
+    part = _build(tuple(plan), True)
+    faces = [(key, face) for key, face in part.flats.items()
+             if key[1] == 0 and face.takes and not face.turned and not face.leans and not face.footed and not face.own and face.slant is None
+             and face.hollow is None and face.far_of is None
+             and ((face.shape == "rect" and max(face.margin) > 2 * _LATE_GAP) or (face.shape == "disc" and face.rim > 2 * _LATE_GAP))]  # fmt: skip
+    if not faces:
+        return
+    for _ in range(8):
+        key, face = rng.choice(sorted(faces, key=lambda one: one[0]))
+        square = face.shape != "disc" and rng.random() < 0.4
+        most = min(12.0, 1.2 * min(face.half))
+        sizes = {"diameter": _q(rng.uniform(1.0, max(1.2, most)))}
+        half = (sizes["diameter"] / 2,) * 2
+        if square:
+            sizes = {"length": _q(rng.uniform(1.5, max(2.0, most))), "width": _q(rng.uniform(1.5, max(2.0, most)))}
+            half = (sizes["length"] / 2, sizes["width"] / 2)
+        if face.shape == "disc":
+            out = face.half[0] - half[0] - rng.uniform(_LATE_GAP + 0.01, face.rim)
+            turn = math.radians(rng.uniform(0.0, 360.0))
+            at = [out * fs.cos(turn), out * fs.sin(turn)]
+        else:
+            side = rng.choice([n for n in range(4) if face.margin[n] > 2 * _LATE_GAP])
+            axis = side // 2
+            at = [rng.uniform(-1.0, 1.0) * max(h - mine - _LATE_GAP - 0.01, 0.0) for h, mine in zip(face.half, half, strict=True)]
+            at[axis] = (1.0 if side % 2 else -1.0) * (face.half[axis] - half[axis] - rng.uniform(_LATE_GAP + 0.01, face.margin[side]))
+        depth = None if rng.random() < 0.4 else _q(rng.uniform(1.0, max(1.5, 0.8 * face.material)))
+        candidate = Feature(f"i{_next_index(plan)}", "pocket" if square else "hole", sizes, (key[0], key[2]), depth,
+                            {"shape": "rectangle"} if square else {},
+                            place={name: Position("offset", _q(x)) for name, x in zip(face.axes, at, strict=True)}, after=ids)  # fmt: skip
+        try:
+            render((*plan, candidate))
+        except DoesNotFitError:
+            continue
+        plan.append(candidate)
+        return
+
+
+#: How often a part's items are listed out of the order they are made in.
+_OUT_OF_ORDER = 0.3
+
+
+def _with_its_hollow(f: Feature, plan: Sequence[Feature]) -> bool:
+    """Whether it is made with the body it is of: a hollow, and a hollowed body's own roundings before it."""
+    hollowed = {g.of for g in plan if _draw(g.kind).hollows}
+    return _draw(f.kind).hollows or (_draw(f.kind).rounds_edges and f.of in hollowed and f.choices.get("which") != "joint")
+
+
+def _listed_out_of_order(rng: random.Random, plan: list[Feature]) -> None:
+    """Now and then, last, from a stream of its own (a seed that draws none stays as it was drawn): the draft's items listed
+    in an order drawn at random, each made too early so said to be made after the one it should follow (schema 1.19): the
+    part is the same. Whether one would be made too early is worked out here, by the order's rule (frame.md): each time
+    the earliest listed of those whose own are all made, a rounding or a thread when nothing else can be."""
+    if len(plan) < 3 or rng.random() >= _OUT_OF_ORDER:
+        return
+    late = {f.id for f in plan if _draw(f.kind).order_rank}
+    for f in plan:
+        if {*f.after} & late:
+            late.add(f.id)
+    placed = {f.id: k for k, f in enumerate(rng.sample(plan, len(plan)))}
+    # A hollowed body's own roundings, and its hollow, are made with it, in the order listed.
+    own = [f.id for f in plan if _with_its_hollow(f, plan)]
+    placed |= dict(zip(own, sorted(placed[name] for name in own), strict=True))
+    rest = [f for f in plan if f.id not in own]
+    wanted = [f.id for f in rest if f.id not in late] + [f.id for f in rest if f.id in late]
+    after = {f.id: list(f.after) for f in rest}
+    while (made := _order_of(rest, placed, after)) != wanted:
+        early, first = next((a, b) for a, b in zip(made, wanted, strict=True) if a != b)
+        after[early].append(first)
+    for k, f in enumerate(plan):
+        plan[k] = replace(f, listed=placed[f.id], after=tuple(after.get(f.id, f.after)))
+
+
+def _order_of(plan: Sequence[Feature], placed: Mapping[str, int], after: Mapping[str, Sequence[str]]) -> list[str]:
+    """The order items are made in, listed as ``placed`` says and each made ``after`` what it says (frame.md, "The order the
+    part is made in")."""
+    waits = {f.id: {name for name in (*_draw(f.kind).acts_on(f), *after[f.id]) if name in after} for f in plan}
+    rank = {f.id: _draw(f.kind).order_rank for f in plan}
+    made: list[str] = []
+    while len(made) < len(plan):
+        ready = [name for name, needs in waits.items() if name not in made and needs <= {*made}]
+        made.append(min(ready, key=lambda name: (rank[name], placed[name])))
+    return made
 
 
 #: How often a rounding whose edges a rule comes to is drafted by that rule.
@@ -7636,8 +7843,11 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
     _leaning_rounded_now_and_then(random.Random(f"forge-eval leaning roundings {seed}"), plan)
     _rounded_last_now_and_then(random.Random(f"forge-eval last roundings {seed}"), plan)
     _listed_now_and_then(random.Random(f"forge-eval listed edges {seed}"), plan)
+    _as_it_stood_now_and_then(random.Random(f"forge-eval as it stood {seed}"), plan)
     _ruled_now_and_then(random.Random(f"forge-eval edges by a rule {seed}"), plan)
+    _across_a_round_now_and_then(random.Random(f"forge-eval across a round {seed}"), plan)
     _part_turned_now_and_then(random.Random(f"forge-eval part turned {seed}"), plan)
+    _listed_out_of_order(random.Random(f"forge-eval order {seed}"), plan)
     return render(tuple(plan))
 
 
@@ -9568,6 +9778,8 @@ def _changes(f: Feature, plan: Plan) -> Iterator[tuple[str, list[Feature]]]:
     elif f.depth is not None:
         yield "depth", [replace(f, depth=_q(f.depth + d)) for d in _by(f.depth)]
     elif _draw(f.kind).cut_out:  # through (everything) made blind
+        if f.end is not None and f.end.as_of:  # through what stands over its end too
+            yield "depth.as_of", [replace(f, end=replace(f.end, as_of=""))]
         below = _recess_depth(f) + GAP
         yield "depth", [replace(f, depth=_q(below + d), end=None) for d in (0.5, 0.1)]
     if f.recess is not None:
@@ -9620,7 +9832,9 @@ def _changes(f: Feature, plan: Plan) -> Iterator[tuple[str, list[Feature]]]:
             [replace(f, choices={**f.choices, name: o}) for o in others if o != choice],
         )
     yield from _draw(f.kind).own_changes(f, plan)
-    if f.on is not None:
+    # (Where a rounding's rule names the face it is on, or which way that faces, the rule would be of another edge than
+    # the rounding with it: two things changed, not one.)
+    if f.on is not None and not any(g.of == f.id and g.rule is not None and {"round", "along"} & {*g.rule} for g in plan):
         host = next(g for g in plan if g.id == f.on[0])
         yield (
             "on",

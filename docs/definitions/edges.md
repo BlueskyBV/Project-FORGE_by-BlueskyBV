@@ -284,11 +284,12 @@ Schema 1.18. A rounding or a chamfer may name its edges by a rule instead of
 an item's edge set: every edge of the part that turns one way, narrowed by
 what is said of it. It is asked of the part **as it is when the rounding is
 made**: after everything but the roundings, chamfers and threads listed after
-it (frame.md, "The order").
+it, and what is said to be made after any of these (frame.md, "The order").
 
 - `every`: `outside` (every outside edge: "sharp edges", "corners"),
   `inside`, or `any`. Where the part's surface runs on smoothly there is no
-  edge.
+  edge; nor where two faces fold flat against each other (under what stands
+  on the line a round starts from).
 - `of`: an item, or several: a face either side of the edge is one of
   theirs. A face is the item's that **made** it: a hole's wall the hole's,
   the face it is cut into its body's, a round the rounding's. A hollow's
@@ -312,6 +313,15 @@ it (frame.md, "The order").
 - `along`: `x`, `y` or `z`, the part's as drafted: a straight edge that runs
   so.
 - `but_not`: an item, or several: no face beside the edge is one of theirs.
+- `as_of`: an item (schema 1.19): the rest is asked of the part as it stood
+  once that item was made, what was made since left out (sizes.md, "As of an
+  item"); every item the rule names was made by then. What it comes to is
+  every edge of the part **as it is now** that runs, all its length, along
+  one the rest came to then, turning the same way: "every outside edge of the
+  plate as it stood before its holes" is none of the holes' rims, and what is
+  left of an edge a slot has since cut through is each piece of it. An edge
+  that has gone since, or turns in now where something stands along it, isn't
+  one.
 
 An edge meets the rule where all of these hold. Letters' own edges, and a
 thread's, never do; and an edge a thread's groove runs out over is known only

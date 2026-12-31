@@ -218,6 +218,7 @@ impl Searched<'_> {
     }
 }
 
+guarded! {
 /// `tree.Tree.nearest`: each point's nearest triangle; `slack`, each point's.
 #[no_mangle]
 pub unsafe extern "C" fn ftri_nearest(
@@ -239,7 +240,9 @@ pub unsafe extern "C" fn ftri_nearest(
         }
     });
 }
+}
 
+guarded! {
 /// `tree.Tree.near`: whether each point has a triangle within its tolerance, of those whose boxes are within its reach.
 #[no_mangle]
 pub unsafe extern "C" fn ftri_near(
@@ -264,7 +267,9 @@ pub unsafe extern "C" fn ftri_near(
         }
     });
 }
+}
 
+guarded! {
 /// `tree.Tree.build`: the tree over `n` boxes, its nodes written into arrays of room for `2 n` and how many there are
 /// returned: a node's boxes are halved at the middle one along the longest spread of their centres, until it has `most`.
 #[no_mangle]
@@ -356,6 +361,7 @@ pub unsafe extern "C" fn ftri_build(
         level = below;
     }
     made
+}
 }
 
 /// Two to the minus fifty-third: half the gap past one (`predicates._EPSILON`).
@@ -519,6 +525,7 @@ fn surely_apart(vertices: &[V3], one: &[i64; 3], other: &[i64; 3], simple: &[u8]
     }
 }
 
+guarded! {
 /// `mesh.MeshShape._meetings`' pairs still to be decided: of every two triangles whose boxes touch, those not surely
 /// meeting only where they are joined, in the triangles' order (`one < other`, by the tree's numbers). `faces`: each of
 /// the tree's triangles' corners. As many as there is `room` for are written, and how many there are is returned.
@@ -583,6 +590,7 @@ pub unsafe extern "C" fn ftri_open(
         *o = *pair;
     }
     found.len()
+}
 }
 
 /// A ray and a triangle it crosses ahead (or, `row` less than nothing, that it grazes one).
@@ -674,6 +682,7 @@ impl<'a> Ray<'a> {
     }
 }
 
+guarded! {
 /// `mesh.MeshShape._cast`: every crossing ahead of each ray, by the ray, then how far on, then the triangle's number;
 /// and in `grazed` each ray that meets a triangle exactly on a side or a corner, or lies in its plane. `mine`, `whose`:
 /// each triangle's shell and each ray's own, whose crossings are left out; or neither. As many as there is `room` for
@@ -765,4 +774,5 @@ pub unsafe extern "C" fn ftri_rays(
         n += 1;
     }
     n
+}
 }

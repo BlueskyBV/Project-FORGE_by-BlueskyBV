@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import ClassVar
 
-from forge_spec.draft import Item
+from forge_spec.draft import EdgeRule, EdgeSet, Item, On, Place, Through, UpTo
 from forge_spec.schema import KINDS, Category
 
 from forge_checks.outlines import Outline
@@ -51,9 +51,11 @@ class PlaceKind:
     axial = False
     #: It is joined to what it stands on by its ``-end`` (a round or outlined body, a ball), not the face opposite its up.
     joined_by_end = False
-    #: It rounds another's edges (a fillet, a chamfer); it is made after everything else (they, and a thread).
+    #: It rounds another's edges (a fillet, a chamfer).
     rounds_edges = False
-    made_last = False
+    #: Its rank in the order the part is made in (frame.md): of what can be made, the lowest first. Roundings and threads
+    #: are 1: after everything that doesn't say it is made after one.
+    order_rank = 0
     #: Published: the solver keeps its hollow's box (not a ball's).
     cavity_boxed = True
     #: Published: the rims its edge sets name, by the two faces each lies between; ``both_ends``: ``both`` is its top and bottom.
@@ -236,6 +238,38 @@ class PlaceKind:
         right down to its foot (V2-stage4b-0c.md 3.5, revision 28, step 1; a revolution's its outline's own: its
         thirty-fifth part)."""
         return Solid(_mm(item, self.rise) + extra)
+
+    # ------------------------------------------------------------------
+    # The order the part is made in (frame.md)
+    # ------------------------------------------------------------------
+    def acts_on(self, item: Item) -> set[str]:
+        """The items it acts on, by id: what it stands on or cuts into, is concentric with, or changes, the item whose
+        face it is cut up to, and the one it takes the part as of. All of them are made before it, as the judge has it."""
+        found: set[str] = set()
+        on, of, place = item.get("on"), item.get("of"), item.get("place")
+        if isinstance(on, On):
+            found.add(on.item)
+        if isinstance(place, Place) and place.concentric:
+            found.add(place.concentric)
+        if isinstance(of, str):
+            found.add(of)
+        edges, depth = item.get("edges"), item.get("depth")
+        if isinstance(edges, EdgeRule):
+            found |= set(edges.names())
+        if isinstance(edges, EdgeSet):
+            found |= {name for name in (edges.of, edges.where_meets) if name}
+        if isinstance(depth, UpTo):
+            found.add(depth.face.item)
+        once = self.as_of(item)
+        return found | {once} if once else found
+
+    def as_of(self, item: Item) -> str:
+        """The item once made the part is taken as, for how deep it goes or for the edges its rule comes to (schema 1.19);
+        "" for all there is."""
+        depth, edges = item.get("depth"), item.get("edges")
+        if isinstance(depth, Through):
+            return depth.as_of
+        return edges.as_of if isinstance(edges, EdgeRule) else ""
 
     # ------------------------------------------------------------------
     # Published: asked of the item another acts on

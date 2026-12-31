@@ -188,13 +188,13 @@ class ThePreviewFindsHowDeep(unittest.TestCase):
         self.assertTrue(any("different depths" in why for _, why in resolved.notes), resolved.notes)
 
     def test_past_where_it_comes_out_air_to_carry_its_end_into(self) -> None:
-        from forge_occ.resolve import _first_out, _UnresolvedError
+        from forge_occ.resolve import _out, _UnresolvedError
 
         # The stretches of material along it: out at 10 mm, in again 0.2 mm on, found; 0.06 mm on, too little air.
-        self.assertEqual(_first_out([(0.0, 6.0), (6.0, 10.0), (10.2, 14.0)], 30.0), 10.0)
-        self.assertEqual(_first_out([(0.0, 10.0)], 30.0), 10.0)
+        self.assertEqual(_out([(0.0, 6.0), (6.0, 10.0), (10.2, 14.0)], 30.0), 10.0)
+        self.assertEqual(_out([(0.0, 10.0)], 30.0), 10.0)
         with self.assertRaisesRegex(_UnresolvedError, "only 0.06 mm of air past it"):
-            _first_out([(0.0, 10.0), (10.06, 14.0)], 30.0)
+            _out([(0.0, 10.0), (10.06, 14.0)], 30.0)
 
 
 class TheSpecWaitsForIt(unittest.TestCase):
@@ -225,11 +225,11 @@ class WhatThePreviewFindsWrong(unittest.TestCase):
         from forge_occ import resolve
 
         with self.assertRaises(resolve._AskedError) as found:
-            resolve._first_out([], 10.0)
+            resolve._out([], 10.0)
         self.assertEqual((found.exception.kind, str(found.exception)),
                          ("question", "there is no material under its mouth: where is it to go?"))  # fmt: skip
         with self.assertRaises(resolve._AskedError) as found:
-            resolve._first_out([(0.0, 9.0)], 10.0)  # material on to where it stops looking
+            resolve._out([(0.0, 9.0)], 10.0)  # material on to where it stops looking
         self.assertEqual(found.exception.kind, "cant")
 
     def test_said_so_in_the_report(self) -> None:

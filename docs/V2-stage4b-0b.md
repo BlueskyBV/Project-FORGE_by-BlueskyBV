@@ -144,11 +144,12 @@ confirmation (`solve`), holds a draft to it (`checks`) or says it
 (`words`). Signatures are provisional until 4b.0d (section 4). When a
 step fills a method, its row goes.
 
+Filled in 4b.0d2's step 4 (V2-stage4b-0d2.md, 11): `acts_on`, `order_rank` and `as_of`, by
+`solve`, by `place` (the judge's own order is its placement's, not the oracle's) and by
+`draw`; the planner builds in the order the spec was confirmed in, and has `acts_on` alone.
+
 | Method | Item | Filled by | Roles |
 |---|---|---|---|
-| `acts_on` | 11 | 4b.0d2 | `solve`, `plan`, `oracle`, `draw` |
-| `order_rank` | 11 | 4b.0d2 | `solve`, `plan`, `oracle`, `draw` |
-| `as_of` | 11 | 4b.0d2 | `solve`, `plan`, `oracle`, `draw` |
 | `face_roles` | 12 | 4b.0d2 | `solve`, `plan`, `oracle`, `truth` |
 | `edge_roles` | 12 | 4b.0d2 | `solve`, `plan`, `oracle`, `truth` |
 | `select` | 12 | 4b.0d2 | `solve`, `plan`, `oracle`, `truth` |

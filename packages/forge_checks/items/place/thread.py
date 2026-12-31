@@ -8,7 +8,7 @@ from forge_checks.items.place.protocol import PlaceKind
 class Thread(PlaceKind):
     key = "thread"
 
-    made_last = True
+    order_rank = 1
 
 
 ENTRY = Thread()

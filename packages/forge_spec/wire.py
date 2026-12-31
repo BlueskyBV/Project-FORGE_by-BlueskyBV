@@ -121,6 +121,8 @@ def _field(value: Any) -> Any:
     if isinstance(value, Through):
         key = "through_next" if value.next else "through_all" if value.everything else "through"
         through: dict[str, Any] = {key: True}
+        if value.as_of:
+            through["as_of"] = value.as_of
         if value.reaches is not None:  # how deep the preview found a cut through the next face goes (item 2b)
             through["reaches"] = value.reaches
         through["from"] = provenance_to_wire(value.provenance)
@@ -202,7 +204,7 @@ def _rule(rule: EdgeRule) -> dict[str, Any]:
             out[name] = list(given)
     if rule.round is not None:
         out["round"] = {"item": rule.round.item, "face": rule.round.face}
-    for name, word in (("loop", rule.loop), ("along", rule.along)):
+    for name, word in (("loop", rule.loop), ("along", rule.along), ("as_of", rule.as_of)):
         if word:
             out[name] = word
     if rule.found is not None:
@@ -240,6 +242,8 @@ def to_wire(spec: PartSpec, version: Version = CURRENT) -> dict[str, Any]:
         }
         for name, value in item.fields.items():
             out[name] = _field(value)
+        if item.after:
+            out["after"] = list(item.after)
         items.append(out)
     return {
         **(

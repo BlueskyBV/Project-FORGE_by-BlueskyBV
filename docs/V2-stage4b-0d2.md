@@ -1,6 +1,6 @@
 # Forge V2, stage 4b.0d2: which edges and faces, in what order, how many bodies
 
-Status (31 December 2026): **designed; steps 1 and 2 built** (3, 4, 8, 9). Companion to
+Status (31 December 2026): **designed; steps 1 to 4 built** (3 to 6, 8 to 11). Companion to
 [V2-stage4b.md](V2-stage4b.md), 2.2 items 7 (several bodies), 11 (the order as
 a graph) and 12 (topology contracts and selection), and to
 [V2-stage4b-0d1.md](V2-stage4b-0d1.md), whose sections 15 and 16 built what the
@@ -271,7 +271,57 @@ their floors from seed 900,000 on. It found, beside the round corners above:
 hole is known to run (a tube standing on a plate, cut down past the plate's top: V2-gaps.md);
 a pocket round the narrow end of a hollow cone, whose hollow widens under it, is asked about.
 
-## 11. The exit
+## 11. Step 4, as built (31 December 2026)
+
+**`after`** (`Item.after`; frame.md, "The order the part is made in"). Three programs work
+the order out, each its own way: the solver (`placement._order`: what is ready first, a
+rounding only when nothing else is), the judge (`place._sequence`), the generator of test
+parts; the planner makes what is made in the order the layout says. What waits on a rounding is checked against the part as the rounding left it (`made_since`,
+`as_it_stands`): a cut runs over a round; what stands, stands on what is left. A part whose
+items aren't made in the order of its lines says the order it is made in when it is
+confirmed. Two drafts that make unlike things after a rounding are asked about (`compare`).
+
+**`as_of`** (`Through.as_of`, `EdgeRule.as_of`; sizes.md, "As of an item"). A cut as of an
+item is one through the next face (`ends.ThroughNext`, its `last` where it goes through
+everything) whose depth the preview and the judge each find on the part as it stood: the one
+building it up to that item, the other from its own steps up to it. It is cut that deep, its
+tool carried on past its end only where nothing made since may be there, by the boxes, in
+the planner and in the judge alike. A rule is asked of the part as it stood, by each on its
+own, and comes to those edges of the part now that run along one of those.
+
+**The preview finds one after another**, cuts' depths and rules' edges in one pass, as the
+part is made: a cut made after a rounding by a rule goes through what that left, and a rule's
+edges are those of the cuts before it, each found by then.
+
+**Found by drawing them.** The fuzz draws `after` from seed 1,000,000 on, `as_of` from
+1,100,000 on. It found: two faces folded flat against each other (what stands on the line a
+round starts from) asked a rule of as if they met; a round that ends half way across a face,
+its face taken for that one's, which it touches there (`ruled._spots`); an edge under letters
+something stands over, made by a cut through both, not among a rule's (`ruled.Shape.covered`);
+a point level with where an arc of an outline meets a line taken for inside it, by a rounding
+(`outline.Shape.inside`, and the generator's own); a rounding by a rule with no room, refused
+and not said, where it was first made in parts (`forge_occ.room`);
+and, in the compiled judge, two surfaces nearly along each other at a corner, come to by
+neither within its own bound, which stopped the whole program: a call that stops on such a
+fault now stops alone, and says so (`guarded`, src/lib.rs; the library's interface 10).
+
+**The generator** draws the order (`_listed_out_of_order`): a part's items listed at random,
+each that would be made too early by the order's rule, worked out there a third time, said to
+be made after the one it should follow; a hole or a pocket across a rounded edge, made after
+it (`_across_a_round_now_and_then`); and a hole through the first body as of an item, a boss
+standing over its end (`_as_it_stood_now_and_then`). Its parts' truths are its own.
+
+**What the preview builds to find one thing** is kept for the next (`resolve._Finding`): a
+draft with four of them is found in half the time.
+
+**On the way**, not of this step: a part with something 0.005 mm narrow in it asked for fifty
+million places all over it, and gigabytes, to be shown to have no sealed hollow
+(`oracle._few_seeds`). Such a thing asks for them round itself alone now, and past four
+million the count is given up, and said.
+
+Tests: `tests/test_v2_after.py`, `tests/test_v2_eval_order.py`; the fuzz's mixes.
+
+## 12. The exit
 
 Every ability of 1 drawn by the generator with its mutants and near-misses, two sources
 agreeing on every counted seed; the drafts already drawn ending as they did; and the

@@ -195,6 +195,23 @@ class NamedFaces(unittest.TestCase):
         part = rounded([rod, pocket], {"every": "inside", "round": {"item": "k", "face": "bottom"}}, size=0.5)
         self.assertEqual(sorts(part), Counter({IN_STRAIGHT: 16}))
 
+    def test_a_round_that_ends_half_way_across(self) -> None:
+        """A round as deep as half the block: its face touches the top's along the line it ends on, half way across, and is
+        its own all the same."""
+        half = item("f", "fillet", radius=15, edges=("p", ["+y+z"]))
+        block = item("p", "block", length=40, width=30, height=32)
+        self.assertEqual(sorts(rounded([block, half], {"every": "outside", "of": "f"}, "chamfer", 0.5)), Counter({ROUND: 2, STRAIGHT: 4}))  # and what these run on into
+
+    def test_an_edge_over_letters_something_covers(self) -> None:
+        """A letter engraved in a face, a boss over it, a hole through both: where the hole's wall meets the boss's foot over
+        the letter, an edge of its own."""
+        letter = item("t", "text", on=("p", "+z"), text="L", height=12, depth=2, mode="engrave")
+        boss = item("b", "boss", on=("p", "+z"), diameter=18, height=5)
+        through = item("h", "hole", on=("b", "+end"), diameter=3, depth=THROUGH, place={"u": -1.7, "v": -2.3})
+        items = [item("p", "block", length=40, width=30, height=10), letter, boss, through]
+        for these, wanted in ((items[:1] + items[2:], 2), (items, 3)):
+            self.assertEqual(sorts(rounded(these, {"every": "outside", "of": "h"}, "chamfer", 0.05)), Counter({ROUND: wanted}))
+
     def test_a_floor_is_the_cuts_that_ends_there(self) -> None:
         """A rib across a hole's mouth, and a hole down to it from the other side: its floor is the rib's own foot's plane, and
         its own."""

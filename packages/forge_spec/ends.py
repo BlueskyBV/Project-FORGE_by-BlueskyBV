@@ -49,7 +49,19 @@ class ThroughNext(ThroughAll):
     """On until it is out of the part all across its mouth for the first time, as the shape says
     (``"through_next": true``; schema 1.8, item 2b's second step). A through all to every program that reads its
     model of the material (until the preview has found how deep it goes, ``reaches``); the judge and the generator
-    find it on their own shapes."""
+    find it on their own shapes. Of the part as it stood once an item was made (``as_of``; schema 1.19), what was made
+    since is left out in finding it; and through everything there was then is this too, on until it is out for the
+    ``last`` time: what was made since may stand in its way past there."""
+
+    @property
+    def as_of(self) -> str:
+        """The item once made the part is taken as, to find how deep it goes; "" for all that is made before it."""
+        return self.through.as_of
+
+    @property
+    def last(self) -> bool:
+        """Whether it goes on until it is out of the part for the last time, not the first."""
+        return self.through.everything
 
     @property
     def reaches(self) -> float | None:
@@ -82,7 +94,7 @@ def end_of(item: Item) -> End | None:
     """A cut's end condition; None for an item with no depth (what stands, or a cut whose depth isn't given)."""
     depth = item.get("depth")
     if isinstance(depth, Through):
-        if depth.next:
+        if depth.next or depth.as_of:
             return ThroughNext(depth)
         return ThroughEverything(depth) if depth.everything else ThroughAll(depth)
     if isinstance(depth, UpTo):

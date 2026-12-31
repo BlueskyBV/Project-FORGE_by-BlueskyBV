@@ -162,12 +162,14 @@ class Through:
     far behind its mouth along its axis, cavities and all (``{"through_all": true}``; schema 1.7, item 2b's first
     step); or, ``next``, on until it is out of the part all across its mouth for the first time, as the shape says
     (``{"through_next": true}``; schema 1.8, its second step), ``reaches`` how deep the preview build found that is
-    (mm; written by Forge, the person confirming it)."""
+    (mm; written by Forge, the person confirming it). ``as_of``: of the part as it stood once that item was made (schema
+    1.19), what was made since left out: all of it, or the next, as deep as the preview found (``reaches``)."""
 
     provenance: Provenance
     everything: bool = False
     next: bool = False
     reaches: float | None = None
+    as_of: str = ""
 
 
 @dataclass(frozen=True)
@@ -258,11 +260,13 @@ class EdgeRule:
     along: str = ""
     #: No face beside it is made by one of these.
     but_not: tuple[str, ...] = ()
+    #: It runs along one that all this holds of on the part as it stood once this item was made (schema 1.19).
+    as_of: str = ""
     found: tuple[FoundEdge, ...] | None = None
     words: WordRef = ()
 
     def names(self) -> tuple[str, ...]:
-        """Every item it names."""
+        """Every item whose faces it names."""
         return (*self.of, *(self.between or ()), *((self.round.item,) if self.round is not None else ()), *self.but_not)
 
 
@@ -417,6 +421,9 @@ class Item:
     kind: str
     fields: Mapping[str, FieldValue]
     words: WordRef
+    #: What else it is made after, besides what it names (schema 1.19; frame.md, "The order the part is made in"): a
+    #: rounding, for one, which is made last otherwise.
+    after: tuple[str, ...] = ()
 
     @property
     def spec(self) -> KindSpec:
@@ -597,14 +604,22 @@ def _depth(raw: Any, at: str, problems: Problems) -> Value | Through | UpTo | No
     for key in ("through", "through_all", "through_next"):
         if not (isinstance(raw, Mapping) and key in raw):
             continue
-        allowed = {key, "from", "reaches"} if key == "through_next" else {key, "from"}
+        allowed = {key, "from", "as_of", "reaches"} if key != "through" else {key, "from"}
         obj = _object(raw, at, problems, "a through depth", allowed)
         if obj is None:
             return None
         if obj.get(key) is not True:
             problems.fault(at + pointer(key), f'write "{key}": true, or give a depth')
             return None
-        reaches = obj.get("reaches")
+        as_of, reaches = "", obj.get("reaches")
+        if "as_of" in obj:
+            named = _as_of(obj["as_of"], at + pointer("as_of"), problems)
+            if named is None:
+                return None
+            as_of = named
+        elif key == "through_all" and reaches is not None:
+            problems.fault(at + pointer("reaches"), "through everything made before it, it has no depth to find")
+            return None
         if reaches is not None and (isinstance(reaches, bool) or not isinstance(reaches, (int, float))
                                     or not math.isfinite(reaches) or reaches <= 0):  # fmt: skip
             problems.fault(at + pointer("reaches"),
@@ -616,7 +631,7 @@ def _depth(raw: Any, at: str, problems: Problems) -> Value | Through | UpTo | No
         if provenance is None:
             return None
         return Through(provenance, everything=key == "through_all", next=key == "through_next",
-                       reaches=None if reaches is None else float(reaches))  # fmt: skip
+                       reaches=None if reaches is None else float(reaches), as_of=as_of)  # fmt: skip
     if isinstance(raw, Mapping) and "up_to" in raw:
         obj = _object(raw, at, problems, "a depth up to a face", {"up_to", "offset", "from"})
         if obj is None:
@@ -733,9 +748,17 @@ def _edges(raw: Any, at: str, problems: Problems) -> EdgeSet | EdgeRule | None:
     return EdgeSet(of, which, meets if isinstance(meets, str) else None, words)
 
 
+def _as_of(raw: Any, at: str, problems: Problems) -> str | None:
+    """The item once made the part is taken as (schema 1.19)."""
+    if isinstance(raw, str) and raw:
+        return raw
+    problems.fault(at, "the id of one item: the part is taken as it stood once that was made")
+    return None
+
+
 def _edge_rule(raw: Any, at: str, problems: Problems) -> EdgeRule | None:
     """Edges by a rule (schema 1.18): which way they turn, and what narrows them."""
-    keys = {"every", "of", "between", "round", "loop", "along", "but_not", "found", "words"}
+    keys = {"every", "of", "between", "round", "loop", "along", "but_not", "as_of", "found", "words"}
     obj = _object(raw, at, problems, "a rule for edges", keys)
     if obj is None:
         return None
@@ -754,12 +777,13 @@ def _edge_rule(raw: Any, at: str, problems: Problems) -> EdgeRule | None:
     if between is not None and "between" in obj and len(between) != 2:
         problems.fault(at + pointer("between"), "two items, one either side of the edge (twice the same: both faces its own)")
     face = _on(obj["round"], at + pointer("round"), problems) if "round" in obj else None
+    as_of = _as_of(obj["as_of"], at + pointer("as_of"), problems) if "as_of" in obj else ""
     found = _found_edges(obj["found"], at + pointer("found"), problems) if obj.get("found") is not None else None
     words = _words_or_empty(obj.get("words"), at + pointer("words"), problems)
     if len(problems.faults) > faults:
         return None
     return EdgeRule(str(every), of, None if between is None else (between[0], between[1]), face, str(loop), str(along),
-                    but_not, found, words)  # fmt: skip
+                    but_not, as_of or "", found, words)  # fmt: skip
 
 
 def _ids(raw: Any, at: str, problems: Problems) -> tuple[str, ...]:
@@ -1501,7 +1525,7 @@ def _read_item(raw: Any, at: str, problems: Problems, seen: set[str]) -> Item | 
         )
         return None
     spec = KINDS[str(kind)]
-    unknown = unknown_keys(raw, ("id", "kind", "words", *spec.field_names))
+    unknown = unknown_keys(raw, ("id", "kind", "words", "after", *spec.field_names))
     if unknown:
         problems.fault(at, f"a {kind} has no field(s) {unknown}")
     fields: dict[str, FieldValue] = {}
@@ -1536,9 +1560,13 @@ def _read_item(raw: Any, at: str, problems: Problems, seen: set[str]) -> Item | 
     words = _words_or_empty(raw.get("words"), at + pointer("words"), problems)
     if not words:
         problems.fault(at + pointer("words"), "cite the words this item comes from")
+    after = _ids(raw["after"], at + pointer("after"), problems) if raw.get("after") is not None else ()
+    if after and not spec.ordered:
+        problems.fault(at + pointer("after"), f"a {kind} hollows its body as that is made, before anything stands on it or "
+                       "cuts into it: make what is meant to come first a part of the body, or leave after out")  # fmt: skip
     if item_id is None or len(problems.faults) > before:
         return None
-    return Item(item_id, str(kind), fields, words)
+    return Item(item_id, str(kind), fields, words, tuple(dict.fromkeys(after)))
 
 
 def _applies(field_spec: FieldSpec, raw: Mapping[str, Any], spec: KindSpec) -> bool:
@@ -1655,7 +1683,15 @@ def read_draft(raw: Any) -> tuple[PartSpec | None, Problems]:
                 if item.get("start") is not None and version < (1, 16):
                     problems.fault(pointer("items", n, "start"),
                                    'where an item starts is schema 1.16\'s: give the draft\'s "schema_version": "1.16"')  # fmt: skip
+                if item.after and version < (1, 19):
+                    problems.fault(pointer("items", n, "after"),
+                                   'what an item is made after is schema 1.19\'s: give the draft\'s "schema_version": "1.19"')  # fmt: skip
                 edges = item.get("edges")
+                for where, taken in (("depth", depth), ("edges", edges)):
+                    if isinstance(taken, Through | EdgeRule) and taken.as_of and version < (1, 19):
+                        problems.fault(pointer("items", n, where, "as_of"),
+                                       'the part as it stood once an item was made is schema 1.19\'s: give the draft\'s '
+                                       '"schema_version": "1.19"')  # fmt: skip
                 if isinstance(edges, EdgeRule) and version < (1, 18):
                     problems.fault(pointer("items", n, "edges"),
                                    'edges by a rule are schema 1.18\'s: give the draft\'s "schema_version": "1.18"')  # fmt: skip

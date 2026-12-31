@@ -130,10 +130,10 @@ class Judged(unittest.TestCase):
         tried = 0
         for seed in PARTS:
             plan = case(seed).plan
-            # What stands on it, is cut into it, rounds, threads or hollows it.
+            # What stands on it, is cut into it, rounds, threads or hollows it, or is made after it.
             hosts = {f.on[0] for f in plan if f.on is not None} | {
                 f.of for f in plan if f.of is not None
-            }
+            } | {name for f in plan for name in f.after}
             for f in plan[1:]:
                 if f.id in hosts:
                     continue  # something stands on it or is cut into it, or rounds it

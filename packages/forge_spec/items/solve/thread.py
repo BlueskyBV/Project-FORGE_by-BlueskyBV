@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 class Thread(SolveKind):
     key = "thread"
 
-    made_last = True
+    order_rank = 1
     threads = True
 
 

@@ -13,6 +13,7 @@ from forge_eval.items.draw.protocol import DrawKind
 
 class Chamfer(DrawKind):
     key = "chamfer"
+    order_rank = 1
     follows_roundings = True
     rounding_size = "size"
     bevels = True

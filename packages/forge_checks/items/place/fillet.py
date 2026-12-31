@@ -9,7 +9,7 @@ class Fillet(PlaceKind):
     key = "fillet"
 
     rounds_edges = True
-    made_last = True
+    order_rank = 1
 
 
 ENTRY = Fillet()

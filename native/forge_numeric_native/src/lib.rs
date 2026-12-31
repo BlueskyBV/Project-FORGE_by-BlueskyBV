@@ -36,7 +36,54 @@
     clippy::missing_safety_doc
 )]
 
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::slice;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// How many calls have stopped on a fault of the library's own.
+static FAULTS: AtomicU64 = AtomicU64::new(0);
+
+/// What a call gives that stopped so: nothing its caller reads, which asks [`fnum_faults`] first.
+trait Nothing {
+    fn nothing() -> Self;
+}
+
+impl Nothing for () {
+    fn nothing() -> Self {}
+}
+
+impl Nothing for i64 {
+    fn nothing() -> Self {
+        -1
+    }
+}
+
+impl Nothing for usize {
+    fn nothing() -> Self {
+        0
+    }
+}
+
+impl<T> Nothing for *mut T {
+    fn nothing() -> Self {
+        std::ptr::null_mut()
+    }
+}
+
+/// A call, stopped by itself where it comes to a fault of the library's own (a panic), not with all the program.
+fn guarded<T: Nothing>(call: impl FnOnce() -> T) -> T {
+    catch_unwind(AssertUnwindSafe(call)).unwrap_or_else(|_| {
+        FAULTS.fetch_add(1, Ordering::SeqCst);
+        T::nothing()
+    })
+}
+
+/// Entries of the library, each [`guarded`].
+macro_rules! guarded {
+    ($($(#[$said:meta])* pub unsafe extern "C" fn $name:ident($($a:ident: $t:ty),* $(,)?) $(-> $r:ty)? $body:block)*) => {
+        $($(#[$said])* pub unsafe extern "C" fn $name($($a: $t),*) $(-> $r)? { crate::guarded(move || $body) })*
+    };
+}
 
 mod fields;
 mod outlines;
@@ -45,7 +92,7 @@ mod splines;
 mod triangles;
 
 /// The interface's version: the loader refuses any other.
-const ABI: u64 = 9;
+const ABI: u64 = 10;
 
 #[inline(always)]
 fn from_high(h: u32) -> f64 {
@@ -640,6 +687,21 @@ fn cbrt1(x: f64) -> f64 {
 #[no_mangle]
 pub extern "C" fn fnum_abi() -> u64 {
     ABI
+}
+
+/// How many calls have stopped on a fault of the library's own: one more than before a call, and what it gave is nothing.
+#[no_mangle]
+pub extern "C" fn fnum_faults() -> u64 {
+    FAULTS.load(Ordering::SeqCst)
+}
+
+guarded! {
+/// Stops on a fault on purpose: what a caller is then told is tested by it.
+#[no_mangle]
+pub unsafe extern "C" fn fnum_fault(n: usize) -> usize {
+    let some = slice::from_raw_parts([0_u8; 1].as_ptr(), 1);
+    usize::from(some[n])
+}
 }
 
 /// The source's digest, as `src/lib.rs`'s FNV-1a (build.rs): written into `out` (16 hex digits).

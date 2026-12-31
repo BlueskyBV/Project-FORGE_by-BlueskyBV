@@ -18,7 +18,7 @@ import numpy as np
 
 from ._core import ABI, HERE, SOURCE, fnv1a, library_path, source_digest
 
-__all__ = ["ABI", "HERE", "LIB", "SOURCE", "WHY_NOT", "fnv1a", "library_path", "source_digest"]
+__all__ = ["ABI", "HERE", "LIB", "SOURCE", "WHY_NOT", "CompiledFaultError", "fnv1a", "library_path", "source_digest"]
 
 _P, _N, _I, _D = ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int64, ctypes.c_double
 #: The judge's solids' (``src/solids.rs``, ``src/euler.rs``, ``src/edges.rs``), which :mod:`forge_checks.compiled` calls: what each takes and gives.
@@ -68,6 +68,25 @@ _TRIANGLES: dict[str, tuple[list[Any], Any]] = {
 }
 
 
+class CompiledFaultError(RuntimeError):
+    """The library stopped a call on a fault of its own (it says where on standard error): what the call gave is nothing."""
+
+
+def _told(lib: Any) -> Any:
+    """What asks after each call whether it stopped on a fault of the library's own, and raises it."""
+    lib.fnum_faults.restype = ctypes.c_uint64
+    seen = [int(lib.fnum_faults())]
+
+    def told(result: Any, function: Any, _: Any) -> Any:
+        faults = lib.fnum_faults()
+        if faults != seen[0]:
+            seen[0] = faults
+            raise CompiledFaultError(f"the compiled library stopped on a fault of its own in {function.__name__}")
+        return result
+
+    return told
+
+
 def _array_entries(lib: Any) -> Any:
     """The library, its array entry points declared."""
     for name in (
@@ -91,9 +110,10 @@ def _array_entries(lib: Any) -> Any:
         f.restype = _N
     lib.fnum_matmul.argtypes = [_P, _P, _P, _N, _N, _N]
     lib.fnum_matmul.restype = None
-    for name, (argtypes, restype) in {**_SOLIDS, **_FIELDS, **_SPLINES, **_TRIANGLES}.items():
+    told = _told(lib)
+    for name, (argtypes, restype) in {"fnum_fault": ([_N], _N), **_SOLIDS, **_FIELDS, **_SPLINES, **_TRIANGLES}.items():
         f = getattr(lib, name)
-        f.argtypes, f.restype = argtypes, restype
+        f.argtypes, f.restype, f.errcheck = argtypes, restype, told
     return lib
 
 

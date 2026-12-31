@@ -57,7 +57,7 @@ from .geometry import EPS, Vec
 from .items.compare import COMPARE
 from .items.compare._common import Feature, _add, _mid, _r, _sub
 from .orientation import first_body, turned, turns_said
-from .placement import placed_spec
+from .placement import made_late, placed_spec
 from .problems import pointer
 
 __all__ = ["Difference", "Feature", "differences", "features"]
@@ -439,10 +439,31 @@ def differences(first: SpecReport, second: SpecReport) -> tuple[Difference, ...]
         body = first_body(spec) if spec is not None else None
         at = pointer("items", spec.items.index(body), "orientation") if spec is not None and body is not None else ""
         found.setdefault(at, []).append(f"the part is {mine_turn[1]} here, {their_turn[1]} in the second draft")
+    mine_late, their_late = (_late(r) for r in (first, second))
+    for key in sorted({*mine_late, *their_late}):  # schema 1.19: made after a rounding, alike or asked about
+        here, there = mine_late.get(key, []), their_late.get(key, [])
+        if len(here) != len(there):
+            kind, ons = key
+            found.setdefault(here[0] if here else "", []).append(
+                f"{len(here) or 'no'} {kind} made after {' and '.join(ons)} here, {len(there) or 'none'} in the second draft")
     return tuple(
         Difference(at, "; ".join(dict.fromkeys(messages)))
         for at, messages in found.items()
     )
+
+
+def _late(report: SpecReport) -> dict[tuple[str, tuple[str, ...]], list[str]]:
+    """A draft's items made after a rounding, a bevel or a thread (schema 1.19), by their kind and those': where each is
+    in the draft."""
+    found: dict[tuple[str, tuple[str, ...]], list[str]] = {}
+    if report.layout is None or report.spec is None:
+        return found
+    place = {item.id: n for n, item in enumerate(report.spec.items)}
+    kinds = report.layout.kinds
+    for name, ons in made_late(report.layout).items():
+        key = (kinds[name], tuple(sorted({kinds[on] for on in ons})))
+        found.setdefault(key, []).append(pointer("items", place[name], "after"))
+    return found
 
 
 def _turned(report: SpecReport) -> tuple[tuple[float, ...] | None, str]:

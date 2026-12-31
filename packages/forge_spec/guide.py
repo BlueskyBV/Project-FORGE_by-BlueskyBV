@@ -81,7 +81,7 @@ __all__ = [
 
 #: Changes whenever what the writer is told changes, so a recorded answer is
 #: never replayed against instructions it wasn't written for.
-GUIDE_VERSION = 76
+GUIDE_VERSION = 77
 
 #: The worked example the writer is shown: a brief written for it (not from
 #: the corpus or a blind set), and a draft the checks pass with no problem,
@@ -236,12 +236,16 @@ def _defs() -> dict[str, Any]:
             "right through the material under the face: out of its far side all across the mouth",
         ),
         "through_all": _obj(
-            {"through_all": {"const": True}, "from": _ref("stated")},
+            {"through_all": {"const": True}, "as_of": _ref("as_of"), "from": _ref("stated")},
             ("through_all", "from"),
             "schema 1.7: right through everything made before it along its axis, cavities and all: out of the last of it",
         ),
+        "as_of": {
+            "allOf": [_ref("id")],
+            "description": "schema 1.19: of the part as it stood once this item was made, what was made since left out",
+        },
         "through_next": _obj(
-            {"through_next": {"const": True}, "from": _ref("stated"),
+            {"through_next": {"const": True}, "as_of": _ref("as_of"), "from": _ref("stated"),
              "reaches": {"type": "number", "exclusiveMinimum": 0,
                          "description": "how deep the preview found it goes, mm: Forge writes it; leave it out"}},
             ("through_next", "from"),
@@ -319,6 +323,7 @@ def _defs() -> dict[str, Any]:
                     "loop": {"enum": ["outer", "inner"]},
                     "along": {"enum": list(AXES)},
                     "but_not": _ref("ids"),
+                    "as_of": _ref("as_of"),
                     "words": _ref("words"),
                 },
                 ("every",),
@@ -504,6 +509,9 @@ def _item_schema(spec: KindSpec) -> dict[str, Any]:
         },
     }
     properties.update({f.name: _field_schema(f) for f in spec.fields})
+    if spec.ordered:
+        properties["after"] = {"allOf": [_ref("ids")], "description": "schema 1.19: the items it is made after besides those "
+                               "it names, where the brief says so: a rounding, a bevel or a thread, which come last otherwise"}  # fmt: skip
     required = (
         "id",
         "kind",
@@ -1031,6 +1039,22 @@ Its other faces take nothing yet; its far end's edges ("top") and a \
 box's along its lean ("vertical") are rounded as with it upright, not yet \
 its joint; a leaning rod is threaded along its lean from its far end, \
 clear of its foot (give the thread a length that leaves it so).
+
+Items are made in the order you list them, each after what it stands on, is \
+cut into or names, and every rounding, bevel and thread last of all, in \
+their order. Only where the brief says that something comes after one of \
+those ("round the block, then drill down through the rounded edge", "the \
+number is engraved across the bevel") give that item "after", the id of \
+what it comes after, or a list of them ("schema_version": "1.19"): it is \
+then cut into, or stands on, the part as that has left it. A cut may run \
+over the round; a boss, a post, a rib or a tab stands on what is left of its \
+face. Leave "after" out everywhere else. A "through_next" or "through_all" \
+depth, and edges by a rule, may instead be asked of the part as it stood \
+earlier: "as_of", the id of an item made before it, leaves out all that was \
+made after that one ("through the plate only", a boss under it already: \
+{{"through_next": true, "as_of": "plate"}}, which ends in the plate's far \
+face; "all the plate's own outside edges, not the holes'": "as_of" the \
+plate). What the cut goes into, or the rule names, is made by then (1.19).
 
 Patterns place copies; the item's "count" is the whole part's number of \
 copies and must match:

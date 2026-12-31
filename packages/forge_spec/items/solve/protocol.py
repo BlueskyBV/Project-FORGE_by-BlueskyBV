@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from forge_registry import reserved
 
+from forge_spec.draft import EdgeRule, EdgeSet, On, Place, Through, UpTo
 from forge_spec.schema import KINDS, Category
 
 if TYPE_CHECKING:
@@ -52,8 +53,9 @@ class SolveKind:
     hollows = False
     #: It rounds another's edges (a fillet, a chamfer).
     rounding = False
-    #: Made after everything else, if nothing made it earlier (roundings and threads).
-    made_last = False
+    #: Its rank in the order the part is made in (frame.md): of what can be made, the lowest first. Roundings and threads
+    #: are 1: after everything that doesn't say it is made after one.
+    order_rank = 0
     #: It cuts a thread into the rod it names (``of``).
     threads = False
     #: Letters: it covers its ink's box, and isn't checked over openings or severing as a cut.
@@ -65,6 +67,38 @@ class SolveKind:
     #: Its material its outline on the face it stands on, straight out of it to its height, a box (a block's, a
     #: post's, a rib's, a tab's): what is inside it turned in its face is found by that outline turned.
     prism = False
+
+    # ------------------------------------------------------------------
+    # The order the part is made in (frame.md)
+    # ------------------------------------------------------------------
+    def acts_on(self, item: Item) -> set[str]:
+        """The items it acts on, by id: what it stands on or cuts into, is concentric with, or changes, the item whose
+        face it is cut up to, and the one it takes the part as of. All of them are made before it."""
+        found: set[str] = set()
+        on, of, place = item.get("on"), item.get("of"), item.get("place")
+        if isinstance(on, On):
+            found.add(on.item)
+        if isinstance(place, Place) and place.concentric:
+            found.add(place.concentric)
+        if isinstance(of, str):
+            found.add(of)
+        edges, depth = item.get("edges"), item.get("depth")
+        if isinstance(edges, EdgeRule):
+            found |= set(edges.names())
+        if isinstance(edges, EdgeSet):
+            found |= {name for name in (edges.of, edges.where_meets) if name}
+        if isinstance(depth, UpTo):
+            found.add(depth.face.item)
+        once = self.as_of(item)
+        return found | {once} if once else found
+
+    def as_of(self, item: Item) -> str:
+        """The item once made the part is taken as, for how deep it goes or for the edges its rule comes to (schema 1.19);
+        "" for all there is."""
+        depth, edges = item.get("depth"), item.get("edges")
+        if isinstance(depth, Through):
+            return depth.as_of
+        return edges.as_of if isinstance(edges, EdgeRule) else ""
 
     # ------------------------------------------------------------------
     # What it is to the part
@@ -342,21 +376,6 @@ class SolveKind:
         return self.edges(which, up)
 
     # Reserved (V2-stage4b-0b.md, 3 and 4): named and owned now, filled by the step named, never added then.
-
-    @reserved("4b.0d2")
-    def acts_on(self, item: Item) -> tuple[str, ...]:
-        """The items it acts on, by id (item 11): the order's graph, as the spec infers it and shows it at confirmation."""
-        raise NotImplementedError
-
-    @reserved("4b.0d2")
-    def order_rank(self) -> int:
-        """Its rank in the canonical order (item 11), the default inferred and shown at confirmation."""
-        raise NotImplementedError
-
-    @reserved("4b.0d2")
-    def as_of(self, item: Item) -> str | None:
-        """The item after which stood the shape it acts on, where it says (item 11's ``as_of``)."""
-        raise NotImplementedError
 
     @reserved("4b.0d2")
     def face_roles(self, item: Item) -> tuple[str, ...]:

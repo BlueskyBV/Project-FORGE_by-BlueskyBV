@@ -22,10 +22,8 @@ from forge_spec.draft import (
     EdgeRule,
     EdgeSet,
     Item,
-    On,
     Orientation,
     PartSpec,
-    UpTo,
 )
 from forge_spec.edge_names import by_corners
 from forge_spec.ends import ThroughNext, end_of
@@ -1452,6 +1450,7 @@ def _parts(spec: PartSpec, layout: Layout) -> list[tuple[str, str, str | None]]:
             PLAN[item.kind].rounding
             and target in layout.shells
             and getattr(edges, "which", "") != "joint"
+            and not item.after
         ):
             shell = layout.shells[target].id
             twice = layout.order.count(item_id) == 2
@@ -1568,23 +1567,5 @@ def _item_index(at: str) -> int | None:
 
 
 def _depends_on(item: Item) -> set[str]:
-    found: set[str] = set()
-    on = item.get("on")
-    if isinstance(on, On):
-        found.add(on.item)
-    of = item.get("of")
-    if isinstance(of, str):
-        found.add(of)
-    edges = item.get("edges")
-    for name in ("of", "where_meets"):
-        value = getattr(edges, name, None)
-        if isinstance(value, str):
-            found.add(value)
-    place = item.get("place")
-    concentric = getattr(place, "concentric", None)
-    if isinstance(concentric, str):
-        found.add(concentric)
-    depth = item.get("depth")
-    if isinstance(depth, UpTo):  # a cut up to a face goes as deep as that face is (item 2b's first step)
-        found.add(depth.face.item)
-    return found
+    """What it can't be made without, and what it is said to be made after."""
+    return PLAN[item.kind].acts_on(item) | {*item.after}

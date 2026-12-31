@@ -92,7 +92,7 @@ def resolved(draft: dict[str, Any]) -> dict[str, Any]:
     """A generated draft as the preview resolves it before it is confirmed: each cut through the next face given how
     deep it goes (forge_occ.resolve; item 2b's second step), and each rounding by a rule the edges it comes to (schema
     1.18). A draft with neither is as it is."""
-    if not any((isinstance(item.get("depth"), dict) and "through_next" in item["depth"])
+    if not any((isinstance(item.get("depth"), dict) and {"through_next", "as_of"} & {*item["depth"]})
                or (isinstance(item.get("edges"), dict) and "every" in item["edges"]) for item in draft.get("items", [])):  # fmt: skip
         return draft
     from forge_occ.resolve import resolve_draft

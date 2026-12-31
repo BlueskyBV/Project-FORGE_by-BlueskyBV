@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from forge_registry import reserved
+from forge_spec.draft import EdgeRule, EdgeSet, On, Place, Through, UpTo
 from forge_spec.schema import KINDS, Category
 
 from forge_plan.errors import PlanError
@@ -333,22 +334,29 @@ class PlanKind:
         """One copy's hollow: a tool to take from the part, its inside faces named on the body."""
         raise PlanError(f"a {body.kind} can't be hollowed", item=shell.id)
 
+    def acts_on(self, item: Item) -> set[str]:
+        """The items it acts on, by id: those it can't be made without (what it stands on or cuts into, is concentric with,
+        or changes, the item whose face it is cut up to, the one it takes the part as of)."""
+        found: set[str] = set()
+        on, of, place = item.get("on"), item.get("of"), item.get("place")
+        if isinstance(on, On):
+            found.add(on.item)
+        if isinstance(of, str):
+            found.add(of)
+        if isinstance(place, Place) and place.concentric:
+            found.add(place.concentric)
+        edges, depth = item.get("edges"), item.get("depth")
+        if isinstance(edges, EdgeSet):
+            found |= {name for name in (edges.of, edges.where_meets) if name}
+        if isinstance(edges, EdgeRule):
+            found |= {name for name in (*edges.names(), edges.as_of) if name}
+        if isinstance(depth, UpTo):
+            found.add(depth.face.item)
+        if isinstance(depth, Through) and depth.as_of:
+            found.add(depth.as_of)
+        return found
+
     # Reserved (V2-stage4b-0b.md, 3 and 4): named and owned now, filled by the step named, never added then.
-
-    @reserved("4b.0d2")
-    def acts_on(self, item: Item) -> tuple[str, ...]:
-        """The items it acts on, by id (item 11): the order's graph, as the planner orders its constructions by it."""
-        raise NotImplementedError
-
-    @reserved("4b.0d2")
-    def order_rank(self) -> int:
-        """Its rank in the canonical order (item 11), the default inferred and shown at confirmation."""
-        raise NotImplementedError
-
-    @reserved("4b.0d2")
-    def as_of(self, item: Item) -> str | None:
-        """The item after which stood the shape it acts on, where it says (item 11's ``as_of``)."""
-        raise NotImplementedError
 
     @reserved("4b.0d2")
     def face_roles(self, item: Item) -> tuple[str, ...]:

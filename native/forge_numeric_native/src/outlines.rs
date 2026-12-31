@@ -83,6 +83,7 @@ pub(crate) fn far_from_sides(u: f64, v: f64, sides: &[Side]) -> f64 {
     out[0]
 }
 
+guarded! {
 /// Each of `n` points' (`u`, `v`) distance from the outline through `corners` (`m` of them, each its two places), less
 /// than nought inside it.
 #[no_mangle]
@@ -105,4 +106,5 @@ pub unsafe extern "C" fn fout_signed(
         }
         signed::<TOGETHER>(u, v, &sides, out)
     });
+}
 }

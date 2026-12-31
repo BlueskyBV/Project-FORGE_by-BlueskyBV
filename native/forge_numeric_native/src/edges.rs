@@ -1014,8 +1014,11 @@ impl<'a> Walk<'a> {
                         .iter()
                         .copied()
                         .filter(|&n| {
-                            self.gap(n, &y).abs() <= 1e-10
-                                && !(far && self.gap(n, &on).abs() > 1e-10)
+                            // (the two it is come to by, however near it was: on surfaces nearly along each other)
+                            n == a
+                                || n == b
+                                || self.gap(n, &y).abs() <= 1e-10
+                                    && !(far && self.gap(n, &on).abs() > 1e-10)
                         })
                         .collect();
                     // (Come to again round another of the surfaces along the same curve, a little nearer or farther.)
@@ -1418,6 +1421,7 @@ fn written(edges: &[Edge], corners: &[Corner]) -> Found {
     found
 }
 
+guarded! {
 /// The edges of what some steps make within a box (`forge_checks.edges.edges`, one try of it): the sides, how many of
 /// them are the part's own, the letters' outlines' corners, and the steps, as it writes them; the box the cells start
 /// from, the part's own box, its size and the most cells to look at. What was found, to be taken by [`fedg_take`]; or
@@ -1496,18 +1500,23 @@ pub unsafe extern "C" fn fedg_find(
         }
     }
 }
+}
 
+guarded! {
 /// How many numbers and floats were found.
 #[no_mangle]
 pub unsafe extern "C" fn fedg_many(found: *const Found, many: *mut i64) {
     let many = slice::from_raw_parts_mut(many, 2);
     (many[0], many[1]) = ((*found).ints.len() as i64, (*found).floats.len() as i64);
 }
+}
 
+guarded! {
 /// Writes them, and lets them go.
 #[no_mangle]
 pub unsafe extern "C" fn fedg_take(found: *mut Found, ints: *mut i64, floats: *mut f64) {
     let found = Box::from_raw(found);
     slice::from_raw_parts_mut(ints, found.ints.len()).copy_from_slice(&found.ints);
     slice::from_raw_parts_mut(floats, found.floats.len()).copy_from_slice(&found.floats);
+}
 }

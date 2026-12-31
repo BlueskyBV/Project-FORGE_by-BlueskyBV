@@ -36,7 +36,9 @@ ordinary parts, their sizes and places round numbers that fall together. From
 (``v2_grid``); from 600,000 on, things that lean, rounded where they meet
 their faces; from 700,000 on, edges named one by one; from 800,000 on, by a
 rule, of all that was made before; from 900,000 on, on the rims of open hollows
-and tubes, and on the floors of what is cut round their mouths.
+and tubes, and on the floors of what is cut round their mouths; from 1,000,000 on,
+things made after a rounding, a bevel or a thread; from 1,100,000 on, cuts and
+rules of the part as it stood once something was made.
 Each seed's record is a line
 of ``records.jsonl`` in the output folder, run by the exit harness's own
 workers (a worker that dies or hangs is a fault of its seed, and the run
@@ -108,6 +110,10 @@ class Mix:
     #: How often an item is drawn on the rim round a hollow's mouth or a tube's bore, or on the floor of a pocket round
     #: one, where there is one; the first body is then one with one, or has a shell open on a face.
     rims: float = 0.0
+    #: How often what is drawn is said to be made after something drawn before it (schema 1.19), a rounding mostly.
+    after: float = 0.0
+    #: How often a cut through what is there, or a rule, is of the part as it stood once something was made (schema 1.19).
+    stood: float = 0.0
 
 
 #: The mix a seed draws from, by its hundred thousands; those past the last draw from the last (from 500,000 on, drawn
@@ -123,6 +129,8 @@ MIXES = (
     Mix((6, 5, 14, 2, 0.2, 0.4, 0.3), (3, 4, 5, 6, 7), 0.5, listed=0.8),
     Mix((6, 7, 2, 1.2, 0.3, 0.3, 0.3), (1, 2, 2, 3, 3, 4, 5), ruled=0.95),
     Mix((6, 10, 3, 0.5, 0.4, 0.2, 0.2), (1, 1, 2, 2, 3, 4), rims=0.85),
+    Mix((5, 9, 9, 0.7, 0.4, 0.8, 0.4), (2, 3, 3, 4, 5, 6), again=0.2, listed=0.15, ruled=0.1, after=0.7),
+    Mix((8, 8, 5, 1.2, 0.3, 0.3, 0.3), (2, 3, 3, 4, 5, 6), again=0.1, listed=0.1, ruled=0.5, after=0.15, stood=0.8),
 )
 #: A box's twelve edges, each by the two faces it lies between.
 _LISTED = tuple(s + a + t + b for a, b in ("xy", "xz", "yz") for s in "+-" for t in "+-")
@@ -743,6 +751,10 @@ class _Draw:
     def depth(self, face: _Face) -> tuple[dict[str, Any], float | None]:
         """How deep a cut goes, and, where it is a size, that."""
         roll = self.r.random()
+        if self.mix.stood and self.chance(self.mix.stood * 0.6):
+            made = [d.item["id"] for d in self.made]
+            how = self.r.choice(("through_next", "through_next", "through_all"))
+            return {how: True, "as_of": self.r.choice(made[made.index(face.item) :]), "from": SO}, None
         if roll < 0.5:
             deep = face.deep if self.chance(0.06) else self.part_of(face.deep, 0.1, 0.9)
             return _mm(deep), deep
@@ -794,6 +806,14 @@ class _Draw:
         item = {"id": self.id(kind), "kind": kind, "radius" if kind == "fillet" else "size": _mm(size), "edges": edges}
         return _Drawn(item)
 
+    def said_after(self, item: dict[str, Any]) -> None:
+        """What it is made after: a rounding drawn before it, or two, or now and then any other item."""
+        last = [d.item["id"] for d in self.made if d.item["kind"] in ("fillet", "chamfer", "thread")]
+        others = [d.item["id"] for d in self.made if d.item["kind"] not in ("fillet", "chamfer", "thread", "shell")]
+        given = last if last and self.chance(0.9) else others
+        if given:
+            item["after"] = self.r.sample(given, min(len(given), self.r.choice((1, 1, 1, 2))))
+
     def ruled(self) -> _Drawn:
         """A rounding or a bevel of the edges a rule comes to, of all that is made so far."""
         solid = [d for d in self.made if d.item["kind"] not in ("fillet", "chamfer", "text", "thread")]
@@ -816,6 +836,11 @@ class _Draw:
         others = [one.item["id"] for one in solid if one is not d]
         if others and self.chance(0.15):
             rule["but_not"] = self.r.choice(others)
+        if self.mix.stood and self.chance(self.mix.stood):
+            made = [one.item["id"] for one in self.made]
+            named = [name for value in rule.values() for name in ([value["item"]] if isinstance(value, dict) else
+                     [value] if isinstance(value, str) else value) if name in made]  # fmt: skip
+            rule["as_of"] = self.r.choice(made[max((made.index(name) for name in named), default=0) :])
         kind = self.r.choice(("fillet", "chamfer"))
         size = self.part_of(min(one.size for one in bodies), 0.01, self.r.choice((0.05, 0.1, 0.3)))
         return _Drawn({"id": self.id(kind), "kind": kind, "radius" if kind == "fillet" else "size": _mm(size), "edges": rule})
@@ -947,6 +972,8 @@ class _Draw:
                 found = self.beside(scale) if what == "beside" else getattr(self, what)()
                 if found is None:
                     continue
+                if self.mix.after and found.item["kind"] != "shell" and self.chance(self.mix.after):
+                    self.said_after(found.item)
                 self.made.append(found)
                 if _clean(self.items()):
                     break
@@ -1060,8 +1087,8 @@ def ends(items: Sequence[dict[str, Any]], *, files: bool = False, judged: bool =
         clock = now
 
     report = check_draft(brief, given, strict=False)
-    if report.spec is not None and any("through_next" in (i.get("depth") or {}) or "every" in (i.get("edges") or {}) for i in items):
-        found = resolve_draft(given)
+    found = resolve_draft(given)
+    if report.spec is not None and (found.draft != given or found.asked or found.notes):
         report = with_unresolved(with_asked(check_draft(brief, found.draft, strict=False), found.asked), found.notes)
     timed("check")
     if report.problems:
@@ -1138,10 +1165,11 @@ def ends(items: Sequence[dict[str, Any]], *, files: bool = False, judged: bool =
     if not planned.turns:  # every rule a rounding could name its edges by, asked of the part and of the judge's shape
         import v2_rules
         from forge_checks.euler import NotToldError
+        from forge_spec.placement import solve
 
         with contextlib.suppress(NotToldError):
             asked = v2_rules.compared({i.id: i for i in confirmed.spec.items}, judge.placed, judge.part.steps, built.result.shape,
-                                      built.result.names, planned, planned.written(built.choice).chain)  # fmt: skip
+                                      built.result.names, planned, planned.written(built.choice).chain, solve(confirmed.spec).faces)  # fmt: skip
             out["rules"] = asked.some
             if asked.differ:
                 out["outcome"], out["why"] = "held", [f"rules: {one}" for one in asked.differ[:6]]
@@ -1224,7 +1252,9 @@ def _line(item: dict[str, Any]) -> str:
     extra += ["turn"] if "turn" in place else []
     depth = item.get("depth")
     if isinstance(depth, dict) and "value" not in depth:
-        extra.append(next(iter(depth)))
+        extra.append(next(iter(depth)) + (f" as of {depth['as_of']}" if "as_of" in depth else ""))
+    if "after" in item:
+        extra.append(f"after {item['after']}")
     return text + (f" ({', '.join(extra)})" if extra else "")
 
 
@@ -1284,19 +1314,23 @@ def _smaller(items: list[dict[str, Any]]) -> Iterator[tuple[str, list[dict[str, 
         gone, left = {items[k]["id"]}, []
         for item in items:
             edges = item.get("edges", {})
-            needs = {item.get("on", {}).get("item"), item.get("of"), edges.get("where_meets"), edges.get("round", {}).get("item")}
+            needs = {item.get("on", {}).get("item"), item.get("of"), edges.get("where_meets"), edges.get("round", {}).get("item"),
+                     edges.get("as_of")}  # fmt: skip
             for key in ("of", "between", "but_not"):
                 needs |= {edges[key]} if isinstance(edges.get(key), str) else set(edges.get(key, ()))
             depth = item.get("depth")
             if isinstance(depth, dict) and "up_to" in depth:
                 needs.add(depth["up_to"]["item"])
+            if isinstance(depth, dict):
+                needs.add(depth.get("as_of"))
             if item["id"] in gone or needs & gone:
                 gone.add(item["id"])
             else:
-                left.append(item)
+                after = [name for name in item.get("after", ()) if name not in gone]
+                left.append({**{k: v for k, v in item.items() if k != "after"}, **({"after": after} if after else {})})
         yield f"without {', '.join(sorted(gone))}", copy.deepcopy(left)
     for k, item in enumerate(items):
-        for key in ("second", "start", "counterbore", "countersink", "orientation", "corner_radius", "floor", "axis"):
+        for key in ("second", "start", "counterbore", "countersink", "orientation", "corner_radius", "floor", "axis", "after"):
             if key in item:
                 spare = copy.deepcopy(items)
                 del spare[k][key]
@@ -1305,10 +1339,14 @@ def _smaller(items: list[dict[str, Any]]) -> Iterator[tuple[str, list[dict[str, 
             spare = copy.deepcopy(items)
             del spare[k]["tilt"], spare[k]["tilt_towards"]
             yield f"{item['id']} upright", spare
-        for key in [k for k in ("of", "between", "round", "loop", "along", "but_not") if "every" in item.get("edges", {}) and k in item["edges"]]:
+        for key in [k for k in ("of", "between", "round", "loop", "along", "but_not", "as_of") if "every" in item.get("edges", {}) and k in item["edges"]]:
             spare = copy.deepcopy(items)
             del spare[k]["edges"][key]
             yield f"{item['id']} without edges.{key}", spare
+        if "as_of" in (item.get("depth") or {}):
+            spare = copy.deepcopy(items)
+            del spare[k]["depth"]["as_of"]
+            yield f"{item['id']} through all there is", spare
         for key in list(item.get("place") or {}):
             spare = copy.deepcopy(items)
             del spare[k]["place"][key]
