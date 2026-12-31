@@ -95,6 +95,8 @@ class Mix:
     #: its face.
     leans: float = 0.1
     feet: float = 0.0
+    #: How often a box's rounding names its edges one by one (schema 1.17).
+    listed: float = 0.0
 
 
 #: The mix a seed draws from, by its hundred thousands; those past the last draw from the last (from 500,000 on, drawn
@@ -107,7 +109,10 @@ MIXES = (
     Mix((5, 6, 6, 2.5, 0.4, 0.8, 0.2), (2, 3, 4, 5, 6, 7), 0.3, plain=True),
     Mix(),
     Mix((9, 6, 12, 0.5, 0.3, 0.5, 0.3), (3, 4, 5, 6, 7, 8), leans=0.9, feet=0.9),
+    Mix((6, 5, 14, 2, 0.2, 0.4, 0.3), (3, 4, 5, 6, 7), 0.5, listed=0.8),
 )
+#: A box's twelve edges, each by the two faces it lies between.
+_LISTED = tuple(s + a + t + b for a, b in ("xy", "xz", "yz") for s in "+-" for t in "+-")
 
 _NOUNS = {
     "block": "block", "cylinder": "rod", "tube": "tube", "cone": "cone", "extrusion": "extrusion",
@@ -687,15 +692,22 @@ class _Draw:
         which = self.r.choice(d.edges)
         kind, most = self.r.choice(("fillet", "chamfer")), 0.5
         if self.mix.feet and self.chance(self.mix.feet):  # where one that leans meets its face
-            had = {(m.item["edges"]["of"], m.item["edges"]["which"]) for m in self.made if "edges" in m.item}
+            had = {(m.item["edges"]["of"], str(m.item["edges"]["which"])) for m in self.made if "edges" in m.item}
             leaning = [(g, w) for g in given for w in g.edges if "tilt" in g.item and (g.item["id"], w) not in had
                        and w == ("top" if g.item["kind"] == "hole" else "joint")]  # fmt: skip
             if leaning:
                 d, which = self.r.choice(leaning)
                 kind = "fillet" if d.item["kind"] in ("hole", "boss", "cylinder") or self.chance(0.7) else kind
                 most = 0.2
+        named: Any = which
+        if (self.mix.listed and self.chance(self.mix.listed) and d.item["kind"] in ("block", "post", "rib", "tab")
+                and d.item.get("end", {}).get("choose") != "round"):  # fmt: skip
+            which, named = "", self.r.sample(_LISTED, self.r.choice((1, 1, 2, 2, 3, 4)))
+        elif self.mix.listed and d.item["kind"] == "extrusion" and self.chance(self.mix.listed):
+            points = [segment.get("line_to") or segment["arc_to"] for segment in d.item["profile"]["segments"]]
+            which, named = "", self.r.sample(points, min(len(points), self.r.choice((1, 1, 2, 2, 3))))
         size = self.part_of(d.size, 0.02, most)
-        edges: dict[str, Any] = {"of": d.item["id"], "which": which}
+        edges: dict[str, Any] = {"of": d.item["id"], "which": named}
         if which == "joint":
             edges["where_meets"] = d.item["on"]["item"]
         item = {"id": self.id(kind), "kind": kind, "radius" if kind == "fillet" else "size": _mm(size), "edges": edges}
@@ -782,6 +794,8 @@ class _Draw:
         scale = self.r.choice((8.0, 20.0, 40.0, 40.0, 80.0))
         for _ in range(8):
             self.made = [self.body(scale, first=True)]
+            while self.mix.listed and self.made[0].item["kind"] not in ("block", "extrusion") and self.chance(self.mix.listed):
+                self.made = [self.body(scale, first=True)]
             if self.chance(0.08):
                 self.made[0].item["orientation"] = self.orientation()
             if _clean(self.items()):

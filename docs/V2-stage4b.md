@@ -323,7 +323,8 @@ kind modules on the same foundation, never as a rebuild of it.
   and stage 4's seeds, the Python core kept as its specification and
   cross-checked in CI from then on (its first step built:
   [V2-stage4b-0d1.md](V2-stage4b-0d1.md)), then the new solids written in it; the
-  speed gate (ADR-0027) measured before 4b.1's counted runs; d2 topology (items 7, 11, 12); d3 sketches and
+  speed gate (ADR-0027) measured before 4b.1's counted runs; d2 topology (items 7, 11, 12:
+  [V2-stage4b-0d2.md](V2-stage4b-0d2.md)); d3 sketches and
   pinned algorithms (items 8, 13), then freeform hosts (item 3); d4 the
   cross-cutting rest (items 15 to 23), and revision 5's items 25 to 29 and
   the expression language of item 8, each with an old-against-new proof

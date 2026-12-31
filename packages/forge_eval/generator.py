@@ -4430,6 +4430,21 @@ _OUTLINE_WORDS = {"L": "an L-shaped outline", "T": "a T-shaped outline", "stadiu
                   "flange": "a flange's outline", "knob": "a knob's outline", "pulley": "a pulley's outline",
                   "spire": "a spire's outline", "socket": "a socket's outline"}  # fmt: skip
 #: Each edge set in words (edges.md).
+def edges_said(which: str, of: str, meets: str) -> str:
+    """How the brief names the edges a rounding rounds: an edge set's own words, or each edge by the two faces it lies
+    between (schema 1.17)."""
+    if which in _EDGE_WORDS:
+        return _EDGE_WORDS[which].format(of=of, meets=meets)
+    listed = [f"{a} and {b}" for a, b in _listed(which)]
+    edges = "the edge" if len(listed) == 1 else "the edges"
+    return f"{edges} of {of} between its faces " + ", ".join(listed[:-1]) + (", and " if len(listed) > 1 else "") + listed[-1]
+
+
+def edges_drafted(which: str) -> str | list[str]:
+    """An edge set as a draft gives it: its name, or a list of the edges."""
+    return [a + b for a, b in _listed(which)] or which
+
+
 _EDGE_WORDS = {"all": "all the edges of {of}", "top": "the top edges of {of}", "bottom": "the bottom edges of {of}",
                "vertical": "the vertical edges of {of}", "both": "the edges at each end of {of}",
                "joint": "the joint where {of} meets {meets}"}  # fmt: skip
@@ -5107,7 +5122,8 @@ def _rounding(f: Feature, plan: Plan, part: _Part, strict: bool) -> None:
     """
     target = next((g for g in plan if g.id == f.of), None)
     which = f.choices["which"]
-    if target is None or which not in _draw(target.kind).roundable(target.on is None):
+    if target is None or (not _draw(target.kind).edges_listed(target) if _listed(which) else
+                          which not in _draw(target.kind).roundable(target.on is None)):  # fmt: skip
         raise DoesNotFitError(
             f"{f.id}: the generator doesn't round {which!r} edges of {f.of}"
         )
@@ -5247,6 +5263,8 @@ def _earlier_vertical(f: Feature, target: Feature, plan: Plan) -> float:
     for g in plan[: plan.index(f)]:
         if not _draw(g.kind).rounds_edges or g.of != target.id:
             continue
+        if _listed(g.choices["which"]):
+            raise DoesNotFitError(f"{f.id}: the generator rounds edges by their set before it rounds them one by one")
         theirs = edges.get(g.choices["which"], {g.choices["which"]})
         if theirs & mine:
             raise DoesNotFitError(
@@ -5273,6 +5291,9 @@ def _round_box(f: Feature, target: Feature, copy: Copy, which: str, size: float,
     all exact, the runs and the rings running on into each other. ``box``: its half sizes along its own ways and its
     height, where its sizes go by other names (a tab's).
     """
+    if _listed(which):
+        _round_listed(f, target, copy, which, size, part, host, strict, plan, box)
+        return
     if copy.lean is not None and which == "joint":
         assert host is not None
         _round_leaning_foot(f, target, copy, size, part, host, plan, strict)
@@ -5413,6 +5434,139 @@ def _round_box(f: Feature, target: Feature, copy: Copy, which: str, size: float,
                 face = faces(("+" if sign > 0 else "-") + axis)
                 if face is not None:
                     _margin(face, up[1], -1.0 if up[0] == "+" else 1.0, size)
+
+
+def _others_listed(which: str) -> list[str]:
+    """Edges named one by one, as other edges of the same box: each across it along one axis; none of a set's name."""
+    found = []
+    for axis in "xyz" if _listed(which) else "":
+        moved = ["".join(({"+": "-", "-": "+"}[face[0]] if face[1] == axis else face[0]) + face[1] for face in edge)
+                 for edge in _listed(which)]  # fmt: skip
+        if sorted(moved) != sorted(which.split(",")):
+            found.append(",".join(moved))
+    return found
+
+
+#: How far past a bevelled corner a zone where an edge's rounding ends at it reaches, of the rounding's size.
+_BESIDE_BEVEL = 1.5
+
+
+def _listed(which: str) -> tuple[tuple[str, str], ...]:
+    """The two faces each edge lies between, of edges named one by one (schema 1.17); none of an edge set's name."""
+    if which[:1] not in ("+", "-"):
+        return ()
+    return tuple((e[:2], e[2:]) for e in which.split(","))
+
+
+def _box_edges_of(which: str, axes: tuple[str, str], up: str) -> dict[frozenset[str], None]:
+    """A box's edges an edge set names, or those listed, each its two faces: ``axes`` its own across, ``up`` the way it rises."""
+    if _listed(which):
+        return {frozenset(pair): None for pair in _listed(which)}
+    down = ("-" if up[0] == "+" else "+") + up[1]
+    sides = [s + a for a in axes for s in "+-"]
+    along = [frozenset({s + axes[0], t + axes[1]}) for s in "+-" for t in "+-"]
+    found = {"vertical": along, "top": [frozenset({up, s}) for s in sides], "bottom": [frozenset({down, s}) for s in sides]}
+    found["all"] = [*along, *found["top"], *found["bottom"]]
+    return dict.fromkeys(found.get(which, ()))
+
+
+def _round_listed(f: Feature, target: Feature, copy: Copy, which: str, size: float, part: _Part, host: _Flat | None,
+                  strict: bool, plan: Plan, box: tuple[tuple[float, float], float] | None) -> None:  # fmt: skip
+    """A box's edges named one by one (schema 1.17; edges.md, "Edges named one by one"), each between two of its faces.
+
+    Each is taken corner to corner, exact, but for a zone at an end where
+    another of the rounding's ends. At a corner an earlier fillet rounded
+    (one of the two other edges there), it runs on round it into the edge
+    beyond, a quarter of a ring about the corner's axis, and that edge has to
+    be the rounding's too; where a bevel cut the corner, it stops there, in a
+    zone. Where both of the others are rounded already, the generator draws
+    something else.
+    """
+    if copy.lean is not None:
+        raise DoesNotFitError(f"{f.id}: the generator rounds a leaning box's edges by their sets")
+    p, n, axes = _v(copy.point), _v(copy.direction), copy.axes or ("x", "y")
+    e1, e2 = (_v(unit_of("+" + a)) for a in axes)
+    if host is not None:
+        e1, e2 = _turned_frame(target, host.frame.u, host.frame.v)
+    if box is None:
+        box = (target.sizes["length"] / 2, target.sizes["width"] / 2), target.sizes["height"]
+    (h1, h2), height = box
+    up, round_ = _named(n), not _draw(f.kind).bevels
+    down = ("-" if up[0] == "+" else "+") + up[1]
+    middle = p + height / 2 * n
+    way = {"+" + axes[0]: e1, "-" + axes[0]: -e1, "+" + axes[1]: e2, "-" + axes[1]: -e2, up: n, down: -n}
+    out = {axes[0]: h1, axes[1]: h2, up[1]: height / 2}
+
+    def across(face: str) -> str:
+        return ("-" if face[0] == "+" else "+") + face[1]
+
+    mine = _box_edges_of(which, axes, up)
+    if any(down in edge for edge in mine) and host is not None:
+        raise DoesNotFitError(f"{f.id}: {target.id}'s foot is its joint's")
+    earlier: dict[frozenset[str], tuple[float, bool]] = {}
+    for g in plan[: plan.index(f)]:
+        if not _draw(g.kind).rounds_edges or g.of != target.id:
+            continue
+        if g.choices["which"] == "joint" and any(up not in edge for edge in mine):
+            raise DoesNotFitError(f"{f.id}: edges of {target.id} that run down to its joint, which {g.id} rounds")
+        theirs = _box_edges_of(g.choices["which"], axes, up)
+        if any(edge in mine for edge in theirs):
+            raise DoesNotFitError(f"{f.id}: {g.id} rounds those edges of {target.id} already")
+        earlier.update(dict.fromkeys(theirs, (g.sizes[_draw(g.kind).rounding_size], not _draw(g.kind).bevels)))
+    sizes = {**{edge: s for edge, (s, _) in earlier.items()}, **dict.fromkeys(mine, size)}
+    ringed: set[tuple[frozenset[str], str]] = set()
+    for edge in mine:
+        a, b = sorted(edge)
+        for face, far in ((a, b), (b, a)):  # each of its faces is wide enough for it and what is across from it
+            if size + sizes.get(frozenset({face, across(far)}), 0.0) > 2 * out[far[1]] - GAP:
+                raise DoesNotFitError(f"{f.id} doesn't fit on {target.id}'s {face} face")
+        along = next(k for k in out if k not in (a[1], b[1]))
+        start, end = -out[along], out[along]
+        reach = [REACH, REACH]
+        for side, sign in enumerate((-1.0, 1.0)):
+            stop = ("+" if sign > 0 else "-") + along
+            there = [(on, wall) for on, wall in ((a, b), (b, a)) if frozenset({wall, stop}) in earlier]
+            corner = middle + out[a[1]] * way[a] + out[b[1]] * way[b] + out[along] * way[stop]
+            if len(there) == 2:
+                raise DoesNotFitError(f"{f.id}: an edge of {target.id} that ends where two earlier roundings meet")
+            if not there:
+                if any(frozenset({face, stop}) in mine for face in edge):
+                    _corner_zone(part, corner, size, ways=(way["+" + axes[0]], way["+" + axes[1]]))
+                elif host is not None and stop == down:
+                    reach[side] = 0.0
+                continue
+            ((on, wall),) = there  # on this face, the corner between the wall the edge runs along and the one it stops at
+            radius, fillet = earlier[frozenset({wall, stop})]
+            beyond = frozenset({on, stop}) in mine
+            if beyond and not fillet:
+                raise DoesNotFitError(f"{f.id}: the generator rounds what meets bevelled edges only where they meet no corner")
+            if fillet and not beyond:
+                raise DoesNotFitError(f"{f.id}: the edge runs on round {target.id}'s rounded corner into one it doesn't round")
+            if strict and size > radius - 0.2:
+                raise DoesNotFitError(f"{f.id}: rounding round {target.id}'s rounded corners, smaller than they are")
+            if not beyond:
+                _corner_zone(part, corner - radius * way[stop], _BESIDE_BEVEL * size)
+                continue
+            reach[side] = 0.0
+            if sign > 0:
+                end -= radius
+            else:
+                start += radius
+            if (frozenset({wall, stop}), on) not in ringed:
+                ringed.add((frozenset({wall, stop}), on))
+                axis = corner - radius * (way[wall] + way[stop])
+                part.late.append(Step(f.id, copy.index, False, RingCorner(
+                    _t(axis), _t(way[on]), radius, 0.0, (-1.0, 0.0), (0.0, -1.0), size, round_, _t(way[wall]),
+                    _quarter(way[on], way[wall], way[wall] + way[stop]))))  # fmt: skip
+        if end - start > 1e-9:
+            ahead = way["+" + along]
+            first = middle + out[a[1]] * way[a] + out[b[1]] * way[b] + start * ahead
+            part.late.append(Step(f.id, copy.index, False, Corner(_t(first), _t(ahead), end - start, _t(-way[b]), _t(-way[a]),
+                                                                  size, round_), (reach[0], reach[1])))  # fmt: skip
+        for face, far in ((a, b), (b, a)):
+            flat = part.flats.get((target.id, copy.index, face))
+            if flat is not None:
+                _margin(flat, far[1], 1.0 if far[0] == "+" else -1.0, size)
 
 
 def _round_tab_rim(f: Feature, target: Feature, copy: Copy, size: float, part: _Part) -> None:
@@ -6357,13 +6511,15 @@ def _option_since(item: Mapping[str, Any]) -> tuple[int, int]:
 
 def draft_of(items: Iterable[Mapping[str, Any]], name: str = "generated") -> dict[str, Any]:
     """A generated part's draft: its items, in the least schema version that reads them (forge_spec.versions):
-    1.16 where an item starts off its face, 1.15 where a cut goes on out of its face, 1.14 where a body goes on behind its face, 1.13 where a body is at its own
+    1.17 where a rounding names edges one by one, 1.16 where an item starts off its face, 1.15 where a cut goes on out of its face, 1.14 where a body goes on behind its face, 1.13 where a body is at its own
     place, 1.12 where the whole part is turned, 1.9 where it chooses an option 1.9 added (a hexagonal pocket), 1.8 where a cut goes through the next face, 1.7 where one goes through everything or up to a face, 1.6 where an
     item is on a ball's surface (place.latitude), 1.5 where a body leans on its face, 1.4 where an item names its face's own axes (u and v), 1.3 where one leans
     on its face (tilt), 1.2 where one is
     turned in it (place.turn), else the first, so a part that does none of these is read, and its spec's digest
     made, as it always was."""
     found = list(items)
+    if any(isinstance(item.get("edges"), Mapping) and isinstance(item["edges"].get("which"), list) for item in found):
+        return {"schema_version": "1.17", "name": name, "items": found}  # edges named one by one
     if any("start" in item for item in found):
         return {"schema_version": "1.16", "name": name, "items": found}  # where an item starts, off its face
     if any("second" in item and _draw(str(item.get("kind"))).cut_out for item in found):
@@ -6450,6 +6606,65 @@ def _rounded_last_now_and_then(rng: random.Random, plan: list[Feature]) -> None:
                 continue
             plan.append(rounding)
             break
+
+
+#: How often some of a box's edges are rounded one by one, after the rest; how often then first a corner or two it then
+#: runs round; and how often by more than a quarter of the most that fits.
+_LISTED, _LISTED_ROUND, _LISTED_LARGE = 0.25, 0.4, 0.3
+
+
+def _listed_now_and_then(rng: random.Random, plan: list[Feature]) -> None:
+    """Now and then, from a stream of its own (a seed that draws none stays as it was drawn): one to three of a box's
+    edges, each named by its two faces (schema 1.17), rounded or bevelled; or one or two of them rounded, and then edges
+    that run on round those corners. Each kept only if the part it makes is valid."""
+    for target in list(plan):
+        if not _draw(target.kind).edges_listed(target) or rng.random() >= _LISTED:
+            continue
+        if any(x is not None for x in (target.tilt, target.second, target.start)):  # (their edges aren't rounded, for now)
+            continue
+        truth = render(tuple(plan), strict=False).truth
+        assert truth is not None
+        copy = truth.copies[target.id][0]
+        axes, up = copy.axes or ("x", "y"), _named(_v(copy.direction))
+        if {*axes, up[1]} != {*"xyz"}:  # round a side, on a ball or on a cone: its edges aren't rounded, for now
+            continue
+        down = ("-" if up[0] == "+" else "+") + up[1]
+        every = [edge for edge in _box_edges_of("all", axes, up) if target.on is None or down not in edge]
+        first = _some_edges(rng, plan, target, rng.sample(every, rng.choice((1, 1, 2, 2, 3))), "some", 0.7)
+        if first is None or _draw(first.kind).bevels or rng.random() >= _LISTED_ROUND:
+            continue
+        mine = {frozenset(pair) for pair in _listed(first.choices["which"])}
+        beyond: set[frozenset[str]] = set()
+        for corner in sorted(mine, key=sorted):
+            a, b = sorted(corner)
+            along = next(k for k in "xyz" if k not in (a[1], b[1]))
+            for end in rng.sample(("+" + along, "-" + along), rng.choice((1, 2))):
+                beyond |= {frozenset({a, end}), frozenset({b, end})}
+        beyond = {edge for edge in beyond - mine if edge in every}
+        if beyond:
+            _some_edges(rng, plan, target, sorted(beyond, key=sorted), "beyond", 0.75, first.sizes["radius"] - 0.25)
+
+
+def _some_edges(rng: random.Random, plan: list[Feature], target: Feature, edges: Sequence[frozenset[str]], name: str,
+                rounds: float, most: float = math.inf) -> Feature | None:  # fmt: skip
+    """A rounding (``rounds`` of the time; else a bevel) of some of a box's edges, no bigger than ``most``, put after the
+    rest where the part it makes is valid; and it, or None."""
+    spelled = sorted((a, b) if a[1] < b[1] else (b, a) for a, b in map(sorted, edges))
+    which = ",".join(a + b for a, b in sorted(spelled, key=lambda e: (e[0][1], e[1][1], e[0][0], e[1][0])))
+    kind = "fillet" if rng.random() < rounds else "chamfer"
+    most = min(most, min(v for k, v in target.sizes.items() if k in ("length", "width", "height", "thickness")))
+    if most < 0.35:
+        return None
+    for share in (1.0, 0.5, 0.25) if rng.random() < _LISTED_LARGE else (0.25,):
+        size = _q(rng.uniform(0.3, max(0.35, share * most)))
+        found = Feature(f"{name}_{target.id}", kind, {_draw(kind).rounding_size: size}, of=target.id, choices={"which": which})
+        try:
+            render((*plan, found))
+        except DoesNotFitError:
+            continue
+        plan.append(found)
+        return found
+    return None
 
 
 def _meets_its_face(target: Feature, which: str) -> bool:
@@ -7325,6 +7540,7 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
     _at_its_place_now_and_then(random.Random(f"forge-eval at its own place {seed}"), plan)
     _leaning_rounded_now_and_then(random.Random(f"forge-eval leaning roundings {seed}"), plan)
     _rounded_last_now_and_then(random.Random(f"forge-eval last roundings {seed}"), plan)
+    _listed_now_and_then(random.Random(f"forge-eval listed edges {seed}"), plan)
     _part_turned_now_and_then(random.Random(f"forge-eval part turned {seed}"), plan)
     return render(tuple(plan))
 
@@ -9247,7 +9463,7 @@ def _changes(f: Feature, plan: Plan) -> Iterator[tuple[str, list[Feature]]]:
                 replace(f, choices={"which": w})
                 for w in sets
                 if w not in (current, "joint") and current != "joint" and not _draw(target.kind).one_rim(target)
-            ],
+            ] + [replace(f, choices={"which": w}) for w in _others_listed(current)],
         )
     for name, choice in f.choices.items():
         if name == "shape" or _draw(f.kind).rounds_edges:

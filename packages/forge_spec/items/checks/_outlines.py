@@ -16,7 +16,8 @@ import math
 from forge_numeric import scalar as fs
 
 from forge_spec.draft import Choice, EdgeSet, Item, Profile
-from forge_spec.items.checks._common import size_of
+from forge_spec.edge_names import by_corners
+from forge_spec.items.checks._common import outline_corners, size_of
 from forge_spec.outline import (
     Arc,
     Line,
@@ -24,7 +25,7 @@ from forge_spec.outline import (
     _long,
     _most,
     inset_limit,
-    rounded,
+    rounded_at,
     rounded_limit,
     turned_extremes,
     turned_rim_setbacks,
@@ -71,15 +72,22 @@ def extrusion_limit(target: Item, which: str, bevel: bool, layout: Layout) -> fl
         return rounded_limit(shape, bevel)
     if which == "all":
         return min(rounded_limit(shape, bevel), inset_limit(shape), length / 2)
-    if which not in ("top", "bottom"):
+    if which not in ("top", "bottom") and not by_corners(which):
         return None
+    others: dict[int, tuple[float, bool]] = {}  # its corners rounded by other roundings
     for other in layout.items.values():
         edges = other.get("edges")
-        if isinstance(edges, EdgeSet) and edges.of == target.id and edges.which == "vertical":
-            size = other.get("size") or other.get("radius")
-            if isinstance(size, Value):
-                shape = rounded(shape, mm(size), other.get("size") is not None) or shape
-    return min(inset_limit(shape), length)
+        size = other.get("size") or other.get("radius")
+        if not isinstance(edges, EdgeSet) or edges.of != target.id or not isinstance(size, Value):
+            continue
+        if which == edges.which and by_corners(which):  # (those after it are held to it, not it to them)
+            break
+        if edges.which == "vertical" or by_corners(edges.which):
+            others.update(dict.fromkeys(outline_corners(target, edges.which) or (), (mm(size), other.get("size") is not None)))
+    if by_corners(which):
+        mine = outline_corners(target, which)
+        return None if mine is None else rounded_limit(shape, bevel, mine, others)
+    return min(inset_limit(rounded_at(shape, others) or shape), length)
 
 
 def _fits(shape: Shape, ends: tuple[bool, ...], size: float, bevel: bool) -> bool:

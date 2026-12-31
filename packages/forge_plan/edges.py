@@ -30,7 +30,8 @@ from dataclasses import replace
 from typing import Any
 
 from forge_numeric import scalar as fs
-from forge_spec.draft import EdgeSet, Faces, Item
+from forge_spec.draft import EdgeSet, Faces, Item, PartSpec
+from forge_spec.edge_names import by_corners, by_faces, faces_of, one_by_one
 from forge_spec.geometry import (
     BallFace,
     ConeFace,
@@ -41,7 +42,7 @@ from forge_spec.geometry import (
 )
 from forge_spec.outline import Line, Shape
 from forge_spec.placement import Instance, Layout
-from forge_spec.schema import DIRECTIONS
+from forge_spec.schema import DIRECTIONS, KINDS
 
 from .errors import PlanError
 from .items.plan import PLAN
@@ -55,6 +56,7 @@ from .items.plan._edges import (
     corner_queries,
     followed,
     opposite,
+    rounded_corners,
     taken_whole,
 )
 from .write import (
@@ -77,8 +79,11 @@ __all__ = [
     "edge_reference",
     "followed",
     "opposite",
+    "outline_corners",
     "pairs_for",
     "rounded_early",
+    "runs",
+    "whole_sets",
 ]
 
 #: The faces that are round: a cut's rim on one, or a joint on one, is a curve, not in one plane.
@@ -89,8 +94,11 @@ _ROUND = ("side", "bore", "inner side", "surface")
 # Edge sets of box-like items, by their two faces
 # ----------------------------------------------------------------------
 def box_pairs(kind: str, which: str, up: str) -> list[tuple[str, str]]:
-    """The edges a box-like item's edge set names, each by the two faces it lies between (block.md, post.md, rib.md, tab.md)."""
+    """The edges a box-like item's edge set names, each by the two faces it lies between (block.md, post.md, rib.md, tab.md);
+    those named one by one (schema 1.17), as they are named."""
     down = opposite(up)
+    if by_faces(which):
+        return list(faces_of(which))
     sides = [d for d in DIRECTIONS if d[1] != up[1]]
     vertical = [
         (a, b) for n, a in enumerate(sides) for b in sides[n + 1 :] if a[1] != b[1]
@@ -105,6 +113,45 @@ def box_pairs(kind: str, which: str, up: str) -> list[tuple[str, str]]:
     if which not in sets:
         raise PlanError(f"a {kind} has no {which!r} edges")
     return sets[which]
+
+
+def outline_corners(item: Item, which: str) -> frozenset[int]:
+    """The corners of an item's outline a rounding of its edges ``which`` rounds along it; none for what has no outline."""
+    return (rounded_corners(item, which) or frozenset()) if PLAN[item.kind].outline_corners else frozenset()
+
+
+def runs(which: str, copies: Sequence[Instance]) -> frozenset[str]:
+    """Where an item's edges ``which`` are, on each of its copies: ``along`` it, round its ``far`` end, round its
+    ``foot``."""
+    named = {"vertical": {"along"}, "top": {"far"}, "bottom": {"foot"}, "all": {"along", "far", "foot"}}
+    if by_corners(which):  # an outline's, each along it
+        return frozenset({"along"})
+    if not by_faces(which):  # both ends' ("both", a tube's "outer" and "bore")
+        return frozenset(named.get(which, {"far", "foot"}))
+    up = _rises(copies[0].local or copies[0])
+    return frozenset("far" if up in pair else "foot" if opposite(up) in pair else "along" for pair in faces_of(which))
+
+
+def whole_sets(spec: PartSpec, layout: Layout) -> PartSpec:
+    """The spec with each list of edges (schema 1.17) that is all of one of its item's edge sets by that set's name:
+    what is made of the set is made of it (a box's four upright edges, rounded in its section)."""
+    kinds = {item.id: item for item in spec.items}
+    found = []
+    for item in spec.items:
+        edges = item.get("edges")
+        target = kinds.get(edges.of) if isinstance(edges, EdgeSet) and one_by_one(edges.which) else None
+        if target is not None and isinstance(edges, EdgeSet) and by_corners(edges.which):
+            if rounded_corners(target, edges.which) == rounded_corners(target, "vertical"):
+                item = replace(item, fields={**item.fields, "edges": replace(edges, which="vertical")})
+        elif target is not None and isinstance(edges, EdgeSet):
+            ups = {_rises(copy.local or copy) for copy in layout.instances.get(target.id, ())}
+            mine = {frozenset(pair) for pair in faces_of(edges.which)}
+            name = next((name for name in KINDS[target.kind].edges if name != "joint" and ups and all(
+                {frozenset(pair) for pair in box_pairs(target.kind, name, up)} == mine for up in ups)), None)  # fmt: skip
+            if name is not None:
+                item = replace(item, fields={**item.fields, "edges": replace(edges, which=name)})
+        found.append(item)
+    return replace(spec, items=tuple(found))
 
 
 # ----------------------------------------------------------------------
@@ -232,7 +279,8 @@ def rounded_early(chain: Chain, item: Item, copy: Instance, tool: str, only: Ear
                           item=early.rounding, inputs=(tool,))  # fmt: skip
         chain.planning = planning
         chain.rounded.setdefault(key, []).append(
-            Done(tool, early.bevel, early.size, pairs, rounding=early.rounding))  # fmt: skip
+            Done(tool, early.bevel, early.size, pairs, rounding=early.rounding,
+                 corners=outline_corners(item, early.which)))  # fmt: skip
         chain.made_early.add((early.rounding, copy.index))
     return tool
 

@@ -65,6 +65,7 @@ from .draft import (
     UpTo,
     axis_names,
 )
+from .edge_names import by_faces, faces_of
 from .ends import Blind, ThroughAll, ThroughEverything, ThroughNext, UpToFace, end_of
 from .frames import Frame, Rigid
 from .geometry import (
@@ -2122,12 +2123,20 @@ def _check_turned_edges(
         if not isinstance(edges, EdgeSet):
             continue
         target = layout.items.get(edges.of)
-        if target is not None and leaning(target) and edges.which not in ("top", "vertical", "joint"):
+        if target is not None and leaning(target) and edges.which not in ("top", "vertical", "joint") and not _far_or_along(
+                target, edges.which, layout):  # fmt: skip
             # Its far end's edges and those along its lean are rounded as upright, then leaned (step 5.3); its joint, held
             # by the checks (items.checks._leaning). Its foot is all on its face: it has no other edge there.
             layout.issue("unable", pointer("items", position[item.id], "edges"),
                          f"{edges.of} leans on its face: Forge rounds and chamfers its far end's edges, those along its "
                          "lean, and its joint, where it meets its face; not all of them at once yet")  # fmt: skip
+
+
+def _far_or_along(target: Item, which: str, layout: Layout) -> bool:
+    """Whether a leaning item's edges named one by one are all round its far end, or all along its lean."""
+    copies = layout.instances.get(target.id) or []
+    up = _direction_of((copies[0].local or copies[0]).normal) if copies else None
+    return by_faces(which) and up is not None and len({up in edge for edge in faces_of(which)}) == 1
 
 
 #: How far past everything made so far a cut through everything is carried (mm): through the air beyond, so its far

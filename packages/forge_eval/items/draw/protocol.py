@@ -622,6 +622,10 @@ class DrawKind:
         """The edge sets the generator rounds on it: as the first body, or standing on a face."""
         return ()
 
+    def edges_listed(self, target: Feature) -> bool:
+        """Whether the generator rounds its edges one by one, each named by its two faces (schema 1.17): a box's."""
+        return False
+
     #: Its edges are rounded last, from a stream of their own: the generator rounded none of them at first, and a seed
     #: that draws none stays as it was drawn.
     rounded_last = False

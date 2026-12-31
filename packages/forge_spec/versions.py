@@ -38,7 +38,8 @@ from its face or its point (``{"symmetric": true}``); 1.15, a cut's
 its mouth, out through everything in front of it (``{"through_all":
 true}``), or its depth half each way (``{"symmetric": true}``); 1.16,
 ``start``: where an item starts, its foot's or its mouth's offset off its
-face (``{"offset": size}``).
+face (``{"offset": size}``); 1.17, a rounding's or a bevel's edges named one by
+one, each by the two faces it lies between (``"which": ["+x+z"]``).
 
 >>> version_of({"schema_version": "1.1"})
 (1, 1)
@@ -69,7 +70,7 @@ __all__ = [
 Version = tuple[int, int]
 
 #: The version Forge writes, and the latest it reads.
-CURRENT: Version = (1, 16)
+CURRENT: Version = (1, 17)
 
 #: The major steps, in order: (from this major version, to the next, the migration), from :mod:`.migrations`.
 MIGRATIONS: tuple[tuple[int, int, Migration], ...] = STEPS

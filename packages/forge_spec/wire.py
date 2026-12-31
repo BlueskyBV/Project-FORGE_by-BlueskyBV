@@ -32,6 +32,7 @@ from .draft import (
     Through,
     UpTo,
 )
+from .edge_names import drafted
 from .values import Count, Provenance, Source, Value
 from .versions import CURRENT, Version, written
 
@@ -148,7 +149,7 @@ def _field(value: Any) -> Any:
             "angle": value_to_wire(value.angle),
         }
     if isinstance(value, EdgeSet):
-        edges: dict[str, Any] = {"of": value.of, "which": value.which}
+        edges: dict[str, Any] = {"of": value.of, "which": drafted(value.which)}
         if value.where_meets is not None:
             edges["where_meets"] = value.where_meets
         if value.words:

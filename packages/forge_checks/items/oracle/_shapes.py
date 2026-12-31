@@ -331,6 +331,13 @@ def _wall(target: Item, making: _Making) -> float:
     return _mm(shell.get("thickness"))
 
 
+def _inside(made: tuple[str, float], wall: float) -> tuple[str, float] | None:
+    """A body's corner, rounded or bevelled, as its hollow has it a wall's thickness in; None where that is sharp."""
+    kind, size = made
+    less = size - wall if kind == rounds.Corner.FILLET else size - (2 - math.sqrt(2)) * wall
+    return (kind, less) if less > 0 else None
+
+
 def _hollow_loop(
     prism: Prism,
     hollow: Hollow,
@@ -339,15 +346,7 @@ def _hollow_loop(
     wall: float,
 ) -> rounds.Chain:
     """The inside edge of an open face's rim: round the hollow, where the walls end, its corners following the body's."""
-    inner: dict[frozenset[str], tuple[str, float]] = {}
-    for pair, (kind, size) in corners.items():
-        less = (
-            size - wall
-            if kind == rounds.Corner.FILLET
-            else size - (2 - math.sqrt(2)) * wall
-        )
-        if less > 0:
-            inner[pair] = (kind, less)
+    inner = {pair: left for pair, made in corners.items() if (left := _inside(made, wall)) is not None}
     lo, hi = list(hollow.lo), list(hollow.hi)
     k = "xyz".index(face[1])
     lo[k] = hi[k] = prism.hi[k] if face[0] == "+" else prism.lo[k]
@@ -803,10 +802,27 @@ def box_chains(
                 _hollow_loop(prism, hollow, face, corners, _wall(target, making))
             )
     else:
-        for f1, f2 in pairs:
+        made = making.corners.get(key, {})
+        round_corners, alone = _run_together(prism.lo, prism.hi, pairs, made)
+        for edges, faces in round_corners:
+            chains.append(edges)
+            single += [(rounds.Chain((edge,)), pair) for edge, pair in zip(edges.edges, faces, strict=True) if pair is not None]
+        for f1, f2 in alone:
             chain = rounds.Chain((_box_edge(prism.lo, prism.hi, f1, f2),))
             chains.append(chain)
             single.append((chain, frozenset({f1, f2})))
+        # Of each open face, its rim's inside edges but those that follow the hollow's own round corners, found here.
+        rims: dict[str, list[tuple[str, str]]] = {}
+        for opened in sorted(hollow.open) if hollow is not None and made else ():
+            assert hollow is not None
+            wall = _wall(target, making)
+            inner = {(pair, end): left for (pair, end), how in made.items()
+                     if end == opened and (left := _inside(how, wall)) is not None}  # fmt: skip
+            lo, hi = _rim_box(prism, hollow, opened)
+            along, rims[opened] = _run_together(
+                lo, hi, [pair for pair in pairs if opened in pair and not {*pair} <= hollow.open], inner, True)
+            chains += [edges for edges, _ in along]
+        for f1, f2 in pairs:
             if (
                 hollow is not None
                 and hollow.open & {f1, f2}
@@ -815,15 +831,144 @@ def box_chains(
                 # A rim's inside edge, where the open face meets the hollow's wall.
                 side = f2 if f1 in hollow.open else f1
                 opened = f1 if side == f2 else f2
-                lo, hi = list(hollow.lo), list(hollow.hi)
-                i = "xyz".index(opened[1])
-                lo[i] = hi[i] = prism.hi[i] if opened[0] == "+" else prism.lo[i]
-                chains.append(
-                    rounds.Chain(
-                        (_box_edge(_vec(lo), _vec(hi), opened, side, (side,)),)
-                    )
-                )
+                if opened in rims and (f1, f2) not in rims[opened]:
+                    continue
+                lo, hi = _rim_box(prism, hollow, opened)
+                chains.append(rounds.Chain((_box_edge(lo, hi, opened, side, (side,)),)))
     return chains, single
+
+
+def _rim_box(prism: Prism, hollow: Hollow, opened: str) -> tuple[Vec, Vec]:
+    """The box of a hollow, as deep as the open face its rim is on: flat in it."""
+    lo, hi = list(hollow.lo), list(hollow.hi)
+    i = "xyz".index(opened[1])
+    lo[i] = hi[i] = prism.hi[i] if opened[0] == "+" else prism.lo[i]
+    return _vec(lo), _vec(hi)
+
+
+def _run_together(
+    lo: Vec,
+    hi: Vec,
+    pairs: Sequence[tuple[str, str]],
+    made: Mapping[tuple[frozenset[str], str], tuple[str, float]],
+    inward: bool = False,
+) -> tuple[list[tuple[rounds.Chain, list[frozenset[str] | None]]], list[tuple[str, str]]]:
+    """Of a box's edges named, not all of those round a face: those that run on into each other round a corner an earlier
+    rounding or bevel made (edges.md), as chains, each edge up to where that corner begins, then the corner's own, then
+    the next (each chain with its edges' two faces, None for a corner's own); and the others, alone.
+
+    ``made``: how the box's edges were rounded, by their two faces and the face at the end they are rounded up to. An
+    edge ends at a face; on each of its own two, the corner there, between the other and the face it ends at, may be
+    rounded. Where both are, neither runs on: the two roundings met there. ``inward``: a hollow's, whose walls face into it
+    (the inside of an open face's rim)."""
+    named = {frozenset(pair): pair for pair in pairs}
+
+    def next_of(edge: frozenset[str], end: str) -> tuple[str, frozenset[str], tuple[str, float]] | None:
+        """Past ``edge``'s end at the face ``end``: the face the corner there is seen on, the edge beyond it, and how the corner was made."""
+        there = [(on, frozenset({on, end}), made[(frozenset({wall, end}), on)]) for on in edge for wall in edge - {on}
+                 if (frozenset({wall, end}), on) in made]  # fmt: skip
+        return there[0] if len(there) == 1 and there[0][1] in named else None
+
+    def ends(edge: frozenset[str]) -> tuple[str, str]:
+        axis = next(iter({*"xyz"} - {face[1] for face in edge}))
+        return "-" + axis, "+" + axis
+
+    # Each chain from an edge nothing named runs into, or round again to where it began.
+    chains: list[tuple[rounds.Chain, list[frozenset[str] | None]]] = []
+    left = [frozenset(pair) for pair in pairs]
+    free = [e for e in left if sum(next_of(e, end) is not None for end in ends(e)) == 1]
+    ringed = [e for e in left if sum(next_of(e, end) is not None for end in ends(e)) == 2]
+    done: set[frozenset[str]] = set()
+    for start in [*free, *ringed]:
+        if start in done:
+            continue
+        begin = next(end for end in ends(start) if next_of(start, end) is None) if start in free else ends(start)[0]
+        done.add(start)
+        walked: list[tuple[frozenset[str], str]] = [(start, begin)]  # each edge, and the face at the end it starts from
+        corners: list[tuple[str, frozenset[str], str, tuple[str, float]]] = []
+        while True:
+            edge, here = walked[-1]
+            far = opposite(here)
+            beyond = next_of(edge, far)
+            if beyond is None:
+                break
+            on, after, how = beyond
+            (wall,) = edge - {on}
+            corners.append((on, frozenset({wall, far}), wall, how))
+            if after in done:
+                break  # round again
+            done.add(after)
+            walked.append((after, wall))
+        chains.append(_corner_chain(lo, hi, walked, corners, inward))
+    return chains, [named[e] for e in left if e not in done]
+
+
+def _corner_chain(
+    lo: Vec,
+    hi: Vec,
+    walked: Sequence[tuple[frozenset[str], str]],
+    corners: Sequence[tuple[str, frozenset[str], str, tuple[str, float]]],
+    inward: bool,
+) -> tuple[rounds.Chain, list[frozenset[str] | None]]:
+    """A box's edges in turn (each its two faces and the face at the end it is walked from), and between them, on the face
+    each says, the corners' own: a round's quarter circle, or a bevel's edge (:func:`_run_together`)."""
+    closed = len(corners) == len(walked)
+    out_way = -1.0 if inward else 1.0
+
+    def at(face: str) -> float:
+        return hi["xyz".index(face[1])] if face[0] == "+" else lo["xyz".index(face[1])]
+
+    def straight(a: Array, b: Array, f1: Array, f2: Array) -> rounds.StraightEdge:
+        long = float(fv.norm(b - a))
+        along = (b - a) / long
+        u = f1
+        v = np.asarray(np.cross(along, u), dtype=np.float64)
+        return rounds.StraightEdge(_vec(a), _vec(along), long, _vec(u), _vec(v), rounds.Line2((1.0, 0.0)),
+                                   rounds.Line2((float(fv.matmul(f2, u)), float(fv.matmul(f2, v)))))  # fmt: skip
+
+    def way(face: str) -> Array:
+        return np.asarray(unit(face), dtype=np.float64)
+
+    edges: list[rounds.Edge] = []
+    faces: list[frozenset[str] | None] = []
+    smooth: list[bool] = []
+    n = len(walked)
+    for i, (edge, here) in enumerate(walked):
+        before = corners[i - 1][3][1] if i > 0 or closed else 0.0
+        after = corners[i][3][1] if i < len(corners) else 0.0
+        k = "xyz".index(here[1])
+        a, b = np.zeros(3), np.zeros(3)
+        for face in edge:
+            a["xyz".index(face[1])] = b["xyz".index(face[1])] = at(face)
+        on = corners[i][0] if i < len(corners) else corners[i - 1][0]
+        (wall,) = edge - {on}
+        a[k], b[k] = at(here), at(opposite(here))
+        a, b = a - before * way(here), b + after * way(here)
+        if float(fv.norm(b - a)) > 1e-9 and float(fv.matmul(b - a, way(here))) < 0.0:
+            edges.append(straight(a, b, way(on), out_way * way(wall)))
+            faces.append(edge)
+            smooth.append(i < len(corners) and corners[i][3][0] == rounds.Corner.FILLET)
+        if i >= len(corners):
+            continue
+        face, corner, first, (kind, size) = corners[i]
+        (second,) = corner - {first}
+        point = np.zeros(3)
+        for f in (face, first, second):
+            point["xyz".index(f[1])] = at(f)
+        d1, d2, up = way(first), way(second), way(face)
+        if kind == rounds.Corner.FILLET:
+            w = np.asarray(np.cross(d1, d2), dtype=np.float64)
+            edges.append(rounds.RoundEdge(_vec(point - size * (d1 + d2)), _vec(w), _vec(d1), _vec(d2), size, 0.0,
+                                          rounds.Line2((0.0, float(fv.matmul(up, w)))), rounds.Line2((out_way, 0.0)),
+                                          0.0, math.pi / 2))  # fmt: skip
+        else:
+            out = out_way * (d1 + d2) / math.sqrt(2.0)
+            edges.append(straight(point - size * d2, point - size * d1, up, out))
+        faces.append(None)
+        smooth.append(kind == rounds.Corner.FILLET)
+    if n and not closed:
+        smooth = smooth[: len(edges) - 1]
+    return rounds.Chain(tuple(edges), closed=closed, smooth=tuple(smooth)), faces
 
 
 def _rim_chains(

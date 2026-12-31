@@ -135,6 +135,10 @@ alone, turned so about its own origin before it is moved there (schema
 - `bottom`: the edges round its -end.
 - `all`: every edge.
 
+A list of points names single edges along its axis, each by the corner of its
+`profile` it runs from (`[[5, 5]]`; schema 1.17; [edges.md](edges.md), "Edges
+named one by one").
+
 ## Checked as
 
 Exact.

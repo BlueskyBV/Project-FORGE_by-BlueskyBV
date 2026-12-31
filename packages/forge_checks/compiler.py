@@ -80,6 +80,7 @@ from .classes import (
     general_angle,
     tolerance_of,
 )
+from .convex import sides_in_turn
 from .crossing import Crossed, Section, sections
 from .csg import Node, bound, in_lengths, pieces
 from .items.compile import COMPILE
@@ -2626,7 +2627,7 @@ class _Compiler:
                     item, fields={**item.fields, "edges": replace(edges, which=which)}
                 ),
             )
-            for which in KINDS[body.kind].edges
+            for which in (*KINDS[body.kind].edges, *_moved_edges(edges.which), *_other_corners(body, edges.which))
             if which != edges.which and which != "joint"
         ]
         self._told(item, "edges", "choice", alternatives)
@@ -2655,6 +2656,37 @@ class _Compiler:
             for node in after:
                 good &= bound(node, points) > _APART * crossed.size
         return True, tuple(s for s, kept in zip(found, good.tolist(), strict=True) if kept)
+
+
+def _moved_edges(which: str) -> tuple[str, ...]:
+    """Edges named one by one (schema 1.17), each across the item from where it is along one axis: what a rounding of
+    the wrong ones would round, to be told from it; none of an edge set that is a name."""
+    if which[:1] not in ("+", "-"):
+        return ()
+    other = {"+": "-", "-": "+"}
+    found = []
+    for axis in "xyz":
+        moved = sorted("".join(other[s] + a if a == axis else s + a for s, a in ((e[0], e[1]), (e[2], e[3])))
+                       for e in which.split(","))  # fmt: skip
+        if moved != sorted(which.split(",")):
+            found.append(",".join(moved))
+    return tuple(found)
+
+
+def _other_corners(body: Item, which: str) -> tuple[str, ...]:
+    """Edges listed by their outline's corners (schema 1.17), each at the next corner of it: what a rounding of the wrong
+    ones would round; none of any other edge set."""
+    if which[:1] != "(":
+        return ()
+    ends = [side.b for side in sides_in_turn(section_of(body))]
+    listed = [(float(x), float(y)) for x, y in (text.split(",") for text in which[1:-1].split("),("))]
+    at = [min(range(len(ends)), key=lambda k: fs.dist(ends[k], p)) for p in listed]
+    found = []
+    for by in (1, -1):
+        moved = sorted({ends[(k + by) % len(ends)] for k in at})
+        if moved != sorted(ends[k] for k in at):
+            found.append(",".join(f"({x!r},{y!r})" for x, y in moved))
+    return tuple(found)
 
 
 def compile_checks(spec: PartSpec, placed: Placed, part: Oracle) -> CheckSuite:

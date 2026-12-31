@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 from forge_numeric import scalar as fs
 from forge_spec.draft import Choice, Item, Place, Profile
+from forge_spec.edge_names import by_faces, faces_of
 from forge_spec.ends import Blind, ThroughAll, end_of
 from forge_spec.geometry import (
     BallFace,
@@ -20,7 +21,7 @@ from forge_spec.geometry import (
     disc,
 )
 from forge_spec.items.solve._common import _turn, degrees
-from forge_spec.outline import Line, Shape
+from forge_spec.outline import Line, Shape, corner_numbers, rounded_at
 from forge_spec.placement import Instance, Layout, turned_outline
 from forge_spec.schema import DIRECTIONS
 from forge_spec.values import Value
@@ -145,28 +146,42 @@ def _box_tool(chain: Chain, item: Item, k: int, lo: Vec, hi: Vec, up: str) -> st
     its shorter side, where the arcs meet: a strap whose ends are round) or
     a corner chamfer. Its four sides are the extrusion's ``side`` faces told
     apart by which way they face, its corners the rest of them; the
-    rounding is noted as made on the copy, its faces the corners.
+    rounding is noted as made on the copy, its faces the corners. Some of
+    its corners, or each by a rounding of its own (schema 1.17's edges named
+    one by one): its section an outline, those corners rounded (bevelled) in
+    it.
     """
-    made = [e for e in _into_the_tool(chain, item) if e.which == "vertical"]
+    made = [e for e in _into_the_tool(chain, item) if e.which == "vertical" or by_faces(e.which)]
     if not made:
         tool = chain.box(_id(item.id, k, "box"), lo, hi, item=item.id)
         _box_faces(chain, item.id, k, tool)
         return tool
-    if len(made) > 1:
-        raise PlanError(
-            "two roundings of its vertical edges are made early", item=item.id
-        )
-    early = made[0]
     axis = up[1]
     base, datum_sign = DATUMS[axis]
     a1, a2 = PLANE_AXES[base]
     i1, i2, kz = "xyz".index(a1), "xyz".index(a2), "xyz".index(axis)
     plane = chain.datum(_id(item.id, k, "plane"), axis, lo[kz], item=item.id)
-    corner = "corner_chamfer" if early.bevel else "corner_radius"
-    profile = chain.profile(_id(item.id, k, "outline"), "profile_rectangle", plane, {
-        "width": length(hi[i1] - lo[i1]), "height": length(hi[i2] - lo[i2]),
-        "center_u": length((lo[i1] + hi[i1]) / 2), "center_v": length((lo[i2] + hi[i2]) / 2),
-        corner: length(early.size)}, item=item.id)  # fmt: skip
+    if [early.which for early in made] == ["vertical"]:
+        corner = "corner_chamfer" if made[0].bevel else "corner_radius"
+        profile = chain.profile(_id(item.id, k, "outline"), "profile_rectangle", plane, {
+            "width": length(hi[i1] - lo[i1]), "height": length(hi[i2] - lo[i2]),
+            "center_u": length((lo[i1] + hi[i1]) / 2), "center_v": length((lo[i2] + hi[i2]) / 2),
+            corner: length(made[0].size)}, item=item.id)  # fmt: skip
+    else:
+        square = Shape.rect(((lo[i1] + hi[i1]) / 2, (lo[i2] + hi[i2]) / 2), ((hi[i1] - lo[i1]) / 2, (hi[i2] - lo[i2]) / 2))
+        sizes: dict[int, tuple[float, bool]] = {}
+        for early in made:
+            at = [tuple((hi if f[0] == "+" else lo)["xyz".index(f[1])] for f in sorted(pair, key=lambda f: (a1, a2).index(f[1])))
+                  for pair in _along(item.kind, early.which, up)]  # fmt: skip
+            numbers = corner_numbers(square, [(p[0], p[1]) for p in at])
+            if numbers is None or numbers & set(sizes):
+                raise PlanError("its section's corners can't be rounded early so", item=item.id)
+            sizes.update(dict.fromkeys(numbers, (early.size, early.bevel)))
+        shape = rounded_at(square, sizes)
+        if shape is None:
+            raise PlanError("its section's corners can't be rounded early so", item=item.id)
+        profile = chain.profile(_id(item.id, k, "outline"), "profile_outline", plane,
+                                {"points": {"points": shape_points(shape), "unit": "mm"}}, item=item.id)  # fmt: skip
     mode = "normal" if datum_sign > 0 else "reverse"
     tool = chain.extrude(
         _id(item.id, k, "box"), profile, hi[kz] - lo[kz], mode, item=item.id
@@ -180,10 +195,11 @@ def _box_tool(chain: Chain, item: Item, k: int, lo: Vec, hi: Vec, up: str) -> st
             chain.name(item.id, k, d, Ref(tool, low if d[0] == "-" else high))
         else:
             chain.name(item.id, k, d, Ref(tool, "side", unit(d)))
-    pairs = frozenset(frozenset(p) for p in _vertical(item.kind, up))
-    chain.rounded.setdefault((item.id, k), []).append(
-        Done(tool, early.bevel, early.size, pairs, (Ref(tool, "side"),), early.rounding))  # fmt: skip
-    chain.made_early.add((early.rounding, k))
+    for early in made:
+        pairs = frozenset(frozenset(p) for p in _along(item.kind, early.which, up))
+        chain.rounded.setdefault((item.id, k), []).append(
+            Done(tool, early.bevel, early.size, pairs, (Ref(tool, "side"),), early.rounding))  # fmt: skip
+        chain.made_early.add((early.rounding, k))
     return tool
 
 
@@ -191,6 +207,11 @@ def _into_the_tool(chain: Chain, item: Item) -> list[Early]:
     """The roundings of an item its tool is made with (its section's corners rounded, rings taken from it), not those a
     fillet's own step makes on it once it is made (5.5)."""
     return [early for early in chain.early.get(item.id, []) if not early.own and early.rim is None]
+
+
+def _along(kind: str, which: str, up: str) -> list[tuple[str, str]]:
+    """A box-like item's edges that run up it: those listed (schema 1.17), or all four."""
+    return list(faces_of(which)) if by_faces(which) else _vertical(kind, up)
 
 
 def _vertical(kind: str, up: str) -> list[tuple[str, str]]:

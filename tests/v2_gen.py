@@ -216,7 +216,9 @@ def value_for(rng: random.Random, spec: FieldSpec, kind: str, others: list[str],
     if t is FieldType.EDGES:
         which = rng.choice(KINDS[others[0]].edges or ("top",)) if others else "top"
         edges: dict[str, Any] = {"of": "body", "which": which}
-        if which == "joint":
+        if others and KINDS[others[0]].single_edges == "faces" and rng.random() < 0.3:  # edges one by one (schema 1.17)
+            edges["which"] = sorted(rng.sample(("+x+y", "-x+y", "+x+z", "-x-z", "-y+z"), rng.randint(1, 3)))
+        elif which == "joint":
             edges["where_meets"] = "body"
         if rng.random() < 0.5:
             edges["words"] = list(WORDS)

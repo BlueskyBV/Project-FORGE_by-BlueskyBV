@@ -135,6 +135,9 @@ alone, turned so about its own origin before it is moved there (schema
 - `all`: all twelve.
 - `joint`: see [edges.md](edges.md).
 
+A list of edges names single ones, each by the two faces it lies between
+(`["+x+z"]`; schema 1.17; [edges.md](edges.md), "Edges named one by one").
+
 ## Checked as
 
 Exact.

@@ -404,6 +404,9 @@ class Block(DrawKind):
                     slant=(lean.way, lean.tan) if floor else None, leans=not floor,
                     leant=(face.key, lean.c, lean.s) if floor and face.uniform else None)  # fmt: skip
 
+    def edges_listed(self, target: Feature) -> bool:
+        return True
+
     def most_rounding(self, target: Feature, which: str) -> tuple[str, float]:
         s = target.sizes
         across, height = min(s["length"], s["width"]) / 2, s["height"]

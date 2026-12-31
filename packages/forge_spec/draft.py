@@ -40,6 +40,7 @@ from typing import Any
 from forge_numeric import scalar as fs
 from forge_units.dimension import DIMENSIONLESS, LENGTH, MASS
 
+from .edge_names import EdgeNameError, one_by_one, read_edges
 from .problems import (
     MAX_NAME,
     MAX_REASON,
@@ -200,6 +201,9 @@ class Countersink:
 
 @dataclass(frozen=True)
 class EdgeSet:
+    """The edges a rounding rounds: of an item, one of its kind's edge sets by name, or (schema 1.17) single edges, as
+    one word (:mod:`.edge_names`: ``"+x-y,+x+z"``)."""
+
     of: str
     which: str
     where_meets: str | None
@@ -645,6 +649,15 @@ def _edges(raw: Any, at: str, problems: Problems) -> EdgeSet | None:
     if obj is None:
         return None
     of, which = obj.get("of"), obj.get("which")
+    if isinstance(which, list):
+        try:
+            which = read_edges(which)
+        except EdgeNameError as why:
+            problems.fault(at + pointer("which"), str(why))
+            return None
+    elif isinstance(which, str) and one_by_one(which):
+        problems.fault(at + pointer("which"), 'edges named one by one are a list: ["+x+z"]')
+        return None
     if not isinstance(of, str) or not isinstance(which, str):
         problems.fault(at, 'say which edges: {"of": item, "which": ...}')
         return None
@@ -1491,6 +1504,11 @@ def read_draft(raw: Any) -> tuple[PartSpec | None, Problems]:
                 if item.get("start") is not None and version < (1, 16):
                     problems.fault(pointer("items", n, "start"),
                                    'where an item starts is schema 1.16\'s: give the draft\'s "schema_version": "1.16"')  # fmt: skip
+                edges = item.get("edges")
+                if isinstance(edges, EdgeSet) and one_by_one(edges.which) and version < (1, 17):
+                    problems.fault(pointer("items", n, "edges", "which"),
+                                   'edges named one by one are schema 1.17\'s: give the draft\'s '
+                                   '"schema_version": "1.17"')  # fmt: skip
                 if item.get("orientation") is not None and version < (1, 12):
                     problems.fault(pointer("items", n, "orientation"),
                                    'the part turned is schema 1.12\'s: give the draft\'s "schema_version": "1.12"')  # fmt: skip

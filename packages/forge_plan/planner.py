@@ -18,13 +18,14 @@ from forge_ir.v2 import DocumentV2
 from forge_numeric import scalar as fs
 from forge_spec.checks import SpecReport
 from forge_spec.draft import Choice, EdgeSet, Item, On, Orientation, PartSpec, UpTo
+from forge_spec.edge_names import by_corners
 from forge_spec.ends import ThroughNext, end_of
 from forge_spec.geometry import BallFace, ConeFace, FlatFace, SideFace, rect
 from forge_spec.lock import ConfirmedSpec
 from forge_spec.placement import Instance, Layout, placed_spec
 from forge_spec.values import Value
 
-from .edges import edge_reference, rounded_early
+from .edges import edge_reference, outline_corners, rounded_early, runs, whole_sets
 from .errors import GapError, PlanError
 from .items.plan import PLAN
 from .items.plan._tools import turn_of, turned_on
@@ -567,15 +568,23 @@ def _rounding(ctx: Context, item: Item, part: str | None) -> Construction:
         step = chain.step(f"{chain.planning}.{op}", op, {name: length(mm), "edges": reference},
                           item=item.id, inputs=(chain.head,))  # fmt: skip
         chain.head = step
+        edges = item.get("edges")
+        assert isinstance(edges, EdgeSet)
+        corners = outline_corners(items[edges.of], edges.which)
         for key, pairs in named.items():
             chain.rounded.setdefault(key, []).append(
-                Done(step, bevel, mm, pairs, rounding=item.id)
+                Done(step, bevel, mm, pairs, rounding=item.id, corners=corners)
             )
         for query in reference["queries"]:
             lo, hi = query["where"]["within"]
             chain.note(Box((lo[0], lo[1], lo[2]), (hi[0], hi[1], hi[2]), item.id, -1))
 
     return Construction("on_the_part", "4.7", write)
+
+
+def _runs(ctx: Context, edges: EdgeSet) -> frozenset[str]:
+    """Where the edges a rounding names are, on the item it rounds (:func:`~forge_plan.edges.runs`)."""
+    return runs(edges.which, ctx.layout.instances.get(edges.of, ()))
 
 
 def _sooner(ctx: Context, item: Item, part: str | None, ends: bool = True, joint: bool = True) -> Construction | None:
@@ -595,8 +604,8 @@ def _sooner(ctx: Context, item: Item, part: str | None, ends: bool = True, joint
     of the upright edges that come down to it (such a box's, bevelled first, the joint's bevel held only loosely)."""
     edges = item.get("edges")
     if not isinstance(edges, EdgeSet) or part is not None or not (
-            (ends and joint) or edges.which == ("joint" if not (ends or joint) else "vertical")
-            or (edges.which == "all" and ends)):  # fmt: skip
+            (ends and joint) or (edges.which == "joint" if not (ends or joint) else edges.which != "joint" and (
+                (places := _runs(ctx, edges)) == {"along"} or ("along" in places and ends)))):  # fmt: skip
         return None
     of = {edges.of} | ({edges.where_meets} if edges.where_meets else set())
     order = ctx.layout.order
@@ -607,10 +616,14 @@ def _sooner(ctx: Context, item: Item, part: str | None, ends: bool = True, joint
              and isinstance(edges_ := other.get("edges"), EdgeSet)
              and {edges_.of, edges_.where_meets} & of and {edges_.of, edges_.where_meets} <= made_by_then}  # fmt: skip
     if not (ends and joint):
-        those = ("vertical", "all") if not (ends or joint) else ("top", "bottom") if joint else ("joint",)
+        def those(edges_: EdgeSet) -> bool:
+            if joint or not ends:
+                return edges_.which != "joint" and ("along" in _runs(ctx, edges_)) == (not joint)
+            return edges_.which == "joint"
+
         last_made = {other.id for other in ctx.spec.items if other.id in along
                      and isinstance(edges_ := other.get("edges"), EdgeSet)
-                     and edges_.of in (of if not (ends or joint) else {edges.of}) and edges_.which in those}  # fmt: skip
+                     and edges_.of in (of if not (ends or joint) else {edges.of}) and those(edges_)}  # fmt: skip
         if not last_made:
             return None
         along -= last_made
@@ -627,14 +640,14 @@ def _sooner_after_hollow(ctx: Context, item: Item, part: str | None) -> Construc
     roundings of its ends' edges there, as :func:`_sooner` does of a body that isn't hollowed (a fuzz's block, its bottom's
     edges rounded, hollowed open at the bottom and a side, its upright ones then rounded as much). A last way only."""
     edges = item.get("edges")
-    if part != "after" or not isinstance(edges, EdgeSet) or edges.which != "vertical":
+    if part != "after" or not isinstance(edges, EdgeSet) or edges.which == "joint" or _runs(ctx, edges) != {"along"}:
         return None
     shell = ctx.layout.shells[edges.of].id
     order = ctx.layout.order
     here = max(n for n, item_id in enumerate(order) if item_id == item.id)
     since = order[order.index(shell) + 1 : here]
-    others = {i: e.which for i in since if isinstance(e := ctx.items[i].get("edges"), EdgeSet) and edges.of in (e.of, e.where_meets)}
-    along = frozenset(i for i, which in others.items() if which not in ("top", "bottom"))
+    others = {i: e for i in since if isinstance(e := ctx.items[i].get("edges"), EdgeSet) and edges.of in (e.of, e.where_meets)}
+    along = frozenset(i for i, e in others.items() if e.which == "joint" or "along" in _runs(ctx, e))
     if len(along) == len(others):
         return None
     made = _rounding(ctx, item, part)
@@ -732,7 +745,7 @@ def _by_what_it_takes(ctx: Context, item: Item, part: str | None, beside: bool =
     if target is None or target.id in ctx.layout.shells or PLAN[target.kind].rimmed_cut:
         return None
     copies = ctx.layout.instances.get(target.id, [])
-    if edges.which not in ("vertical", "top") and any(copy.host is not None for copy in copies):
+    if "foot" in _runs(ctx, edges) and any(copy.host is not None for copy in copies):
         return None  # its base is joined: only where it overhangs does it have an edge
     bevel = PLAN[item.kind].bevel
     value = item.get("size" if bevel else "radius")
@@ -810,9 +823,10 @@ def _first_of_all(ctx: Context, item: Item, part: str | None) -> Construction | 
 
 
 def _early(ctx: Context, item: Item, part: str | None) -> Construction | None:
-    """A rounding of a box-like item's vertical edges made early, on its own tool before it is joined (5.5); None where not offered."""
+    """A rounding of a box-like item's vertical edges (or of some, named one by one) made early, on its own tool before it
+    is joined (5.5); None where not offered."""
     edges = item.get("edges")
-    if not isinstance(edges, EdgeSet) or edges.which != "vertical" or part == "after":
+    if not isinstance(edges, EdgeSet) or edges.which == "joint" or part == "after" or _runs(ctx, edges) != {"along"}:
         return None
     target = ctx.items.get(edges.of)
     # A hollowed body's, where they are made before its hollow, which follows them (a fuzz's sealed box, its bottom
@@ -849,7 +863,7 @@ def _early(ctx: Context, item: Item, part: str | None) -> Construction | None:
 
     def prepare(chain: Chain) -> None:
         chain.early.setdefault(target.id, []).append(
-            Early(item.id, "vertical", bevel, mm)
+            Early(item.id, edges.which, bevel, mm)
         )
 
     def write(chain: Chain) -> None:
@@ -871,7 +885,7 @@ def _early(ctx: Context, item: Item, part: str | None) -> Construction | None:
         "early",
         "5.5",
         write,
-        lambda chain: early_applies(chain, target, copies, mm, item.id, beside),
+        lambda chain: early_applies(chain, target, copies, edges.which, mm, item.id, beside),
         prepare,
         lambda chain: unrounded(chain, target, copies, edges.which, item.id),
     )
@@ -901,7 +915,7 @@ def _on_its_tool(ctx: Context, item: Item, part: str | None, only: str | None = 
     floor = PLAN[target.kind].rimmed_cut
     if floor and (edges.which != "bottom" or not PLAN[target.kind].floored):
         return None
-    if not floor and edges.which not in ("vertical", "top") and any(copy.host is not None for copy in copies):
+    if not floor and "foot" in _runs(ctx, edges) and any(copy.host is not None for copy in copies):
         return None  # its base is joined: only where it overhangs does it have an edge
     beside: dict[int, tuple[str, int]] = {}
     for copy in copies:
@@ -914,7 +928,7 @@ def _on_its_tool(ctx: Context, item: Item, part: str | None, only: str | None = 
         return None
     mm = value.made_in("mm")
     # An outline's edges along it are its corners: rounded in its outline, not by a fillet's step.
-    outline = edges.which == "vertical" and PLAN[target.kind].outline_corners
+    outline = (edges.which == "vertical" or by_corners(edges.which)) and PLAN[target.kind].outline_corners
 
     def prepare(chain: Chain) -> None:
         chain.early.setdefault(target.id, []).append(Early(item.id, edges.which, bevel, mm, own=not outline))
@@ -1347,7 +1361,8 @@ def _constructions(
                   _by_what_it_takes(ctx, item, part, beside=True), _turned_bevel(ctx, item, part, crowded=True),
                   _by_what_it_takes(ctx, item, part, alone=True))  # fmt: skip
         edges = item.get("edges")
-        target = ctx.items.get(edges.of) if isinstance(edges, EdgeSet) and edges.which == "vertical" else None
+        target = ctx.items.get(edges.of) if isinstance(edges, EdgeSet) and (
+            edges.which == "vertical" or by_corners(edges.which)) else None  # fmt: skip
         if target is not None and others[0] is not None and PLAN[target.kind].round_corners(target):
             # An arc runs into a corner of its outline: in its outline first, exactly (5.5).
             return (others[0], _rounding(ctx, item, part), *(c for c in others[1:] if c is not None))
@@ -1401,7 +1416,8 @@ def _parts(spec: PartSpec, layout: Layout) -> list[tuple[str, str, str | None]]:
 def _plan(
     spec: PartSpec, layout: Layout, *, digest: str | None, gaps: tuple[Gap, ...] = ()
 ) -> Plan:
-    spec = placed_spec(spec, layout)  # each item as placed: along its face's axes as the part names them, turned with it
+    # Each item as placed: along its face's axes as the part names them, turned with it.
+    spec = whole_sets(placed_spec(spec, layout), layout)
     items = {item.id: item for item in spec.items}
     ctx = Context(spec, layout)
     skipped = {gap.item: gap.reason for gap in gaps}

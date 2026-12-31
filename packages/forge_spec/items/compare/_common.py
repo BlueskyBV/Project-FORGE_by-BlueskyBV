@@ -12,6 +12,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 from forge_spec.draft import Choice, Counterbore, Countersink, EdgeSet, Item, Place
+from forge_spec.edge_names import faces_of
 from forge_spec.ends import Blind, ThroughAll, ThroughEverything, UpToFace, end_of
 from forge_spec.geometry import (
     EPS,
@@ -131,12 +132,15 @@ def _box_edges(copy: Instance, which: str) -> Iterable[_Edge]:
     assert copy.lo is not None and copy.hi is not None
     lo, hi, up = copy.lo, copy.hi, _up(copy)
     top = hi[up] if copy.normal[up] > 0 else lo[up]
+    listed = {frozenset(pair) for pair in faces_of(which)}
     for k in range(3):  # the four edges along each axis
-        if (which == "vertical") != (k == up) and which != "all":
+        if (which == "vertical") != (k == up) and which != "all" and not listed:
             continue
         a, b = (x for x in range(3) if x != k)
         for ca, cb in itertools.product((lo[a], hi[a]), (lo[b], hi[b])):
             at = {a: ca, b: cb}
+            if listed and frozenset({("+" if at[i] == hi[i] else "-") + "xyz"[i] for i in (a, b)}) not in listed:
+                continue
             if which in ("top", "bottom") and (at[up] == top) != (which == "top"):
                 continue
             middle = [0.0, 0.0, 0.0]

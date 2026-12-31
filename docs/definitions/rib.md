@@ -85,6 +85,10 @@ How many ribs there are in the whole part ([place.md](place.md)).
 - `joint`: the inside corner round its base, where it meets the face (see
   [edges.md](edges.md)).
 
+A list of edges names single ones, each by the two faces it lies between
+(`["+x+z"]`; schema 1.17; [edges.md](edges.md), "Edges named one by one").
+Its foot has none: they are its `joint`.
+
 ## Checked as
 
 Exact.

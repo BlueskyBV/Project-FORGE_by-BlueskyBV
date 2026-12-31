@@ -1,0 +1,182 @@
+# Forge V2, stage 4b.0d2: which edges and faces, in what order, how many bodies
+
+Status (31 December 2026): **designed; step 1 built** (3, 8). Companion to
+[V2-stage4b.md](V2-stage4b.md), 2.2 items 7 (several bodies), 11 (the order as
+a graph) and 12 (topology contracts and selection), and to
+[V2-stage4b-0d1.md](V2-stage4b-0d1.md), whose sections 15 and 16 built what the
+judge needs here: the through-holes, and the edges, of the spec's own shape.
+
+---
+
+## 1. What is missing today
+
+A rounding names a whole edge set of one item: a block's four `vertical` edges, a
+post's `top`. So Forge can't say
+
+- one edge ("round the front top edge 5 mm", "round the two corners at the left
+  end"), the commonest rounding of all after "all of them";
+- edges by a rule ("break every sharp edge 0.5 mm", "round all the inside corners",
+  "bevel the edges round the top face");
+- that something is made after a rounding ("round the block, then drill through the
+  rounded edge": a hole is made before every rounding);
+- a part of more than one body (a lid beside its box, a clip and its pin).
+
+And two faces it makes can't be stood on: the rim of an open hollow, and the ring a
+bore leaves of a pocket's floor (V2-gaps.md).
+
+## 2. The steps
+
+Each is a schema minor, read, placed, judged, built and drawn by every program on its
+own, with old against new after it (the same endings on what is already drawn).
+
+1. **Edges by their two faces** (schema 1.17; 3): one edge or some of a box's, an
+   outline's corners by their points.
+2. **Several edge sets in one rounding, and edges by a rule** (schema 1.18; 4),
+   resolved before confirmation, shown, and judged by the rule on the oracle's shape.
+3. **A rim, and a floor with a hole in it, as faces** (5), which take what a flat face
+   takes, by what is left of them.
+4. **The order as a graph** (schema 1.19; 6): `after`, and `as_of`.
+5. **Several bodies** (schema 1.20; 7).
+
+Then d3 (sketches, pinned algorithms, freeform hosts).
+
+## 3. Edges by their two faces (step 1)
+
+**In the draft.** `which` is an edge set's name, as before, or a list of edges, each the
+two faces of the item it lies between, written together: `"which": ["+x+z"]`, the edge
+between a block's +x and +z faces; `["-x+y", "-x-y"]`, the two upright corners at its -x
+end. The faces are the item's own, as `on` names them. A block, a post, a rib and a
+square-ended tab have them. An extrusion's corners, whose sides have no names of their
+own, are named by where they are on its outline: `"which": [[0, 10], [40, 10]]`, the edges
+along its axis at those corners of its profile, inside and outside ones alike.
+
+**What they are.** The edge between two faces is the whole line they meet in, every
+piece of it a cut leaves, on every copy, as an edge of a set is. Two faces opposite one
+another share none: a fault. What the item's own page leaves out of its sets is left out
+here: a post's foot on its face is its joint's.
+
+**Smoothly on.** A ball rolled along an edge rolls on where the edge runs on smoothly
+into another. So a rounding of an edge that ends at a corner an earlier fillet rounded
+runs on round the corner and along the edge beyond it. A rounding is of all of such a
+chain or none: naming part of one, the person is asked for the rest (as for a hollow's
+rim that runs on, edges.md). A corner an earlier bevel cut is a corner still: the
+rounding stops at the bevel, and runs along the bevel's own edge there only when the
+edges either side of it are both named.
+
+**As big as fits.** Each of an edge's two faces is as wide as it is across from the edge;
+a rounding takes at most that, or half where the edge across is rounded with it. It is
+what every named set's limit has been all along (a box's `vertical` half its narrower
+side, its `top` half that and its height), worked out from the edges themselves.
+
+**Each program its own way.** The solver's checks (`edges_named`) and the judge's
+(`place.body_edges`) read the names each for itself; the oracle makes a chain of edges of
+those named, as it does already of the ones a shell leaves inside; the planner names each
+by its two faces and the line it lies on, as it does every edge; the generator draws them
+from the faces of its own model.
+
+## 4. Several sets, and rules (step 2)
+
+**Several sets.** `edges` may be a list of edge sets, of one item or of several: "round
+the plate's upright corners and the boss's top 2 mm". It is read as that many roundings
+of one size, made one after another in the order listed: items of their own from there
+on, named after the first (`round`, `round_2`), so that every program sees only what it
+already knows (item 20's composites, begun with this one).
+
+**A rule.** `{"edges": "outside" | "inside" | "all", ...}` and what narrows it: `of` (items
+that made a face beside the edge), `round` (a face, whose own edges they are, its outer
+loop or the loops of what is cut into it), `between` (two items, or two faces), `along`
+(an axis: the straight edges that run along it), and `but_not` (sets or rules left out).
+It is asked of the shape as it stands when the rounding is made.
+
+**Resolved before confirmation**, as a cut through the next face is
+(`forge_occ.resolve`): the preview builds what is made before the rounding, takes the
+edges that meet the rule, by which way they turn and by the faces they lie between (each
+built face known by the item and the face that made it), and writes them into the draft
+as explicit edge sets beside the rule. The person confirms those: they are said, and
+drawn. An edge that meets the rule and that no edge set can name (two holes crossing) is
+said too, UNABLE until 4b.3 rounds any edge.
+
+**Judged by the rule itself.** The judge asks the rule of the edges the oracle finds on
+the spec's own shape, nothing built (`forge_checks.edges`), and holds the confirmed sets
+to it both ways: every edge that meets the rule is in them, and every edge in them meets
+the rule. `edges.py` is compiled for it, as the count was. The generator draws a rule with
+the sets its own model says it comes to.
+
+## 5. A rim, and a floor with a hole, as faces (step 3)
+
+A face's outline becomes loops: one outer, and what is cut out of it. A flat face
+already says what it holds (`holds`) by its outline, and what is cut into it is asked
+about by what the material under it is. The rim an open hollow leaves is the face less
+the hollow's mouth, and takes what lies wholly on it, or stands across it into the
+hollow's mouth, as the material under a face says; a pocket's floor a bore runs through,
+the floor less the bore's mouth. Both are found already for the confirmation view
+(`SOLVE.rim`, `PLACE.rim`); this step lets them be stood on and cut into.
+
+## 6. The order as a graph (step 4)
+
+**Today** (frame.md): each time the earliest item in the spec whose dependencies are
+made; roundings, bevels and threads last, in the spec's order. That stays the default,
+said at confirmation.
+
+**`after`**: an item may name items it is made after, a rounding among them. Then
+
+1. what isn't after a rounding is made first, as today;
+2. when all that is left to make waits on a rounding, the roundings are made in the
+   spec's order, up to the one waited on;
+3. and so on until everything is made.
+
+So a hole drilled `after` a rounding cuts the round as it stands; a post stood `after` a
+rounding stands on what the rounding left of the face; a second rounding of an edge the
+hole made comes after the hole. A loop is a fault.
+
+**`as_of`**: a cut's end and a rule are asked of the shape as it stood after a named item
+rather than of all made so far ("through the next face, as the block stood before its
+ribs"). The oracle keeps its shape at every step already.
+
+Every program works out the order from the graph its own way, as it does the default one;
+the compared layouts hold them to each other. The generator draws orders at random.
+
+## 7. Several bodies (step 5)
+
+**In the draft**, a body that stands apart says `"body": "new"`; what stands on it, is
+cut into it or rounds it belongs to its body. A cut goes through its own body only, unless
+its `scope` names others or `all`. Bodies may touch, on a face; they may not cross (a
+question: fused, or apart?).
+
+**In the parts.** The oracle's shape is one per body, and the judge holds the built solids
+to them, matched by where they are: as many as the spec has, each whole, each body's
+through-holes and sealed hollows counted (d1's section 15), a count that can't be settled
+UNKNOWN and held (ADR-0035). ForgeIR's rule of one terminal solid is relaxed by an added
+kind of document, the old ones unchanged. STEP holds a solid for each, 3MF an object, the
+views each in its own colour, and clearances between bodies are measured.
+
+## 8. Step 1, as built (31 December 2026)
+
+- **One word.** Read, a list of edges is one text (`forge_spec.edge_names`), each edge
+  spelled one way and all in one order, so a set stays one word wherever it is kept or
+  compared: `+x-y,+x+z`; `(0.0,10.0),(40.0,10.0)`. The draft and the lock hold the list.
+- **The checks** (`items.checks._common`) work out a box's limits from its edges'
+  own two faces (`listed_limit`); ask about an edge that runs on smoothly round an earlier
+  fillet's corner into one not named (`_runs_on_round`); hold two roundings of one box to
+  each other across every face they share. An outline's corners each have their own size
+  and way (`outline.rounded_at`).
+- **The oracle** follows a box's edges that run on into each other round corners as one
+  chain, on the hollow's side of an open rim too (`items.oracle._shapes._run_together`);
+  a shell that leaves some of a rounded box's edges to be rounded inside is told more
+  exactly for it than before.
+- **The planner** makes a list that is a whole set as that set, and asks of any list where
+  its edges are (along it, round its far end, round its foot) what it asked of the names.
+- **The generator** rounds one to three of a box's edges one by one now and then, then
+  edges that run round those corners; its truth is its own. An outline's corners the fuzz
+  draws (its mix from 700,000 on), with the boxes'.
+- **Found by it:** an extrusion turned in its face by an angle, its corners rounded and then
+  an end's edges, wasn't built: the planner looked for the corners' arcs where they would
+  be unturned.
+
+Tests: `tests/test_v2_plan_listed.py`.
+
+## 9. The exit
+
+Every ability of 1 drawn by the generator with its mutants and near-misses, two sources
+agreeing on every counted seed; the drafts already drawn ending as they did; and the
+V2-gaps.md rows that name 4b.0d2 closed.

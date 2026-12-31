@@ -25,6 +25,7 @@ from forge_spec.outline import Shape, rounded
 from forge_spec.placement import Instance
 from forge_spec.values import Value
 
+from .edges import runs
 from .items.plan import PLAN
 from .rimcuts import pushed_flare, turned_flare
 from .rims import Walls, mouth_walls
@@ -112,7 +113,8 @@ def _corners(ctx: Context, standing: str) -> float | None:
     found = 0.0
     for other in ctx.spec.items:
         edges = other.get("edges")
-        if not isinstance(edges, EdgeSet) or edges.of != standing or edges.which not in ("vertical", "all", "bottom"):
+        if not isinstance(edges, EdgeSet) or edges.of != standing or edges.which == "joint" or not (
+                {"along", "foot"} & runs(edges.which, ctx.layout.instances.get(standing, ()))):  # fmt: skip
             continue
         size = other.get("size")
         if edges.which != "vertical" or found or not PLAN[other.kind].bevel or not isinstance(size, Value):

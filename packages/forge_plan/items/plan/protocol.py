@@ -293,7 +293,8 @@ class PlanKind:
         (its legs not as long along the arc), and its round is a spline's near a cylinder."""
         return False
 
-    def corner_boxes(self, item: Item, copy: Instance, size: float, bevel: bool) -> list[tuple[Box, Box]] | None:
+    def corner_boxes(self, item: Item, copy: Instance, which: str, size: float,
+                     bevel: bool) -> list[tuple[Box, Box]] | None:  # fmt: skip
         """For each corner of its outline, the box of the region a rounding of the edge along it there takes, and the
         edge's own box, shrunk at its ends (5.5); None where they aren't told apart from its own box."""
         return None

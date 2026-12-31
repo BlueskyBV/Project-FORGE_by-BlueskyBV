@@ -46,11 +46,13 @@ from forge_spec.outline import Shape
 from forge_spec.placement import Instance, Layout, curved_named
 from forge_spec.values import Value
 
+from .edges import outline_corners, runs
 from .errors import PlanError
 from .items.plan import PLAN
 from .items.plan._tools import (
     _SIDE_PAST,
     CARRY,
+    _along,
     _as_the_face,
     _bounds_of_cylinder,
     _cut_depth,
@@ -60,7 +62,6 @@ from .items.plan._tools import (
     _span_box,
     _through,
     _up,
-    _vertical,
     leaning_cut,
     leaning_standing,
     turn_of,
@@ -151,7 +152,7 @@ class Context:
         return standing_tool(chain, self, item, copy, sink=sink)
 
 
-def early_applies(chain: Chain, item: Item, copies: list[Instance], size: float, rounding: str,
+def early_applies(chain: Chain, item: Item, copies: list[Instance], which: str, size: float, rounding: str,
                   beside: Mapping[int, tuple[str, int]] | None = None) -> bool:  # fmt: skip
     """Whether rounding a box-like item's vertical edges early, on its own tool, makes what the definition makes (5.5).
 
@@ -179,7 +180,7 @@ def early_applies(chain: Chain, item: Item, copies: list[Instance], size: float,
             done for done in chain.rounded.get(key, []) if done.rounding != rounding
         ]
         up = _up((copy.local or copy).normal)
-        vertical = [frozenset(p) for p in _vertical(item.kind, up)]
+        vertical = [frozenset(p) for p in _along(item.kind, which, up)]
         if any(p in done.pairs for done in earlier for p in vertical):
             return False
         host = (beside or {}).get(copy.index)
@@ -188,7 +189,7 @@ def early_applies(chain: Chain, item: Item, copies: list[Instance], size: float,
             if any(own.meets(b) for b in others):
                 return False
             continue
-        for f1, f2 in _vertical(item.kind, up):
+        for f1, f2 in _along(item.kind, which, up):
             region, edge = _corner_region(own, f1, f2, size)
             if any(region.meets(b) or edge.meets(b, by=_TOUCH) for b in others):
                 return False
@@ -204,8 +205,11 @@ def unrounded(chain: Chain, item: Item, copies: list[Instance], which: str, roun
         n = (copy.local or copy).normal
         up = _up(n) if max(abs(c) for c in n) > 1.0 - 1e-9 else "+z"
         mine = {frozenset(p) for p in SOLVE[item.kind].edges(which, up)}
+        corners = outline_corners(item, which)
         done = chain.rounded.get((item.id, copy.index), [])
-        if any(mine & made.pairs for made in done if made.rounding != rounding):
+        # An outline's edges along it, all between one side and the next: told by their corners.
+        if any(mine & made.pairs - ({frozenset({"side"})} if made.corners else set()) or corners & made.corners
+               for made in done if made.rounding != rounding):  # fmt: skip
             return False
     return True
 
@@ -227,16 +231,17 @@ def clear_early(chain: Chain, item: Item, copies: list[Instance], which: str, ro
         if own is None:
             return False
         others = [b for b in chain.added if (b.item, b.copy) not in (key, beside.get(copy.index))]
-        regions = PLAN[item.kind].corner_boxes(item, copy, *cut) if cut is not None and copy.index not in beside else None
+        regions = PLAN[item.kind].corner_boxes(item, copy, which, *cut) if cut is not None and copy.index not in beside else None
         if regions is not None:
             if any(region.meets(b) or edge.meets(b, by=_TOUCH) for region, edge in regions for b in others):
                 return False
             continue
         if any(own.meets(b) for b in others):
             return False
-        if which == "vertical":
+        places = runs(which, copies)
+        if places == {"along"}:
             continue
-        if which == "top":
+        if "foot" not in places:
             k, up = max(enumerate(copy.normal), key=lambda n: abs(n[1]))
             if abs(up) < 1.0 - 1e-9:  # aslant: nothing by it at all
                 ends = own

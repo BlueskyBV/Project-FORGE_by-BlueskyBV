@@ -40,7 +40,7 @@ This is the solver's own code: the judge and the generator have theirs
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from itertools import pairwise
 from typing import TYPE_CHECKING
@@ -51,6 +51,7 @@ if TYPE_CHECKING:
     from .draft import Profile
 
 __all__ = [
+    "corner_numbers",
     "TOL",
     "Arc",
     "Line",
@@ -64,6 +65,7 @@ __all__ = [
     "meet",
     "pieces_apart",
     "rounded",
+    "rounded_at",
     "rounded_limit",
     "runs_on",
     "setbacks",
@@ -1041,6 +1043,24 @@ def cut_short(q: Piece, long: float, from_end: bool) -> Piece:
     return _shortened(q, rest, 0.0) if from_end else _shortened(q, 0.0, rest)
 
 
+def corner_numbers(shape: Shape, points: Iterable[Point]) -> frozenset[int] | None:
+    """Which corners of an outline some points are: each by the place in it of the piece that ends there; None where one
+    of them is no corner (a piece's end where the next runs on smoothly, or none at all).
+
+    >>> plate = Shape.rect((0.0, 0.0), (2.0, 1.0))
+    >>> sorted(corner_numbers(plate, [(2.0, 1.0), (-2.0, -1.0)])), corner_numbers(plate, [(0.0, 1.0)])
+    ([1, 3], None)
+    """
+    found = set()
+    for p in points:
+        n = next((n for n, q in enumerate(shape.pieces) if fs.dist(q.ends()[1], p) <= 1e-6
+                  and not runs_on(q, shape.pieces[(n + 1) % len(shape.pieces)])), None)  # fmt: skip
+        if n is None:
+            return None
+        found.add(n)
+    return frozenset(found)
+
+
 def rounded(shape: Shape, size: float, bevel: bool) -> Shape | None:
     """An outline with every corner rounded (``bevel``: bevelled), as an extrusion's ``vertical`` edges are; None where
     that doesn't fit: a piece gone, or a round running into another piece.
@@ -1051,13 +1071,25 @@ def rounded(shape: Shape, size: float, bevel: bool) -> Shape | None:
     >>> rounded(Shape.rect((0.0, 0.0), (5.0, 2.0)), 2.5, False) is None
     True
     """
+    return rounded_at(shape, dict.fromkeys(range(len(shape.pieces)), (size, bevel)))
+
+
+def rounded_at(shape: Shape, sizes: Mapping[int, tuple[float, bool]]) -> Shape | None:
+    """An outline with some of its corners rounded or bevelled, each by its own size and way (``sizes``, by the place of
+    the piece that ends there: :func:`corner_numbers`); None where that doesn't fit.
+
+    >>> end = rounded_at(Shape.rect((0.0, 0.0), (5.0, 2.0)), {0: (2.0, False), 1: (1.0, True)})
+    >>> len(end.pieces), round(end.area() + (4.0 - math.pi) + 0.5, 9)
+    (6, 40.0)
+    """
     count = len(shape.pieces)
     at: list[tuple[float, float] | None] = []  # each corner's setbacks, by the piece before it
     for n, q in enumerate(shape.pieces):
         after = shape.pieces[(n + 1) % count]
-        if runs_on(q, after):
+        if n not in sizes or runs_on(q, after):
             at.append(None)
             continue
+        size, bevel = sizes[n]
         found = setbacks(q, after, size, bevel)
         if found is None or min(found) <= 0.0:
             return None
@@ -1076,6 +1108,7 @@ def rounded(shape: Shape, size: float, bevel: bool) -> Shape | None:
         if at[n] is None:
             continue
         a, b = q.ends()[1], pieces[(n + 1) % count].ends()[0]
+        size, bevel = sizes[n]
         if bevel:
             made: Piece = Line(a, b)
         else:
@@ -1158,15 +1191,18 @@ def _most(fits: Callable[[float], bool], most: float) -> float:
     return round(high, 7)
 
 
-def rounded_limit(shape: Shape, bevel: bool) -> float:
-    """How big a rounding (``bevel``: a bevel) of all an outline's corners may be: at it, a piece between two is gone,
-    or two rounds meet (:func:`rounded`).
+def rounded_limit(shape: Shape, bevel: bool, corners: Collection[int] | None = None,
+                  others: Mapping[int, tuple[float, bool]] | None = None) -> float:  # fmt: skip
+    """How big a rounding (``bevel``: a bevel) of all an outline's corners (or some: ``corners``) may be: at it, a piece
+    between two is gone, or two rounds meet (:func:`rounded`). ``others``: those rounded otherwise already.
 
     >>> round(rounded_limit(Shape.rect((0.0, 0.0), (5.0, 2.0)), False), 6)
     2.0
     """
     (lo1, lo2), (hi1, hi2) = shape.box()
-    return _most(lambda size: rounded(shape, size, bevel) is not None, max(hi1 - lo1, hi2 - lo2))
+    mine = range(len(shape.pieces)) if corners is None else corners
+    return _most(lambda size: rounded_at(shape, {**(others or {}), **dict.fromkeys(mine, (size, bevel))}) is not None,
+                 max(hi1 - lo1, hi2 - lo2))  # fmt: skip
 
 
 def inset_limit(shape: Shape) -> float:

@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from forge_spec.draft import (
     Item,
 )
+from forge_spec.edge_names import by_corners, corners_of
 from forge_spec.geometry import (
     EPS,
     FlatFace,
@@ -101,6 +102,8 @@ class Extrusion(SolveKind):
     def edges(self, which: str, up: str) -> list[tuple[str, str]]:
         """Along its length, between one stretch of its side and the next, at each of its outline's corners; round each
         end, between it and its side."""
+        if by_corners(which):
+            return [("side", "side")] * len(corners_of(which))
         rims = {"vertical": [("side", "side")], "top": [("+end", "side")], "bottom": [("-end", "side")]}
         rims["all"] = rims["vertical"] + rims["top"] + rims["bottom"]
         return rims.get(which, [])

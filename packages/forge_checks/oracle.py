@@ -964,7 +964,7 @@ class _Making:
     )
     #: An outline's body's edges along it rounded (bevelled) all of them up to an end of it (+1 its +end, -1 its -end):
     #: the size, and whether it was rounded.
-    outlined: dict[tuple[str, int], dict[int, tuple[float, bool]]] = field(default_factory=dict)
+    outlined: dict[tuple[str, int], dict[int, dict[int, tuple[float, bool]]]] = field(default_factory=dict)
     #: Every stretch of an edge rounded exactly, for the checks; and every edge on a curved face, with the zone round it.
     rounded: list[Rounded] = field(default_factory=list)
     crossed: list[tuple[Crossed, tuple[Vec, Vec]]] = field(default_factory=list)
@@ -1114,8 +1114,8 @@ def _rounding(
         found += [replace(step, of=of) for step in _rounding_steps(item.id, index, result, zones, within, filled)]
         if zones and not result.pieces and edges.which in ("joint", "top"):
             _note_crossed(item.id, edges, index, zones, size, fillet, making, part)
-    if edges.which == "vertical" and ORACLE[target.kind].outline_rounded:
-        _outline_corners(target, size, fillet, [(job[0], job[1]) for job in jobs], results, making)
+    if (edges.which == "vertical" or edges.which[:1] == "(") and ORACLE[target.kind].outline_rounded:
+        _outline_corners(item.id, target, size, fillet, [(job[0], job[1]) for job in jobs], results, making)
     return found
 
 
@@ -1140,10 +1140,15 @@ def _note_crossed(item: str, edges: EdgeSet, index: int, zones: Sequence[Node], 
                            for zone in zones]  # fmt: skip
 
 
-def _outline_corners(target: Item, size: float, fillet: bool, jobs: Sequence[tuple[int, list[rounds.Chain]]],
+def _outline_corners(item: str, target: Item, size: float, fillet: bool, jobs: Sequence[tuple[int, list[rounds.Chain]]],
                      results: Sequence[rounds.Made], making: _Making) -> None:  # fmt: skip
-    """The corners an outline's body's ends have now, its edges along it rounded: at an end every one of them is rounded
-    up to, a rounding of the end's edges after it runs round them (edges.md)."""
+    """The corners an outline's body's ends have now, edges along it rounded: at an end every one of them is rounded up
+    to, a rounding of the end's edges after it runs round them (edges.md). Each by the side of the outline that ends
+    there."""
+    edges = making.items[item].get("edges")
+    assert isinstance(edges, EdgeSet)
+    sides = sides_in_turn(section_of(target))
+    here = _corners_listed(target, edges.which, sides) if edges.which[:1] == "(" else frozenset(range(len(sides)))
     left: dict[int, set[int]] = {}
     for (index, chains), result in zip(jobs, results, strict=True):
         ends = left.setdefault(index, {1, -1})
@@ -1160,7 +1165,8 @@ def _outline_corners(target: Item, size: float, fillet: bool, jobs: Sequence[tup
             key = (target.id, index)
             making.made[key] = Union((making.made[key], *filled))
     for index, ends in left.items():
-        making.outlined.setdefault((target.id, index), {}).update(dict.fromkeys(ends, (size, fillet)))
+        for end in ends:
+            making.outlined.setdefault((target.id, index), {}).setdefault(end, {}).update(dict.fromkeys(here, (size, fillet)))
 
 
 def _rounding_steps(
@@ -1383,6 +1389,8 @@ def _edge_chains(
     assert up is not None
     if pairs is None:
         pairs = body_edges(kind, which, up)
+        if which[:1] in ("+", "-") and len(pairs) <= which.count(","):  # edges named one by one (schema 1.17)
+            raise OracleError(f"{target.id} has none of the edges {which} there: only {pairs}")
     hollow = making.placed.hollows.get(key) if key in making.hollowed else None
     if motion is None:
         chains, single = entry.rim_chains(target, copy, which, pairs, making, whole, hollow)
@@ -1409,7 +1417,7 @@ def _carried(copy: Copy, placed: Placed) -> float:
 
 def _extrusion_chains(
     target: Item, copy: Copy, which: str, carried: float = 0.0,
-    corners: Mapping[int, tuple[float, bool]] | None = None,
+    corners: Mapping[int, Mapping[int, tuple[float, bool]]] | None = None,
 ) -> list[tuple[list[rounds.Chain], bool]]:
     """An extrusion's edges an edge set names (extrusion.md), as chains made together: the edges round each end and those along its axis at the outline's corners that turn outward; and, filled, those at the corners that turn inward.
 
@@ -1418,10 +1426,15 @@ def _extrusion_chains(
     each corner where two sides meet at an angle. Where both are rounded
     ("all"), the corners turning inward meet the ends' roundings in zones.
     An end whose corners an earlier rounding (a bevel) of the edges along it
-    has rounded (``corners``, by the end: its size, and whether it is a
-    round): the edges round it as that left them, round each corner too
-    (edges.md).
+    has rounded (``corners``, by the end, each side's: its size, and whether
+    it is a round): the edges round it as that left them, round each corner
+    too (edges.md). Edges listed by their outline's corners (schema 1.17):
+    those alone.
     """
+    only = None
+    if which[:1] == "(":
+        only = _corners_listed(target, which, sides_in_turn(section_of(target)))
+        which = "vertical"
     assert copy.axes is not None
     outline = section_of(target)
     sides = sides_in_turn(outline)
@@ -1449,8 +1462,8 @@ def _extrusion_chains(
             after = sides[(k + 1) % len(sides)]
             t_in, t_out = _side_tangent(side, True), _side_tangent(after, False)
             turn = t_in[0] * t_out[1] - t_in[1] * t_out[0]
-            if t_in[0] * t_out[0] + t_in[1] * t_out[1] > 1.0 - 1e-9:
-                continue  # they run on smoothly: no edge there
+            if t_in[0] * t_out[0] + t_in[1] * t_out[1] > 1.0 - 1e-9 or (only is not None and k not in only):
+                continue  # they run on smoothly: no edge there; or one not listed
             convex = turn > 0  # it turns left, round the material
             corner = side.b
             b1 = _outline_boundary(
@@ -1472,19 +1485,36 @@ def _extrusion_chains(
     ]
 
 
-def _cornered(outline: Outline, sides: list[OutlineSide], by: tuple[float, bool] | None) -> list[OutlineSide]:
-    """An outline's sides in turn, each corner where two meet at an angle rounded (bevelled) ``by`` its size: each side
-    from where one corner's round meets it to where the next's does, and the round (the bevel) between."""
-    if by is None:
+def _corners_listed(target: Item, which: str, sides: Sequence[OutlineSide]) -> frozenset[int]:
+    """The corners of an outline a list of its edges names, each a point of it (schema 1.17: "(0.0,10.0),(40.0,10.0)"),
+    by the side that ends there."""
+    found = set()
+    for text in which[1:-1].split("),("):
+        x, y = (float(c) for c in text.split(","))
+        k = next((k for k, side in enumerate(sides) if fs.dist(side.b, (x, y)) <= 1e-6), None)
+        if k is None:
+            raise OracleError(f"{target.id}'s outline has no corner at ({x:g}, {y:g})")
+        t_in, t_out = _side_tangent(sides[k], True), _side_tangent(sides[(k + 1) % len(sides)], False)
+        if t_in[0] * t_out[0] + t_in[1] * t_out[1] > 1.0 - 1e-9:
+            raise OracleError(f"{target.id}'s outline runs on smoothly at ({x:g}, {y:g}): it has no edge there")
+        found.add(k)
+    return frozenset(found)
+
+
+def _cornered(outline: Outline, sides: list[OutlineSide], by: Mapping[int, tuple[float, bool]] | None) -> list[OutlineSide]:
+    """An outline's sides in turn, each corner where two meet at an angle rounded (bevelled) as ``by`` says, by the side
+    that ends there: each side from where one corner's round meets it to where the next's does, and the round (the
+    bevel) between."""
+    if not by:
         return sides
-    size, fillet = by
     between: list[tuple[tuple[float, float], tuple[float, float], OutlineArc | None] | None] = []
     for k, side in enumerate(sides):
         after = sides[(k + 1) % len(sides)]
         t_in, t_out = _side_tangent(side, True), _side_tangent(after, False)
-        if t_in[0] * t_out[0] + t_in[1] * t_out[1] > 1.0 - 1e-9:
-            between.append(None)  # they run on smoothly: no corner
+        if t_in[0] * t_out[0] + t_in[1] * t_out[1] > 1.0 - 1e-9 or k not in by:
+            between.append(None)  # they run on smoothly: no corner; or one left sharp
             continue
+        size, fillet = by[k]
         convex = t_in[0] * t_out[1] - t_in[1] * t_out[0] > 0  # it turns left, round the material
         b1, b2 = (_outline_boundary(outline, _side_piece(s), side.b, (0.0, 0.0), material=convex) for s in (side, after))
         p, q, centre = rounds.corner(side.b, b1, b2, size, fillet)

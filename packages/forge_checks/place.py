@@ -1295,8 +1295,14 @@ def _entry(kind: str) -> PlaceKind:
 
 
 def _box_edges(which: str, up: str, bottom: bool) -> tuple[tuple[str, str], ...]:
-    """A box's edges ``which`` (a block's, a post's, a rib's, a tab's), by the two faces each lies between; ``bottom``: its bottom edges too, and all twelve (a block's)."""
+    """A box's edges ``which`` (a block's, a post's, a rib's, a tab's), by the two faces each lies between; ``bottom``:
+    its bottom edges too, and all twelve (a block's). Those named one by one (schema 1.17: "+x-y,+x+z") as named, but
+    for what the box has no edge at: two faces that don't meet, and a standing one's foot, which is its joint's."""
     down = opposite(up)
+    if which[:1] in ("+", "-"):
+        listed = tuple((name[:2], name[2:]) for name in which.split(","))
+        return tuple((a, b) for a, b in listed if {a, b} <= set(DIRECTIONS) and a[1] != b[1]
+                     and (bottom or down not in (a, b)))  # fmt: skip
     sides = [d for d in DIRECTIONS if d[1] != up[1]]
     vertical = tuple(
         (a, b) for n, a in enumerate(sides) for b in sides[n + 1 :] if a[1] != b[1]

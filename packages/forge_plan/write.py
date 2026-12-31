@@ -216,6 +216,8 @@ class Done:
     faces: tuple[Ref, ...] = ()
     #: The rounding or chamfer item that made it.
     rounding: str = ""
+    #: Of an outline's edges along it, the corners it rounded (:func:`~forge_plan.items.plan._edges.rounded_corners`).
+    corners: frozenset[int] = frozenset()
 
     @property
     def refs(self) -> tuple[Ref, ...]:

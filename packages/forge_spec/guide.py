@@ -81,7 +81,7 @@ __all__ = [
 
 #: Changes whenever what the writer is told changes, so a recorded answer is
 #: never replayed against instructions it wasn't written for.
-GUIDE_VERSION = 73
+GUIDE_VERSION = 74
 
 #: The worked example the writer is shown: a brief written for it (not from
 #: the corpus or a blind set), and a draft the checks pass with no problem,
@@ -296,7 +296,13 @@ def _defs() -> dict[str, Any]:
         "edges": _obj(
             {
                 "of": _ref("id"),
-                "which": {"enum": _all_edges()},
+                "which": {"oneOf": [
+                    {"enum": _all_edges()},
+                    {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^[+-][xyz][+-][xyz]$"},
+                     "description": 'schema 1.17: single edges, each the two faces of the item it lies between: ["+x+z"]'},
+                    {"type": "array", "minItems": 1, "items": _ref("point"),
+                     "description": "schema 1.17: an extrusion's edges along it, each a corner of its profile: [[0, 10]]"},
+                ]},
                 "where_meets": _ref("id"),
                 "words": _ref("words"),
             },
@@ -617,6 +623,8 @@ def _kinds() -> str:
         if spec.edges:
             lines.append(
                 f"- edges it can have rounded or chamfered: {', '.join(spec.edges)}"
+                + {"faces": ", or single edges by their two faces",
+                   "points": ", or single edges along it by its profile's corners"}.get(spec.single_edges, "")
             )
         if spec.countable:
             lines.append(
@@ -1014,6 +1022,17 @@ copies and must match:
 ## Edges
 
 {edges}
+
+Some of a block's, a post's, a rib's or a square-ended tab's edges and not a \
+whole set of them ("round the front top edge", "the two corners at the left end"): \
+"which" is a list, each edge the two faces of that item it lies between, written \
+together: ["-y+z"], ["-x+y", "-x-y"] ("schema_version": "1.17" or later). Where \
+such an edge ends at a corner another fillet has rounded before it, it runs on \
+smoothly round that corner into the edge beyond: list that one too. What stands \
+on a face has no edges at its foot but its "joint". An extrusion's edges along it \
+("fillet the inside corner of the L"), one by one: "which" is a list of corners of \
+its profile, each point as the profile gives it: [[5, 5]]. Name a whole set by its \
+name.
 
 ## An example
 

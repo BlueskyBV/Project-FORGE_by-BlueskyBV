@@ -86,6 +86,9 @@ class Tab(DrawKind):
     def one_rim(self, target: Feature) -> bool:
         return target.choices["end"] == "round"
 
+    def edges_listed(self, target: Feature) -> bool:
+        return not self.one_rim(target)
+
     def most_rounding(self, target: Feature, which: str) -> tuple[str, float]:
         s = target.sizes
         across, high = min(s["thickness"], s["width"]) / 2, s["length"]

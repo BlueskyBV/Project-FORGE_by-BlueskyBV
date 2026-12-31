@@ -28,6 +28,7 @@ from forge_spec.draft import (
     Through,
     UpTo,
 )
+from forge_spec.edge_names import one_by_one, said
 from forge_spec.items.words.pattern import PATTERN_WORDS
 from forge_spec.values import Count, Provenance, Source, Value
 
@@ -281,6 +282,8 @@ def _edges(value: object) -> str:
         return "?"
     if value.which == "joint":
         return f"the edges where {value.of} meets {value.where_meets}"
+    if one_by_one(value.which):
+        return f"{value.of}'s {said(value.which)}"
     return f"the {value.which} edges of {value.of}"
 
 

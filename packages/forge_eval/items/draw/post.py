@@ -56,6 +56,9 @@ class Post(DrawKind):
     def roundable(self, first: bool) -> tuple[str, ...]:
         return () if first else ("vertical", "top", "joint")
 
+    def edges_listed(self, target: Feature) -> bool:
+        return True
+
     def most_rounding(self, target: Feature, which: str) -> tuple[str, float]:
         s = target.sizes
         across, height = min(s["length"], s["width"]) / 2, s["height"]

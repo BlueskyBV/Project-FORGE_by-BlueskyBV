@@ -643,9 +643,10 @@ class _Walk:
                 y, held = _onto(one, other, _facing(one, y), _facing(other, y), y)
                 if not held[0]:
                     raise NotToldError(f"an edge isn't followed from the corner at {_place(at)}")
-                if any(float(fv.norm(start.at - y[0])) <= 1e-4 * self.off for start in found):
-                    continue
                 key = tuple(n for n in corner.sides if abs(float(self.sides[n].gap(y)[0])) <= 1e-10)
+                # (Come to again round another of the surfaces along the same curve, a little nearer the corner or farther.)
+                if any(float(fv.norm(start.at - y[0])) <= (2e-2 if start.key == key else 1e-4) * self.off for start in found):
+                    continue
                 found.append(_Start(y[0], key, (y[0] - at) / float(fv.norm(y[0] - at))))
         return found
 

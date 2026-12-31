@@ -11,7 +11,14 @@ from collections.abc import Mapping
 from typing import Any, ClassVar
 
 from forge_eval.brief import Writer
-from forge_eval.generator import _EDGE_WORDS, _MEASURES, Feature, _item_said, _mm
+from forge_eval.generator import (
+    _MEASURES,
+    Feature,
+    _item_said,
+    _mm,
+    edges_drafted,
+    edges_said,
+)
 
 
 class BriefKind:
@@ -54,13 +61,11 @@ class BriefKind:
         which = f.choices["which"]
         meets = f.choices.get("where_meets")
         w.say("bevels ")
-        edges: dict[str, Any] = {"of": f.of, "which": which}
+        edges: dict[str, Any] = {"of": f.of, "which": edges_drafted(which)}
         if meets is not None:
             edges["where_meets"] = meets
         edges["words"] = w.cite(
-            _EDGE_WORDS[which].format(
-                of=names[f.of], meets=names[meets] if meets is not None else ""
-            )
+            edges_said(which, names[f.of], names[meets] if meets is not None else "")
         )
         found["edges"] = edges
         ((size, v),) = f.sizes.items()

@@ -9,6 +9,8 @@ from typing import Any
 
 from forge_numeric import scalar as fs
 from forge_spec.draft import Choice, Item, Profile
+from forge_spec.edge_names import by_corners, corners_of
+from forge_spec.outline import Shape, corner_numbers, corners
 from forge_spec.placement import Instance
 
 from forge_plan.errors import PlanError
@@ -205,6 +207,18 @@ def _mm(item: Item, name: str) -> float:
     if not isinstance(value, Value):
         raise PlanError(f"its {name} is no size", item=item.id)
     return value.made_in("mm")
+
+
+def rounded_corners(item: Item, which: str) -> frozenset[int] | None:
+    """The corners of an outline a rounding of its edges ``which`` along it rounds, each by the piece that ends there
+    (:func:`~forge_spec.outline.corner_numbers`): those listed (schema 1.17), or all; None for no such edges."""
+    if which not in ("vertical", "all") and not by_corners(which):
+        return None
+    outline = Shape.of_profile(_profile(item))
+    found = corner_numbers(outline, corners_of(which) if by_corners(which) else corners(outline))
+    if found is None:
+        raise PlanError(f"its outline has no corner at each of {corners_of(which)}", item=item.id)
+    return found
 
 
 def opposite(direction: str) -> str:

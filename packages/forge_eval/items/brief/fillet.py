@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from forge_eval.brief import Writer
-from forge_eval.generator import _EDGE_WORDS, Feature, _mm, _rounding_said
+from forge_eval.generator import Feature, _mm, _rounding_said, edges_drafted, edges_said
 from forge_eval.items.brief.protocol import BriefKind
 
 
@@ -31,13 +31,11 @@ class Fillet(BriefKind):
         which = f.choices["which"]
         meets = f.choices.get("where_meets")
         w.say("rounds ")
-        edges: dict[str, Any] = {"of": f.of, "which": which}
+        edges: dict[str, Any] = {"of": f.of, "which": edges_drafted(which)}
         if meets is not None:
             edges["where_meets"] = meets
         edges["words"] = w.cite(
-            _EDGE_WORDS[which].format(
-                of=names[f.of], meets=names[meets] if meets is not None else ""
-            )
+            edges_said(which, names[f.of], names[meets] if meets is not None else "")
         )
         found["edges"] = edges
         ((size, v),) = f.sizes.items()

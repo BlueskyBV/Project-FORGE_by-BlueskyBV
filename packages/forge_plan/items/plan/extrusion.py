@@ -12,13 +12,14 @@ from typing import TYPE_CHECKING
 
 from forge_numeric import scalar as fs
 from forge_spec.draft import Item
+from forge_spec.edge_names import by_corners
 from forge_spec.outline import (
     Arc,
     Line,
     Piece,
     Shape,
     cut_short,
-    rounded,
+    rounded_at,
     runs_on,
     setbacks,
 )
@@ -37,6 +38,7 @@ from forge_plan.items.plan._edges import (
     _vec,
     _within,
     circle_where,
+    rounded_corners,
 )
 from forge_plan.items.plan._families import BodyPlan
 from forge_plan.items.plan._tools import (
@@ -90,10 +92,11 @@ def _extrusion(chain: Chain, item: Item, copy: Instance, turned: Shape | None = 
     plane = chain.datum(_id(item.id, k, "plane"), axis, along(o, axis), item=item.id)
     at = (along(o, a1), along(o, a2))
     points = outline_points(_profile(item), at) if turned is None else shape_points(turned, at)
-    made = [e for e in _into_the_tool(chain, item) if e.which == "vertical"]
+    made = [e for e in _into_the_tool(chain, item) if e.which == "vertical" or by_corners(e.which)]
     if made:  # its corners rounded (bevelled) in its outline: exactly the round (the bevel) the definition makes (5.5)
-        shape = rounded(turned or Shape.of_profile(_profile(item)), made[0].size, made[0].bevel)
-        if len(made) > 1 or shape is None:
+        sizes = {n: (early.size, early.bevel) for early in made for n in rounded_corners(item, early.which) or ()}
+        shape = rounded_at(turned or Shape.of_profile(_profile(item)), sizes)
+        if shape is None:
             raise PlanError("its outline's corners can't be rounded early so", item=item.id)
         points = shape_points(shape, at)
     outline = chain.profile(_id(item.id, k, "outline"), "profile_outline", plane,
@@ -112,7 +115,8 @@ def _extrusion(chain: Chain, item: Item, copy: Instance, turned: Shape | None = 
     chain.name(item.id, k, "side", Ref(tool, "side"))
     for early in made:
         chain.rounded.setdefault((item.id, k), []).append(
-            Done(tool, early.bevel, early.size, frozenset({frozenset({"side"})}), (Ref(tool, "side"),), early.rounding))  # fmt: skip
+            Done(tool, early.bevel, early.size, frozenset({frozenset({"side"})}), (Ref(tool, "side"),), early.rounding,
+                 rounded_corners(item, early.which) or frozenset()))  # fmt: skip
         chain.made_early.add((early.rounding, k))
     if behind:
         return tool
@@ -124,7 +128,8 @@ def _extrusion(chain: Chain, item: Item, copy: Instance, turned: Shape | None = 
 def _extrusion_edges(chain: Chain, queries: Queries, target: Item, copy: Instance,
                      which: str) -> frozenset[frozenset[str]]:  # fmt: skip
     """An extrusion's edges (extrusion.md): round each end, a line or an arc's circle for each side of its outline; along its axis, a line at each corner where two sides meet at an angle."""
-    if which not in ("top", "bottom", "vertical", "all"):
+    listed = by_corners(which)
+    if which not in ("top", "bottom", "vertical", "all") and not listed:
         raise PlanError(f"an extrusion has no {which!r} edges", item=target.id)
     key = (target.id, copy.index)
     names = chain.names_of(target.id, copy.index)
@@ -175,13 +180,17 @@ def _extrusion_edges(chain: Chain, queries: Queries, target: Item, copy: Instanc
                 where = {"kind": "line", "axis": _vec([(stop[i] - start[i]) / run for i in range(3)]),
                          "through": _vec(start), "within": _within(*_box_of(start, stop))}  # fmt: skip
             else:
-                points = [world(p, height) for p in (*made.ends(), *made.extremes())]
-                lo, hi = box_round(points)
+                # Its box along the face's axes, the outline turned in it as it stands, as an arc of its own is (above).
+                there = Shape((made,)).turned(c, s).pieces[0]
+                lo, hi = box_round([add(add(add(o, e1, p[0]), e2, p[1]), u, height) for p in there.extremes()])
                 where = {**circle_where(world(made.centre, height), u, made.radius), "within": _within(lo, hi)}
             queries.add(names[end], earlier.refs, where=where, count=_count(chain, where, key))
-    if which in ("vertical", "all"):
+    if which in ("vertical", "all") or listed:
         pairs.append(("side", "side"))
+        mine = rounded_corners(target, which) or frozenset()
         for k, side in enumerate(sides):
+            if k not in mine:
+                continue
             after = sides[(k + 1) % len(sides)]
             t_in, t_out = _tangent(side, True), _tangent(after, False)
             if t_in[0] * t_out[0] + t_in[1] * t_out[1] > 1.0 - 1e-9:
@@ -207,18 +216,18 @@ def _rounded_corners(item: Item, done: Sequence[Done]) -> list[tuple[Done, Piece
     its outline (:func:`forge_spec.outline.rounded`), with that rounding."""
     found: list[tuple[Done, Piece]] = []
     outline = Shape.of_profile(_profile(item))
-    for earlier in done:
-        if frozenset({"side"}) not in earlier.pairs:
-            continue
-        left = rounded(outline, earlier.size, earlier.bevel)
-        if left is None:
-            raise PlanError(f"its outline's corners, rounded {earlier.size:g} mm, leave no outline", item=item.id)
-        k = 0
-        for n, piece in enumerate(outline.pieces):
-            k += 1  # the piece itself, what is left of it
-            if not runs_on(piece, outline.pieces[(n + 1) % len(outline.pieces)]):
-                found.append((earlier, left.pieces[k]))
-                k += 1
+    by = {n: earlier for earlier in done if frozenset({"side"}) in earlier.pairs for n in earlier.corners}
+    if not by:
+        return found
+    left = rounded_at(outline, {n: (earlier.size, earlier.bevel) for n, earlier in by.items()})
+    if left is None:
+        raise PlanError("its outline's corners, rounded as they are, leave no outline", item=item.id)
+    k = 0
+    for n in range(len(outline.pieces)):
+        k += 1  # the piece itself, what is left of it
+        if n in by:
+            found.append((by[n], left.pieces[k]))
+            k += 1
     return found
 
 
@@ -232,7 +241,8 @@ class Extrusion(BodyPlan):
         return any(isinstance(q, Arc) or isinstance(after, Arc) for q, after in zip(pieces, (*pieces[1:], pieces[0]), strict=True)
                    if not runs_on(q, after))  # fmt: skip
 
-    def corner_boxes(self, item: Item, copy: Instance, size: float, bevel: bool) -> list[tuple[Box, Box]] | None:
+    def corner_boxes(self, item: Item, copy: Instance, which: str, size: float,
+                     bevel: bool) -> list[tuple[Box, Box]] | None:  # fmt: skip
         u = copy.normal
         if turn_of(item) is not None or copy.frame is not None or max(map(abs, u)) < 1.0 - 1e-12:
             return None
@@ -245,10 +255,8 @@ class Extrusion(BodyPlan):
             return Box(lo, hi, item.id, copy.index)
 
         found: list[tuple[Box, Box]] = []
-        for n, piece in enumerate(outline.pieces):
-            after = outline.pieces[(n + 1) % len(outline.pieces)]
-            if runs_on(piece, after):
-                continue
+        for n in sorted(rounded_corners(item, which) or ()):
+            piece, after = outline.pieces[n], outline.pieces[(n + 1) % len(outline.pieces)]
             back = setbacks(piece, after, size, bevel)
             if back is None:
                 return None

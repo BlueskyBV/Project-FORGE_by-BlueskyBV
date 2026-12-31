@@ -26,6 +26,8 @@ position or by number.
   into that face (which is the hole's own `top` edge set).
 - An edge that another item cuts across is still one edge: every piece of
   it left is rounded.
+- Some of a box's edges, and not a whole set of them, are named one by one
+  (schema 1.17; "Edges named one by one", below).
 - Roundings and chamfers are made one after another, in the order the
   part is made in ([frame.md](frame.md)). An edge set that
   runs round a face whose corners an earlier rounding has rounded (a
@@ -275,3 +277,52 @@ corners, out its size's diagonal there), run into each other, as a cut's
 copies' rims rounded within twice its size do: you are asked, further
 apart or a smaller rounding (its fifty-eighth part: four posts round a
 ball's pole, their corners 0.34 mm apart, bevelled 0.5 mm).
+
+## Edges named one by one
+
+Schema 1.17. `which` may be a list of an item's edges instead of an edge
+set's name.
+
+### By two faces
+
+For a box-like item (a block, a post, a rib, a square-ended tab), each is
+the two faces of the item it lies between, written together: `["+x+z"]`, the
+edge between its +x and +z faces; `["-x+y", "-x-y"]`, the two upright
+corners at its -x end. The faces are the item's own, as `on` names them (a
+turned or leaning item's as it stands upright and unturned). A round-ended
+tab's sides run on smoothly round its end, all of them one rim, which its
+sets name; that of one broad face alone Forge doesn't round yet (UNABLE).
+
+- Such an edge is one of a set's: the whole line its two faces meet in, every
+  piece of it a cut leaves, on every copy of the item. Two faces opposite one
+  another have none between them; what stands on a face has none at its foot
+  but its `joint`.
+- **Smoothly on.** A ball rolled along an edge rolls on where the edge runs on
+  smoothly into another. So at an edge's end, where an earlier fillet has
+  rounded one of the two other edges of the corner there, the edge runs on
+  round that corner into the third, and a rounding of the one is a rounding of
+  both, each corner's quarter circle between them with it. Naming one of them
+  alone, you are asked: the other too, or neither. A corner an earlier bevel
+  cut is a corner still: an edge ends at the bevel, and the bevel's own edge
+  there is rounded only where the edges either side of it both are. Where two
+  of a corner's edges are rounded already, the third ends at them.
+- **How big.** Along each of its two faces a rounding takes as much as its
+  size, so it is no bigger than the face is wide across from the edge, or
+  than half of that where the edge across is rounded with it, or than what
+  another rounding of that edge leaves; and no bigger than a round corner it
+  runs round. (It is what each set's own limit is: a block's `vertical` edges,
+  half its narrower side.) As big as fits, two edges either side of a face
+  that goes make its end round, and are made; else you are asked for less.
+
+### By a corner of an outline
+
+An extrusion's edges along its axis are each the line from a corner of its
+outline, and are named by it, the point as the profile gives it: `[[5, 5]]`,
+the inside corner of an L 5 mm thick; `[[0, 0], [40, 0]]`, two of its outside
+ones. A corner is a point where two segments meet at an angle: where one runs
+on smoothly into the next there is no edge, nor anywhere between (you are told
+where the outline's corners are). One that turns outward is an outside edge
+and one that turns inward an inside one, rounded in one list as in the
+extrusion's `vertical` edges. A rounding of an end's edges made after it runs
+round each corner as it was left, rounded, bevelled or sharp. It is as big as
+leaves some of each side beside it, with what other roundings take of them.

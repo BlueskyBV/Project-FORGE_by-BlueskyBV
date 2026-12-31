@@ -25,6 +25,7 @@ from forge_spec.draft import (
     Start,
     UpTo,
 )
+from forge_spec.edge_names import by_faces, faces_of
 from forge_spec.ends import ThroughAll, ThroughEverything, end_of
 from forge_spec.frames import Frame, cos_sin
 from forge_spec.geometry import (
@@ -91,7 +92,10 @@ def in_rod(copy: Instance, p: Vec, length: float, outer: float, inner: float = 0
 def box_edges(which: str, up: str, bottom: bool) -> list[tuple[str, str]]:
     """A box's edges ``which`` (a block's, a post's, a rib's, a tab's), each as the two faces it lies between (edges.md):
     its vertical edges between its sides, its top edges between the face it rises to and each side; ``bottom``, its
-    bottom edges too, and all twelve (a block's: what stands on a face has none there, but its joint)."""
+    bottom edges too, and all twelve (a block's: what stands on a face has none there, but its joint). Those named one
+    by one, as they are named (schema 1.17)."""
+    if by_faces(which):
+        return list(faces_of(which))
     down = _opposite(up)
     sides = [d for d in DIRECTIONS if d[1] != up[1]]
     vertical = [(a, b) for n, a in enumerate(sides) for b in sides[n + 1 :] if a[1] != b[1]]
