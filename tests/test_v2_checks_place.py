@@ -766,9 +766,8 @@ class TheMaterialUnderAFace(unittest.TestCase):
             diameter=a(16),
             depth=a(2),
         )
-        self.assertIn(
-            "bottom", placed(tube, recess).closed[("pk", 0)]
-        )  # it covers the ring's opening
+        round_ = flat(placed(tube, recess), "pk", "bottom")  # it covers the ring's opening, which goes on through its floor
+        self.assertEqual((round_.outline.shape, round_.half, round_.outline.inner), ("ring", (8.0, 8.0), 5.0))
 
     def test_a_round_ended_tab(self) -> None:
         tab = item("t", "tab", on=on("plate", "+z"), length=a(10), width=a(8), thickness=a(2),

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import replace
 from typing import ClassVar
@@ -9,7 +10,7 @@ from typing import ClassVar
 from forge_spec.draft import Item
 
 from forge_checks.items.place.protocol import Edges, PlaceKind
-from forge_checks.outlines import TOL, Outline
+from forge_checks.outlines import TOL, Arc, Outline, Segment
 from forge_checks.place import (
     _INDEX,
     FLAT_AXES,
@@ -28,6 +29,7 @@ from forge_checks.place import (
     _in_plane,
     _Layout,
     _mm,
+    _ring_rim,
     opposite,
     unit,
 )
@@ -85,6 +87,18 @@ class Sphere(PlaceKind):
     def openable(self, item: Item) -> set[str]:
         dome = _choice(item, "portion") == "upper_half"
         return {"-end"} if dome else set()
+
+    def rim(self, item: Item, face: FlatFace, thickness: float, floor: float, hollow: Hollow,
+            rounded: Mapping[frozenset[str], tuple[float, bool]]) -> FlatFace | None:  # fmt: skip
+        """An open dome's rim: a ring as wide as its wall, which curves in over it."""
+        outer = _mm(item, "diameter") / 2
+        inner = outer - thickness
+        if inner <= TOL:
+            return None
+        turn = math.pi / 2
+        section = Outline.profile([Segment((inner, 0.0), (outer, 0.0)), Arc((0.0, 0.0), outer, 0.0, turn),
+                                   Segment((0.0, outer), (0.0, inner)), Arc((0.0, 0.0), inner, 0.0, turn)])  # fmt: skip
+        return _ring_rim(face, inner, outer, section, 0.0)
 
     def hollow(self, item: Item, layout: _Layout, key: tuple[str, int], base: Vec, up: str, lo: Vec, hi: Vec,
                shell: Item, thickness: float, floor: float | None, open_faces: frozenset[str]) -> None:  # fmt: skip

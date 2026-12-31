@@ -33,6 +33,8 @@ from forge_spec.problems import pointer
 from forge_spec.schema import FACE_AXES
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from forge_spec.geometry import FlatFace, Part
     from forge_spec.items.solve._common import Hollowing
     from forge_spec.placement import Instance, Layout
@@ -101,10 +103,11 @@ class Cylinder(SolveKind):
                     + ": leave the floor out")  # fmt: skip
         return None
 
-    def rim(self, face: FlatFace, thickness: float, open_faces: frozenset[str]) -> FlatFace | None:
+    def rim(self, item: Item, face: FlatFace, h: Hollowing, cavity: tuple[Vec, Vec] | None,
+            rounded: Mapping[frozenset[str], tuple[float, bool]]) -> FlatFace | None:  # fmt: skip
         """An open end's rim: a ring, ``thickness`` wide round the hollow's mouth, the wall under it all the way down
         to its other end (and what is under that)."""
-        inner = face.half[0] - thickness
+        inner = face.half[0] - h.thickness
         if face.shape != "disc" or inner <= EPS:
             return None
         return replace(face, shape="annulus", inner_radius=inner)

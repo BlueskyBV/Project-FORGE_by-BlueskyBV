@@ -7,8 +7,8 @@ cylinders and balls only). What these hold:
   cone's square to it (its radius the cone's less the thickness times the
   side's slant over its length), each end's wall in from that end, none
   where open, ``floor`` opposite an opening. Walls that leave no hollow are
-  a CAN'T. An open end's rim and its edges wait (a cone that comes to a
-  point: test_v2_hollow_point.py); its side takes things to the hollow (revision 28, step 4:
+  a CAN'T. An open end's rim takes what an end takes (test_v2_rims.py); its
+  edges wait (a cone that comes to a point: test_v2_hollow_point.py); its side takes things to the hollow (revision 28, step 4:
   test_v2_plan_hollowcone.py).
 - **Its ends take what an end takes,** the wall under them: a hole through
   its floor comes out into the hollow; a boss or a pocket on a sealed top.
@@ -92,8 +92,11 @@ class ItsHollow(unittest.TestCase):
         self.assertAlmostEqual(hi[2], 60.0)
         self.assertAlmostEqual(hi[0], 25.0 - 2.0 * slant)  # its widest: at its rim
         self.assertEqual(report.layout.faces[("cone", 0)]["-end"].depth_below, 3.0)
-        closed = report.layout.closed[("cone", 0)]
-        self.assertEqual(sorted(closed), ["+end"])  # its side takes things to its hollow (revision 28, step 4)
+        # Every face takes things: its side to its hollow (revision 28, step 4), its open end on its rim (4b.0d2, step 3).
+        self.assertFalse(report.layout.closed.get(("cone", 0)))
+        rim = report.layout.faces[("cone", 0)]["+end"]
+        self.assertEqual((rim.shape, rim.half[0]), ("annulus", 25.0))
+        self.assertAlmostEqual(rim.inner_radius, 25.0 - 2.0 * slant)
 
     def test_walls_that_leave_no_hollow(self) -> None:
         report = _report(lambda b: [_cone(b, 10.0, 6.0, 20.0), _shell(b, 3.5, None, ())])
@@ -206,10 +209,10 @@ class ItsEndsTakeWhatAnEndTakes(unittest.TestCase):
                 self.assertIs(accounting.verdict, Verdict.PASS, accounting.misses[:3])
                 self.assertEqual(failed, [])
 
-    def test_an_open_rim_takes_nothing_yet(self) -> None:
-        # Its side takes things to its hollow now (revision 28, step 4's twenty-fifth part: test_v2_plan_hollowcone.py).
+    def test_in_an_open_ends_mouth_is_nothing_to_cut(self) -> None:
+        # On its rim: test_v2_rims.py.
         report = _report(lambda b: [_cone(b), _shell(b), _on(b, "hole", "+end", 0.0, diameter=3.0, depth=1.0)])
-        self.assertEqual([p.kind for p in report.problems], ["unable"], report.problems)
+        self.assertTrue(any("lies wholly in the hole in the middle of face +end" in p.message for p in report.problems), report.problems)
 
 
 @needs_occ

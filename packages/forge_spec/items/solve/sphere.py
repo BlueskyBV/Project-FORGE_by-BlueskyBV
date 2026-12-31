@@ -16,6 +16,7 @@ from forge_spec.geometry import (
     BallFace,
     Dome,
     FlatFace,
+    Turned,
     Vec,
     disc,
 )
@@ -30,10 +31,13 @@ from forge_spec.items.solve._common import (
     uneven_roundings,
 )
 from forge_spec.items.solve.protocol import SolveKind
+from forge_spec.outline import Arc, Line, Shape, turned_depth
 from forge_spec.problems import pointer
 from forge_spec.schema import FACE_AXES
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from forge_spec.geometry import FlatFace, Part
     from forge_spec.items.solve._common import Hollowing
     from forge_spec.placement import Instance, Layout
@@ -125,6 +129,20 @@ class Sphere(SolveKind):
             return (f"{item.id} is " + ("a whole ball" if not outer else "open underneath")
                     + ": its hollow has no floor; leave the floor out")  # fmt: skip
         return None
+
+    def rim(self, item: Item, face: FlatFace, h: Hollowing, cavity: tuple[Vec, Vec] | None,
+            rounded: Mapping[frozenset[str], tuple[float, bool]]) -> FlatFace | None:  # fmt: skip
+        """An open dome's rim: a ring round the hollow's mouth, as wide as the wall is thick; under it the wall, between
+        the ball and its hollow's."""
+        radius = _size(item, "diameter") / 2
+        inner = radius - h.thickness
+        if inner <= EPS:
+            return None  # (no hollow, which is said)
+        quarter = math.pi / 2
+        wall = Shape((Line((inner, 0.0), (radius, 0.0)), Arc((0.0, 0.0), radius, 0.0, quarter),
+                      Line((0.0, radius), (0.0, inner)), Arc((0.0, 0.0), inner, quarter, -quarter)))  # fmt: skip
+        return replace(face, shape="annulus", inner_radius=inner, depth_model=Turned(wall, False),
+                       depth_below=turned_depth(wall, False, inner, radius)[1])  # fmt: skip
 
     def hollow(self, item: Item, key: tuple[str, int], lo: Vec, hi: Vec, up: str, layout: Layout,
                fields: dict[str, str], h: Hollowing) -> None:  # fmt: skip

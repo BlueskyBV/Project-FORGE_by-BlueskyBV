@@ -851,9 +851,9 @@ class _Walk:
                 to = ends - x[0]
                 along = fv.matmul(to, now[0])
                 aside = fv.norm(to - along[:, None] * now, axis=1)
-                there = np.flatnonzero((along > 1e-9) & (along <= step) & (aside <= 0.03 * along + 2.0 * _BAND))
-                if len(there):
-                    return np.array(points), numbers[int(there[np.argmin(along[there])])]
+                there = _first(along, aside, (along > 1e-9) & (along <= step), 1e-3 * along, 0.03 * along)
+                if there is not None:
+                    return np.array(points), numbers[there]
                 step /= 2.0
                 if step < 1e-9:
                     raise _why(10, x[0])
@@ -861,10 +861,10 @@ class _Walk:
             to = ends - x[0]
             along = fv.matmul(to, gone) / long
             aside = fv.norm(to - along[:, None] * (gone / long), axis=1)
-            there = np.flatnonzero((along > (1e-9 if len(points) > 1 or back is None else 0.5 * step)) & (along <= 1.02 * long)
-                                   & (aside <= 0.05 * long + 2.0 * _BAND))  # fmt: skip
-            if len(there):
-                return np.array(points), numbers[int(there[np.argmin(along[there])])]
+            ahead_of_it = (along > (1e-9 if len(points) > 1 or back is None else 0.5 * step)) & (along <= 1.02 * long)
+            there = _first(along, aside, ahead_of_it, np.full(len(along), 0.5 * turned * long), np.full(len(along), 0.05 * long))
+            if there is not None:
+                return np.array(points), numbers[there]
             if np.any(y[0] < self.lo) or np.any(y[0] > self.hi):
                 return np.array(points), None
             points.append(y[0])
@@ -976,6 +976,16 @@ class _Walk:
             now = np.full(count, made) if isinstance(made, bool) else _tried(made, rows)  # type: ignore[arg-type]
             held = held | now if adds else held & ~now
         return held
+
+
+def _first(along: Array, aside: Array, ahead: Rows, near: Array, far: Array) -> int | None:
+    """The first of some corners a curve comes to, ``along`` its way so far and ``aside`` of it: of those as near it as it
+    turns lets them be, where any is (another curve may run close beside it to a corner of its own); else of the others."""
+    for most in (near, far):
+        there = np.flatnonzero(ahead & (aside <= most + 2.0 * _BAND))
+        if len(there):
+            return int(there[np.argmin(along[there])])
+    return None
 
 
 def _facing(side: _Side, points: Array) -> Array:

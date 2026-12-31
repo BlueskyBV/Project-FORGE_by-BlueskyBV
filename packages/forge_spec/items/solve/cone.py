@@ -17,6 +17,7 @@ from forge_spec.geometry import (
     DepthModel,
     FlatFace,
     Taper,
+    Turned,
     Vec,
     disc,
 )
@@ -33,9 +34,12 @@ from forge_spec.items.solve._common import (
     in_rod,
 )
 from forge_spec.items.solve.protocol import SolveKind
+from forge_spec.outline import Line, Shape, turned_depth
 from forge_spec.problems import pointer
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from forge_spec.geometry import Part
     from forge_spec.items.solve._common import Hollowing
     from forge_spec.placement import Instance, Layout
@@ -174,12 +178,44 @@ class Cone(SolveKind):
                     + ": leave the floor out")  # fmt: skip
         return None
 
+    def rim(self, item: Item, face: FlatFace, h: Hollowing, cavity: tuple[Vec, Vec] | None,
+            rounded: Mapping[frozenset[str], tuple[float, bool]]) -> FlatFace | None:  # fmt: skip
+        """An open end's rim: a ring round the hollow's mouth, as wide as the side wall is there across it. Under it the
+        wall slopes: from the ring down the line there to where it leaves the wall, as under a revolution's end."""
+        base, top, length = _size(item, "base_diameter") / 2, _size(item, "top_diameter") / 2, _size(item, "length")
+        pointed = top <= EPS
+        thickness = h.thickness
+        low = 0.0 if "-end" in h.open_faces else h.floor if "+end" in h.open_faces else thickness
+        high = 0.0 if "+end" in h.open_faces or pointed else h.floor if "-end" in h.open_faces else thickness
+        start, end, slant = cone_hollow(base, top, length, thickness, low, high)
+        a = hollow_radius(base, top, length, thickness, slant, start)
+        b = 0.0 if pointed else hollow_radius(base, top, length, thickness, slant, end)
+        upper = face.name == "+end"
+        inner = b if upper else a
+        if inner <= EPS or end - start <= EPS or a <= EPS or (b <= EPS and not pointed):
+            return None  # (no hollow, which is said)
+        # The wall's section, a half outline from its -end up: round it from the inside of its foot.
+        corners = [(a, 0.0)] if low <= 0.0 else [(0.0, low), (0.0, 0.0)]
+        corners += [(base, 0.0), (top, length)]
+        if high > 0.0 or pointed:
+            corners += [] if pointed else [(0.0, length)]
+            corners.append((0.0, end))
+        if not pointed:
+            corners.append((b, end))
+        if low > 0.0:
+            corners.append((a, start))
+        wall = Shape(tuple(Line(p, q) for p, q in zip(corners, corners[1:] + corners[:1], strict=True) if fs.dist(p, q) > EPS))
+        # What the cone stands on, under it where the line runs right through: what was under its end past its own height.
+        extra = max(face.depth_below - length, 0.0) if upper else 0.0
+        return replace(face, shape="annulus", inner_radius=inner, depth_model=Turned(wall, upper, extra),
+                       depth_below=turned_depth(wall, upper, inner, face.half[0], extra)[1])  # fmt: skip
+
     def hollow(self, item: Item, key: tuple[str, int], lo: Vec, hi: Vec, up: str, layout: Layout,
                fields: dict[str, str], h: Hollowing) -> None:  # fmt: skip
         """A hollowed cone (shell.md, "cone"): its hollow a cone of its own, its side wall ``thickness`` thick square to
         the side, each end's wall from that end (none where open, ``floor`` opposite an opening); of a cone that comes to
-        a point, it does too. Its ends take what an end takes, the wall under them; the rim of an open end and the
-        inside take nothing yet, and its edges aren't rounded or bevelled yet."""
+        a point, it does too. Its ends take what an end takes, the wall under them, and the rim of an open one
+        (:meth:`rim`); its inside takes nothing yet, and its edges aren't rounded or bevelled yet."""
         shell_at, t = h.shell_at, h.thickness
         base, top, length = _size(item, "base_diameter") / 2, _size(item, "top_diameter") / 2, _size(item, "length")
         pointed = top <= EPS
@@ -212,7 +248,8 @@ class Cone(SolveKind):
         minus_end = lo[k] if sign > 0 else hi[k]
         for name, s, radius in (("+end", end, b), ("-end", start, a)):
             face = faces.get(name)
-            if isinstance(face, FlatFace):  # closed: the hollow's section where its wall's inner face would be
+            if isinstance(face, FlatFace) and name not in h.open_faces:
+                # Closed: the hollow's section where its wall's inner face would be.
                 centre = list(face.centre)
                 centre[k] = minus_end + sign * s
                 layout.insides[(key[0], key[1], name)] = replace(

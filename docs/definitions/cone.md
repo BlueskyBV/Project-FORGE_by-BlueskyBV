@@ -123,7 +123,8 @@ alone, turned so about its own origin before it is moved there (schema
 
 - `+end`: its flat +end, a disc. A cone that comes to a point has none.
 - `-end`: its flat -end, a disc. Standing on a face, it is joined by this
-  end, which can't be used.
+  end, which can't be used. An end a shell leaves open is its rim, a ring
+  round the hollow's mouth (shell.md, "The rim").
 - `side`: its tapered side. A hole, a pocket, a slot, a boss, a post, a rib, a tab, a block, a cylinder or a tube goes
   on it, along its axis and round it ([place.md](place.md), "On a cone's
   side"; a pocket, a slot: pocket.md, slot.md, "On a cone's side"); on a

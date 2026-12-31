@@ -18,7 +18,14 @@ from forge_spec.schema import DIRECTIONS
 from forge_plan.errors import PlanError
 from forge_plan.items.plan._edges import Queries, _mm, box_queries, opposite
 from forge_plan.items.plan._families import BodyPlan
-from forge_plan.items.plan._shells import _check_walls, _inner, _round, _walls
+from forge_plan.items.plan._shells import (
+    _check_walls,
+    _inner,
+    _round,
+    _walls,
+    foot_behind,
+    leaned_to_its_face,
+)
 from forge_plan.items.plan._tools import (
     _box_tool,
     _up,
@@ -50,6 +57,15 @@ def _block(
     t = _mm(shell, "thickness")
     walls = _walls(shell, {d: opposite(d) for d in DIRECTIONS})
     lo, hi = cavity
+    foot = _up(tuple(-x for x in (copy.local or copy).normal))  # type: ignore[arg-type]
+    leaned = copy.direction is not None and walls[foot] == 0.0  # leaning, and open at its foot: right to its face
+    if leaned:
+        k = "xyz".index(foot[1])
+        ends_ = [list(lo), list(hi)]
+        low = foot[0] == "-"
+        ends_[0 if low else 1][k] += (-1.0 if low else 1.0) * foot_behind(copy, (lo if low else hi)[k])
+        (x0, y0, z0), (x1, y1, z1) = ends_
+        lo, hi = (x0, y0, z0), (x1, y1, z1)
     box = f"{shell.id}.{copy.index}.hollow"
     tool = chain.box(box, lo, hi, item=shell.id)
     names: dict[str, tuple[Ref, ...]] = {d: (Ref(box, role_of(d)),) for d in DIRECTIONS}
@@ -84,6 +100,8 @@ def _block(
         if walls[d] > 0.0:
             chain.name(body.id, copy.index, f"inner {d}", *names[d])
     chain.hollows[key] = Hollow(lo, hi, rounded=tuple(made))
+    if leaned:
+        return leaned_to_its_face(chain, shell, body, copy, tool, box, lo, hi)
     if key in chain.motions:  # a turned body (step 5.1): its hollow made as it stands upright, then turned with it
         from forge_plan.moved import transform_params
 

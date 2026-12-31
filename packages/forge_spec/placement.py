@@ -83,6 +83,7 @@ from .geometry import (
     Slant,
     Source,
     Taper,
+    Turned,
     Vec,
     _across_run,
     _parts_overlap,
@@ -694,6 +695,8 @@ def _standing_turned(item: Item, inst: Instance, up: str, layout: Layout, at: st
         # its outline the same in its own turned axes (V2-stage4b-0c.md 3.5, revision 26, item 7).
         top = replace(top, centre=motion.point(top.centre))
         faces[far] = top
+    opened = layout.shells[item.id].get("open") if hollowed else None
+    left_open = opened.faces if isinstance(opened, Faces) else ()
     if SOLVE[item.kind].profiled or SOLVE[item.kind].round:
         joined = "-end"  # an outline pushed or turned, or a rod, is joined to its face by its -end
     for name in KINDS[item.kind].faces:
@@ -712,8 +715,15 @@ def _standing_turned(item: Item, inst: Instance, up: str, layout: Layout, at: st
             # clear of the face it leans on, leaned so.
             faces[name] = replace(found, local=leaned)
         elif leaned is not None and lean is not None and name == far and isinstance(found, FlatFace) and hollowed:
-            # A leaning block's far face over its hollow: its wall under it (step 5.5).
+            # A leaning block's far face over its hollow: its wall under it (step 5.5); its rim, left open: its own wall,
+            # from each point back along its axis to the face it leans on, as under a solid one's far face.
+            if name in left_open:
+                off = [found.centre[_INDEX[a]] - inst.origin[_INDEX[a]] for a in (a1, a2)]  # from its axis
+                found = replace(found, depth_model=Slant(lean.way, lean.tan), over=None,
+                                depth_below=found.depth_below - lean.tan * (off[0] * lean.way[0] + off[1] * lean.way[1]))  # fmt: skip
             faces[name] = _moved(found, leaned)
+        elif leaned is not None and lean is not None and hollowed and isinstance(found, FlatFace) and name in left_open and name != joined:
+            faces[name] = _moved(found, leaned)  # a side's rim: what of it is clear of its foot already (_hollow)
         elif leaned is not None and lean is not None and name == far and isinstance(found, FlatFace) \
                 and found.axes == (a1, a2):  # fmt: skip
             # The material under it is its own: from each point back along its axis to the face it leans on.
@@ -724,8 +734,7 @@ def _standing_turned(item: Item, inst: Instance, up: str, layout: Layout, at: st
             # sides).
             side = _clear_of_foot(found, up, (a1, a2), lean, lo, hi)
             if side is None:
-                layout.close(key, name, "fault", f"{item.id} leans so far that its foot reaches all the way up its "
-                             f"{name} side: none of it is clear of its foot to take anything")  # fmt: skip
+                layout.close(key, name, "fault", _LEANS_SO_FAR.format(item.id, f"{name} side"))
             else:
                 faces[name] = _moved(side, leaned)
         elif leaned is not None and lean is not None and isinstance(found, SideFace) and found.outward \
@@ -734,8 +743,7 @@ def _standing_turned(item: Item, inst: Instance, up: str, layout: Layout, at: st
             # item's sides).
             rise = found.radius * lean.tan
             if found.length <= rise:
-                layout.close(key, name, "fault", f"{item.id} leans so far that its foot reaches all the way up its "
-                             "side: none of it is clear of its foot to take anything")  # fmt: skip
+                layout.close(key, name, "fault", _LEANS_SO_FAR.format(item.id, "side"))
             else:
                 step = rise if up[0] == "+" else 0.0  # its foot at its start, or at its far end
                 lift = _dir("+" + up[1])
@@ -793,6 +801,10 @@ def _hollow_into_bore(item: Item, shell: Item, face: SideFace, lo: Vec, hi: Vec,
     return True
 
 
+#: Said of a leaning item's side where the band along its foot is all of it.
+_LEANS_SO_FAR = "{} leans so far that its foot reaches all the way up its {}: none of it is clear of its foot to take anything"
+
+
 def _leaning_hollow(item: Item, key: tuple[str, int], inst: Instance, lo: Vec, hi: Vec, up: str, axes: tuple[str, str],
                     lean: Lean, layout: Layout, fields: Mapping[str, str], floor_end: str) -> float | None:  # fmt: skip
     """A leaning block or cylinder hollowed (V2-stage4b-0c.md 3.3, step 5.5; 3.5, revision 26, item 3; shell.md): its
@@ -824,7 +836,8 @@ def _leaning_hollow(item: Item, key: tuple[str, int], inst: Instance, lo: Vec, h
         low[j] += rise
     else:
         high[j] -= rise
-    _hollow(item, key, (low[0], low[1], low[2]), (high[0], high[1], high[2]), up, layout, fields)
+    _hollow(item, key, (low[0], low[1], low[2]), (high[0], high[1], high[2]), up, layout, fields,
+            lambda face: _clear_of_foot(face, up, axes, lean, lo, hi))  # fmt: skip
     cavity = layout.cavities.get(key)
     if cavity is None:
         return None
@@ -953,8 +966,9 @@ def _leaning_bounds(item: Item, inst: Instance, lean: Lean, layout: Layout,
 
 
 def _hollow(item: Item, key: tuple[str, int], lo: Vec, hi: Vec, up: str, layout: Layout,
-            fields: Mapping[str, str]) -> None:  # fmt: skip
-    """Apply a shell: open faces closed, walls as the material, and the inside faces."""
+            fields: Mapping[str, str], side: Callable[[FlatFace], FlatFace | None] | None = None) -> None:  # fmt: skip
+    """Apply a shell: open faces closed but for their rims, walls as the material, and the inside faces. ``side``: what of
+    a side of its takes things, a leaning body's (:func:`_clear_of_foot`)."""
     shell = layout.shells[item.id]
     shell_at = pointer("items", list(layout.items).index(shell.id))
     thickness_value, floor_value = shell.get("thickness"), shell.get("floor")
@@ -983,25 +997,45 @@ def _hollow(item: Item, key: tuple[str, int], lo: Vec, hi: Vec, up: str, layout:
             layout.issue("fault", shell_at + pointer("floor"), fault)
             return
     walls = ((shell.id, "thickness"), (shell.id, "floor"))
-    rims: dict[str, FlatFace] = {}
-    # A turned or leaning body's rim takes nothing yet, nor one's on a turned item's face (placed upright, then moved).
-    square = _turn_value(item) is None and not leaning(item) and layout.motion is None
-    for name in sorted(open_faces):
+    # (One joined to what it stands on is no face, open or not.)
+    opening = {name: layout.faces[key].pop(name) for name in sorted(open_faces) if name in layout.faces.get(key, {})}
+    how = Hollowing(shell, shell_at, t, f, thickness_value, floor_value, frozenset(open_faces), walls)
+    entry.hollow(item, key, lo, hi, up, layout, dict(fields), how)
+    cavity, rounded = layout.cavities.get(key), _rounded_before(item, up, layout)
+    for name, face in opening.items():
         # The rim it leaves of an open face (shell.md, "The rim"): a ring round a cylinder's mouth, a frame round a
         # block's.
-        face = layout.faces.get(key, {}).get(name)
-        rim = entry.rim(face, t, frozenset(open_faces)) if isinstance(face, FlatFace) and square else None
+        if side is not None and isinstance(face, FlatFace) and up[1] in face.axes:
+            clear = side(face)
+            if clear is None:
+                layout.close(key, name, "fault", _LEANS_SO_FAR.format(item.id, f"{name} side"))
+                continue
+            face = clear
+        rim = entry.rim(item, face, how, cavity, rounded) if isinstance(face, FlatFace) else None
         if rim is not None:
-            rims[name] = replace(rim, axis_sources=tuple(s + walls for s in rim.axis_sources))  # type: ignore[arg-type]
+            rim = replace(rim, axis_sources=tuple(s + walls for s in rim.axis_sources))  # type: ignore[arg-type]
+            if cavity is not None and not isinstance(rim.depth_model, Turned):
+                # How far down from it the hollow runs, and whether a wall shuts it there (under a sloping wall's rim,
+                # the wall's section says).
+                k = _INDEX[rim.normal[1]]
+                rim = replace(rim, well=cavity[1][k] - cavity[0][k], shut=("-" if name[0] == "+" else "+") + name[1:] not in open_faces)
+            layout.faces[key][name] = rim
             continue
-        inside = any(f.startswith("inner ") for f in KINDS[item.kind].faces)
-        layout.close(key, name, "unable",
-                     f"{shell.id} leaves {item.id}'s {name} open: Forge doesn't place on the rim of an open hollow "
-                     "yet" + ("; stand things on its inner faces" if inside else ""))  # fmt: skip
-    entry.hollow(item, key, lo, hi, up, layout, dict(fields),
-                 Hollowing(shell, shell_at, t, f, thickness_value, floor_value, frozenset(open_faces), walls))  # fmt: skip
-    if key in layout.cavities:
-        layout.faces[key].update(rims)
+        layout.close(key, name, "fault", f"{shell.id} leaves {item.id}'s {name} open, and no wall beside it: nothing is "
+                     "left there to place on")  # fmt: skip
+
+
+def _rounded_before(item: Item, up: str, layout: Layout) -> dict[frozenset[str], tuple[float, bool]]:
+    """A hollowed body's own edges rounded or bevelled, each by its two faces: how much, and whether bevelled. Those
+    between two walls are made before the hollow, which follows them (frame.md, "The order")."""
+    found: dict[frozenset[str], tuple[float, bool]] = {}
+    for other in layout.items.values():
+        edges, radius = other.get("edges"), other.get("radius")
+        size = other.get("size") if radius is None else radius
+        if isinstance(edges, EdgeSet) and edges.of == item.id and edges.which != "joint" and isinstance(size, Value):
+            for pair in edges_named(item, edges.which, up, None, None):
+                found.setdefault(frozenset(pair), (mm(size), radius is None))
+    return found
 
 
 # ----------------------------------------------------------------------
@@ -1352,7 +1386,7 @@ def _check_fits(item: Item, face: FlatFace, positions: Sequence[tuple[float, flo
                                f"{item.id} copy {first + n + 1} doesn't meet the {face.name} face it stands on"
                                + _measured_from(face), blamed([0, 1], placed=True))  # fmt: skip
                 return
-            if rise > 0.0 and not face.holds(within, (p1, p2)):
+            if rise > 0.0 and not face.unopened().holds(within, (p1, p2)):  # (over the hole in it, no wall is)
                 wider = "" if within is foot else f" as high as the wall rises ({rise:g} mm)"
                 layout.problem("question", at,
                                f"{item.id} copy {first + n + 1} runs past the edge of face {face.name}{wider}, into "
@@ -1386,10 +1420,7 @@ def _check_fits(item: Item, face: FlatFace, positions: Sequence[tuple[float, flo
                            f"middle of face {face.name}: it would cut nothing", blamed([0, 1], placed=True))  # fmt: skip
             return
         if not face.holds(parts, (p1, p2), cut=cut):
-            into_hole = (
-                face.shape == "annulus"
-                and reach(parts) + fs.hypot(p1, p2) <= face.half[0] + EPS
-            )
+            into_hole = face.opening is not None and face.unopened().holds(parts, (p1, p2))
             where = f"breaks into the hole in the middle of face {face.name}" if into_hole else (
                 f"runs past the edge of face {face.name}")  # fmt: skip
             layout.problem("question", at, f"{item.id} copy {first + n + 1} {where}" + _measured_from(face),
@@ -1436,7 +1467,7 @@ def _against_a_wall(item: Item, face: FlatFace, parts: Sequence[Part], at_: tupl
     all_round = (face.shape == "disc" and len(parts) == 1 and first.disc and abs(first.half[0] - face.half[0]) <= EPS
                  and fs.hypot(first.centre[0] + at_[0], first.centre[1] + at_[1]) < EPS
                  and not SOLVE[item.kind].rises_square(item))  # fmt: skip
-    if not all_round and not face.touches_its_edge(parts, at_):
+    if not all_round and not face.unopened().touches_its_edge(parts, at_):
         return False
     layout.problem("question", at,
                    f"{item.id} copy {n + 1} touches the wall at the edge of face {face.name} along a line"
@@ -1895,7 +1926,12 @@ def _turned_copies(item: Item, place: Place | None, face: FlatFace, host: tuple[
     if lean is None and (place is None or place.turn is None):  # an outline of its own, not turned (a hexagon)
         how = ""
     for n, (p1, p2) in enumerate(positions):
-        if not face.holds(covered, (p1, p2)):
+        if entry.cut and face.in_its_hole(covered, (p1, p2)):
+            layout.problem("question", at,
+                           f"{item.id} copy {first + n + 1}" + (f", {how}," if how else "") + " lies wholly in the hole in "
+                           f"the middle of face {face.name}: it would cut nothing", [*values, *layout.values_of(face.sources)])  # fmt: skip
+            return []
+        if not face.holds(covered, (p1, p2), cut=entry.cut and lean is None):
             severs = entry.cut and _is_through(item)
             layout.problem("question", at,
                            f"{item.id} copy {first + n + 1}" + (f", {how}," if how else "") + f" runs off face {face.name}"
@@ -1947,7 +1983,7 @@ def _leaning_within(item: Item, lean: Lean, face: FlatFace, foot: Shape, positio
     up = min(rise, height[0] * lean.c) if height is not None else rise
     swept = foot.swept(up * lean.tan * lean.way[0], up * lean.tan * lean.way[1])
     for n, (p1, p2) in enumerate(positions):
-        if not face.holds(swept, (p1, p2)):
+        if not face.unopened().holds(swept, (p1, p2)):
             layout.problem("question", at,
                            f"{item.id} copy {first + n + 1}, leaning {lean.tilt:g}\u00b0, runs into the wall round face "
                            f"{face.name} as high as the wall rises ({rise:g} mm)" + _measured_from(face),
@@ -2450,7 +2486,7 @@ def _check_depth(item: Item, outline: tuple[Part, ...], material_of: Callable[[t
                     and most_of(mouth) > material + EPS)  # fmt: skip
         if how_deep > material + 1e-9 or (inclusive and how_deep >= material - 1e-9) or touching:
             layout.problem("question", at + pointer(name),
-                           f"{item.id}'s {name} is {how_deep:g} mm deep in {material:g} mm of material"
+                           f"{item.id}'s {name} is {how_deep:g} mm deep in {max(round(material, 6), 0.0):g} mm of material"
                            + (", its floor just touching the far side, which falls away under the rest of it"
                               if touching else "") + ": "
                            + ("should it go through, or be shallower?" if name == "depth"

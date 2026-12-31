@@ -3,7 +3,8 @@
 - **A ring or a frame round the hollow's mouth:** a cylinder a shell leaves
   open at an end keeps that end as a ring, its outer radius the cylinder's
   and its inner the hollow's; a block's open face a frame, its walls'
-  thickness in from its edges, where the four walls round it are there;
+  thickness in from its edges (with walls beside it open too, and every
+  other body's: test_v2_rims.py);
   the wall under it all the way down (and what it stands on, under that).
   A hole, a circle of them or a boss goes on it; one reaching into the
   mouth runs off it.
@@ -148,17 +149,18 @@ class ARingRoundTheHollowsMouth(unittest.TestCase):
         mouth = _report(lambda b: [_cup(b), _shell(b), _hole(b, x=16.5)])
         self.assertTrue(any("breaks into the hole in the middle of face +end" in p.message for p in mouth.problems),
                         [p.message for p in mouth.problems])  # fmt: skip
-        for make in (lambda b: [_plate(b), _box(b), _box_shell(b), _on_box(b, 11.5, 0.0)],
-                     lambda b: [_plate(b), _box(b), _box_shell(b), _on_box(b, 0.0, 0.0, d=25.0)]):  # fmt: skip
+        for make, words in ((lambda b: [_plate(b), _box(b), _box_shell(b), _on_box(b, 11.5, 0.0)], "breaks into the hole in the middle"),
+                            (lambda b: [_plate(b), _box(b), _box_shell(b), _on_box(b, 0.0, 0.0, d=25.0)], "runs past the edge of face +z")):  # fmt: skip
             report = _report(make)
-            self.assertTrue(any("runs past the edge of face +z" in p.message for p in report.problems),
-                            [p.message for p in report.problems])  # fmt: skip
+            self.assertTrue(any(words in p.message for p in report.problems), [p.message for p in report.problems])
         deeper = _report(lambda b: [_plate(b), _box(b), _box_shell(b), _on_box(b, 13.0, 0.0, 21.0)])
         self.assertTrue(any("21 mm deep in 20 mm of material" in p.message for p in deeper.problems))
 
-    def test_a_box_open_on_a_side_too_takes_nothing_on_its_rim_yet(self) -> None:
+    def test_a_box_open_on_a_side_too_takes_things_on_what_is_left(self) -> None:
         report = _report(lambda b: [_plate(b), _box(b), _box_shell(b, ("+z", "+x")), _on_box(b, -13.0, 0.0)])
-        self.assertTrue(any("rim of an open hollow yet" in p.message for p in report.problems))
+        self.assertEqual(report.problems, ())
+        report = _report(lambda b: [_plate(b), _box(b), _box_shell(b, ("+z", "+x")), _on_box(b, 13.0, 0.0)])
+        self.assertTrue(any("runs past the edge of face +z" in p.message for p in report.problems))
 
     def test_right_through_its_wall_as_deep_as_it(self) -> None:
         report = _report(CASES["a hole right through its wall"])

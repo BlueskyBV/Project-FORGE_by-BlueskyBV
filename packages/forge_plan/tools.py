@@ -15,8 +15,10 @@ its tool.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
+from itertools import pairwise
 
 from forge_numeric import scalar as fs
 from forge_spec.draft import (
@@ -30,19 +32,24 @@ from forge_spec.geometry import (
     EPS,
     BallFace,
     ConeFace,
+    Dome,
     Face,
     FlatFace,
     Footprint,
     SideFace,
+    Taper,
+    Turned,
     cone_sag,
     disc,
+    far_near,
     in_hollow_past,
+    shapes_overlap,
 )
 from forge_spec.geometry import (
     reach as outline_reach,
 )
 from forge_spec.items.solve import SOLVE
-from forge_spec.outline import Shape
+from forge_spec.outline import Arc, Line, Shape, turned_extremes
 from forge_spec.placement import Instance, Layout, curved_named
 from forge_spec.values import Value
 
@@ -578,6 +585,47 @@ def _inside_holds(ctx: Context, copy: Instance, face: SideFace, radius: float) -
     return cavity[0][k] + EPS < at - radius and at + radius < cavity[1][k] - EPS
 
 
+def _out_of_its_slope(ctx: Context, item: Item, copy: Instance, face: FlatFace) -> bool:
+    """Whether a cut right through from the end of a body whose side slopes or curves, out of that side or into its
+    hollow, is still in the body's air :data:`CARRY` past its far end, all across (5.2), though the box round the body
+    has it: its end lies on the side at a point, where it is out all across (a fuzz's holes into the rim of a hollow
+    cone wider there, out through its slope: OpenCascade's cut removed nothing, most ways round it). Asked of the
+    body's own section, as its end's depth model has it."""
+    if not _through(item):
+        return False
+    turned = turned_on(ctx.layout, item, face)
+    outline: Footprint = turned if turned is not None else PLAN[item.kind].air_outline(ctx, item, face)[2]
+    depth = _cut_depth(item, face, outline, copy)
+    far, near = far_near(outline, *face.frame.on(copy.origin))
+    section = _section_down(face)
+    return section is not None and not shapes_overlap(Shape(tuple(
+        Line(p, q) for p, q in pairwise(((near, depth), (far, depth), (far, depth + CARRY), (near, depth + CARRY), (near, depth))))),
+        section)  # fmt: skip
+
+
+def _section_down(face: FlatFace) -> Shape | None:
+    """A body's half section as seen from its end's ``face``: how far from its axis, and how far under the end."""
+    model = face.depth_model
+    if isinstance(model, Taper):
+        corners = [(0.0, 0.0), (model.edge, 0.0), (model.flat, model.own), (0.0, model.own)]
+        return Shape(tuple(Line(p, q) for p, q in zip(corners, corners[1:] + corners[:1], strict=True) if p != q))
+    if isinstance(model, Dome) and model.cap >= model.radius:
+        r = model.radius
+        return Shape((Line((0.0, 0.0), (r, 0.0)), Arc((0.0, 0.0), r, 0.0, math.pi / 2), Line((0.0, r), (0.0, 0.0))))
+    if isinstance(model, Turned):
+        end = turned_extremes(model.shape, model.top)
+        if end is None:
+            return None
+        height, sign = end[0], -1.0 if model.top else 1.0
+
+        def down(p: tuple[float, float]) -> tuple[float, float]:
+            return p[0], sign * (p[1] - height)
+
+        return Shape(tuple(Line(down(q.a), down(q.b)) if isinstance(q, Line) else
+                           Arc(down(q.centre), q.radius, sign * q.start, sign * q.sweep) for q in model.shape.pieces))  # fmt: skip
+    return None
+
+
 def carried_ways(
     chain: Chain, ctx: Context, item: Item, copy: Instance
 ) -> tuple[bool, bool]:
@@ -605,6 +653,9 @@ def carried_ways(
     if isinstance(face, FlatFace):
         mouth, far = air_boxes(ctx, item, copy)
         host = None
+        if far is not None and copy.host is not None and _out_of_its_slope(ctx, item, copy, face):
+            owner = (copy.host[0], copy.host[1])
+            return mouth is not None and clear_of(chain, mouth), shown or clear_of(chain, far, but=owner)
     else:
         mouth, far = side_air_boxes(ctx, item, copy)
         assert copy.host is not None

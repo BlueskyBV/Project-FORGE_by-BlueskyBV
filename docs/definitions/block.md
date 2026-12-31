@@ -121,8 +121,8 @@ alone, turned so about its own origin before it is moved there (schema
   only when a shell hollows it: the inside face of each wall, facing into
   the hollow. `inner -z` is the inside of its -z wall, a tray's floor,
   facing up. A wall the shell leaves open has no inner face; the face is
-  its rim, a frame round the hollow's mouth with the walls under it, where
-  the four walls round it are there (shell.md, "The rim").
+  its rim, a frame round the hollow's mouth, or what of one is left beside
+  other open faces, with the walls under it (shell.md, "The rim").
 
 ## Edges
 

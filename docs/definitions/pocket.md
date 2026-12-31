@@ -28,6 +28,21 @@ The outline goes in from the face, at right angles to it, to its depth, and
 takes away every point of the part inside it. A blind pocket's floor is flat
 and parallel to the face.
 
+## Over a hole
+
+A pocket's outline lies on its face. In the end of a tube, on the rim round
+a hollow's mouth ([shell.md](shell.md), "The rim"), or on another pocket's
+floor round a hole, it may instead cover all of the hole in the middle (a
+counterbore, a rebate a lid sits in): then the hole runs on down through
+the pocket's floor, which is a ring or a frame round it, and takes what a
+face takes, as a rim does. The hole there is the one in the face the pocket
+is cut into, straight down (where a hollow narrows under its mouth, the
+lip that leaves inside that takes nothing). Deeper than the hollow, the
+floor is whole. Where the hole widens under its mouth (the narrow end of a
+hollow cone), the material under the pocket's edge gives out at once: it is
+asked about, as one that goes through is. One that covers only part of the
+hole, or lies in it, is asked about.
+
 ## Round a side
 
 A rectangular or round pocket is also cut into a rod's, a boss's or a

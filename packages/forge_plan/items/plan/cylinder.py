@@ -15,7 +15,15 @@ from forge_spec.placement import Instance
 
 from forge_plan.items.plan._edges import Queries, _mm, _rims, circle_where
 from forge_plan.items.plan._families import BodyPlan
-from forge_plan.items.plan._shells import _check_walls, _inner, _round, _span, _walls
+from forge_plan.items.plan._shells import (
+    _check_walls,
+    _inner,
+    _round,
+    _span,
+    _walls,
+    foot_behind,
+    leaned_to_its_face,
+)
 from forge_plan.items.plan._tools import (
     _bounds_of_cylinder,
     _id,
@@ -55,6 +63,9 @@ def _cylinder(chain: Chain, shell: Item, body: Item, copy: Instance, cavity: tup
         near, far = (cavity[0][k], cavity[1][k]) if u[k] > 0 else (cavity[1][k], cavity[0][k])
         start = tuple(near if j == k else o[j] for j in range(3))  # type: ignore[assignment]
         height = abs(far - near)
+        if walls["-end"] == 0.0:  # open at its foot: right to the face
+            behind = foot_behind(copy, near)
+            start, height = add(start, u, -behind), height + behind
     step = f"{shell.id}.{copy.index}.hollow"
     tool = chain.cylinder(step, start, u, 2 * radius, height, item=shell.id)
     ends = {"+end": (Ref(step, "top"),), "-end": (Ref(step, "base"),)}
@@ -77,6 +88,8 @@ def _cylinder(chain: Chain, shell: Item, body: Item, copy: Instance, cavity: tup
     across = {a: radius for a in "xyz" if a != axis_of(u)}
     lo, hi = _span(start, u, 0.0, height, across)
     chain.hollows[key] = Hollow(lo, hi, radius)
+    if leaning and walls["-end"] == 0.0:
+        return leaned_to_its_face(chain, shell, body, copy, tool, step, lo, hi)
     if leaning or moved:
         from forge_plan.moved import transform_params
 

@@ -51,7 +51,6 @@ if TYPE_CHECKING:
     from .draft import Profile
 
 __all__ = [
-    "corner_numbers",
     "TOL",
     "Arc",
     "Line",
@@ -59,6 +58,7 @@ __all__ = [
     "Shape",
     "apart",
     "boundary_within",
+    "corner_numbers",
     "corners",
     "inset",
     "inset_limit",
@@ -315,6 +315,30 @@ class Shape:
         """The same outline run the other way round (a hole in another: shell.md, "The rim")."""
         return Shape(tuple(Line(q.b, q.a) if isinstance(q, Line) else Arc(q.centre, q.radius, q.start + q.sweep, -q.sweep)
                            for q in reversed(self.pieces)))  # fmt: skip
+
+    def loops(self) -> list[Shape]:
+        """Each closed run of its pieces, in turn: a rim's outside and its hollow's mouth, the ends of two walls apart."""
+        runs: list[list[Piece]] = []
+        for q in self.pieces:
+            if not runs or fs.dist(runs[-1][0].at(0.0), runs[-1][-1].at(1.0)) <= TOL:
+                runs.append([])
+            runs[-1].append(q)
+        return [Shape(tuple(run)) for run in runs]
+
+    def opened(self) -> tuple[Shape, Shape] | None:
+        """Where it has one hole (the rim round a hollow's mouth, a floor a bore runs through): its outside without it,
+        and the hole, run anticlockwise too; None for any other."""
+        loops = self.loops()
+        if len(loops) != 2:
+            return None
+        outer, hole = sorted(loops, key=lambda shape: -shape.area())
+        if not boundary_within(hole.pieces, outer.contains, outer.pieces):
+            return None  # two apart: the ends of two walls
+        return outer, hole if hole.signed_area() > 0.0 else hole.reversed()
+
+    def pierced(self, hole: Shape) -> Shape:
+        """The outline with a hole in it, wholly inside it."""
+        return Shape(self.pieces + (hole if hole.signed_area() < 0.0 else hole.reversed()).pieces)
 
     def turned(self, c: float, s: float) -> Shape:
         """The outline turned about the origin, by the angle whose cosine and sine are ``c`` and ``s`` (1b's ``turn``)."""
@@ -1140,9 +1164,18 @@ def inset(shape: Shape, by: float) -> Shape | None:
     >>> inset(Shape.rect((0.0, 0.0), (5.0, 2.0)), 2.0) is None
     True
     """
+    return moved_left(shape, [by if shape.signed_area() > 0 else -by] * len(shape.pieces))
+
+
+def moved_left(shape: Shape, by: Sequence[float]) -> Shape | None:
+    """An outline each piece of which is moved to its left by its own amount (less than 0: to its right), as
+    :func:`inset` moves it in all round.
+
+    >>> moved_left(Shape.rect((0.0, 0.0), (5.0, 2.0)), [1.0, 0.0, 0.0, 0.0]).area()
+    36.0
+    """
     count = len(shape.pieces)
-    side = by if shape.signed_area() > 0 else -by
-    moved = [_beside(q, side) for q in shape.pieces]
+    moved = [_beside(q, side) for q, side in zip(shape.pieces, by, strict=True)]
     points: list[Point] = []  # where each moved piece ends
     for n, q in enumerate(shape.pieces):
         one, other = moved[n], moved[(n + 1) % count]
@@ -1172,7 +1205,7 @@ def inset(shape: Shape, by: float) -> Shape | None:
         if sweep * q.radius <= TOL:
             return None
         pieces.append(Arc(q.centre, q.radius, start, turn * sweep))
-    if any(pieces_apart((q,), shape.pieces) < by - 1e-7 for q in pieces):
+    if any(apart(q, before) < abs(side) - 1e-7 for before, side in zip(shape.pieces, by, strict=True) if side for q in pieces):
         return None
     return Shape(tuple(pieces))
 
@@ -1288,6 +1321,24 @@ def _down_from(shape: Shape, rho: float, height: float, top: bool) -> float:
     return min(below, default=0.0)
 
 
+def turned_across(shape: Shape, top: bool, by: float) -> bool:
+    """Whether a revolution is whole across its axis ``by`` under one of its ends (a hair further in), out to where the
+    hole in the middle of that end is: a cup's floor.
+
+    >>> cup = Shape.of((0.0, 0.0), [(p, None, False) for p in ((5.0, 0.0), (5.0, 9.0), (3.0, 9.0), (3.0, 2.0),
+    ...     (0.0, 2.0), (0.0, 0.0))])
+    >>> turned_across(cup, True, 6.0), turned_across(cup, True, 7.0)
+    (False, True)
+    """
+    end = turned_extremes(shape, top)
+    if end is None:
+        return False
+    height = end[0] + (-1.0 if top else 1.0) * (by + 1e-7)
+    out = sorted(x_at(height) for q in shape.pieces for (_, y0), (_, y1), x_at in _monotone(q, 1)
+                 if (y0 > height) != (y1 > height))  # fmt: skip
+    return len(out) > 1 and out[0] <= TOL and out[1] >= end[1] - TOL
+
+
 def turned_depth(
     shape: Shape, top: bool, near: float, far: float, extra: float = 0.0
 ) -> tuple[float, float]:
@@ -1309,6 +1360,8 @@ def turned_depth(
     if end is None:
         return 0.0, 0.0
     height = end[0]
+    near = max(near, end[1])  # none is under the hole in the middle of the end
+    far = max(near, far)
     (_, lo), (_, hi) = shape.box()
     whole = hi - lo
 

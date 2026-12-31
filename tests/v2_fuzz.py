@@ -35,7 +35,8 @@ ordinary parts, their sizes and places round numbers that fall together. From
 500,000 on they are not drawn: every plain combination, one after another
 (``v2_grid``); from 600,000 on, things that lean, rounded where they meet
 their faces; from 700,000 on, edges named one by one; from 800,000 on, by a
-rule, of all that was made before.
+rule, of all that was made before; from 900,000 on, on the rims of open hollows
+and tubes, and on the floors of what is cut round their mouths.
 Each seed's record is a line
 of ``records.jsonl`` in the output folder, run by the exit harness's own
 workers (a worker that dies or hangs is a fault of its seed, and the run
@@ -104,6 +105,9 @@ class Mix:
     listed: float = 0.0
     #: How often the last thing made is a rounding of what a rule comes to (schema 1.18); then so often again, another.
     ruled: float = 0.0
+    #: How often an item is drawn on the rim round a hollow's mouth or a tube's bore, or on the floor of a pocket round
+    #: one, where there is one; the first body is then one with one, or has a shell open on a face.
+    rims: float = 0.0
 
 
 #: The mix a seed draws from, by its hundred thousands; those past the last draw from the last (from 500,000 on, drawn
@@ -118,6 +122,7 @@ MIXES = (
     Mix((9, 6, 12, 0.5, 0.3, 0.5, 0.3), (3, 4, 5, 6, 7, 8), leans=0.9, feet=0.9),
     Mix((6, 5, 14, 2, 0.2, 0.4, 0.3), (3, 4, 5, 6, 7), 0.5, listed=0.8),
     Mix((6, 7, 2, 1.2, 0.3, 0.3, 0.3), (1, 2, 2, 3, 3, 4, 5), ruled=0.95),
+    Mix((6, 10, 3, 0.5, 0.4, 0.2, 0.2), (1, 1, 2, 2, 3, 4), rims=0.85),
 )
 #: A box's twelve edges, each by the two faces it lies between.
 _LISTED = tuple(s + a + t + b for a, b in ("xy", "xz", "yz") for s in "+-" for t in "+-")
@@ -175,10 +180,15 @@ class _Face:
     disc: bool = False
     bore: bool = False
     hole: float = 0.0  # a ring's: the radius of the hole in its middle
+    #: A rim round a hollow's mouth, or a floor round one: its outer half sizes along u and v, and the mouth's.
+    rim: tuple[float, float, float, float] | None = None
 
     @property
     def least(self) -> float:
         """The size what is on it is drawn against."""
+        if self.rim is not None:
+            oa, ob, ia, ib = self.rim
+            return max(min(oa - ia, ob - ib), 0.2) * 1.3
         if self.hole:
             return max(1.42 * self.a - self.hole, 0.2) * 1.3
         if self.like == "flat":
@@ -343,7 +353,8 @@ class _Draw:
             w = self.part_of(across, 0.3, 1.0)
             bore = round(w * self.r.uniform(0.25, 0.85), 2)
             item = {"id": name, "kind": "tube", "outer_diameter": _mm(w), "inner_diameter": _mm(bore), "length": _mm(long)}
-            faces = [replace(f, hole=bore / 2) if f.like == "flat" else f for f in _rod_faces(name, w, long, (w - bore) / 2)]
+            rim = (w / 2, w / 2, bore / 2, bore / 2) if self.mix.rims else None
+            faces = [replace(f, hole=bore / 2, rim=rim) if f.like == "flat" else f for f in _rod_faces(name, w, long, (w - bore) / 2)]
             faces.append(_Face(name, "bore", "round", long / 2, bore / 2, (w - bore) / 2, bore=True))
             d = _Drawn(item, faces, ("top", "bottom", "both", "outer", "bore"), min((w - bore) / 2, long), w)
         elif kind == "sphere":
@@ -355,6 +366,8 @@ class _Draw:
             item = {"id": name, "kind": "sphere", "diameter": _mm(w), "portion": _choose("upper_half")}
             d = _Drawn(item, [_Face(name, "surface", "ball", w / 2, w / 2, w / 2),
                               _Face(name, "-end", "flat", w / 2.83, w / 2.83, w / 2, disc=True)], ("bottom",), w / 2)  # fmt: skip
+            if self.mix.rims:
+                d.hollow = (w, w, w / 2)
         elif kind == "cone":
             w = self.part_of(across, 0.3, 1.0)
             top = 0.0 if self.chance(0.15) else self.part_of(w, 0.2, 1.5)
@@ -388,6 +401,9 @@ class _Draw:
     def face(self) -> _Face:
         """A face of what is drawn already, the later items' likelier."""
         given = [d for d in self.made if d.faces]
+        rims = [f for d in given for f in d.faces if f.rim is not None]
+        if rims and self.mix.rims and self.chance(self.mix.rims):
+            return self.r.choice(rims[-2:] if self.chance(0.6) else rims)
         weights = [1.0 + 0.6 * k for k in range(len(given))]
         d = self.r.choices(given, weights)[0]
         flat = [f for f in d.faces if f.like == "flat"]
@@ -406,6 +422,8 @@ class _Draw:
             if way is not None and self.chance(0.7):
                 place[way] = self.position(way, face.a, reach[1])
             return place
+        if face.rim is not None and self.chance(0.85):
+            return self.on_rim(face.rim, face.disc, reach, turns)
         if face.hole and self.chance(0.75):  # in the ring's own middle, some way round it
             at, way = (1.42 * face.a + face.hole) / 2, self.r.uniform(0, math.tau)
             return {"u": {"offset": _mm(at * math.cos(way))}, "v": {"offset": _mm(at * math.sin(way))}}
@@ -416,6 +434,48 @@ class _Draw:
         if turns and self.chance(0.2):
             out["turn"] = _deg(self.r.choice((15, 30, 45, 60, 90)) if self.chance(0.5) else round(self.r.uniform(1, 179), 1))
         return out
+
+    def on_rim(self, rim: tuple[float, float, float, float], ring: bool, reach: tuple[float, float], turns: bool) -> dict[str, Any]:
+        """On the wall round a mouth: in its middle, or flush with it, or a little off."""
+        oa, ob, ia, ib = rim
+        between = self.r.choice((0.5, 0.5, 0.5, round(self.r.random(), 2)))
+        if ring:
+            at, way = ia + between * (oa - ia), math.radians(self.angle())
+            u, v = at * math.cos(way), at * math.sin(way)
+        else:
+            sign = self.r.choice((1, -1))
+            u, v = sign * (ia + between * (oa - ia)), self.r.uniform(-1, 1) * max(ob - reach[1], 0.0) * self.r.choice((1, 0.5, 0))
+            if self.chance(0.5):
+                u, v = self.r.uniform(-1, 1) * max(oa - reach[0], 0.0) * self.r.choice((1, 0.5, 0)), sign * (ib + between * (ob - ib))
+        out: dict[str, Any] = {"u": {"offset": _mm(round(u, 3))}, "v": {"offset": _mm(round(v, 3))}}
+        if turns and self.chance(0.1):
+            out["turn"] = _deg(self.r.choice((15, 30, 45, 90)))
+        return out
+
+    def round_mouth(self, face: _Face, item: dict[str, Any]) -> tuple[float, float] | None:
+        """A pocket's sizes that cover a mouth and lie within the rim round it, and where: its reach along u and v."""
+        assert face.rim is not None
+        oa, ob, ia, ib = face.rim
+        shape = self.r.choice(("circle", "circle", "circle", "rectangle", "hexagon") if face.disc else
+                              ("rectangle", "rectangle", "rectangle", "circle", "hexagon"))  # fmt: skip
+        part = self.r.choice((0.5, 0.5, 0.25, 0.75, 0.9, 1.0, round(self.r.random(), 2)))
+        if shape == "rectangle":
+            most = (oa / math.sqrt(2), ob / math.sqrt(2)) if face.disc else (oa, ob)
+            sizes = [round(2 * (i + part * (o - i)), 2) for i, o in zip((ia, ib), most, strict=True)]
+            if min(o - i for i, o in zip((ia, ib), most, strict=True)) <= 0.05:
+                return None
+            item.update(length=_mm(sizes[0]), width=_mm(sizes[1]))
+            if self.chance(0.2):
+                item["corner_radius"] = _mm(round(0.4 * (sizes[0] / 2 - ia), 3))
+        else:
+            least = ia if face.disc else math.hypot(ia, ib)
+            most_ = min(oa, ob) * (1.0 if shape == "circle" else math.sqrt(3) / 2)
+            if most_ - least <= 0.05:
+                return None
+            sizes = [round(2 * (least + part * (most_ - least)), 2)] * 2
+            item["diameter" if shape == "circle" else "across_flats"] = _mm(sizes[0])
+        item["shape"] = _choose(shape)
+        return sizes[0] / 2, sizes[1] / 2
 
     def along_axis(self, face: _Face) -> str | None:
         """The part's axis a side runs along, where its item stands upright on the part's axes (else none: left out)."""
@@ -610,6 +670,19 @@ class _Draw:
         least = face.least
         kind = self.r.choices(("hole", "slot", "pocket"), (5, 2, 3))[0]
         name = self.id(kind)
+        if face.rim is not None and self.chance(0.45):
+            item = {"id": name, "kind": "pocket", "on": {"item": face.item, "face": face.name}}
+            half = self.round_mouth(face, item)
+            if half is not None:
+                deep = self.part_of(face.deep, 0.05, self.r.choice((0.15, 0.3, 1.0)))
+                item["depth"] = _mm(deep)
+                if self.chance(0.25):
+                    item["place"] = {"u": {"offset": _mm(round(self.r.uniform(-1, 1) * (half[0] - face.rim[2]), 3))}}
+                if self.chance(0.1) and "diameter" not in item:
+                    item.setdefault("place", {})["turn"] = _deg(self.r.choice((15, 30, 45, 90)))
+                floor = _Face(name, "bottom", "flat", half[0], half[1], max(face.deep - deep, 0.2), "diameter" in item,
+                              rim=(*half, *face.rim[2:]))  # fmt: skip
+                return _Drawn(item, [floor], ("top", "bottom"), min(half[0] - face.rim[2], deep))
         item: dict[str, Any] = {"id": name, "kind": kind, "on": {"item": face.item, "face": face.name}}
         d = _Drawn(item)
         if kind == "hole":
@@ -759,7 +832,7 @@ class _Draw:
         name = d.item["id"]
         box = d.item["kind"] == "block"
         outside = [f.name for f in d.faces if f.like == "flat" and not f.name.startswith("inner")]
-        opened = self.r.sample(outside, k=min(self.r.choice((0, 1, 1, 1, 2)), len(outside)))
+        opened = self.r.sample(outside, k=min(self.r.choice((1, 1, 1, 2) if self.mix.rims else (0, 1, 1, 1, 2)), len(outside)))
         item: dict[str, Any] = {"id": self.id("she"), "kind": "shell", "of": name, "thickness": _mm(wall),
                                 "open": {"faces": sorted(opened), "from": SO}}  # fmt: skip
         if self.chance(0.25):
@@ -772,9 +845,39 @@ class _Draw:
                 inner.append(_Face(name, f"inner {f.name}", "flat", max(f.a - wall, 0.2), max(f.b - wall, 0.2), wall, disc=f.disc))
             elif not box and f.name == "side" and d.item["kind"] == "cylinder":
                 inner.append(_Face(name, "inner side", "round", max(f.a - wall, 0.2), max(f.b - wall, 0.2), wall, bore=True))
+        thin = wall
+        if d.item["kind"] == "cone":  # (its side wall square to its slope)
+            thin = wall * math.hypot(tall, d.item["base_diameter"]["value"] / 2 - d.item["top_diameter"]["value"] / 2) / tall
+        rims = [replace(f, rim=(o := (f.a * 1.415, f.b * 1.415) if f.disc else (f.a, f.b)) and (*o, o[0] - thin, o[1] - thin))
+                for f in d.faces if f.name in opened and min(f.a, f.b) * (1.415 if f.disc else 1.0) - thin > 0.05]  # fmt: skip
         d.faces = [_Face(f.item, f.name, f.like, f.a, f.b, wall, f.disc, f.bore) for f in d.faces if f.name not in opened] + inner
+        d.faces += rims
         d.hollow = None
         return _Drawn(item)
+
+    def rimmed(self, scale: float) -> None:
+        """A tube, or a body with a shell open on a face; now and then on another body, turned or leaning on it."""
+        for _ in range(20):
+            under = self.body(scale, first=True) if self.chance(0.35) else None
+            self.made = [] if under is None else [under]
+            flat = [f for f in under.faces if f.like == "flat"] if under is not None else []
+            d = self.body(scale, first=not flat)
+            if flat:
+                face = self.r.choice(flat)
+                d.item["on"] = {"item": face.item, "face": face.name}
+                if d.item["kind"] == "block":
+                    d.faces = self.box_on(d.item["id"], face, *(float(d.item[k]["value"]) for k in ("length", "width", "height")))
+                    if self.chance(0.4):
+                        d.item["place"] = {"turn": _deg(self.r.choice((15, 30, 45, 90)))}
+                if d.item["kind"] in ("block", "cylinder") and self.chance(0.3):
+                    d.item.update(tilt=_deg(self.r.choice((5, 10, 20, 30))), tilt_towards=_choose(self.r.choice("+-") + self.r.choice("uv")))
+            self.made.append(d)
+            if d.item["kind"] == "tube":
+                break
+            shell = self.shell() if d.hollow is not None else None
+            if shell is not None and any(f.rim is not None for f in d.faces):
+                self.made.append(shell)
+                break
 
     def letters(self) -> _Drawn:
         face = self.face()
@@ -830,6 +933,8 @@ class _Draw:
             self.made = [self.body(scale, first=True)]
             while self.mix.listed and self.made[0].item["kind"] not in ("block", "extrusion") and self.chance(self.mix.listed):
                 self.made = [self.body(scale, first=True)]
+            if self.mix.rims:
+                self.rimmed(scale)
             if self.chance(0.08):
                 self.made[0].item["orientation"] = self.orientation()
             if _clean(self.items()):

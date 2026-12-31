@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import itertools
+import math
 import sys
 from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
@@ -158,7 +159,11 @@ class _Near:
                 t = np.clip(((p - a) * along).sum(axis=1) / long, 0.0, 1.0)
                 off = np.sqrt(((a + t[:, None] * along - p) ** 2).sum(axis=1))
                 i = int(off.argmin())
-                if off[i] > _AT + 0.05 * float(np.sqrt(long[i])):
+                # Off a chord by as much as it turns from the ones beside it lets it be (a tight bend told by few points).
+                beside = [along[j % len(a)] for j in (i - 1, i + 1) if edge.closed or 0 <= j < len(a)]
+                turns = [abs(math.atan2(float(np.linalg.norm(np.cross(along[i], b))), float(along[i] @ b))) for b in beside]
+                bend = max(0.05, min(0.5 * math.tan(min(max(turns, default=0.0), 1.5) / 2), 0.2))
+                if off[i] > _AT + bend * float(np.sqrt(long[i])):
                     continue
                 held = True  # (off its chord by no more than the curve can be)
                 if self._far(n, q[i]) < _AT and self._far(n, q[i + 1]) < _AT:

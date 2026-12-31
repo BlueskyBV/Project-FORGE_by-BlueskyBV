@@ -38,7 +38,15 @@ from itertools import pairwise
 from forge_numeric import scalar as fs
 
 from .frames import Frame, Rigid, cos_sin
-from .outline import Arc, Line, Shape, boundary_within, meet, turned_depth
+from .outline import (
+    Arc,
+    Line,
+    Shape,
+    boundary_within,
+    meet,
+    turned_across,
+    turned_depth,
+)
 
 __all__ = [
     "EPS",
@@ -415,6 +423,10 @@ class FlatFace:
     #: motion that takes its item as it would stand upright onto the part. Its ``normal``, ``axes`` and ``turn`` are
     #: then its own there (its ``centre`` is the part's): it is placed on as that upright face is, and moved so.
     local: Rigid | None = None
+    #: How far under it the hole in the middle of it runs on, as wide (a tube's bore, a straight hollow; under a
+    #: revolution's end or a sloping rim, its ``depth_model`` tells), and whether it is shut there (a hollow's floor).
+    well: float = math.inf
+    shut: bool = False
     #: How high walls rise round its edges (what stands on it lies within them as high as they rise: frame.md): a
     #: pocket's floor's, its depth, turned with its pocket or moved round a side too; a hollow's inside's, across the
     #: hollow; 0 for none.
@@ -471,6 +483,39 @@ class FlatFace:
         c = self.corners
         return self.shape == "rect" and c[0] == c[2] and c[1] == c[3]
 
+    @cached_property
+    def opening(self) -> Shape | None:
+        """The hole in the middle of it, about its centre: a ring's, a rim's hollow's mouth, a floor's bore; None for a
+        face with none."""
+        if self.shape == "annulus":
+            return Shape.disc((0.0, 0.0), self.inner_radius)
+        apart = self.profile.opened() if self.shape == "profile" and self.profile is not None else None
+        return None if apart is None else apart[1]
+
+    def unopened(self) -> FlatFace:
+        """The face with no hole in the middle of it."""
+        if self.shape == "annulus":
+            return replace(self, shape="disc", inner_radius=0.0)
+        apart = self.profile.opened() if self.shape == "profile" and self.profile is not None else None
+        return self if apart is None else replace(self, profile=apart[0])
+
+    def open_under(self, by: float) -> bool | None:
+        """Whether the hole in the middle of it is still open ``by`` under it, or the material whole across there; None
+        where that isn't known (past the end of what has the hole, on what that stands on)."""
+        if self.less is not None:
+            return self.less.base.open_under(by + self.less.depth)
+        if isinstance(self.depth_model, Turned):
+            return None if turned_across(self.depth_model.shape, self.depth_model.top, by) else True
+        return True if by < self.well - EPS else False if self.shut else None
+
+    def pierced(self, hole: Shape) -> FlatFace:
+        """The face with a hole in it, wholly inside it, given about its centre."""
+        (l1, l2), (h1, h2) = hole.box()
+        lone = hole.pieces[0]
+        if self.shape == "disc" and isinstance(lone, Arc) and lone.whole and fs.hypot((l1 + h1) / 2, (l2 + h2) / 2) < EPS:
+            return replace(self, shape="annulus", inner_radius=lone.radius)
+        return replace(self, shape="profile", profile=Shape(_walls(self)).pierced(hole), corners=(0.0, 0.0, 0.0, 0.0))
+
     # Item 3a's placeable face, second part (V2-stage4b-0c.md, 3.4): where on the face a footprint lies (its outline),
     # and the material under one, asked of the face itself. A footprint is an item's foot: its outline as parts, or of
     # lines and arcs, in the face's axes, at a point given in its own coordinates from its centre.
@@ -478,7 +523,7 @@ class FlatFace:
         """Whether a footprint at ``at`` lies wholly on the face's material; a cut's on a ring may cover its hole (a
         step round the bore)."""
         if isinstance(footprint, Shape):
-            return shape_on_face(self, footprint, *at)
+            return shape_on_face(self, footprint, *at, cut=cut)
         return outline_on_face(self, footprint, *at, cut=cut)
 
     def meets(self, footprint: Footprint, at: tuple[float, float]) -> bool:
@@ -489,9 +534,12 @@ class FlatFace:
         """Whether an outline fits anywhere on the face; None when the face can't settle it on its own."""
         return fits_somewhere(self, parts, cut=cut)
 
-    def in_its_hole(self, parts: Sequence[Part], at: tuple[float, float]) -> bool:
-        """Whether an outline at ``at`` lies wholly in a ring's hole: a cut there cuts nothing."""
-        return inside_hole(self, parts, *at)
+    def in_its_hole(self, footprint: Footprint, at: tuple[float, float]) -> bool:
+        """Whether an outline at ``at`` lies wholly in the hole in the middle of it: a cut there cuts nothing."""
+        opening = self.opening
+        if isinstance(footprint, Shape):
+            return opening is not None and boundary_within(footprint.moved(*at).pieces, opening.contains, opening.pieces)
+        return inside_hole(self, footprint, *at)
 
     def touches_its_edge(self, parts: Sequence[Part], at: tuple[float, float]) -> bool:
         """Whether a cut's outline at ``at`` touches the face's edge from inside, pinching the wall between to nothing."""
@@ -1234,9 +1282,12 @@ def outline_on_face(face: FlatFace, parts: Sequence[Part], p1: float, p2: float,
                     *, cut: bool = False) -> bool:  # fmt: skip
     """Whether an outline placed at (p1, p2) lies on the face.
 
-    For a cut on a ring, covering the whole central hole is fine: that is a
-    step around the bore, the same as a counterbore.
+    For a cut on a ring, or on a rim round a hollow's mouth, covering the
+    whole central hole is fine: that is a step around the bore, the same as a
+    counterbore, or a recess round the mouth a lid sits in.
     """
+    if cut and face.shape == "profile" and _covers_opening(face, parts, p1, p2):
+        return outline_on_face(face.unopened(), parts, p1, p2)
     if face.shape == "annulus" and cut:
         outer = all(_far_near(part, p1, p2)[0] <= face.half[0] + EPS for part in parts)
         if not outer:
@@ -1244,6 +1295,18 @@ def outline_on_face(face: FlatFace, parts: Sequence[Part], p1: float, p2: float,
         if any(_covers_hole(part, p1, p2, face.inner_radius) for part in parts):
             return True
     return all(part_on_face(face, part, p1, p2) for part in parts)
+
+
+def _covers_opening(face: FlatFace, parts: Sequence[Part], p1: float, p2: float) -> bool:
+    """Whether an outline covers all of the hole in the middle of a face: all of its edge, split where it meets a part's."""
+    opening = face.opening
+    if opening is None:
+        return False
+    covers = []
+    for part in parts:
+        centre = (p1 + part.centre[0], p2 + part.centre[1])
+        covers.append(Shape.disc(centre, part.half[0]) if part.disc else Shape.rect(centre, part.half))
+    return boundary_within(opening.pieces, lambda p: any(q.contains(p, EPS) for q in covers), [w for q in covers for w in q.pieces])
 
 
 def touches_edge(face: FlatFace, parts: Sequence[Part], p1: float, p2: float) -> bool:
@@ -1268,6 +1331,8 @@ def touches_edge(face: FlatFace, parts: Sequence[Part], p1: float, p2: float) ->
     >>> touches_edge(face, slot_outline(12, 4, along_first=True), 0, 8)
     True
     """
+    if face.shape == "profile" and _covers_opening(face, parts, p1, p2):
+        face = face.unopened()
     if face.shape == "profile" and len(parts) > 1:
         return False  # where on an outline each part's touch lies isn't worked out: one disc alone is asked
     covering = face.shape == "annulus" and any(
@@ -1446,7 +1511,9 @@ def outline_within(inner: Sequence[Part], at: tuple[float, float], outer: Sequen
 
 
 def inside_hole(face: FlatFace, parts: Sequence[Part], p1: float, p2: float) -> bool:
-    """Whether an outline lies wholly in a ring's central hole: a cut there cuts nothing."""
+    """Whether an outline lies wholly in a face's central hole (a ring's, a rim's): a cut there cuts nothing."""
+    if face.shape == "profile":
+        return face.opening is not None and outline_on_face(replace(face, profile=face.opening), parts, p1, p2)
     return face.shape == "annulus" and all(
         _far_near(part, p1, p2)[0] <= face.inner_radius + EPS for part in parts
     )
@@ -2062,14 +2129,18 @@ def _in_face(face: FlatFace, p: tuple[float, float]) -> bool:
     return _on_face(face, p) and min(w.distance(p) for w in _walls(face)) > EPS
 
 
-def shape_on_face(face: FlatFace, shape: Shape, p1: float, p2: float) -> bool:
-    """Whether an outline of lines and arcs at (p1, p2) lies wholly on the face's material.
+def shape_on_face(face: FlatFace, shape: Shape, p1: float, p2: float, *, cut: bool = False) -> bool:
+    """Whether an outline of lines and arcs at (p1, p2) lies wholly on the face's material (a cut's may cover all of the
+    hole in the middle of it: :func:`outline_on_face`).
 
     Its boundary must (each piece split where it meets the face's, each
     stretch's ends and middle on the face); and on a ring, the hole in the
     middle must not lie inside it.
     """
     moved = shape.moved(p1, p2)
+    opening = face.opening if cut else None
+    if opening is not None and boundary_within(opening.pieces, lambda p: moved.contains(p, EPS), moved.pieces):
+        return shape_on_face(face.unopened(), shape, p1, p2)
     walls = _walls(face)
     if not boundary_within(moved.pieces, lambda p: _on_face(face, p), walls):
         return False

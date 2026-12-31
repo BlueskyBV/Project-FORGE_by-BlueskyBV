@@ -24,7 +24,7 @@ import numpy as np
 from forge_numeric import scalar as fs
 from forge_numeric import vector as fv
 from forge_spec.draft import EdgeRule, FoundEdge, Item
-from forge_spec.schema import KINDS
+from forge_spec.schema import DIRECTIONS, KINDS
 from numpy.typing import NDArray
 
 from . import rounds
@@ -35,7 +35,7 @@ from .euler import NotToldError, _Flat, _Outline, _Ring, _Side, _Sphere, _Turned
 from .items.oracle import ORACLE
 from .items.place import PLACE
 from .moved import upright
-from .place import Copy, Face, FlatFace, Placed, RoundBall, RoundSide, unit
+from .place import Copy, Face, FlatFace, Hollow, Placed, RoundBall, RoundSide, unit
 from .shapes import patches
 
 if TYPE_CHECKING:
@@ -53,9 +53,15 @@ _INTO, _OFF = 1e-4, 1e-6
 _FARTHER, _FINE = (1e-4, 1e-3, 1e-2, 0.1), 1e-8
 #: Where on each piece of a solid's surface it is asked whether it is some of a face, as much of its length each way.
 _WITHIN = np.array([0.17, 0.5, 0.83])
+#: And how far from there it is asked too, as much of it.
+_BESIDE = 0.013
 #: At how many places between two edges it is asked whether a face goes on from the one to the other.
 _ACROSS = 40
-#: From how many edges of each loop.
+#: And how many times the stretch another surface crosses that way in is halved.
+_HALVED = 40
+#: At how many places round a closed edge a face is looked across from.
+_ROUND = 8
+#: From how many places of each loop.
 _LOOKS = 12
 #: How near a face's own surface a place on it is (mm).
 _ON = 1e-6
@@ -197,7 +203,9 @@ def _comes_by(points: Array, nodes: Sequence[Node], far: float) -> bool:
 def _faces_of(shape: Edges, steps: Steps, items: Mapping[str, Item], placed: Placed) -> dict[int, _Seen]:
     """Each of a shape's edges as a rule asks of it, whose each face is of all of it; but for letters' own."""
     plain = [k for k, edge in enumerate(shape.edges) if not any(isinstance(shape.sides[n], _Outline) for n in edge.faces)]
-    mouths = {(i.id, copy.index): copy.lean or copy.direction for i in items.values() if PLACE[i.kind].taken for copy in placed.copies[i.id]}
+    mouths = {(i.id, copy.index): _Mouth(((copy.lean or copy.direction),)) for i in items.values() if PLACE[i.kind].taken
+              for copy in placed.copies[i.id]}  # fmt: skip
+    mouths |= {(hollow.shell, hollow.index): _Mouth(_left_open(hollow, placed), (hollow.item, hollow.index)) for hollow in placed.hollows.values()}
     return _whole(shape, _seen(shape, plain, steps), steps, mouths)
 
 
@@ -329,16 +337,41 @@ def _runs_along(edge: Edge, k: int) -> bool:
 # ----------------------------------------------------------------------
 # Faces whole
 # ----------------------------------------------------------------------
-def _whole(shape: Edges, seen: Mapping[int, _Seen], steps: Steps, mouths: Mapping[tuple[str, int], Vec]) -> dict[int, _Seen]:
+class _Mouth(NamedTuple):
+    """The ways out of a cut, or of the faces a hollow is open on; and the body it hollows, whose its faces are too."""
+
+    ways: tuple[Vec, ...]
+    body: tuple[str, int] | None = None
+
+
+def _left_open(hollow: Hollow, placed: Placed) -> tuple[Vec, ...]:
+    """The way out of each face a shell leaves open, on the part: at its foot, into the face it stands or leans on."""
+    placed_so = placed.copies[hollow.item][hollow.index]
+    copy, motion = upright(placed_so)
+    x, y, z = copy.direction
+    ways = []
+    for name in sorted(hollow.open):
+        way = unit(name) if name in DIRECTIONS else (x, y, z) if name == "+end" else (-x, -y, -z)
+        if way == (-x, -y, -z):
+            ways.append(tuple(-c for c in placed_so.direction))
+        else:
+            ways.append(way if motion is None else motion.vector(way))
+    return tuple(ways)  # type: ignore[arg-type]
+
+
+def _whole(shape: Edges, seen: Mapping[int, _Seen], steps: Steps, mouths: Mapping[tuple[str, int], _Mouth]) -> dict[int, _Seen]:
     """What each edge's faces are made by, each face all of it: of the edges round one, joined at their corners or across it,
     all that any of them is by. A round's own face is its round, though: where it ends flush with a face, that face goes on
     (a plate's, past a block that stands on it, its upright edges rounded); and a cut's are its wall and its floor, not its
-    mouth (``mouths``: the way out of each), where what stands over it is seen from inside."""
+    mouth (``mouths``: the way out of each), where what stands over it is seen from inside, nor a hollow's what it is open
+    on (the plate a cup stands on upside down)."""
     rounds_ = frozenset(who for made in steps if made.finish for who in made.whose)
 
     def its_own(whose: Whose, out: Array) -> Whose:
-        return frozenset(who for who in whose - rounds_
-                         if who not in mouths or float(fv.matmul(out, np.asarray(mouths[who]))) > -1.0 + _ALONG)
+        over = {who for who in whose if who in mouths
+                and any(float(fv.matmul(out, np.asarray(way))) <= -1.0 + _ALONG for way in mouths[who].ways)}  # fmt: skip
+        over |= {body for who in over if (body := mouths[who].body) is not None}
+        return whose - rounds_ - over
 
     into: dict[tuple[int, int], tuple[int, int]] = {(k, j): (k, j) for k in seen for j in (0, 1)}
 
@@ -365,7 +398,7 @@ def _whole(shape: Edges, seen: Mapping[int, _Seen], steps: Steps, mouths: Mappin
             faces.setdefault((shape.edges[at[0]].faces[at[1]], shape.edges[at[0]].out[at[1]]), []).append(at)
     round_: dict[tuple[int, int], list[tuple[Array, Array]]] = {}  # by an edge of each loop: places by all of its, and the ways in
     for k, j in into:
-        round_.setdefault(head((k, j)), []).append((seen[k].at, seen[k].into[j]))
+        round_.setdefault(head((k, j)), []).extend(_along_it(shape, shape.edges[k], j, seen[k]))
     # And what lies within a face, none of its edges its own (a block's foot in the plane of the wider one's it stands in).
     for m, (side, place, way, there) in enumerate(_spots(shape, {key: frozenset().union(*(by[a] for a in loops)) for key, loops in faces.items()}, steps)):
         spot = (-1 - m, 0)
@@ -393,8 +426,11 @@ def _spots(shape: Edges, faces: Mapping[tuple[int, bool], Whose], steps: Steps) 
                 u, v = (np.repeat(_WITHIN, len(_WITHIN)) * patch.size[0], np.tile(_WITHIN, len(_WITHIN)) * patch.size[1])
                 places, square, on = patch.at(u, v)
                 places, square = places[on], square[on]
+                # And beside each, both ways: a face the place's own only touches there goes on elsewhere (the top a round
+                # as deep as half the block ends in, half way across it).
+                beside = [patch.at(u + _BESIDE * patch.size[0], v)[0][on], patch.at(u, v + _BESIDE * patch.size[1])[0][on]]
                 for n in {n for n, _ in faces} if len(places) else ():
-                    near = np.flatnonzero(np.abs(shape.sides[n].gap(places)) <= _ON)
+                    near = np.flatnonzero(functools.reduce(np.logical_and, (np.abs(shape.sides[n].gap(p)) <= _ON for p in (places, *beside))))
                     if not len(near):
                         continue
                     # (on it, and along it: a rim's place is on the bevel's cone too)
@@ -411,18 +447,62 @@ def _spots(shape: Edges, faces: Mapping[tuple[int, bool], Whose], steps: Steps) 
     return found
 
 
+def _along_it(shape: Edges, edge: Edge, j: int, one: _Seen) -> list[tuple[Array, Array]]:
+    """Places along an edge, its middle first, each with the way into one of its faces there."""
+    found = [(one.at, one.into[j])]
+    count = len(edge.points)
+    if edge.closed and count >= _ROUND:  # (a little loop's far side is seen past it from its middle alone)
+        rows = (count // 2 + np.arange(_ROUND) * count // _ROUND) % count
+        along = edge.points[(rows + 1) % count] - edge.points[rows - 1]
+        ways = np.cross(shape.facing(edge.faces[j], edge.points[rows]), along)
+        ways = ways / fv.norm(ways, axis=1)[:, None]
+        sign = 1.0 if float(fv.matmul(ways[0], one.into[j])) > 0.0 else -1.0
+        found += [(at, sign * way) for at, way in zip(edge.points[rows[1:]], ways[1:], strict=True)]
+    return found
+
+
+def _few(places: Sequence[tuple[Array, Array]]) -> Sequence[tuple[Array, Array]]:
+    """As many of some places as are looked from, spread along them."""
+    return places if len(places) <= _LOOKS else [places[k * len(places) // _LOOKS] for k in range(_LOOKS)]
+
+
 def _across_it(shape: Edges, n: int, some: Sequence[tuple[Array, Array]], others: Sequence[tuple[Array, Array]], steps: Steps) -> bool:
     """Whether a face goes on from by one loop of its edges to by another, straight across from any edge to any."""
     t = ((np.arange(_ACROSS) + 0.5) / _ACROSS)[:, None]
-    for at, way in some[:_LOOKS]:
+    for at, way in _few(some):
         p = at + _INTO * way
-        ends = [(beside + _INTO * back) - p for beside, back in others[:_LOOKS]]
+        ends = [(beside + _INTO * back) - p for beside, back in _few(others)]
         places = np.concatenate([p + t * to for to in ends])
         sides = np.full(len(places), n)
         there = _there(shape, sides, _on(shape, sides, places), steps)
-        if there.reshape(len(ends), _ACROSS).all(axis=1).any():
+        if any(_all_across(shape, n, p, ends[k], steps) for k in np.flatnonzero(there.reshape(len(ends), _ACROSS).all(axis=1))):
             return True
     return False
+
+
+def _all_across(shape: Edges, n: int, p: Array, to: Array, steps: Steps) -> bool:
+    """Whether a face is there all the way straight across from ``p`` by ``to``: between each two places where another
+    surface of the shape crosses the way (a wall however thin is between two)."""
+    t = np.linspace(0.0, 1.0, _ACROSS + 1)
+    cuts = [0.0, 1.0]
+    for m, side in enumerate(shape.sides):
+        if m == n:
+            continue
+        gap = side.gap(p + t[:, None] * to)
+        for i in np.flatnonzero((gap[:-1] < 0.0) != (gap[1:] < 0.0)):
+            lo, hi, below = float(t[i]), float(t[i + 1]), bool(gap[i] < 0.0)
+            for _ in range(_HALVED):
+                middle = (lo + hi) / 2
+                if bool(side.gap((p + middle * to)[None])[0] < 0.0) == below:
+                    lo = middle
+                else:
+                    hi = middle
+            cuts.append((lo + hi) / 2)
+    cuts.sort()
+    middles = np.array([(a + b) / 2 for a, b in pairwise(cuts) if b - a > 1e-9])
+    places = p + middles[:, None] * to
+    sides = np.full(len(places), n)
+    return bool(_there(shape, sides, _on(shape, sides, places), steps).all())
 
 
 # ----------------------------------------------------------------------

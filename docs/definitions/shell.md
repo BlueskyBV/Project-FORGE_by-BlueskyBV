@@ -46,8 +46,8 @@ So, by kind:
   takes what a cone's side takes where all of it is over the hollow, its
   wall the material under it, a cut right through going into the hollow
   ([place.md](place.md), "On a cone's side"; revision 28, step 4); an
-  open end's rim and its inside take nothing yet, and its edges aren't
-  rounded or bevelled yet. Its side wall is measured square to its side
+  open end's rim takes what a face takes ("The rim"); its inside takes
+  nothing yet, and its edges aren't rounded or bevelled yet. Its side wall is measured square to its side
   (wall.py). A cone that comes to a point (a party hat) has a hollow that
   does too, below it by `thickness` times the side's slant over the base's
   radius; only its -end can be left open, and it has no `floor` (nothing is
@@ -82,7 +82,8 @@ its inside faces are leaned with it, and the material under its inside
 floor is its own, back along its axis to the face it leans on. A leaning
 cylinder is hollowed so too, its floor (its near end) raised by its inner
 radius times tan(`tilt`), its inside floor, far end and side leaned with it
-(V2-stage4b-0c.md 3.5, revision 26). A block turned and leaning isn't
+(V2-stage4b-0c.md 3.5, revision 26). Left open at its foot, a leaning
+body's hollow runs right down to the face it leans on. A block turned and leaning isn't
 hollowed yet. A block, a cylinder or a cone standing round a round side,
 on a ball's or a dome's surface or on a cone's side (place.md) is hollowed
 as it stands on a flat face, its floor its wall above the plane touching
@@ -126,17 +127,34 @@ page).
 
 ## The rim
 
-A face the shell leaves open is the hollow's mouth, and keeps its rim: a
-cylinder's open end a ring, its outer radius the cylinder's and its inner
-the hollow's (`thickness` less); a block's open face a frame, its outer
-edges the face's and its inner `thickness` in from them, where the four
-walls round it are there (with one of them open too, it takes nothing
-yet; nor does a turned or leaning body's rim). Under the rim is the wall, all the way down (and, standing on a
-face, what is under it there, as under that face before it was hollowed).
-It takes what a face takes: a hole into the wall or right through it and
-out of its other end where that is a face, a circle or a row of them, a
-boss; one reaching into the mouth runs off it. Positions on it are the
-face's, from its centre and its outer edges.
+A face the shell leaves open is the hollow's mouth, and keeps its rim: the
+face less the mouth.
+
+- A cylinder's or a cone's open end, or a dome's flat face, keeps a ring,
+  its outer radius the end's and its inner the hollow's there (`thickness`
+  less; a cone's side wall is `thickness` square to its slope, so a little
+  more across its end).
+- A block's open face keeps a frame, its outer edges the face's and its
+  inner ones as far in as each wall is thick there (`thickness`, or `floor`
+  opposite an open face), its mouth's corners as the hollow has them (round
+  or bevelled, where the hollow follows an edge rounded before it). Where a
+  wall beside it is open too, the mouth runs out there, and what is left is
+  the ends of the walls that stand: a U, an L, or two strips. With one wall
+  left, its end is a rectangle of its own.
+
+Under the rim is the wall, all the way down, sloping or curving as the
+body's side and its hollow do (and, standing on a face, what is under it
+there, as under that face before it was hollowed); under a leaning body's
+rim, its wall back along its axis to the face it leans on. It takes what a
+face takes: a hole into the wall, or right through it and out of its other
+end or its side, a circle or a row of them, a boss. A pocket may go into
+the wall alone, or cover all of the mouth (a rebate for a lid:
+[pocket.md](pocket.md), "Over a hole"); a cut that reaches partway into
+the mouth, or lies wholly in it, is asked about. Positions on a rim are the
+face's, from its centre and its outer edges; on a lone wall's end, that
+rectangle's. A turned, leaning or standing body's rim is as it stands
+upright, moved with it; the sides of a leaning one take nothing in the band
+along their foot, open or not.
 
 ## Edges
 

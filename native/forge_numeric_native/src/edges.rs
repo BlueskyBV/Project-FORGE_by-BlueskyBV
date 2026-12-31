@@ -1074,22 +1074,25 @@ impl<'a> Walk<'a> {
         let (mut x, mut points, mut now, mut step) = (*start, vec![*start], *way, self.off);
         let pair = self.pair(key, start);
         let (one, other) = (&self.sides[pair.0], &self.sides[pair.1]);
-        // The nearest of the corners ahead along a way, no farther than `far` and near enough to it (by `aside`).
-        let ahead = |x: &V3, way: &V3, least: f64, far: f64, aside: &dyn Fn(f64) -> f64| {
-            let mut best: Option<(usize, f64)> = None;
-            for (k, stop) in stops.iter().enumerate() {
-                let gone = less(&stop.0, x);
-                let along = dot(&gone, way);
-                let off = norm(&less(&gone, &scaled(way, along)));
-                if along > least
-                    && along <= far
-                    && off <= aside(along)
-                    && best.is_none_or(|b| along < b.1)
-                {
-                    best = Some((k, along));
+        // The first of the corners ahead along a way, no farther than `far`: of those as near the way as it turns lets
+        // them be, where any is (another curve may run close beside it to a corner of its own); else of the others.
+        let ahead = |x: &V3, way: &V3, least: f64, far: f64, asides: [&dyn Fn(f64) -> f64; 2]| {
+            asides.iter().find_map(|aside| {
+                let mut best: Option<(usize, f64)> = None;
+                for (k, stop) in stops.iter().enumerate() {
+                    let gone = less(&stop.0, x);
+                    let along = dot(&gone, way);
+                    let off = norm(&less(&gone, &scaled(way, along)));
+                    if along > least
+                        && along <= far
+                        && off <= aside(along) + 2.0 * BAND
+                        && best.is_none_or(|b| along < b.1)
+                    {
+                        best = Some((k, along));
+                    }
                 }
-            }
-            best.map(|b| b.0)
+                best.map(|b| b.0)
+            })
         };
         while points.len() < 100_000 {
             let (u, v, line) = self.way(pair, &x);
@@ -1114,7 +1117,7 @@ impl<'a> Walk<'a> {
                 && long < 1.5 * step)
             {
                 // (Past a letter's corner its outline doesn't go on.)
-                if let Some(k) = ahead(&x, &now, 1e-9, step, &|along| 0.03 * along + 2.0 * BAND) {
+                if let Some(k) = ahead(&x, &now, 1e-9, step, [&|a| 1e-3 * a, &|a| 0.03 * a]) {
                     return Ok((points, to(&stops[k])));
                 }
                 step /= 2.0;
@@ -1128,9 +1131,10 @@ impl<'a> Walk<'a> {
             } else {
                 0.5 * step
             };
-            if let Some(k) = ahead(&x, &over(gone, long), least, 1.02 * long, &|_| {
-                0.05 * long + 2.0 * BAND
-            }) {
+            let near = [&(|_| 0.5 * turned * long) as &dyn Fn(f64) -> f64, &|_| {
+                0.05 * long
+            }];
+            if let Some(k) = ahead(&x, &over(gone, long), least, 1.02 * long, near) {
                 return Ok((points, to(&stops[k])));
             }
             if (0..3).any(|k| y[k] < self.lo[k] || y[k] > self.hi[k]) {

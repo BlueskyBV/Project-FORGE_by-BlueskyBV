@@ -19,6 +19,7 @@ from forge_checks.place import (
     Copy,
     Face,
     FlatFace,
+    Hollow,
     Material,
     PlaceError,
     Point,
@@ -249,10 +250,12 @@ class PlaceKind:
         """The faces a shell may leave open."""
         return set()
 
-    def rim(self, face: FlatFace, thickness: float, open_faces: frozenset[str]) -> FlatFace | None:
-        """The rim a shell leaves of a face it leaves open, ``thickness`` walls round the hollow (shell.md, "The rim"),
-        ``open_faces`` the faces it leaves open: the face less the hollow's mouth, its material what was under it; None
-        where it takes nothing yet."""
+    def rim(self, item: Item, face: FlatFace, thickness: float, floor: float, hollow: Hollow,
+            rounded: Mapping[frozenset[str], tuple[float, bool]]) -> FlatFace | None:  # fmt: skip
+        """The rim a shell leaves of a face it leaves open, ``thickness`` walls round the ``hollow`` and ``floor`` the one
+        opposite an open face (shell.md, "The rim"): the face less the hollow's mouth, its material what was under it;
+        None where it takes nothing yet. ``rounded``: the body's edges rounded before it was hollowed, by their two
+        faces: how much, and whether bevelled."""
         return None
 
     def hollow(self, item: Item, layout: _Layout, key: tuple[str, int], base: Vec, up: str, lo: Vec, hi: Vec,

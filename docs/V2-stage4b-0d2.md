@@ -1,6 +1,6 @@
 # Forge V2, stage 4b.0d2: which edges and faces, in what order, how many bodies
 
-Status (31 December 2026): **designed; step 1 built** (3, 8). Companion to
+Status (31 December 2026): **designed; steps 1 and 2 built** (3, 4, 8, 9). Companion to
 [V2-stage4b.md](V2-stage4b.md), 2.2 items 7 (several bodies), 11 (the order as
 a graph) and 12 (topology contracts and selection), and to
 [V2-stage4b-0d1.md](V2-stage4b-0d1.md), whose sections 15 and 16 built what the
@@ -21,8 +21,8 @@ post's `top`. So Forge can't say
   rounded edge": a hole is made before every rounding);
 - a part of more than one body (a lid beside its box, a clip and its pin).
 
-And two faces it makes can't be stood on: the rim of an open hollow, and the ring a
-bore leaves of a pocket's floor (V2-gaps.md).
+And two faces it makes can't be stood on: the rim of an open hollow, but a round one's
+or a whole frame's, and the ring a bore leaves of a pocket's floor (V2-gaps.md).
 
 ## 2. The steps
 
@@ -234,7 +234,44 @@ Tests: `tests/test_v2_plan_listed.py`.
 Tests: `tests/test_v2_plan_ruled.py`, `tests/test_v2_checks_ruled.py`,
 `tests/test_v2_rules.py`; the fuzz's mix from 800,000 on.
 
-## 10. The exit
+## 10. Step 3, as built (31 December 2026)
+
+**Rims.** The solver and the judge each make the rim of a face a shell leaves open once
+the hollow is known (`SOLVE.rim`, `PLACE.rim`), from the hollow as it is, not from the
+walls' thickness again: a box's with any walls beside it open too (a U, an L, two strips;
+a lone wall's end a rectangle of its own), a side's of a leaning box clear of its foot, a
+hollow cone's end and an open dome's, their wall sloping or curving under them (read off
+its own half section, as under a revolution's end). A mouth's corners are the hollow's:
+until now they were taken as sharp, so that a hole into the wall behind a round corner was
+said to cut nothing. A turned, leaning or standing body's rim takes things as it stands
+upright, a leaning one's walls read back along its axis. What a rounding of the rim leaves
+of it, and what one of an upright edge does, is asked about as on any other face.
+
+**A floor with a hole.** A face says whether it has one hole in its middle and what it is
+without it (`Shape.opened`, `FlatFace.opening`; `Outline.opened`). A cut may cover all of it: a
+pocket's floor there is the pocket's outline less the hole, a face like any other, however
+deep a stack of them; how far down the hole runs, and whether a wall shuts it there, goes
+with the face (`open_under`; `still_open`), so a rebate deeper than its hollow has a whole
+floor. A revolution's end is held to what is under its ring, not under its bore.
+
+**Found by drawing them.** The broad fuzz draws rims, cuts round mouths and what goes on
+their floors from seed 900,000 on. It found, beside the round corners above:
+
+- a hole down through the rim of a hollow cone wider there, out of its slope, refused by
+  OpenCascade most ways round it (its tool's end on the slope at a point): its tool is
+  carried past, where the body's own half section shows air there (`forge_plan.tools._out_of_its_slope`);
+- a leaning body hollowed open at its foot stopped short of the face it leans on on one side
+  (it was held, not passed): its hollow is made from behind that face and kept to it;
+- the judge's edges: one of two edges a hair apart followed to the other's end
+  (`forge_checks.edges`, and its Rust); by a rule, two faces a thin wall apart taken for one,
+  a ring's far side seen past it from one place alone, and a plate's top taken for a cup's
+  that stands on it upside down, open at a side too (`forge_checks.ruled`).
+
+**Said, not built:** nothing goes on the floor of a pocket that is deeper than what has the
+hole is known to run (a tube standing on a plate, cut down past the plate's top: V2-gaps.md);
+a pocket round the narrow end of a hollow cone, whose hollow widens under it, is asked about.
+
+## 11. The exit
 
 Every ability of 1 drawn by the generator with its mutants and near-misses, two sources
 agreeing on every counted seed; the drafts already drawn ending as they did; and the

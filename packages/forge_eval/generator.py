@@ -386,6 +386,11 @@ class _Flat:
     #: A ``frame``'s mouth (shell.md, "The rim"): an open box's rim, the face less its hollow's mouth, which lies about
     #: its centre, these half sizes along its axes.
     mouth: tuple[float, float] = (0.0, 0.0)
+    #: A hollow cone's or an open dome's rim (shell.md, "The rim"), a ``ring``: what goes on it is drawn from a stream of
+    #: its own (:func:`_onto_rim`), and no cut goes right through it (it would come out of the wall's side).
+    own: bool = False
+    #: And where the hollow widens under it (a cone's narrower end): by how much for each millimetre down.
+    undercut: float = 0.0
     #: A ``profile`` face's widest disc within it, about (its radius): what is put on it is sized from that.
     widest: float = 0.0
     #: A dome's flat face: the dome's radius, its material under a point the dome's height over it (frame.md).
@@ -483,6 +488,8 @@ class _Flat:
             cu, cv = self.coords()
             reach = w1 * (foot.at[0] - cu) + w2 * (foot.at[1] - cv) + abs(w1) * foot.half[0] + abs(w2) * foot.half[1]
             return max(self.material - tan * reach, 0.0)
+        if self.undercut > 0:  # as deep as its nearest point is in from the hollow, whose side runs out under it
+            return min(self.material, max(_rounded_rect_distance(foot, self.coords()) - self.inner, 0.0) / self.undercut)
         if self.dome <= 0 and self.flare[1] <= 0:
             return self.material
         cu, cv = self.coords()
@@ -2284,7 +2291,7 @@ def _on_flat(
     beyond = _overhang(f, face, feet, strict) if plain else frozenset()
     if strict:
         for k, foot in enumerate(feet):
-            if not face.holds(foot, GAP, flush, beyond):
+            if not face.holds(foot, GAP, flush, beyond) and not (plain and _round_its_mouth(f, face, foot)):
                 raise DoesNotFitError(
                     f"{f.id} copy {k} doesn't lie wholly on {face.key}"
                 )
@@ -2345,7 +2352,7 @@ def _on_flat(
             if (
                 strict
                 and deep is not None
-                and (face.dome > 0 or face.slant is not None)
+                and (face.dome > 0 or face.slant is not None or face.undercut > 0)
                 and deep > face.material_under(feet[k]) - GAP
             ):
                 # Under a dome's flat face the material is the dome's height over a point: least at the cut's
@@ -2438,6 +2445,23 @@ def _on_flat(
         face.taken.append(face.foot(f, at))
         _draw(f.kind).marks(f, face, at, half, corner, part)
     return made
+
+
+def _round_its_mouth(f: Feature, face: _Flat, foot: _Foot) -> bool:
+    """Whether a blind cut covers all of the hole in the middle of a ring or of a frame, by the gap, and lies within the
+    outside of it (pocket.md, "Over a hole"): a rebate round a hollow's mouth, a counterbore of a tube's end."""
+    if not _draw(f.kind).cut_out or f.depth is None or f.pattern is not None or face.shape not in ("ring", "frame"):
+        return False
+    cu, cv = face.coords()
+    off = [abs(foot.at[0] - cu), abs(foot.at[1] - cv)]
+    if face.shape == "ring":
+        if foot.corner >= max(foot.half):  # a disc
+            covers = fs.hypot(*off) + face.inner + GAP <= foot.half[0]
+        else:  # a rectangle: a disc as wide as it is lies in it, about its middle, whatever its corners
+            covers = max(off) == 0.0 and min(foot.half) >= face.inner + GAP
+        return covers and replace(face, shape="disc").holds(foot)
+    covers = foot.corner <= GAP and all(foot.half[i] - off[i] >= face.mouth[i] + GAP for i in (0, 1))
+    return covers and replace(face, shape="rect").holds(foot)
 
 
 #: How far past a face's edge, at least, a body that overhangs it reaches; and how much of it, at least, stays
@@ -5046,7 +5070,7 @@ def _hollow_cone(f: Feature, body: Feature, part: _Part, t: float, wall: Callabl
     the cone's less ``t`` times the side's slant over its length), its ends in by their walls. A closed end's wall is
     the material under it, and the cone's own where that is less, near its larger end's rim (frame.md); a cut right
     through it comes out on the hollow's section there, which takes nothing else. Its side takes things to the hollow
-    (revision 28, step 4); an open end's rim and its inside take nothing yet."""
+    (revision 28, step 4), and an open end its rim; its inside takes nothing yet."""
     s = body.sizes
     rb, rt, length = s["base_diameter"] / 2, s["top_diameter"] / 2, s["length"]
     top, bottom = wall("+end"), wall("-end")
@@ -5071,7 +5095,10 @@ def _hollow_cone(f: Feature, body: Feature, part: _Part, t: float, wall: Callabl
         if name == "+end" and rt <= 0.0:
             continue
         if name in opened:
-            part.flats.pop(outer, None)  # its rim takes nothing yet
+            rim = part.flats.get(outer)
+            if rim is not None:  # a ring round its mouth; under its narrower end's, the hollow runs out
+                rim.shape, rim.inner, rim.exit, rim.own, rim.level = "ring", radius, None, True, False
+                rim.undercut = 0.0 if rim.flare[1] > 0 else abs(rb - rt) / length
             continue
         face, inner = part.flats[outer], (body.id, 0, f"inner {name}")
         edge, (smaller, own) = face.half[0], face.flare
@@ -5104,8 +5131,9 @@ def _hollow_dome(
         Step(f.id, 0, False, Turned((0.0, 0.0, 0.0), (0.0, 0.0, 1.0), hollow))
     )
     flat = (body.id, 0, "-end")
-    if opened:
-        del part.flats[flat]
+    if opened:  # a ring round its mouth, the dome over it
+        rim_ = part.flats[flat]
+        rim_.shape, rim_.inner, rim_.exit, rim_.own, rim_.level = "ring", inside, None, True, False
         return
     # Its floor all across (shell.md), and no more than the dome over it near its rim (frame.md).
     part.flats[flat].material = floor
@@ -7306,7 +7334,7 @@ def _decorate(seed: int, plan: list[Feature], tries: int) -> None:
         part = _build(tuple(plan), True)
         # Not on a turned item's far face: what goes there is drawn from a stream of its own (_onto_turned).
         hosts = sorted(key for key, face in part.flats.items()
-                       if key[1] == 0 and not face.turned and face.shape != "frame" and face.takes)  # a rim's: _onto_rim
+                       if key[1] == 0 and not face.turned and face.shape != "frame" and not face.own and face.takes)  # a rim's: _onto_rim
         for _ in range(tries if hosts else 0):
             key = rng.choice(hosts)
             candidates = draw(rng, _next_index(plan), key[0], part.flats[key])
@@ -7471,6 +7499,8 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
             continue
         if _onto_rim(random.Random(f"forge-eval box rims {seed} {k}"), k, plan, part, len(plan) < size):
             continue
+        if _onto_mouth(random.Random(f"forge-eval round mouths {seed} {k}"), k, plan, part):
+            continue
         if _onto_keyway(random.Random(f"forge-eval keyways {seed} {k}"), k, plan, part,
                         random.Random(f"forge-eval keyway ends {seed} {k}"),
                         random.Random(f"forge-eval round pockets {seed} {k}"),
@@ -7493,7 +7523,7 @@ def generate(seed: int, size: int = 6, tries: int = 12) -> Case:
             # A turned item's far face takes things from a stream of its own (_onto_turned): a seed whose items
             # turn nothing, or put nothing on such a face, stays as it was drawn.
             hosts = [key for key, face in part.flats.items()
-                     if key[1] == 0 and not face.turned and not face.footed and face.shape != "frame" and face.takes] + [
+                     if key[1] == 0 and not face.turned and not face.footed and face.shape != "frame" and not face.own and face.takes] + [
                 key for key, side in part.rounds.items() if key[1] == 0 and not side.leans and not side.footed
             ]
             if not hosts:  # a dome open underneath: nothing takes anything
@@ -8623,15 +8653,57 @@ _ON_RIM = 0.5
 
 def _onto_rim(rng: random.Random, k: int, plan: list[Feature], part: _Part, standing_ok: bool) -> bool:
     """Now and then, from a stream of its own, a hole, a pocket, a slot or what stands on an open box's rim (shell.md,
-    "The rim"): on one of its walls, blind, right through and out of its far face, or standing on it. Whether one was
-    added to the plan."""
-    faces = [key for key, face in part.flats.items() if key[1] == 0 and face.shape == "frame"]
+    "The rim"): on one of its walls, blind, right through and out of its far face, or standing on it; or on a hollow
+    cone's or an open dome's, somewhere round it. Whether one was added to the plan."""
+    faces = [key for key, face in part.flats.items() if key[1] == 0 and (face.shape == "frame" or face.own)]
     if not faces or rng.random() >= _ON_RIM:
         return False
     key = rng.choice(faces)
     face = part.flats[key]
     for _ in range(10):
         candidate = _feature(rng, k, key[0], face, standing_ok and _hosts_standing(part, key[0]))
+        if face.own and candidate.pattern is None:  # in the middle of its wall, somewhere round it
+            at, way = (face.half[0] + face.inner) / 2, rng.uniform(0.0, math.tau)
+            candidate = replace(candidate, place={axis: Position("offset", _q(at * c))
+                                                  for axis, c in zip(face.axes, (fs.cos(way), fs.sin(way)), strict=True)})  # fmt: skip
+        try:
+            render((*plan, candidate))
+        except DoesNotFitError:
+            continue
+        plan.append(candidate)
+        return True
+    return False
+
+
+#: How often, where the part has a rim, or a tube's end, with nothing on it yet, a pocket is cut round its mouth
+#: (pocket.md, "Over a hole"), from a stream of its own.
+_ROUND_MOUTH = 0.3
+
+
+def _onto_mouth(rng: random.Random, k: int, plan: list[Feature], part: _Part) -> bool:
+    """Now and then, from a stream of its own, a pocket round the mouth of an open hollow or a tube's bore: a rebate in a
+    box's walls, a counterbore, round or square, in a ring. Whether one was added to the plan."""
+    faces = [key for key, face in part.flats.items()
+             if key[1] == 0 and face.shape in ("frame", "ring") and not face.turned and face.takes and not face.taken]  # fmt: skip
+    if not faces or rng.random() >= _ROUND_MOUTH:
+        return False
+    key = rng.choice(faces)
+    face = part.flats[key]
+    inner = face.mouth if face.shape == "frame" else (face.inner, face.inner)
+    for _ in range(10):
+        share = rng.uniform(0.2, 0.8)
+        half = [i + share * (o - i) for i, o in zip(inner, face.half, strict=True)]
+        place: dict[str, Position] = {}
+        if face.shape == "ring" and rng.random() < 0.75:
+            sizes, choices = {"diameter": _q(2 * half[0])}, {"shape": "circle"}
+            if rng.random() < 0.4:
+                place[face.axes[0]] = Position("offset", _q(rng.uniform(-1.0, 1.0) * (half[0] - inner[0])))
+        else:
+            if face.shape == "ring":
+                half = [h / math.sqrt(2.0) for h in half]
+            sizes, choices = {"length": _q(2 * half[0]), "width": _q(2 * half[1])}, {"shape": "rectangle"}
+        depth = _q(rng.uniform(0.5, max(0.6, min(face.material, 4.0) - GAP - 0.1)))
+        candidate = Feature(f"i{k}", "pocket", sizes, (key[0], key[2]), depth, choices, place=place)
         try:
             render((*plan, candidate))
         except DoesNotFitError:
@@ -8652,7 +8724,7 @@ def _onto_nut_trap(rng: random.Random, k: int, plan: list[Feature], part: _Part)
     the rest by the box round it; its solid, its side and its rims by its own outline (DrawKind.corners). Whether one
     was added to the plan."""
     hosts = [key for key, face in part.flats.items()
-             if key[1] == 0 and not face.turned and not face.footed and face.shape != "frame" and face.takes]  # fmt: skip
+             if key[1] == 0 and not face.turned and not face.footed and face.shape != "frame" and not face.own and face.takes]  # fmt: skip
     if not hosts or rng.random() >= _NUT_TRAP:
         return False
     key = rng.choice(hosts)

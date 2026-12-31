@@ -84,7 +84,8 @@ alone, turned so about its own origin before it is moved there (schema
 ## Faces
 
 - `-end`: a dome's flat face, a disc. A whole ball has none. Standing on a
-  face, a dome is joined by it, and it can't be used.
+  face, a dome is joined by it, and it can't be used. Left open by a shell,
+  it is its rim, a ring round the hollow's mouth (shell.md, "The rim").
 - `surface`: its curved surface. A hole, a boss, a post, a rib, a tab, a block, a cylinder, a tube, a cone or a ball
   goes on it, at a
   latitude and an angle round its pole ([place.md](place.md), "On a ball's

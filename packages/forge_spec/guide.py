@@ -81,7 +81,7 @@ __all__ = [
 
 #: Changes whenever what the writer is told changes, so a recorded answer is
 #: never replayed against instructions it wasn't written for.
-GUIDE_VERSION = 75
+GUIDE_VERSION = 76
 
 #: The worked example the writer is shown: a brief written for it (not from
 #: the corpus or a blind set), and a draft the checks pass with no problem,
@@ -942,7 +942,12 @@ extrusion's far end, takes items, placed along its own axes, "u" and "v", turned
 items too, each named as with it upright (its "+x" side the end its length \
 runs out to along the face's first axis), placed along the side's own "u" \
 and "v" as with it upright, then turned with it; the face it is joined by \
-is none. A shell hollows a turned block as with it upright, its inside \
+is none. A face a "shell" leaves open keeps its rim, the ends of the \
+walls round the hollow's mouth, named as that face ("+z", "+end") and \
+placed on from that face's own centre: holes into a wall, bosses on it. A \
+pocket there, or on a tube's end, may cover all of the mouth (a rebate a lid \
+sits in, wider than the mouth and within the outside), its floor then a \
+face round it. A shell hollows a turned block as with it upright, its inside \
 faces turned with it. A round item on a turned face is the same turned: \
 its far face turned with it, its side (a cone's, a ball's surface) placed \
 on as unturned, an "angle" round it from its own turned axes, and \

@@ -80,6 +80,7 @@ from .outlines import (
     Outline,
     Piece,
     Segment,
+    crossed_past,
     nearest_common,
     overlap,
     turned_range,
@@ -410,7 +411,23 @@ class Turned:
     def at(self, distance: float) -> float:
         return self.range(distance, distance)[0]
 
+    def whole(self, down: float) -> bool:
+        """Whether it is solid just past ``down`` under the end, from its axis to the edge of the end's opening."""
+        level = self.height + (-1.0 if self.top else 1.0) * (down + 1e-7)
+        edge = max(self.mouth - TOL, 0.0)
+        sides = self.section.pieces()
+        first, last = (crossed_past(sides, (rho, level)) for rho in (TOL, edge))
+        return first == last and first % 2 == 1
+
+    @functools.cached_property
+    def mouth(self) -> float:
+        """How far from its axis the opening in the middle of the end reaches; 0 for none."""
+        end = _turned_end(self.section, self.top)
+        return 0.0 if end is None else end[1]
+
     def range(self, near: float, far: float) -> tuple[float, float]:
+        near = max(near, self.mouth)  # none is under the end's opening
+        far = max(near, far)
         lo, hi = turned_range(
             self.section, self.height, self.top, near, far, self.extra
         )
@@ -815,6 +832,10 @@ class FlatFace:
     #: turned in its plane by this many degrees from the part's ``axes``, the first towards the second; its outline
     #: and positions on it are along them.
     turn: float = 0.0
+    #: How far down the opening in the middle of it runs (a tube's bore, a hollow under its rim), and whether a wall is
+    #: under it there; where the material under it is a :class:`Turned`, that says instead.
+    run: float = math.inf
+    floored: bool = False
     #: A turned item's other faces, and those of what is on them (place.md, "A turned item's faces"): everything above
     #: is the face with its item upright, and this motion moves it onto the part.
     local: Motion | None = None
@@ -848,6 +869,20 @@ class FlatFace:
     def holds(self, foot: Outline) -> bool:
         """Whether a foot lies wholly within the face's outline."""
         return foot.within(self.outline)
+
+    def still_open(self, down: float) -> bool | None:
+        """Whether the opening in the middle of it goes on past ``down`` under it (False: solid there, all across it);
+        None where that isn't told by the item that has it."""
+        material, by = self.material, down
+        while isinstance(material, Less):
+            by += material.depth
+            material = material.base
+        own = material.own if isinstance(material, Over) else material
+        if isinstance(own, Turned):
+            return None if own.whole(by) else True
+        if down < self.run - TOL:
+            return True
+        return False if self.floored else None
 
     @property
     def same_under(self) -> float | None:
@@ -1368,7 +1403,7 @@ def _rod_body(item: Item, layout: _Layout, key: tuple[str, int], point: Vec, up:
             (Outline.disc(small, _in_plane(far_end, plane)),) if top_r > base else ()
         )
         faces["+end"] = FlatFace("+end", far_end, up, plane, end_outline(far_end, top_r),
-                                 _far(own, under, within))  # fmt: skip
+                                 _far(own, under, within), run=length)  # fmt: skip
     else:
         layout.close(key, "+end", "it comes to a point: it has no +end")
     if foot_face:  # a boss's foot is joined to the face, and is no face of its own
@@ -1376,7 +1411,7 @@ def _rod_body(item: Item, layout: _Layout, key: tuple[str, int], point: Vec, up:
         if base > top_r:
             bottom = Taper(_in_plane(point, plane), small, large, length)
         faces["-end"] = FlatFace(
-            "-end", point, opposite(up), plane, end_outline(point, base), bottom
+            "-end", point, opposite(up), plane, end_outline(point, base), bottom, run=length
         )
     start = point if up[0] == "+" else far_end
     if not tapered:  # a cone's tapered side is its own (items/place/cone.py)
@@ -2343,8 +2378,9 @@ _HOSTS = {FlatFace: _on_flat, RoundSide: _on_round, RoundBall: _on_ball, RoundCo
 def _lies_on(item: Item, face: FlatFace, at: Point, layout: _Layout) -> None:
     """Refuse a cut or a standing feature that doesn't lie wholly on its face, and a body that doesn't meet it (place.md, "When it doesn't fit").
 
-    On a ring, a cut may instead cover the whole central opening (a recess
-    round the bore's end, as a counterbore is), within the ring's outside.
+    On a ring, or the rim round a hollow's mouth, a cut may instead cover the
+    whole opening in its middle (a recess round the bore's end, as a
+    counterbore is; one round the mouth, for a lid), within its outside.
     """
     covering = _covering(item, layout.diameters, face)
     if covering is None:
@@ -2357,10 +2393,9 @@ def _lies_on(item: Item, face: FlatFace, at: Point, layout: _Layout) -> None:
         return
     if face.holds(foot):
         return
-    if outline.shape == "ring" and _entry(item.kind).taken:
-        outside = Outline.disc(outline.half[0], outline.centre)
-        opening = Outline.disc(outline.inner, outline.centre)
-        if foot.within(outside) and opening.within(foot):
+    if outline.opened is not None and _entry(item.kind).taken:
+        filled, opening = outline.opened
+        if foot.within(filled) and opening.within(foot) and not foot.within(opening):
             return
     raise PlaceError(
         item.id,
@@ -2495,7 +2530,13 @@ def _leaning_copy(item: Item, copy: Copy, face: FlatFace, lean: _Lean, layout: _
             # so clear of the face it leans on, leaned so.
             layout.faces[key][name] = replace(found, local=motion)
         elif upright is not None and motion is not None and name == far and hollow is not None:
+            if name in hollow.open:  # its rim: its walls, each point's back along its axis to the face it leans on
+                assert isinstance(upright, FlatFace)
+                axis_at = _in_plane(copy.point, upright.axes)
+                upright = replace(upright, material=Slant(axis_at, upright_lean.way, lean.s / lean.c, _mm(item, _entry(item.kind).rise)))
             layout.faces[key][name] = replace(upright, local=motion)  # over its hollow, its wall
+        elif motion is not None and hollow is not None and isinstance(found, FlatFace) and name in hollow.open:
+            layout.faces[key][name] = replace(found, local=motion)  # a side's rim, clear of its foot (_hollow)
         elif upright is not None and motion is not None and name == far:
             assert isinstance(upright, FlatFace)
             height = _mm(item, _entry(item.kind).rise)
@@ -2786,6 +2827,8 @@ def _turned_floor(item: Item, faces: dict[str, Face], face: FlatFace, degrees: f
     turned = replace(turned, centre=_add(_add(floor.centre, frame.u, m1), frame.v, m2))
     c1, c2 = turned.frame.plane(turned.centre)
     foot = own.moved(c1 - m1, c2 - m2)
+    if floor.outline.opened is not None:  # the opening it goes round, turned back as it is seen along its own axes
+        foot = foot.round_opening(_turned_outline(floor.outline.opened[1], turn(face.turn - degrees)))
     if host is None:
         return replace(turned, outline=foot, material=replace(floor.material, turn=degrees - face.turn))
     return replace(turned, outline=foot, material=Solid(host - floor.material.depth))
@@ -3227,13 +3270,14 @@ def _pocket_floor(item: Item, face: FlatFace, index: int, point: Vec, mouth: Out
             key, "bottom", "it is as deep as the material under it: it has no floor"
         )
         return
-    if face.outline.shape == "ring" and not face.holds(mouth):
-        layout.close(
-            key,
-            "bottom",
-            "it covers the ring's opening: its floor has the bore through it",
-        )
+    # Over the opening in the middle of its face: that goes on down through its floor, unless it is shut above it.
+    opened = face.outline.opened
+    around = None if opened is None or face.holds(mouth) else opened[1]
+    still = around is not None and face.still_open(depth)
+    if still is None:
+        layout.close(key, "bottom", "it goes deeper than the opening in the middle of its face is known to run")
         return
+    floor = mouth.round_opening(around) if around is not None and still else mouth
     centre = _add(point, face.frame.n, -depth)
     # Centred where its outline's box is (a pocket of its own outline may be off its point); turned, where its own
     # box is, turned with it (_turned_floor).
@@ -3242,7 +3286,7 @@ def _pocket_floor(item: Item, face: FlatFace, index: int, point: Vec, mouth: Out
         frame = face.frame
         centre = _add(_add(centre, frame.u, mouth.centre[0] - at[0]), frame.v, mouth.centre[1] - at[1])
     layout.faces[key]["bottom"] = FlatFace(
-        "bottom", centre, face.normal, face.axes, mouth, Less(face.material, depth)
+        "bottom", centre, face.normal, face.axes, floor, Less(face.material, depth), run=face.run - depth, floored=face.floored
     )
 
 
@@ -4558,21 +4602,9 @@ def _hollow(
     if not open_faces <= allowed:
         raise PlaceError(shell.id, f"a shell of a {kind} can leave open {sorted(allowed) or 'nothing'}, "
                          f"not {sorted(open_faces - allowed)}")  # fmt: skip
-    rims: dict[str, Face] = {}
-    # A turned or leaning one's (turned with a turned face it stands on too, as the solver has it), or one's on a turned
-    # item's face (placed upright, then moved): not yet.
-    square = (_turn_of(item) is None and not turned_face and not isinstance(item.get("tilt"), Value)
-              and layout.motion is None)  # fmt: skip
-    for name in sorted(open_faces):
-        # The rim it leaves of an open face (shell.md, "The rim"): a ring round a cylinder's mouth, a frame round a
-        # block's.
-        face = layout.faces.get(key, {}).get(name)
-        rim = entry.rim(face, thickness, open_faces) if isinstance(face, FlatFace) and square else None
-        if rim is not None:
-            rims[name] = rim
-            continue
-        layout.close(key, name, f"{shell.id} leaves it open")
+    opening = {name: layout.faces[key].pop(name) for name in sorted(open_faces) if name in layout.faces.get(key, {})}
     lean = _lean(item, axes) if axes is not None else None
+    band = 0.0  # along a leaning box's foot, which its sides take nothing in
     if lean is not None and axes is not None:
         if not entry.turnable(item) and not entry.axial:
             raise PlaceError(shell.id, f"Forge hollows a leaning block or cylinder, not yet a leaning {kind}")
@@ -4581,6 +4613,7 @@ def _hollow(
         k = _INDEX[axes[0] if lean.first else axes[1]]
         towards = ("+" if lean.way[0] + lean.way[1] > 0 else "-") + "xyz"[k]
         walls = {} if entry.axial else _walls(DIRECTIONS, shell, open_faces, floor, thickness)
+        band = (hi[k] - lo[k]) / 2 * lean.s / lean.c
         # Its wall along its lean: a box's face that way, a cylinder's side (V2-stage4b-0c.md 3.5, revision 26).
         along = thickness if entry.axial else walls.get(towards, 0.0)
         rise = max((hi[k] - lo[k]) / 2 - along, 0.0) * lean.s / lean.c
@@ -4595,7 +4628,44 @@ def _hollow(
     entry.hollow(
         item, layout, key, base, up, lo, hi, shell, thickness, floor, open_faces
     )
-    layout.faces[key].update(rims)
+    hollow, rounded = layout.hollows[key], _rounded_first(item, up, layout)
+    for name, face in opening.items():
+        # The rim it leaves of an open face (shell.md, "The rim"): a ring round a cylinder's mouth, a frame round a
+        # block's; how far down from it the hollow runs, and whether a wall is under it there.
+        clear = _clear_of_foot(face, up, band) if band > 0.0 and isinstance(face, FlatFace) and up[1] in face.axes else face
+        if clear is None:
+            layout.close(key, name, "it leans so far that its foot reaches all the way up that side")
+            continue
+        face = clear
+        rim = entry.rim(item, face, thickness, thickness if floor is None else floor, hollow, rounded) if isinstance(face, FlatFace) else None
+        if rim is None:
+            layout.close(key, name, f"{shell.id} leaves it open")
+            continue
+        k = _INDEX[rim.normal[1]]
+        far = ("-" if name[0] == "+" else "+") + name[1:]
+        layout.faces[key][name] = replace(rim, run=hollow.hi[k] - hollow.lo[k], floored=far not in open_faces)
+
+
+def _rounded_first(item: Item, up: str, layout: _Layout) -> dict[frozenset[str], tuple[float, bool]]:
+    """The edges of a body that roundings and bevels of its own name, by their two faces: how much, and whether bevelled.
+    One between two walls is made before the body is hollowed, and the hollow follows it (:func:`_order`)."""
+    found: dict[frozenset[str], tuple[float, bool]] = {}
+    for rounding in layout.spec.items:
+        edges = rounding.get("edges")
+        if not _entry(rounding.kind).rounds_edges or not isinstance(edges, EdgeSet) or edges.of != item.id or edges.which == "joint":
+            continue
+        bevel = rounding.get("radius") is None
+        for pair in body_edges(item.kind, edges.which, up):
+            found.setdefault(frozenset(pair), (_mm(rounding, "size" if bevel else "radius"), bevel))
+    return found
+
+
+def _ring_rim(face: FlatFace, inner: float, outer: float, section: Outline, height: float) -> FlatFace:
+    """An open end's rim where the wall under it slopes or curves: a ring, and under it the wall's own half ``section``,
+    as under a turned outline's end, the end at ``height``; and past that what was under the end."""
+    own = Turned(face.outline.centre, section, height, height > 0.0)
+    material = replace(face.material, own=own) if isinstance(face.material, Over) else own
+    return replace(face, outline=Outline.ring(outer, inner, face.outline.centre), material=material)
 
 
 def _walls(

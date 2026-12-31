@@ -379,6 +379,30 @@ class Outline:
             return [self.centre]
         return [self._corner(k)[0] for k in range(4)]
 
+    @functools.cached_property
+    def opened(self) -> tuple[Outline, Outline] | None:
+        """Where it goes round one opening (a ring, a frame round a hollow's mouth, a floor its bore runs through): the
+        outline filled in, and the opening's own; None for any other."""
+        if self.shape == "ring":
+            return Outline.disc(self.half[0], self.centre), Outline.disc(self.inner, self.centre)
+        if self.shape != "profile":
+            return None
+        begun = [k for k, side in enumerate(self.sides) if k == 0 or not _joined(self.sides[k - 1], side)]
+        if len(begun) != 2:
+            return None
+        loops = [Outline.profile(self.sides[: begun[1]]), Outline.profile(self.sides[begun[1] :])]
+        loops.sort(key=lambda loop: loop.half[0] * loop.half[1])
+        opening, filled = loops
+        if not opening.within(filled):
+            return None  # beside each other: two walls' ends
+        return filled, opening
+
+    def round_opening(self, opening: Outline) -> Outline:
+        """What is left of it round an opening wholly in it."""
+        if self.shape == "disc" and opening.shape == "disc" and fs.dist(self.centre, opening.centre) <= TOL:
+            return Outline.ring(self.half[0], opening.half[0], self.centre)
+        return Outline.profile([*self.pieces(), *opening.pieces()])
+
     def within(self, outer: Outline, tol: float = TOL) -> bool:
         """Whether every point of this outline lies in ``outer`` (to within ``tol``).
 
@@ -393,6 +417,14 @@ class Outline:
         besides, the ring's opening mustn't lie in this one).
         """
         return _within(self, outer, tol)
+
+
+def _joined(one: Piece, other: Piece) -> bool:
+    """Whether two sides share an end (an arc runs anticlockwise, whichever way its outline goes; a whole circle has
+    none)."""
+    if any(isinstance(q, Arc) and q.sweep >= _TURN - 1e-12 for q in (one, other)):
+        return False
+    return any(fs.dist(p, q) <= TOL for p in (_at(one, 0.0), _at(one, 1.0)) for q in (_at(other, 0.0), _at(other, 1.0)))
 
 
 @functools.lru_cache(maxsize=4096)
@@ -637,13 +669,19 @@ def _across(side: Piece, run: tuple[Point, Point, float], axis: int, v: float) -
 
 def _crossed(sides: Sequence[Piece], p: Point) -> int:
     """How many times a ray from ``p`` along the first axis crosses the sides (each run counted once, by its ends' sides of the ray)."""
-    count = 0
-    for side in sides:
-        for run in _runs(side, 1):
-            y0, y1 = run[0][1], run[1][1]
-            if (y0 > p[1]) != (y1 > p[1]) and _across(side, run, 1, p[1]) > p[0]:
-                count += 1
-    return count
+    level = p[1]
+    runs = [(side, run) for side in sides for run in _runs(side, 1)]
+    ends = [q[1] for _, run in runs for q in (run[0], run[1])]
+    while any(abs(level - y) < 1e-9 for y in ends):
+        # Level with an end two runs share, to within rounding (where a circle closes): a hair past it, where the
+        # ray crosses one of them or neither, not one end's side of it and not the other's.
+        level += 1e-8
+    return sum((run[0][1] > level) != (run[1][1] > level) and _across(side, run, 1, level) > p[0] for side, run in runs)
+
+
+def crossed_past(sides: Sequence[Piece], p: Point) -> int:
+    """How many sides are past ``p`` along the first axis: odd inside what they go round."""
+    return _crossed(sides, p)
 
 
 def _column(sides: Sequence[Piece], rho: float, height: float, top: bool) -> float:

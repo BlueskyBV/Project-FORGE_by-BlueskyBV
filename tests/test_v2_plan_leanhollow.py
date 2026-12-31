@@ -105,7 +105,9 @@ class HollowedUprightItsFloorRaisedThenLeaned(unittest.TestCase):
         for name, way in (("inner -z", (s, 0.0, c)), ("inner +x", (-c, 0.0, s)), ("+x", (c, 0.0, -s))):
             for got, want in zip(faces[name].frame.n, way, strict=True):
                 self.assertAlmostEqual(got, want, places=9)
-        self.assertIn("+z", report.layout.closed[("leaning", 0)])  # open: its rim takes nothing yet
+        rim = faces["+z"]  # open: a frame round its mouth, its walls' own material back along its axis under it
+        self.assertEqual((rim.shape, rim.depth_model.way, rim.depth_model.tan), ("profile", (1.0, 0.0), tan))
+        self.assertAlmostEqual(rim.profile.area(), 20.0 * 10.0 - 17.0 * 7.0)
         sealed = _report(CASES["sealed"]).layout.faces[("leaning", 0)]
         self.assertEqual((sealed["+z"].depth_below, sealed["+z"].depth_model), (1.5, None))
 

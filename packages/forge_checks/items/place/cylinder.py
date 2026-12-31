@@ -79,7 +79,8 @@ class Cylinder(PlaceKind):
     def openable(self, item: Item) -> set[str]:
         return {"+end", "-end"}
 
-    def rim(self, face: FlatFace, thickness: float, open_faces: frozenset[str]) -> FlatFace | None:
+    def rim(self, item: Item, face: FlatFace, thickness: float, floor: float, hollow: Hollow,
+            rounded: Mapping[frozenset[str], tuple[float, bool]]) -> FlatFace | None:  # fmt: skip
         """An open end's rim: a ring, ``thickness`` wide round the hollow's mouth, the wall under it."""
         outline = face.outline
         if outline.shape != "disc" or outline.radius - thickness <= TOL:

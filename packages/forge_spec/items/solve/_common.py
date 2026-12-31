@@ -267,12 +267,12 @@ def _round_faces(item: Item, base: Vec, up: str, length: float, outer_r: float,
             if cone and top_radius > outer_r
             else None
         )
-        faces["+end"] = FlatFace("+end", top, up, (a1, a2), shape, (top_radius, top_radius), inner_r, length,
+        faces["+end"] = FlatFace("+end", top, up, (a1, a2), shape, (top_radius, top_radius), inner_r, length, well=length,
                                  depth_model=model, axis_sources=both, depth_sources=lengths + (diameters if cone else ()))  # fmt: skip
     model = (
         Taper(top_radius, outer_r, length) if cone and outer_r > top_radius else None
     )
-    faces["-end"] = FlatFace("-end", base, down, (a1, a2), shape, (outer_r, outer_r), inner_r, length,
+    faces["-end"] = FlatFace("-end", base, down, (a1, a2), shape, (outer_r, outer_r), inner_r, length, well=length,
                              depth_model=model, axis_sources=both, depth_sources=lengths + (diameters if cone else ()))  # fmt: skip
     start = base if up[0] == "+" else top
     if not cone:

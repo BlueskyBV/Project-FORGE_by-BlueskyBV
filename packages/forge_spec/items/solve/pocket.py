@@ -100,7 +100,8 @@ class Pocket(SolveKind):
     def floor(self, item: Item, copy: Instance, face: FlatFace, material: float, key: tuple[str, int],
               layout: Layout) -> None:  # fmt: skip
         """The floor of a pocket, a face other features can go into."""
-        from forge_spec.placement import _outline, cut_depth
+        from forge_spec.geometry import _walls
+        from forge_spec.placement import cut_depth
 
         end = end_of(item)
         layout.faces.setdefault(key, {})
@@ -118,16 +119,9 @@ class Pocket(SolveKind):
             # brief may say both, so who settles it depends on where they came from.
             kind = route("question", [*([depth] if depth is not None else []), *layout.values_of(face.depth_sources)])
             layout.close(key, "bottom", kind,
-                         f"{item.id} ({deep:g} mm deep) goes right through the {material:g} mm of material; "
+                         f"{item.id} ({deep:g} mm deep) goes right through the {max(round(material, 6), 0.0):g} mm of material; "
                          "it has no bottom" + (_RESTS_ON_AN_ASSUMPTION if kind != "question" else ""))  # fmt: skip
             return
-        if face.shape == "annulus":
-            p1, p2 = face.frame.on(copy.origin)
-            if not face.holds(_outline(item, layout, face.axes), (p1, p2)):
-                # It covers the ring's opening: the bore runs on through its floor.
-                layout.close(key, "bottom", "unable",
-                             f"{item.id}'s floor has the bore through it: Forge doesn't place on that yet")  # fmt: skip
-                return
         centre = _add(copy.origin, face.frame.n, -deep)
         less = Less(face, face.frame.on(centre), deep)
         sizes = tuple(
@@ -163,6 +157,22 @@ class Pocket(SolveKind):
                              (radius, radius, radius, radius),
                              axis_sources=(((item.id, "length"), *sizes[3:]), ((item.id, "width"), *sizes[3:])),
                              depth_sources=depths, less=less, walls=deep)  # fmt: skip
+        opening = face.opening
+        if opening is not None:
+            # Where it covers the hole in the middle of its face (a ring's bore, a rim's mouth), that runs on through its
+            # floor: as the floor has it, about its own centre and unturned (it is turned with its pocket).
+            m1, m2 = face.frame.on(floor.centre)
+            turn = getattr(item.get("place"), "turn", None)
+            c, s = _turn(degrees(turn)) if turn is not None else (1.0, 0.0)
+            hole = opening.moved(-m1, -m2).turned(c, -s)
+            if Shape(_walls(floor)).contains(hole.pieces[0].at(0.5), 0.0):
+                still = face.open_under(deep)
+                if still is None:
+                    layout.close(key, "bottom", "unable", f"{item.id} goes deeper than the hole in the middle of its face "
+                                 "runs: Forge doesn't place on its floor there yet")  # fmt: skip
+                    return
+                if still:
+                    floor = floor.pierced(hole)
         layout.faces[key] = {"bottom": floor}
 
 

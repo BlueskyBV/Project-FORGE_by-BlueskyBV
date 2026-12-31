@@ -325,10 +325,12 @@ class SolveKind:
                fields: dict[str, str], h: Hollowing) -> None:  # fmt: skip
         """Its hollow: its walls as the material, its cavity and its inner faces."""
 
-    def rim(self, face: FlatFace, thickness: float, open_faces: frozenset[str]) -> FlatFace | None:
-        """The rim a shell leaves of a face it leaves open, ``thickness`` walls round the hollow (shell.md, "The rim"),
-        ``open_faces`` the faces it leaves open: the face less the hollow's mouth, its material what was under it; None
-        where it takes nothing yet."""
+    def rim(self, item: Item, face: FlatFace, h: Hollowing, cavity: tuple[Vec, Vec] | None,
+            rounded: Mapping[frozenset[str], tuple[float, bool]]) -> FlatFace | None:  # fmt: skip
+        """The rim a shell leaves of a face it leaves open (shell.md, "The rim"): the face less the hollow's mouth, its
+        material what was under it; None where it takes nothing yet. ``cavity``: the box round the hollow, where the
+        kind keeps one; ``rounded``: the body's own edges rounded (or bevelled) before it, each with its size and
+        whether it is a bevel, which the hollow follows."""
         return None
 
     def edges(self, which: str, up: str) -> list[tuple[str, str]]:
