@@ -13,6 +13,9 @@ use std::collections::HashMap;
 use std::f64::consts::PI;
 use std::slice;
 
+#[path = "euler.rs"]
+mod euler;
+
 use super::{acos1, asin1, atan2_1, bounds, cbrt1, exp1, hypot2, log1, sincos1, Bounds};
 
 pub(crate) type V3 = [f64; 3];

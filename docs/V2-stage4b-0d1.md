@@ -5,8 +5,9 @@ to Rust, the same numbers), begun early, inside 4b.0c, because the broad
 fuzz that closes 4b.0c waits on the judge's own arithmetic and on little
 else. Step 2 is begun (4), and step 5: where what leans meets its face (6), and
 what no surface measures (7, 8), and where two faces cross (11). Step 3, the speed gate, is met on the build
-machine (9). Of step 6 the reader is built (10); its continuity check is not.
-Step 4 is not begun. Companion to
+machine (9). Step 6 is built: the reader (10) and the continuity check (14).
+Item 7's count of through-holes is built ahead of d2 (15), and step 5's edges of the
+spec's own shape are found (16). Step 4 is not begun. Companion to
 [V2-stage4b.md](V2-stage4b.md), 2.1 (4b.0d) and 2.2 items 4, 5, 9 and 24; the
 decisions are [ADR-0024](adr/0024-compiled-trust-core.md) and
 [ADR-0037](adr/0037-the-same-numbers-on-every-machine.md).
@@ -58,6 +59,7 @@ Then, for many points at once:
 | Where lines and circles cross each step's surface | `oracle._places`, `_around` (the circle's polynomial roots by Aberth's iteration, as `forge_numeric.roots`) |
 | Points on the steps' surfaces, and whether another surface comes near a cell | `shapes`' patches, `oracle._near_other`, `_settle_cells` |
 | The coverage radius at each point | `view.Resolution.at` |
+| The Euler number of the spec's shape, which says its through-holes (15) | `euler.euler` |
 
 A point the compiled code can't settle (one on a surface whose first-order
 models must say more than it does) is handed back, and the Python settles it.
@@ -394,6 +396,9 @@ part made so far) is judged as OpenCascade reads it, and the record says so
   (`Curve.walked`; generated part 4090: 0.007 mm off, the file refused).
 - A chord strays on a ring's chart as the chart is wide, not as a cylinder is:
   twice as far at a rounding's narrow edge (a fuzz's dome, its foot rounded).
+- A curve that closes on itself has two parameters where it does: an edge that
+  is the last 0.004 mm of a rounded rim was looked for from the other
+  (a fuzz's shelled block, 200061: the file refused).
 
 **How it is held** (tests/test_v2_checks_step.py, test_v2_cli_steps.py): each
 curve and surface at parameters and back; parts of every kind of face beside
@@ -483,3 +488,160 @@ The generator draws them (one part in 250 of its corpus: `shell_opening`), its
 truth its own, their mutants turned back.
 
 Tests: `tests/test_v2_hollow_point.py`.
+
+## 14. How the faces meet along the edges (step 6, 30 December 2026)
+
+Face accounting holds every place of a face to within a millionth of a
+millimetre or so of the spec's surface. It says little of how the face is turned
+there. A 2 mm rounding whose middle is half a millionth of a millimetre too near
+its corner doesn't touch the two faces beside it but crosses them, at 0.04
+degrees; one fitted along a curve, held to 0.00005 mm, might at 0.4. The first
+no one would see. The second shows as a line in a reflection.
+
+So the STEP file, as Forge's reader has it, is asked at up to 65 places along
+every edge which way each of its two faces looks out there, at what angle they
+meet, inside or outside a corner, and how each curves going across the edge
+(`view.Joins`, the capability table's `joins`: it alone is asked). The judge
+(`continuity.judge_joins`) holds three things:
+
+1. **Each face is turned as the spec's**: as a surface of the spec's that passes
+   within 0.0001 mm of the place is, within 0.01 degrees.
+2. **No fold**: two faces that meet at an angle (more than 0.02 degrees), on two
+   surfaces of the spec's that touch by there, one running on into the other,
+   are a fault. How far away they would touch, and how near each other they are
+   where they do, is worked out from how they turn going across the edge. Two
+   that cross at a slight angle do so as asked: a cone a degree off a rod's
+   side; and a letter's outline turns corners of a fiftieth of a degree, one
+   solid's own.
+3. **A rounding along a curved edge** (8), whose surface the spec only bounds,
+   meets the two faces it rounds smoothly.
+
+Where the spec leaves the shape open otherwise (a rounding's zone at a corner, a
+thread's flanks, a cone's point) nothing is said, and how many places those are
+goes in the record.
+
+ADR-0025 asked that the tolerance be measured first. Of 800 drawn and
+generated parts, wherever the spec's shape is known no face was turned more than
+0.0024 degrees from it (a bevel fitted along a leaning boss's joint), and no
+smooth joint met at more than 0.007 (a rounding wider than the ring it goes
+round, its circle a B-spline). 0.01 degrees, the ADR's guess, stands.
+
+Every edge's class goes in the record: outside corners, inside ones, smooth
+(**G1**), and smooth in how they curve too (**G2**: within one part in a
+hundred, no less than a radius of 10 m). No item asks for G2 yet. What does
+(4b.5's surfaces, 4b.12) asks it of the same places.
+
+It costs a quarter of a second of a part.
+
+Tests: `tests/test_v2_checks_continuity.py`: the corners and bends of plain
+solids; a block whose rounded edges' middles are 0.0000005 mm out, which every
+other detector passes; a rounding along a curve turned a little; and parts of
+letters, threads and slight tapers, which pass.
+
+## 15. The through-holes, counted from the spec's own shape (item 7, 30 December 2026)
+
+ADR-0035 asks that the oracle count a part's through-holes from its own shape,
+certified; until now it listed them as not cross-checked. The count is built here,
+ahead of d2, because it needs only what d1 has: the oracle's exact solids.
+(`forge_checks/euler.py`; `oracle._euler`.)
+
+**What is counted** is the shape's Euler number: its pieces and sealed hollows less
+its through-holes. It adds up. The part's box is cut into open cells, their faces,
+edges and corners, and the number is the sum of each one's share. A cell wholly in
+the material, or in the air, has a share that is known. So has one the part's
+surface passes through **one way**: where every place of the surface in it faces
+some one direction, however little, lines along that direction pass out of the
+material once or not at all, and the share is only what the faces the cell is left
+by hold, cells of a dimension less, told the same way. Any other cell is cut in
+two. The sum is whole numbers; nothing is measured, and no place is tried.
+
+**Which way the surface faces in a cell** is known for all of it. Each of the
+oracle's solids is a few sides (a plane, a round or slanting side, a ball, a ring, an
+ellipse's, a letter's outline), and how far a side's normal turns over a cell is
+bounded. Which of the sides are the part's surface in the cell is worked out from
+all the ways of being in and out of them:
+
+- two solids' sides on one surface are one side (a boss's foot and the face it
+  stands on), and one the part doesn't depend on there isn't its surface;
+- of the ways of being in and out, some there is no place of: three planes through
+  a line make six corners, not eight; a rod standing with its side on a face's edge
+  is all on one side of it; two sides that run beside one another all over a cell
+  (a rounding's chord, inside the ball it is on) are never crossed the wrong way
+  about;
+- a cell with one corner of the part in it is told by the corner's point.
+
+**Where a rounding is only bounded** (at a corner where several meet), its part's
+number is the one it has without the rounding, which is made at the surface and is no
+passage. It is the built part's on every generated part and on all but seven of about
+1,700 fuzzed ones, such as a post over engraved letters whose rounded edges uncover
+more of a groove (draft 689), a thread whose groove breaks into a letter's (300341).
+Nor do the bounds say it alone: on draft 280 both have a passage too many, at the
+balls round two corners that an edge is just as long as. So the number is sure only
+where both bounds have it too and nothing else of the part comes by what is bounded,
+no cut and no more than one body (five in six of the generated parts that have
+something bounded; those that have nothing, three in four of all, are sure). A built
+part with another number than one that isn't sure is not failed; it is said, and
+listed as not cross-checked.
+
+**What it says no to.** Two surfaces that touch without crossing (a rod lying on a
+face, two blocks sharing an edge) make no part whose holes can be counted. It is said
+where they touch, and the count is listed as not cross-checked, as before. ADR-0035's
+rule, UNKNOWN and held, comes with d2, which counts each body.
+
+**The judge** holds a built part's through-holes (all its shells', the ways round a
+pillar in a sealed hollow too) to the number: `judge_topology`'s "through-holes".
+One closed by a kernel, or opened where two features touch, now fails the part
+whatever its size: a hole a hundredth of a millimetre across is counted as any other.
+
+**Compiled.** The Python (NumPy) says what is counted and takes 0.8 s a part, 25 s for
+the heaviest drawn. `native/forge_numeric_native/src/euler.rs` does the same a cell at
+a time in about 0.01 s, 1 s for the heaviest: the same number, of as many cells, on
+every shape and draft the two were held to each other on (ADR-0024).
+
+Tests: `tests/test_v2_checks_euler.py`: 27 plain shapes and their numbers, turned any
+way too; what touches; the compiled count held to the Python's, on those and on drawn
+parts; what each side says of a cell held to places all over it; and drafts whose
+bounds differ. `tests/test_v2_checks_oracle.py` holds every reference
+part's to its mesh's.
+
+## 16. The edges of the spec's own shape (of step 5, 31 December 2026)
+
+A rule that names edges ("round every outside edge of the top", "bevel the edges round
+the bore") will be resolved on something built (item 12, d2), and the judge has to say
+for itself which edges the spec's own shape has. Till now each kind of item knew its own
+edges and nothing knew the part's. `forge_checks/edges.py` finds them all from the
+oracle's exact solids, nothing built: each with the surfaces that meet in it, which way
+it turns, its places in order, and the corners it ends at.
+
+**Found by cells**, as the through-holes are counted (15): the part's box is cut until
+what meets in each cell is simple. Two surfaces square enough to each other for how much
+they turn in a cell cross in it in one curve at most; whether they do, and where, is
+found by Newton's method, and that they don't is told by how far each is from the cell's
+middle. Any other of the part's surfaces there goes along the same curve (a rounding, its
+wall, and the bound between them) or meets none of them; or several meet in one point, a
+corner. So no edge is missed, however short.
+
+**Then followed**, from every corner along each curve that leaves it, and round those
+that close, a step at a time, no step turning by more than 0.06 radians, each place on
+both surfaces to a billionth of a millimetre. Round a place of each the part is asked
+which of the ways out are material, and that says what it is: no edge (a surface goes on
+where another only passes), an **outside** edge, an **inside** one, or a **smooth** one,
+its two faces having one normal there to 0.01 degrees. Item 9's classes: convex, concave
+and tangent.
+
+Where surfaces touch without crossing, the corners are found by how the one's distance
+changes along the other: two rods of one size crossing (their two ellipses cross where
+the rods touch); a leaning hole whose end's rim touches the face it comes out of. A
+letter's outline turns corners of its own, each an edge down the letter's wall.
+
+**Held to the built parts.** Of the generated parts with nothing bounded, every one
+told so far has outside and inside edges as long in all as its STEP file's, to a part in
+ten thousand (300 to 1,400 mm of edge a part, 6 to 180 edges). Two surfaces that share an
+edge and no more (two blocks corner to corner) are said to.
+
+It takes some seconds a part in Python. Nothing asks for it yet; item 12 does (d2), and
+then it is compiled as the count is.
+
+Tests: `tests/test_v2_checks_edges.py`: plain shapes and how many edges each has, which
+way each turns and how long they are; an angle of a degree; two equal rods; letters; and
+five generated parts held to their STEP files.

@@ -70,7 +70,7 @@ Judge    : 8 checks, coverage radius 0.5 mm
 Plan     : 2 item(s), 1 build(s), 0 refusal(s)
 B-rep    : 8 of 8 checks, face accounting (38,612 points), topology, volume, fresh probes: passed
 Second kernel: 71,314 points compared: agrees
-plate.step: 8 of 8 checks, face accounting (38,692 points), topology, volume, fresh probes: passed
+plate.step: 7 of 7 checks, face accounting (28,020 points), 18 edges, volume, fresh probes: passed
 plate.stl: 8 of 8 checks, face accounting (21,650 points), topology, volume, fresh probes: passed
 plate.3mf: 8 of 8 checks, face accounting (21,650 points), topology, volume, fresh probes: passed
 VERIFIED: every check passed on every view; released plate.step, plate.stl, plate.3mf
@@ -81,8 +81,9 @@ Each line is one judge of the part:
 - **B-rep** is OpenCascade's exact model.
 - **Second kernel** is V1's implicit kernel, built from the same document.
 - **The STEP, STL and 3MF lines** are the files themselves, written, read
-  back and judged again. The meshes are judged by Forge's own code, not
-  OpenCascade's.
+  back and judged again, each by Forge's own code, not OpenCascade's. Along
+  every edge of the STEP file its two faces must meet as the spec's do:
+  smoothly, to a fiftieth of a degree, where a rounding runs into a face.
 
 On every view the same things are checked: every size and place of every
 item, **face accounting** (every built surface is one the spec asks for,

@@ -20,7 +20,7 @@ from typing import Any
 
 __all__ = ["ABI", "LIB", "SOURCE", "WHY_NOT", "fnv1a", "library_path", "source_digest"]
 
-ABI = 7
+ABI = 8
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE.parent.parent / "native" / "forge_numeric_native" / "src"
 

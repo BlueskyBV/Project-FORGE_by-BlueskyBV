@@ -207,7 +207,7 @@ class EveryQuestionAgainstAnalyticAnswers(unittest.TestCase):
 class TheProxysContract(unittest.TestCase):
     def test_every_question_answers_within_the_contract(self) -> None:
         view = ViewProxy(BrepView(hollow()))
-        self.assertEqual(view.capabilities, frozenset(Capability))
+        self.assertEqual(view.capabilities, frozenset(Capability) - {Capability.JOINS})
         points = np.random.default_rng(1).uniform(-12.0, 12.0, (64, 3))
         view.classify(points)
         view.distance(points)

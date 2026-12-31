@@ -565,19 +565,22 @@ class MeshShape:
         depth = inside.sum(axis=1)
         misnested = int((flat | (outward != (depth % 2 == 0))).sum())
         solids = [s for s in range(count) if outward[s] and not flat[s]]
-        genus = []
+        genus, handles = [], 0
         f = self.mesh.faces
         of = self._edges.of_face
-        for s in sorted(solids, key=lambda s: -volume[s]):
+        for s in sorted(range(count), key=lambda s: -volume[s]):
             mine = shell == s
             chi = len(fv.distinct(f[mine].ravel())) - len(fv.distinct(of[mine].ravel())) + int(mine.sum())
-            genus.append((2 - chi) // 2)
+            handles += (2 - chi) // 2
+            if s in solids:
+                genus.append((2 - chi) // 2)
         return replace(
             topology,
             solids=len(solids),
             voids=int((~outward & ~flat).sum()),
             misnested=misnested,
             genus=tuple(genus),
+            handles=handles,
         )
 
     def _parities(

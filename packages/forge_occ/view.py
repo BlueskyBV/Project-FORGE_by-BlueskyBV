@@ -225,7 +225,7 @@ def _distinct(shapes: Any) -> list[Any]:
 class BrepView:
     """The exact view of a solid, or a compound of solids, as OpenCascade holds it."""
 
-    capabilities = frozenset(Capability)
+    capabilities = frozenset(Capability) - {Capability.JOINS}
 
     def __init__(self, shape: Any, *, source: str = "brep") -> None:
         if source not in SOURCES:
@@ -1879,8 +1879,9 @@ def _nesting(shape: Any, topology: Topology) -> Topology:
     genus = tuple(
         _genus(outer) for _, outer in sorted(outers, key=lambda pair: -pair[0])
     )
+    handles = sum(_genus(shell) for solid in found for shell in shells(solid))
     return replace(
-        topology, solids=len(found), voids=voids, misnested=misnested, genus=genus
+        topology, solids=len(found), voids=voids, misnested=misnested, genus=genus, handles=handles
     )
 
 

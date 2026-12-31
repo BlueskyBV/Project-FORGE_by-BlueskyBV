@@ -163,6 +163,16 @@ class TheGeometry(unittest.TestCase):
                 # (Of a curve bent round a point, another place may be the nearest of those by it: one in twenty at most.)
                 self.assertLess(int((np.abs(found - least)[inner] > 1e-6).sum()), 0.05 * int(inner.sum()) + 1)
 
+    def test_a_foot_by_where_a_curve_closes_on_itself(self) -> None:
+        # A round rim's last 0.004 mm an edge of its own (a fuzz's draft 200061): from the end it closes at, its foot is
+        # just before the other.
+        curve = g.Spline(3, np.array([0.0, 0, 0, 0, 1, 2, 3, 3, 3, 3]),
+                         np.array([[1.0, 0, 0], [1, 1, 0], [-1, 1, 0], [-1, -1, 0], [1, -1, 0], [1, 0, 0]]))  # fmt: skip
+        t = np.array([0.0, 1e-4, 1e-3, 2.999, 2.9999, 3.0])
+        found = curve.params(curve.points(t))
+        self.assertLess(float(np.abs(curve.points(found) - curve.points(t)).max()), 1e-12)
+        self.assertLess(float(np.abs(found[1:5] - t[1:5]).max()), 1e-9)
+
     def test_a_curve_that_stands_still_at_its_end(self) -> None:
         """A Bézier curve whose last two poles are one, or its first two (a letter's straight stroke, as its font has it):
         its speed is nought there, and no step leads from there to a place by it."""

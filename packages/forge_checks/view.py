@@ -50,6 +50,7 @@ __all__ = [
     "EdgeFacts",
     "FaceFacts",
     "GeometryView",
+    "Joins",
     "NotAnswerableError",
     "Resolution",
     "Side",
@@ -83,6 +84,7 @@ class Capability(enum.Enum):
     TOPOLOGY = "topology"
     FACES = "faces"
     EDGES = "edges"
+    JOINS = "joins"
 
 
 class NotAnswerableError(Exception):
@@ -234,7 +236,9 @@ class Topology:
       joined;
     - ``misnested``: shells whose orientation contradicts where they lie (an
       inside-out part, a solid inside a solid);
-    - ``genus``: each solid's through-holes, largest solid first.
+    - ``genus``: each solid's through-holes, largest solid first;
+    - ``handles``: every shell's, the sealed hollows' own too (each way round
+      a pillar in one).
     """
 
     shells: int
@@ -247,6 +251,7 @@ class Topology:
     self_intersections: int
     misnested: int | None
     genus: tuple[int, ...]
+    handles: int | None = None
 
     def __post_init__(self) -> None:
         counts = {name: getattr(self, name) for name in (
@@ -261,6 +266,8 @@ class Topology:
             type(g) is not int or g < 0 for g in self.genus
         ):
             raise ViewError(f"a topology's genus must be counts, not {self.genus!r}")
+        if self.handles is not None and (type(self.handles) is not int or self.handles < sum(self.genus)):
+            raise ViewError(f"a topology's handles must be a count no less than its genus, not {self.handles!r}")
 
     @property
     def sound(self) -> bool:
@@ -299,6 +306,42 @@ class EdgeFacts:
     curve: tuple[float, ...]
     length: float
     bounds: Box
+
+
+@dataclass(frozen=True, eq=False)
+class Joins:
+    """How the two faces of each edge meet, at places along every edge.
+
+    ``normals`` are the two faces' normals out of the material at each of
+    ``points`` (a face with none there, at a cone's point: nought); ``turn``
+    the angle between them, less than nought where the faces make an inside
+    corner; ``bends`` how each face curves going from the edge into it,
+    square to the edge (1/mm; more than nought where it curves back into the
+    material, as a rod's side does). ``edge`` says which edge each place is on.
+    """
+
+    points: Array
+    edge: NDArray[np.int64]
+    normals: Array
+    turn: Array
+    bends: Array
+
+    def __post_init__(self) -> None:
+        n = len(self.points)
+        _array(self.points, (n, 3), "joins' points", floating=True)
+        _array(self.edge, (n,), "joins' edges", integer=True)
+        _array(self.normals, (n, 2, 3), "joins' normals", floating=True)
+        _array(self.turn, (n,), "joins' angles", floating=True)
+        _array(self.bends, (n, 2), "joins' bends", floating=True)
+        length = np.sqrt(fv.dot(self.normals.reshape(-1, 3), self.normals.reshape(-1, 3))).reshape(-1, 2)
+        if not np.all((np.abs(length - 1.0) <= 1e-9) | (length == 0.0)):
+            raise ViewError("joins' normals must be unit, or nought where a face has none")
+        both = np.all(length > 0.0, axis=1)
+        apart = fv.norm(self.normals[both, 0] - self.normals[both, 1], axis=1)
+        if not np.all(np.abs(2.0 * fv.sin(np.abs(self.turn[both]) / 2.0) - apart) <= 1e-6):
+            raise ViewError("joins' angles must be those between their normals")
+        for name in ("points", "edge", "normals", "turn", "bends"):
+            object.__setattr__(self, name, _frozen(getattr(self, name)))
 
 
 class GeometryView(Protocol):
@@ -495,6 +538,8 @@ _QUESTIONS: dict[str, Capability | None] = {
     "topology": Capability.TOPOLOGY,
     "faces": Capability.FACES,
     "edges": Capability.EDGES,
+    #: How its faces meet along its edges: a STEP file's own reading alone says it.
+    "joins": Capability.JOINS,
     #: The same view, every point of it moved by a rigid motion (the part turned, schema 1.12: the judge asks each
     #: view moved back to the part as drafted). A view that can't move itself doesn't answer it.
     "moved": None,
@@ -715,3 +760,9 @@ class ViewProxy:
         ):
             raise ViewError("edges must be EdgeFacts")
         return tuple(found)
+
+    def joins(self) -> Joins:
+        found = self._ask("joins")
+        if type(found) is not Joins:
+            raise ViewError("joins must be Joins")
+        return found

@@ -45,7 +45,7 @@ mod splines;
 mod triangles;
 
 /// The interface's version: the loader refuses any other.
-const ABI: u64 = 7;
+const ABI: u64 = 8;
 
 #[inline(always)]
 fn from_high(h: u32) -> f64 {

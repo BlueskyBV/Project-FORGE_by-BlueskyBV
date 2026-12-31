@@ -68,6 +68,7 @@ from .view import (
     Crossings,
     EdgeFacts,
     FaceFacts,
+    Joins,
     Side,
     Topology,
 )
@@ -99,6 +100,9 @@ _TOO_NEAR = 1e-3
 _UNSURE = 0.02
 #: Cells of a face looked at together first: so many each way.
 _BLOCK = 16
+#: Between how many and how many places along an edge its faces are looked at beside it, and how far into a face how it
+#: curves is told by its normals (mm).
+_LEAST, _MOST, _NEXT = 8, 64, 1e-5
 
 
 def open_step(data: bytes, name: str | None = None) -> StepView:
@@ -120,7 +124,7 @@ class StepView:
     """One solid as its file writes it (see the module's docstring)."""
 
     source = "step-text"
-    capabilities = frozenset({Capability.CLASSIFY, Capability.COVERAGE, Capability.DISTANCE, Capability.VOLUME})
+    capabilities = frozenset({Capability.CLASSIFY, Capability.COVERAGE, Capability.DISTANCE, Capability.VOLUME, Capability.JOINS})
 
     def __init__(self, solid: Solid) -> None:
         self.solid = solid
@@ -224,6 +228,34 @@ class StepView:
                     found[use.edge.number] = points, out + normals[row]
         return [_Rim(points, out) for points, out in found.values()]
 
+    def joins(self) -> Joins:
+        """How the two faces of each edge meet, at from :data:`_LEAST` to :data:`_MOST` places along it."""
+        return self._joins
+
+    @cached_property
+    def _joins(self) -> Joins:
+        edges = {use.edge.number: use.edge for side in self._sides for loop in side.face.loops for use in loop}
+        shares, places = {}, {}
+        for number, edge in edges.items():
+            count = min(max(edge.curve.steps(edge.first, edge.last, _OFF), _LEAST), _MOST)
+            shares[number] = np.arange(count + 1) / count
+            places[number] = (edge.curve.points(edge.at(shares[number])), _going(edge, shares[number]))
+        #: At each edge, each of its faces' normals, ways into it and bends.
+        found: dict[int, list[tuple[Array, Array, Array]]] = defaultdict(list)
+        for side in self._sides:
+            for loop in side.face.loops:
+                for use in loop:
+                    points, way = places[use.edge.number]
+                    found[use.edge.number].append(side.beside(use, points, way if use.forward else -way, shares[use.edge.number]))
+        out: list[tuple[Array, ...]] = []
+        for number, ((n, into, bend), (m, _, other)) in found.items():
+            points = places[number][0]
+            # Going into the one face from an inside corner is going out from the other.
+            turn = 2.0 * fv.arctan2(fv.norm(n - m, axis=1), fv.norm(n + m, axis=1))
+            turn = np.where(fv.dot(into, m) > 0.0, -turn, turn)
+            out.append((points, np.full(len(points), number, dtype=np.int64), np.stack([n, m], axis=1), turn, np.stack([bend, other], axis=1)))
+        return Joins(*(np.concatenate(each) for each in zip(*out, strict=True)))
+
     def _nearest(self, points: Array) -> tuple[Array, NDArray[np.int8]]:
         """How far each point is from the surface, and which side of it the point is on where its nearest place says so.
 
@@ -285,6 +317,14 @@ class _Moved:
         return np.asarray(fv.matmul(points, self.rows.T))
 
     crossings, topology, faces, edges = StepView.crossings, StepView.topology, StepView.faces, StepView.edges
+
+    def joins(self) -> Joins:
+        found = self.view.joins()
+        normals = self._on(found.normals.reshape(-1, 3))
+        length = fv.norm(normals, axis=1)[:, None]
+        return Joins(self._on(found.points) + self.shift, found.edge,
+                     np.where(length > 0.0, normals / np.where(length > 0.0, length, 1.0), 0.0).reshape(-1, 2, 3),
+                     found.turn, found.bends)  # fmt: skip
 
     def bounds(self) -> Box:
         return self.view.box_along(self.rows, self.shift)
@@ -876,6 +916,26 @@ class _Side:
         _, du, dv = self.surface.along(u, v)
         return self._unit(du, dv)
 
+    def beside(self, use: Use, points: Array, way: Array, shares: Array) -> tuple[Array, Array, Array]:
+        """At places along one of its edges, gone along the ``way`` it goes round the face: its normal out of the
+        material, the way square to the edge into it, and how it curves going that way (:class:`~.view.Joins`)."""
+        feet = _feet_along(use.edge, self.face.on, self.surface, points, shares)[0]
+        u, v = self._round(feet[0], 0), self._round(feet[1], 1)
+        _, du, dv = self.surface.along(u, v)
+        n = self._unit(du, dv)
+        into = np.cross(n, way)  # (its loops run anticlockwise seen from outside)
+        long = fv.norm(into, axis=1)
+        into = np.where(long[:, None] > 0.5, into / np.where(long > 0.5, long, 1.0)[:, None], 0.0)
+        # The step along each of the surface's two ways that makes one of _NEXT that way.
+        a, b, c = fv.dot(du, du), fv.dot(du, dv), fv.dot(dv, dv)
+        p, q, over = fv.dot(into, du), fv.dot(into, dv), a * c - b * b
+        real = over > 1e-12 * a * c
+        over = np.where(real, over, 1.0)
+        su, sv = (np.where(real, _NEXT * x / over, 0.0) for x in (c * p - b * q, a * q - b * p))
+        one, two = (self.normals(u + k * su, v + k * sv) for k in (1.0, 2.0))
+        bend = fv.dot((4.0 * one - two - 3.0 * n) / (2.0 * _NEXT), into)
+        return n, into, np.where(real, bend, 0.0)
+
     def _bounding(self, apart: float) -> tuple[Array, Array, Array]:
         """Its loops' points, no two next to each other farther than ``apart``, and their feet's parameters."""
         points, us, vs = [], [], []
@@ -1047,12 +1107,24 @@ _GAUSS = ((0.0, 128.0 / 225.0), (0.5384693101056831, 0.47862867049936647), (-0.5
 _TURNS = (0.0, _TURN, -_TURN)
 
 
+def _going(edge: Edge, shares: Array) -> Array:
+    """Which way an edge goes from its start to its end, at these shares of it: unit."""
+    _, way = edge.curve.walked(edge.at(shares))
+    way = way * (1.0 if edge.last > edge.first else -1.0)
+    return np.asarray(way / np.maximum(fv.norm(way, axis=1), 1e-300)[:, None])
+
+
 def _along_edge(edge: Edge, on: int, surface: Surface) -> tuple[Any, ...]:
-    """An edge followed from its start to its end, and the parameters of its feet on a surface: once, or, where the
-    surface closes on itself along it, at each end of it."""
+    """An edge followed from its start to its end, and the parameters of its feet on a surface (:func:`_feet_along`)."""
     points = _followed(edge)
+    return points, *_feet_along(edge, on, surface, points, np.arange(len(points)) / (len(points) - 1))
+
+
+def _feet_along(edge: Edge, on: int, surface: Surface, points: Array, shares: Array) -> list[tuple[Array, Array]]:
+    """The parameters on a surface of the feet of an edge's points at these shares of the way from its start: once, or,
+    where the surface closes on itself along it, at each end of it."""
     if isinstance(surface, SplineSurface):
-        t = edge.at(np.arange(len(points)) / (len(points) - 1))
+        t = edge.at(shares)
         feet = []
         for flat in edge.flat.get(on, ()):
             # Its curve there goes along with the one in space, whose circle's parameter it may take a turn on or back.
@@ -1064,8 +1136,8 @@ def _along_edge(edge: Edge, on: int, surface: Surface) -> tuple[Any, ...]:
             at = flat.points(t + min(off, key=lambda o: o[0])[1])
             feet.append(surface.settled(points, at[:, 0], at[:, 1]))
         if feet:
-            return (points, *feet)
-    return points, surface.params(points)
+            return feet
+    return [surface.params(points)]
 
 
 def _close(p: Array, q: Array, reach: float) -> NDArray[np.bool_]:

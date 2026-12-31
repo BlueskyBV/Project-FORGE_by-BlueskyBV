@@ -206,7 +206,7 @@ class ReferenceParts(unittest.TestCase):
                 self.assertLessEqual(volume.lo - slack, float(m.mesh.volume()), name)
                 self.assertGreaterEqual(volume.hi + slack, float(m.mesh.volume()), name)
 
-    def test_the_voids_are_the_meshes(self) -> None:
+    def test_the_voids_and_through_holes_are_the_meshes(self) -> None:
         for name in PARTS:
             with self.subTest(part=name):
                 topology = made(name).part.expected_topology()
@@ -214,6 +214,9 @@ class ReferenceParts(unittest.TestCase):
                 self.assertEqual(
                     topology.voids, TOPOLOGY[name][1], (name, topology.unchecked)
                 )
+                solids, voids, holes = TOPOLOGY[name]
+                self.assertEqual(topology.euler, solids + voids - holes, (name, topology.unchecked))
+                self.assertEqual(topology.unchecked, ())
 
 
 class PointsOnSurfaces(unittest.TestCase):
@@ -1190,9 +1193,7 @@ class Voids(unittest.TestCase):
             top_diameter=a(40),
             length=a(30),
         )
-        self.assertEqual(
-            self.voids([PLATE, cone]), (0, ("through-holes are not counted yet",))
-        )
+        self.assertEqual(self.voids([PLATE, cone]), (0, ()))
 
 
 class Probes(unittest.TestCase):

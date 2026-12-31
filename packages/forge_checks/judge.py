@@ -21,7 +21,9 @@ B-rep, a STEP file read back, an STL or 3MF read back):
    check's needs, its item's kind), run; the rest listed, never run;
 3. face accounting at the suite's resolution (its radius, finer in its
    finer boxes) and the view's own tolerance;
-4. topology against the oracle's counts, and volume against its interval;
+4. topology against the oracle's counts, how its faces meet along its edges
+   against the spec's (:mod:`.continuity`; the STEP file as Forge reads it),
+   and volume against its interval;
 5. the brief's limits on the whole part, its mass and its size along an
    axis (schema 1.11; :mod:`.limits`);
 6. fresh probes, drawn from the run's seed after the part is built, with
@@ -50,6 +52,7 @@ from .capabilities import Answer, admit, answers, applicable
 from .checks import Evidence
 from .classes import Verdict, VerificationClass
 from .compiler import CheckSuite, compile_checks
+from .continuity import JoinsCheck, judge_joins
 from .kinds import BY_POINTS
 from .limits import judge_limits
 from .measure import Probe
@@ -75,6 +78,7 @@ DETECTORS = (
     "check",
     "face accounting",
     "topology",
+    "joins",
     "volume",
     "fresh probes",
     "requirements",
@@ -162,6 +166,8 @@ class ViewJudgement:
     #: The checks this view (a mesh file) is too coarse to tell, told by the exact part, by the check's id: why
     #: (V2-stage4.md, 9.4). They hold nothing here, and are listed as not cross-checked.
     told: Mapping[str, str] = field(default_factory=dict)
+    #: How its faces meet along its edges; None of a view that needn't say (the capability table).
+    joins: JoinsCheck | None = None
 
     def named(self, name: str) -> ViewJudgement:
         """The same found of another view of the same geometry, point for point."""
@@ -193,6 +199,10 @@ class ViewJudgement:
                     self.name, "topology", None, "topology", self.topology.verdict, why
                 )
             )
+        if self.joins is not None and self.joins.verdict is not Verdict.PASS:
+            kink = self.joins.kinks[0]
+            found.append(Finding(self.name, "joins", None, "joins", self.joins.verdict,
+                                 f"at ({', '.join(f'{c:.4g}' for c in kink.point)}), on edge #{kink.edge}: {kink.why}"))  # fmt: skip
         if self.volume.verdict is not Verdict.PASS:
             made, expected = self.volume.built, self.volume.expected
             why = (f"built {made.lo:.6g} to {made.hi:.6g} mm³, the spec's {expected.lo:.6g} to "
@@ -245,6 +255,12 @@ class ViewJudgement:
                 "findings": [{"what": f.what, "expected": f.expected, "found": f.found}
                              for f in self.topology.findings],
                 "not_counted": list(self.topology.unchecked),
+            },
+            "joins": None if self.joins is None else {
+                "verdict": self.joins.verdict.value, "edges": dict(self.joins.edges), "places": self.joins.places,
+                "open": self.joins.open, "worst": self.joins.worst,
+                "kinks": [{"edge": k.edge, "point": list(k.point), "angle": k.angle, "why": k.why}
+                          for k in self.joins.kinks],
             },
             "volume": {"verdict": self.volume.verdict.value, "built": [self.volume.built.lo, self.volume.built.hi],
                        "spec": [self.volume.expected.lo, self.volume.expected.hi]},
@@ -402,6 +418,7 @@ class Judge:
             evidence.append(check.run(probe))
         accounting = account_faces(self.part, view, self.suite.resolution)
         topology = judge_topology(self.expected, view.topology()) if answers(source, Capability.TOPOLOGY) else None
+        joins = judge_joins(self.part, view.joins()) if answers(source, Capability.JOINS) else None
         volume = judge_volume(self.volume, view.volume())
         tolerance = float(accounting.tolerance[1])
         drawn = self.probes(seed, tolerance)
@@ -409,4 +426,4 @@ class Judge:
         items = {check.id: check.item for check in self.suite.checks}
         limits = judge_limits(self.spec, turned, name, tolerance)
         return ViewJudgement(name, source, admitted, tuple(evidence), tuple(not_applicable), accounting, topology,
-                             volume, probes, seed, drawn.margin, drawn.empty, items, limits)  # fmt: skip
+                             volume, probes, seed, drawn.margin, drawn.empty, items, limits, joins=joins)  # fmt: skip

@@ -309,7 +309,10 @@ class _Reader:
         if item.number not in self._edges:
             start, end = self._corner(item.args[1]), self._corner(item.args[2])
             curve, flat = self._curve_of_edge(self.text.at(item.args[3]))
-            first, last = _ends(curve, start, end, self.text.yes(item.args[4]))
+            try:
+                first, last = _ends(curve, start, end, self.text.yes(item.args[4]))
+            except ValueError as error:
+                raise about(item.number, error) from None
             edge = Edge(item.number, start, end, curve, first, last, flat)
             if not edge.loose <= _AT_ITS_END:
                 raise StepTextError(f"#{item.number}: its corners are {edge.loose:.3g} mm off its curve's ends")

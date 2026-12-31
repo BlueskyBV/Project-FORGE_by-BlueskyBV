@@ -44,6 +44,8 @@ _FLAT, _NEWTON = 5, 60
 _SETTLED = 1e-12
 #: How far a curve would go at its speed at a place, all along it (mm), for it to stand still there.
 _STILL = 1e-6
+#: How near a B-spline's two ends are for it to close on itself (mm).
+_SAME = 1e-7
 
 
 def _unit(a: Array) -> Array:
@@ -412,9 +414,25 @@ class Spline(Curve):
         t = _places(self.knots[self.degree : len(self.poles) + 1], self.among, 2 * self.degree + 3)
         return t, self.points(t)
 
+    @cached_property
+    def _closed(self) -> bool:
+        ends = self.points(np.array(self.span))
+        return float(fv.norm(ends[1] - ends[0])) < _SAME
+
     def params(self, p: Array) -> Array:
         t, q = self._samples
-        return _nearer(self, p, t[_nearest(p, q)])
+        found = _nearer(self, p, t[_nearest(p, q)])
+        lo, hi = self.span
+        if self.among is None and self._closed:
+            # It closes on itself: of a foot at an end of it, one on past it is before its other end. (A mouth's rounded
+            # rim, its last 0.004 mm an edge of its own: a fuzz's draft 200061.)
+            ended = np.flatnonzero((found <= lo) | (found >= hi))
+            if len(ended):
+                other = _nearer(self, p[ended], np.where(found[ended] <= lo, hi, lo))
+                gap = [fv.norm(self.points(x) - p[ended], axis=1) for x in (found[ended], other)]
+                nearer = gap[1] < gap[0] - 1e-12
+                found[ended[nearer]] = other[nearer]
+        return found
 
     def steps(self, a: float, b: float, off: float) -> int:
         # A chord over a step h strays by its second derivative's greatest times h² / 8: read off the derivative's own
@@ -840,4 +858,4 @@ class SplineSurface(Surface):
         u, v = np.linspace(u0, u1, 9), np.linspace(v0, v1, 9)
         apart = (self.along(np.full(9, u0), v)[0] - self.along(np.full(9, u1), v)[0],
                  self.along(u, np.full(9, v0))[0] - self.along(u, np.full(9, v1))[0])  # fmt: skip
-        return bool(fv.norm(apart[0], axis=1).max() < 1e-7), bool(fv.norm(apart[1], axis=1).max() < 1e-7)
+        return bool(fv.norm(apart[0], axis=1).max() < _SAME), bool(fv.norm(apart[1], axis=1).max() < _SAME)

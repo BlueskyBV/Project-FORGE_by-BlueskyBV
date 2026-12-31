@@ -370,9 +370,7 @@ class TopologyAndVolume(unittest.TestCase):
                 v = view_of(build())
                 found = judge_topology(part.expected_topology(), v.topology())
                 self.assertEqual(found.verdict, Verdict.PASS, (name, found.findings))
-                self.assertTrue(
-                    any("through-holes" in why for why in found.unchecked), name
-                )
+                self.assertEqual(found.unchecked, (), name)
                 volume = judge_volume(part.volume(budget=1_000_000), v.volume())
                 self.assertEqual(volume.verdict, Verdict.PASS, (name, volume))
 

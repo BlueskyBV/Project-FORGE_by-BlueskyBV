@@ -182,7 +182,7 @@ class CapabilityTable(unittest.TestCase):
 
     def test_what_each_view_answers(self) -> None:
         for source in ("brep", "step-file"):
-            self.assertEqual(required(source), frozenset(Capability))
+            self.assertEqual(required(source), frozenset(Capability) - {Capability.JOINS})
         for source in ("mesh-file", "implicit"):
             self.assertFalse(answers(source, Capability.FACES))
             self.assertFalse(answers(source, Capability.EDGES))

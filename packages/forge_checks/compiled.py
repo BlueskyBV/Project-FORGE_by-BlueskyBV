@@ -51,7 +51,7 @@ from .shapes import (
 )
 from .tree import Tree
 
-__all__ = ["ASK", "Patches", "Steps", "patches_of", "radii", "spline_curve", "spline_surface", "steps_of", "threads"]
+__all__ = ["ASK", "Patches", "Steps", "Writer", "cells", "patches_of", "radii", "spline_curve", "spline_surface", "steps_of", "threads"]
 
 #: A side NumPy must say.
 ASK = 3
@@ -68,7 +68,7 @@ class _UnwrittenError(Exception):
     """A solid or a piece the library has no form for: the NumPy code computes the part whole."""
 
 
-class _Writer:
+class Writer:
     """The two arrays a part is handed over in."""
 
     def __init__(self) -> None:
@@ -227,9 +227,9 @@ def _i(a: Any) -> Index:
     return np.ascontiguousarray(a, dtype=np.int64)
 
 
-def _handle(lib: Any, make: str, write: Callable[[_Writer], None]) -> int | None:
+def _handle(lib: Any, make: str, write: Callable[[Writer], None]) -> int | None:
     """What the library made of what is written, by its handle; None where there is no form for some of it."""
-    writer = _Writer()
+    writer = Writer()
     try:
         write(writer)
     except _UnwrittenError:
@@ -394,6 +394,26 @@ def _addresses(arrays: Sequence[Array]) -> NDArray[np.uintp]:
     return np.array([a.ctypes.data for a in arrays], dtype=np.uintp)
 
 
+def cells(write: Callable[[Writer], None], ends: tuple[Array, Array], size: float, most: int) -> tuple[int, int, int, Array] | None:
+    """One try of :func:`.euler.euler`'s count: how it ended (0: told), the number, how many cells were looked at, and
+    where it isn't told; None where NumPy computes, or the library has no form for a side."""
+    lib = _library()
+    if lib is None:
+        return None
+    writer = Writer()
+    try:
+        write(writer)
+    except _UnwrittenError:
+        return None
+    ints, floats, box = np.array(writer.ints, dtype=np.int64), np.array(writer.floats, dtype=np.float64), _f(np.stack(ends))
+    found, at = np.zeros(2, dtype=np.int64), np.zeros(3)
+    said = int(lib.feul_count(ints.ctypes.data, len(ints), floats.ctypes.data, len(floats), box.ctypes.data, size, most,
+                              found.ctypes.data, at.ctypes.data))  # fmt: skip
+    if said < 0:
+        raise AssertionError("the compiled judge couldn't read what it was handed")
+    return said, int(found[0]), int(found[1]), at
+
+
 def threads(most: int) -> int:
     """How many threads each question is shared among from now on (1 at first), and how many before. The answers are the
     same: one part's judging alone on a machine may take them all, runs that keep a worker a core take one."""
@@ -409,7 +429,7 @@ def steps_of(steps: Iterable[tuple[Node, bool, int]], tree: Tree) -> Steps | Non
         return None
     held = list(steps)
 
-    def write(w: _Writer) -> None:
+    def write(w: Writer) -> None:
         w.ints.append(len(held))
         for node, adds, form in held:
             w.ints += [int(adds), form]
@@ -430,7 +450,7 @@ def patches_of(patches: Sequence[Patch]) -> Patches | None:
     if lib is None:
         return None
 
-    def write(w: _Writer) -> None:
+    def write(w: Writer) -> None:
         w.ints.append(len(patches))
         for patch in patches:
             w.patch(patch)

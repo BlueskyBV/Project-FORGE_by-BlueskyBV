@@ -97,6 +97,7 @@ from .csg import (
     toward_all,
 )
 from .csg import box as csg_box
+from .euler import NotToldError, euler
 from .items.oracle import ORACLE
 from .items.oracle._shapes import (
     Array,
@@ -299,6 +300,10 @@ class Step:
     finish: bool = False
     #: A shell's: a hollow, a sealed void where nothing opens it.
     hollow: bool = False
+    #: What a rounding is only bounded within, each apart: how wide one is says nothing of the part.
+    zones: tuple[Node, ...] = ()
+    #: The items whose edges a rounding rounds, or the one a thread is on.
+    of: frozenset[str] = frozenset()
     lo: Vec = field(init=False)
     hi: Vec = field(init=False)
 
@@ -1105,7 +1110,8 @@ def _rounding(
             for at_start, sign in ((True, "-"), (False, "+")):
                 if any(a <= 1e-9 if at_start else b >= edge.span - 1e-9 for _, e, a, b in result.pieces if e is edge):
                     making.corners.setdefault((target.id, index), {})[(pair, sign + "xyz"[across])] = (item.kind, size)
-        found += _rounding_steps(item.id, index, result, zones, within, filled)
+        of = frozenset(name for name in (edges.of, edges.where_meets) if name)
+        found += [replace(step, of=of) for step in _rounding_steps(item.id, index, result, zones, within, filled)]
         if zones and not result.pieces and edges.which in ("joint", "top"):
             _note_crossed(item.id, edges, index, zones, size, fillet, making, part)
     if edges.which == "vertical" and ORACLE[target.kind].outline_rounded:
@@ -1173,6 +1179,7 @@ def _rounding_steps(
     eighty-second part).
     """
     zones = [*result.zones, *more]
+    apart = tuple(zones)
     pieces = [*(node for node, *_ in result.pieces), *(corner.node() for corner in result.corners),
               *(node for node, _ in result.ovals)]  # fmt: skip
     found: list[Step] = []
@@ -1182,14 +1189,14 @@ def _rounding_steps(
             node = Inter((node, within))
         if zones:
             node = Minus(node, zones[0] if len(zones) == 1 else Union(tuple(zones)))
-        found.append(Step(item, copy, result.fill, node, BOTH, True))
+        found.append(Step(item, copy, result.fill, node, BOTH, True, zones=apart))
     if zones:
         zone: Node = zones[0] if len(zones) == 1 else Union(tuple(zones))
         if result.fill:
-            found.append(Step(item, copy, True, zone, OUTER, True))
+            found.append(Step(item, copy, True, zone, OUTER, True, zones=apart))
         else:
             taken = Inter((zone, Union((within, *beside)) if beside else within)) if within is not None else zone
-            found.append(Step(item, copy, False, taken, INNER, True))
+            found.append(Step(item, copy, False, taken, INNER, True, zones=apart))
     return found
 
 
@@ -1775,7 +1782,7 @@ def _thread(item: Item, making: _Making) -> list[Step]:
             Prism(frame, Disc(radius - depth), start - depth, whole + 2 * depth),
         )
         node = Inter((ring, making.made[(target.id, copy.index)]))
-        found.append(Step(item.id, copy.index, False, node, INNER, True))
+        found.append(Step(item.id, copy.index, False, node, INNER, True, of=frozenset((target.id,))))
     return found
 
 
@@ -1825,12 +1832,14 @@ class OracleCoverage:
 
 @dataclass(frozen=True)
 class ExpectedTopology:
-    """What the part should be made of: its solids, its sealed voids (None: not counted, with the reason)."""
+    """What the part should be made of: its solids, its sealed voids and its Euler number (:mod:`.euler`), which with those
+    says its through-holes (None: not counted, with the reason; not ``sure``: a part with others may be right too)."""
 
     solids: int
     voids: int | None
-    genus: tuple[int, ...] | None
+    euler: int | None
     unchecked: tuple[str, ...]
+    sure: bool = True
 
 
 def _bounded(leaf: Solid) -> bool:
@@ -3310,7 +3319,79 @@ _FINER = 3
 
 
 def _topology(part: Oracle, resolution: float | None) -> ExpectedTopology:
-    """One solid, by the definitions (a cut that would cut the part in two is a CAN'T); and its sealed voids.
+    """One solid, by the definitions (a cut that would cut the part in two is a CAN'T); its sealed voids (:func:`_voids`);
+    and its Euler number, which says its through-holes (:func:`_euler`)."""
+    voids, unseen = _voids(part, resolution)
+    count, sure, untold = _euler(part)
+    return ExpectedTopology(1, voids, count, tuple(why for why in (unseen, untold) if why), sure)
+
+
+def _euler(part: Oracle) -> tuple[int | None, bool, str]:
+    """The part's Euler number, told from its own shape (:mod:`.euler`; V2-stage4b-0d1.md, 15), and whether it is sure;
+    None, and why, where it isn't told.
+
+    Where a rounding, a bevel or a thread is only bounded, the number is the
+    one that the part has without it and those made after it: each is made at
+    the part's surface, and is no passage and no hollow (:attr:`Step.finish`).
+    It is sure where both forms of what bounds the part have it too, and
+    nothing else comes by there (:func:`_plain_about`).
+    None of these is enough alone: a rounding wholly taken off at a box's
+    corners, or not at all, can leave a passage in both forms where the part
+    has none; a post's rounded edges may uncover a letter's groove under it;
+    a thread's groove may break into one.
+    """
+    lo, hi = part.lo, part.hi
+    steps = [(s, _wider(s.node, frozenset(z for z in s.zones if isinstance(z, Ball))) if s.zones else s.node) for s in part.steps]
+    bounded = {(s.item, s.copy) for s in part.steps if s.form != BOTH}
+    first = next((k for k, s in enumerate(part.steps) if (s.item, s.copy) in bounded), len(steps))
+
+    def told(form: str, plain: bool = False) -> int:
+        return euler([(node, s.adds) for k, (s, node) in enumerate(steps)
+                      if s.form in (BOTH, form) and not (plain and s.finish and k >= first)], lo, hi)  # fmt: skip
+
+    found: list[int | None] = []
+    said = ""
+    for form, plain in ((INNER, True), (INNER, False), (OUTER, False)) if bounded else ((INNER, False),):
+        try:
+            found.append(told(form, plain))
+        except NotToldError as why:
+            found.append(None)
+            said = said or f"through-holes are not counted yet: {why}"
+    if found[0] is None:
+        return None, False, said
+    return found[0], all(x == found[0] for x in found) and _plain_about(part), ""
+
+
+def _plain_about(part: Oracle) -> bool:
+    """Whether nothing comes by where the part is only bounded but what its edges are of and one body more: no cut, no
+    other body."""
+    for bounded in part.steps:
+        for zone in (bounded.zones or (bounded,)) if bounded.form != BOTH else ():
+            by = [s for s in part.steps if not s.finish and s.item not in bounded.of
+                  and all(s.lo[k] <= zone.hi[k] and zone.lo[k] <= s.hi[k] for k in range(3))]  # fmt: skip
+            if len(by) > 1 or any(not s.adds and not s.hollow for s in by):
+                return False
+    return True
+
+
+#: How much wider the balls are taken within which a rounding is only bounded, for the Euler number: so none of them lies
+#: just against another, or against a face (two corners' along an edge as long as both reach).
+_WIDER = 1.00173
+
+
+def _wider(node: Node, balls: frozenset[Node]) -> Node:
+    """A step's shape, ``balls`` of it wider: what bounds the part bounds it still, less closely."""
+    if isinstance(node, Ball):
+        return Ball(node.centre, node.r * _WIDER, node.pole, node.cap) if node in balls else node
+    if isinstance(node, Union | Inter):
+        return type(node)(tuple(_wider(p, balls) for p in node.parts))
+    if isinstance(node, Minus):
+        return Minus(_wider(node.whole, balls), _wider(node.less, balls))
+    return node
+
+
+def _voids(part: Oracle, resolution: float | None) -> tuple[int | None, str]:
+    """How many sealed voids the part has; None, and why, where they aren't counted.
 
     The voids are counted on a grid. Neighbouring grid points are joined only
     where the part along the grid line between them is air all the way
@@ -3354,7 +3435,7 @@ def _topology(part: Oracle, resolution: float | None) -> ExpectedTopology:
     lo, hi = np.array(part.lo), np.array(part.hi)
     reason = ""
     if _all_open(part, _few_seeds(part, size)):
-        return ExpectedTopology(1, 0, None, ("through-holes are not counted yet",))
+        return 0, ""
     for _ in range(_FINER + 1):
         counts = np.ceil((hi - lo) / size).astype(np.int64) + 5
         if int(np.prod(counts)) > _GRID:
@@ -3371,24 +3452,20 @@ def _topology(part: Oracle, resolution: float | None) -> ExpectedTopology:
             try:
                 voids, why = _voids_on_grid(part, size, lo - 2 * size + shift * size, counts, seeds)
             except _NoFinerError as said:
-                return ExpectedTopology(1, None, None, (str(said), "through-holes are not counted yet"))
+                return None, str(said)
             if why:
                 reason = why
                 break
             found.append(voids)
         else:
             if found[0] == found[1]:
-                return ExpectedTopology(
-                    1, found[0], None, ("through-holes are not counted yet",)
-                )
+                return found[0], ""
             reason = (
                 f"two grids of {size:.3g} mm, half a step apart, count {found[0]} and "
                 f"{found[1]} voids"
             )
         size /= 2
-    return ExpectedTopology(
-        1, None, None, (reason, "through-holes are not counted yet")
-    )
+    return None, reason
 
 
 def _grid_step(part: Oracle) -> float:

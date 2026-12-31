@@ -1008,6 +1008,12 @@ def _host_faces(on: On, layout: Layout, at: str) -> list[tuple[int, Face]] | Non
         return None  # its own problem says why; what stands on it waits
     hosts = layout.instances.get(on.item)
     if hosts is None:
+        kind = layout.kinds.get(on.item)
+        if kind is not None and SOLVE[kind].rounding:
+            layout.issue("unable", at + pointer("on", "item"),
+                         f"{on.item} is a {kind}: Forge doesn't place on a rounding's or a bevel's own face yet; its "
+                         "place can be told from a face beside it")  # fmt: skip
+            return None
         layout.issue(
             "fault", at + pointer("on", "item"), f"no item {on.item!r} to stand on"
         )

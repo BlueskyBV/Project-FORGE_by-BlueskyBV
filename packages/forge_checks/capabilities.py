@@ -12,7 +12,8 @@ Two tables:
 - :data:`QUESTIONS`, for each source and each question of the
   :class:`~.view.GeometryView` protocol: whether the view must answer it.
   A mesh has no faces or edges as curves, and Forge's own reading of a STEP
-  file casts no rays and doesn't say whether its surface meets itself;
+  file casts no rays and doesn't say whether its surface meets itself, and
+  it alone is asked how its faces meet along its edges (:mod:`.continuity`);
   everything else, every view answers.
 - :data:`HOLDS`, for each source and each item kind: whether the view's
   shape of the item is **exact** (to the view's own stated tolerance: about
@@ -67,15 +68,18 @@ class Answer(enum.Enum):
 SOURCES = ("brep", "step-file", "step-text", "mesh-file", "implicit")
 
 _ALL = frozenset(Capability)
-_NO_CURVES = _ALL - {Capability.FACES, Capability.EDGES}
+#: How its faces meet along its edges only Forge's own reading of the STEP file is asked (:mod:`.continuity`): it is what
+#: ships, and no other program's word.
+_OCC = _ALL - {Capability.JOINS}
+_NO_CURVES = _OCC - {Capability.FACES, Capability.EDGES}
 #: What Forge's own reading of a STEP file answers (:mod:`.stepview`): a file whose shells aren't closed, each edge
 #: between two faces, it doesn't read at all; whether they meet themselves it doesn't say, and it casts no rays.
-_AS_READ = frozenset({Capability.CLASSIFY, Capability.COVERAGE, Capability.DISTANCE, Capability.VOLUME})
+_AS_READ = frozenset({Capability.CLASSIFY, Capability.COVERAGE, Capability.DISTANCE, Capability.VOLUME, Capability.JOINS})
 
 #: The questions each kind of view must answer.
 QUESTIONS: Mapping[str, frozenset[Capability]] = {
-    "brep": _ALL,
-    "step-file": _ALL,
+    "brep": _OCC,
+    "step-file": _OCC,
     "step-text": _AS_READ,
     "mesh-file": _NO_CURVES,
     "implicit": _NO_CURVES,

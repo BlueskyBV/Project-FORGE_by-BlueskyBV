@@ -452,7 +452,8 @@ def _found(run: _Run, found: Any, name: str) -> None:
     passed = sum(1 for e in found.evidence if e.verdict.value == "pass")
     state = "passed" if found.passed else f"HELD ({len(found.held)} reason(s))"
     run.say(f"{name:9s}: {passed} of {len(found.evidence)} checks, face accounting ({found.accounting.built.points:,}"
-            f" points), {'topology, ' if found.topology is not None else ''}volume, fresh probes: {state}")  # fmt: skip
+            f" points), {'topology, ' if found.topology is not None else ''}"
+            f"{f'{sum(found.joins.edges.values()):,} edges, ' if found.joins is not None else ''}volume, fresh probes: {state}")  # fmt: skip
 
 
 def _judge_brep(run: _Run, shape: Any) -> Any:

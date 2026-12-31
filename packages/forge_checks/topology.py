@@ -5,9 +5,10 @@ edge on three triangles or twice the same way, every corner's triangles one
 fan, no bad triangles, no two triangles meeting where they aren't joined,
 and its shells nested as their orientations say. On a sound surface it must
 be as many solids as the oracle expects (one), with as many sealed voids,
-and, where the oracle can say, as many through-holes. What the oracle
-doesn't count (voids it couldn't settle, through-holes for now) is listed
-as unchecked, with the reason, and never passed silently.
+and as many through-holes, by the Euler number the oracle works out from the
+spec's own shape (:mod:`.euler`). What the oracle doesn't count (voids it
+couldn't settle, a shape whose number isn't told) is listed as unchecked,
+with the reason, and never passed silently.
 
 **Volume** is a cross-check, not part of the guarantee: the oracle's
 interval, which holds the spec's volume whatever its shape where it is only
@@ -19,9 +20,11 @@ INCONCLUSIVE, which holds the part.
 >>> from forge_checks.oracle import ExpectedTopology
 >>> from forge_checks.view import Topology
 >>> sound = Topology(shells=1, solids=1, voids=0, open_edges=0, bad_edges=0, bad_vertices=0,
-...                  bad_triangles=0, self_intersections=0, misnested=0, genus=(0,))
->>> judge_topology(ExpectedTopology(1, 0, None, ()), sound).verdict
+...                  bad_triangles=0, self_intersections=0, misnested=0, genus=(0,), handles=0)
+>>> judge_topology(ExpectedTopology(1, 0, 1, ()), sound).verdict
 <Verdict.PASS: 'pass'>
+>>> judge_topology(ExpectedTopology(1, 0, -1, ()), sound).findings
+(Finding(what='through-holes', expected='2', found='0'),)
 >>> judge_volume(Interval(10.0, 11.0), Interval(12.0, 13.0)).verdict
 <Verdict.FAIL: 'fail'>
 """
@@ -101,13 +104,19 @@ def judge_topology(expected: ExpectedTopology, built: Topology) -> TopologyCheck
             unchecked.append("the oracle didn't count the sealed voids")
     elif built.voids is not None and built.voids != expected.voids:
         findings.append(Finding("sealed voids", str(expected.voids), str(built.voids)))
-    if expected.genus is None:
+    if expected.euler is None:
         if not any("through-holes" in why for why in unchecked):
             unchecked.append("the oracle didn't count the through-holes")
-    elif built.solids is not None and tuple(built.genus) != tuple(expected.genus):
-        findings.append(
-            Finding("through-holes", str(list(expected.genus)), str(list(built.genus)))
-        )
+    elif built.solids is not None and built.voids is not None and built.handles is not None:
+        # As many as its solids and voids leave of the spec's Euler number: a part whose own shape is in pieces has the
+        # through-holes its pieces have. (Another count of voids is a finding of its own, and says nothing of these.)
+        wanted = built.solids + built.voids - expected.euler
+        if built.handles != wanted and expected.voids in (None, built.voids):
+            if expected.sure:
+                findings.append(Finding("through-holes", str(wanted), str(built.handles)))
+            else:
+                unchecked.append(f"the through-holes: the part has {built.handles}, and the spec's shape {wanted} without "
+                                 "what it is only bounded at (a rounding's corners, a thread's groove)")  # fmt: skip
     verdict = Verdict.FAIL if findings else Verdict.PASS
     return TopologyCheck(verdict, built, expected, tuple(findings), tuple(unchecked))
 

@@ -81,6 +81,7 @@ NumPy only.
 | `readers.py` | STL (binary and text) and 3MF: units, build items, components, object types |
 | `mesh.py` | `Mesh` and `MeshView`: welding, topology, closest points, classification, crossings, volume, coverage |
 | `part21.py`, `stepfile.py`, `stepgeom.py`, `stepview.py` | a STEP file read by Forge's own code: its text, its solids, its curves and surfaces, and the view of them (V2-stage4b-0d1.md, 10) |
+| `continuity.py` | how a part's faces meet along its edges: turned as the spec's, and smoothly where they should (V2-stage4b-0d1.md, 14) |
 | `predicates.py` | orientation signs, exactly: floating point where it is sure, integers where it isn't |
 | `triangles.py` | a point's nearest point on a triangle, and the watertight ray test |
 | `tree.py` | the box tree every search through a mesh walks |
@@ -633,7 +634,9 @@ Coverage is deterministic: nothing is left to a random sample.
   sealed voids (a closed box, a pocket a post covers, two hollowed blocks
   stacked), and against a 200 mm box with 2 mm walls (one void, in two
   seconds).
-- **Genus:** not counted yet (unchecked, with the reason).
+- **Genus:** not counted in stage 2 (unchecked, with the reason). Since 4b.0d1
+  the oracle counts the through-holes from its own shape, certified
+  ([V2-stage4b-0d1.md](V2-stage4b-0d1.md), 15).
 
 ### 5.7 The mesh view
 

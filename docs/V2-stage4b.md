@@ -352,6 +352,7 @@ an ADR:
 | [0035](adr/0035-through-holes-and-the-restructure-first.md) | The owner, 13 November 2026: the oracle counts every body's through-holes (item 7); 4b.0b done after the 8.0.1 replay, the Python move after it |
 | [0036](adr/0036-the-restructures-proof-scaled.md) | The owner, 14 November 2026: 4b.0b's byte-identity proof digests everything a verdict consumes for every seed, and verdicts on built parts for samples; about three to four days instead of two weeks |
 | [0037](adr/0037-the-same-numbers-on-every-machine.md) | 16 November 2026, 4b.0c's first item: every V2 number through `forge_numeric` (msun's elementary functions, products and linear algebra in a fixed order, a compiled twin), so a seed is the same part, and its digests the same, on any machine |
+| [0038](adr/0038-the-torus-and-intervals-with-what-needs-them.md) (proposed, 31 December 2026) | For the owner to accept: a torus as a host (3b's fifth step) and the certified interval type (d1's step 4) with what first needs them, in 4b.1; d1 closed without them |
 
 ADR-0012 to ADR-0021 are the core V2 decisions listed in
 [V2-architecture.md](V2-architecture.md), section 10; stage 4b.0a's begin

@@ -32,7 +32,7 @@ from v2_meshes import nearest_within
 
 PROTOCOL = {
     "source", "capabilities", "classify", "distance", "near", "crossings", "volume",
-    "bounds", "coverage", "covered", "topology", "faces", "edges", "moved",
+    "bounds", "coverage", "covered", "topology", "faces", "edges", "joins", "moved",
 }  # fmt: skip
 
 

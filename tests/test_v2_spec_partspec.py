@@ -318,6 +318,17 @@ class TheChecksCatchWhatIsWrong(unittest.TestCase):
             )
         )
 
+    def test_on_a_roundings_own_face(self) -> None:
+        """It isn't there yet to place on: said so, not that there is no such item."""
+        from v2_short import item
+        from v2_short import said as says
+
+        rod = item("a", "cylinder", diameter=40, length=20)
+        for rounded in (item("f", "fillet", radius=4, edges=("a", "top")), item("f", "chamfer", size=4, edges=("a", "top"))):
+            found = says([rod, rounded, item("h", "hole", on=("f", "surface"), diameter=2, depth=3)])
+            self.assertEqual(len(found), 1)
+            self.assertRegex(found[0], "^unable: f is a .*rounding's or a bevel's own face yet")
+
     def test_references_that_do_not_exist(self) -> None:
         b, d = plate_draft()
         d["items"][1]["on"] = {"item": "plat", "face": "+z"}

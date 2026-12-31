@@ -353,9 +353,8 @@ _TOUCH = ("bad_edges", "bad_vertices", "self_intersections")
 
 
 def _only_its_pieces(view: Any, threads: set[str], pieces: Sequence[Any], pinched: Callable[[], bool]) -> bool:
-    """Whether the judge holds the part in pieces for nothing but how many solids it is (and so how many through-holes
-    each has, where they add up to the spec's): every check, its faces accounted for, its volume and fresh probes
-    passed. The pieces are then the spec's own shape. What of a thread (``threads``, the items) can't be told, too little of
+    """Whether the judge holds the part in pieces for nothing but how many solids it is: every check, its faces
+    accounted for, its volume and fresh probes passed. The pieces are then the spec's own shape. What of a thread (``threads``, the items) can't be told, too little of
     its groove being left (where it starts: a boss's, most of it in a hole), isn't held against them; nor is an edge or a
     corner two of the ``pieces`` share, each of them sound alone (two slots crossing a block to leave a wall standing on
     the edge of the rest: V2-stage4b-0c.md 3.5, revision 28, step 4's eighty-fourth part), nor where one touches itself
@@ -373,8 +372,6 @@ def _only_its_pieces(view: Any, threads: set[str], pieces: Sequence[Any], pinche
         if difference.what == "solids":
             continue
         if difference.what in touch and (all(BrepView(piece).topology().sound for piece in pieces) or pinched()):
-            continue
-        if difference.what == "through-holes" and sum(topology.built.genus) == sum(topology.expected.genus or ()):
             continue
         return False
     return True
